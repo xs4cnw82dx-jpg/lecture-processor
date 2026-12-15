@@ -30,7 +30,7 @@ async function balanceMeetings(request, origin) {
 
 test('the report shows the average score of every balance item, also for older answers', async ({ academyPage: page, academyOrigin, request }) => {
   const course = await balanceMeetings(request, academyOrigin);
-  await page.goto(academyOrigin + '/expedities/' + course.id + '/resultaten');
+  await page.goto(academyOrigin + '/expedities/' + course.id + '/resultaten?tab=questions');
   const card = page.locator('#el-resp-blocks .el-exp-card').filter({ hasText: 'Zorgen over geld' });
   // Level 3 counts as 5: (5 + 2 + 1) / 3 people for money worries, (1 + 4) / 2 for support.
   await expect(card.locator('.el-chart-row').filter({ hasText: 'Zorgen over geld' }).locator('.el-chart-value')).toHaveText('3 100% · Gemiddelde score: 2,7');
@@ -62,7 +62,7 @@ test('a remaining balance factor keeps its scores when another scored item was r
   });
   expect(saved.ok()).toBe(true);
 
-  await page.goto(academyOrigin + '/expedities/' + id + '/resultaten');
+  await page.goto(academyOrigin + '/expedities/' + id + '/resultaten?tab=questions');
   const card = page.locator('#el-resp-blocks [data-block="' + block.id + '"]');
   // All three respondents rated the removed item. Two also rated support, with scores 1 and 4.
   const support = card.locator('.el-chart-row').filter({ hasText: 'Steun van mensen om je heen' });

@@ -110,6 +110,7 @@ for (const size of [{width:390,height:844},{width:1280,height:900}]) {
     const stations = page.locator('#academy-station-report');
     await stations.getByRole('button',{name:'Opening',exact:true}).click();
     await expect(stations.getByRole('button',{name:'Question',exact:true})).toBeVisible();
+    if (size.width < 600) await stations.getByRole('button', { name: 'Stations sorteren' }).click();
     await stations.getByRole('button',{name:'Bereikt',exact:true}).click();
     await expect(stations.locator('th[aria-sort]')).toHaveText('Bereikt');
     await tab('Overzicht');
@@ -169,14 +170,14 @@ for (const size of [{width:390,height:844},{width:1280,height:900}]) {
     await page.locator('#academy-station-report').scrollIntoViewIfNeeded();
     if (size.width < 600) {
       const scroller = page.getByRole('region', {name:'Vergelijk de stations'});
-      expect(await scroller.evaluate(node => node.scrollWidth > node.clientWidth)).toBe(true);
-      const firstCell = scroller.getByRole('columnheader').first();
-      const position = (await firstCell.boundingBox()).x;
-      await scroller.focus();
-      await page.keyboard.press('ArrowRight');
-      await expect.poll(() => scroller.evaluate(node => node.scrollLeft)).toBeGreaterThan(0);
-      expect(Math.abs((await firstCell.boundingBox()).x - position)).toBeLessThan(2);
-      await scroller.evaluate(node => { node.scrollLeft = 0; });
+      // Every labelled value and its action fit on the phone without sideways scrolling.
+      await scroller.getByRole('button', { name: 'Opening', exact: true }).click();
+      const step = scroller.getByRole('row').filter({ hasText: 'Question' });
+      await expect(step.getByRole('button', { name: /Richttijd instellen/ })).toBeVisible();
+      expect(await scroller.evaluate(node => node.scrollWidth)).toEqual(await scroller.evaluate(node => node.clientWidth));
+      await scroller.getByRole('button', { name: 'Stations sorteren' }).click();
+      await scroller.getByRole('button', { name: 'Bereikt', exact: true }).click();
+      await expect(scroller.getByRole('columnheader', { name: 'Bereikt' })).toHaveAttribute('aria-sort','descending');
     }
 
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
@@ -253,7 +254,7 @@ function explainedReport() {
   return data;
 }
 
-test('report figures carry their definitions, steps summarise on hover and focus, and time is compared with the estimate', async ({academyPage: page, academyOrigin}) => {
+test('report figures carry their definitions, steps summarise on hover and focus, and time is compared with the estimate', async ({academyPage: page, academyOrigin, browserName}) => {
   const data = explainedReport();
   await page.route('**/api/elearning/expeditions/visual/responses*', route => route.fulfill({ json: data }));
   await page.goto(academyOrigin + '/expedities/visual/resultaten');
@@ -282,7 +283,8 @@ test('report figures carry their definitions, steps summarise on hover and focus
   await page.mouse.move(0, 0);
   await expect(summary).toBeHidden();
   await funnel.getByRole('button', { name: 'Question', exact: true }).focus();
-  await page.keyboard.press('Tab');
+  // WebKit on macOS uses Option+Tab to include buttons in the focus order.
+  await page.keyboard.press(browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab');
   await expect(explainer).toBeFocused();
   await expect(summary).toBeVisible();
   await page.keyboard.press('Escape');
@@ -293,6 +295,7 @@ test('report figures carry their definitions, steps summarise on hover and focus
   await expect(stations.filter({ hasText: 'Plan' }).locator('.el-chart-flag')).toHaveText('−6:40 min korter dan geschat');
   await expect(stations.filter({ hasText: 'Short sample' }).locator('.el-chart-flag')).toHaveCount(0);
 
+  await page.getByRole('tab', { name: 'Vragen' }).click();
   const easy = page.locator('#el-resp-blocks > [data-step]').filter({ hasText: 'Mostly answered well' });
   await expect(easy.locator('.academy-answer-mix-text')).toHaveText('80% goed beantwoord · 8/10');
   const segments = easy.locator('.academy-answer-bar rect');
@@ -300,7 +303,6 @@ test('report figures carry their definitions, steps summarise on hover and focus
   await expect(segments.first()).toHaveAttribute('class', 'is-correct');
   await expect(segments.first()).toHaveAttribute('width', '80');
   await expect(segments.nth(1)).toHaveAttribute('class', 'is-other tone-0');
-  await page.getByRole('tab', { name: 'Vragen' }).click();
   await expect(easy.getByRole('button', { name: 'Stap bekijken' })).toBeVisible();
   await expect(page.locator('#el-resp-blocks > [data-step] h2').first()).toHaveText('Often misunderstood');
 });

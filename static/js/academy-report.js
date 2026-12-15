@@ -110,7 +110,7 @@
     if (box.checked) activeGroups.add(box.value); else activeGroups.delete(box.value);
     // Several quick ticks become one request.
     clearTimeout(groupTimer);
-    groupTimer = setTimeout(loadResponses, 300);
+    groupTimer = setTimeout(loadResponses, 100);
   });
   function syncPeriod() {
     periodSelect.value = period.from || period.to ? 'custom' : period.days;
@@ -336,7 +336,7 @@
   });
   retry.addEventListener('click', loadResponses);
   window.Xped.reportGroups.init({
-    id: expeditionId, client: client, groupName: groupName, query: filterQuery, reload: loadResponses,
+    id: expeditionId, client: client, groupName: groupName, query: filterQuery, reload: loadResponses, showPart: renderPart,
     showMeeting: function (id) { meetingFilter = id; activeGroups.clear(); setSelect(kindSelect, ''); loadResponses(); },
   });
 
@@ -394,7 +394,7 @@
   }
   function formatDurationRange(low, high) {
     if (!Number.isFinite(low) || !Number.isFinite(high)) return '—';
-    return formatDuration(low) + ' – ' + formatDuration(high);
+    return (high < 3600 ? i18n.duration(low, 'clock') : formatDuration(low)) + ' – ' + formatDuration(high);
   }
   function formatPercent(value) {
     return i18n.percent(value);
@@ -478,8 +478,7 @@
     return value === 'default' ? uiText('report.ungrouped') : value;
   }
 
-  function renderFilterControls(cohorts, meta) {
-    cohortMeta = meta || {};
+  function renderFilterControls(cohorts) {
     var legend = groupField.querySelector('legend');
     groupField.replaceChildren(legend);
     new Set([...cohorts, ...activeGroups]).forEach(function (name) {
@@ -693,106 +692,238 @@
     return row;
   }
 
-  // A figure with its definition behind an info button, named in the catalogue's words and styled by the Academy.
+  // Keep the description in the accessibility tree. The bubble uses the same top layer
+  // as the other Academy tips so opening it never moves the figures below the button.
+  const element = window.Xped.dom.el;
+  let metricCount = 0;
+  let metricTip = null;
+  function closeMetricTip() {
+    if (!metricTip) return;
+    const { info, tip } = metricTip;
+    clearTimeout(metricTip.timer);
+    info.setAttribute('aria-expanded', 'false');
+    if (tip.hidePopover && tip.matches(':popover-open')) tip.hidePopover();
+    tip.hidden = true;
+    metricTip = null;
+  }
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') closeMetricTip(); });
+  document.addEventListener('pointerdown', event => {
+    if (metricTip && !metricTip.info.contains(event.target) && !metricTip.tip.contains(event.target)) closeMetricTip();
+  });
+  document.addEventListener('focusin', event => {
+    if (metricTip && metricTip.info !== event.target) closeMetricTip();
+  });
   function splitFigure(label, value, good, own, definition) {
-    return charts.figure(label, value, {
-      good: good, own: own, definition: definition, about: uiText('About {name}', { name: label }),
-      valueClass: 'academy-metric-value', definitionClass: 'academy-metric-definition', infoClass: 'academy-metric-info',
+    const item = charts.figure(label, value, { good, own, valueClass: 'academy-metric-value' });
+    if (!definition) return item;
+    const { info, tip } = metricHelp(label, definition, 'dd');
+    item.querySelector('dd').setAttribute('aria-describedby', tip.id);
+    item.querySelector('dt').append(' ', info);
+    item.append(tip);
+    return item;
+  }
+  function metricHelp(label, definition, tag) {
+    const info = element('button', 'academy-metric-info', 'i');
+    info.type = 'button';
+    info.setAttribute('aria-label', uiText('About {name}', { name: label }));
+    info.setAttribute('aria-expanded', 'false');
+    const tip = element(tag, 'academy-metric-definition academy-control-tip', definition);
+    tip.hidden = true;
+    tip.id = 'academy-report-help-' + (++metricCount);
+    tip.setAttribute('role', 'tooltip');
+    if ('showPopover' in tip) tip.popover = 'manual';
+    info.setAttribute('aria-controls', tip.id);
+    info.setAttribute('aria-describedby', tip.id);
+    function showTip() {
+      if (metricTip?.info === info) return clearTimeout(metricTip.timer);
+      closeMetricTip();
+      metricTip = { info, tip, pinned: false };
+      info.setAttribute('aria-expanded', 'true');
+      tip.hidden = false;
+      tip.showPopover?.();
+    }
+    function hideTip() {
+      if (metricTip?.info === info && !metricTip.pinned && !info.matches(':focus-visible')) metricTip.timer = setTimeout(closeMetricTip, 120);
+    }
+    info.addEventListener('pointerenter', event => { if (event.pointerType !== 'touch') showTip(); });
+    info.addEventListener('pointerleave', hideTip);
+    tip.addEventListener('pointerenter', showTip);
+    tip.addEventListener('pointerleave', hideTip);
+    info.addEventListener('focus', () => { if (info.matches(':focus-visible')) showTip(); });
+    info.addEventListener('click', () => {
+      if (metricTip?.info === info && metricTip.pinned) return closeMetricTip();
+      showTip();
+      metricTip.pinned = true;
     });
+    return { info, tip };
   }
 
   // A station's time is compared with its estimate only from this many timed sessions.
   var MIN_ESTIMATE_SAMPLE = 5;
 
-  // Time spent: course figures, then one bar per station that opens into its steps.
-  function renderTime(data, reportLang, courseLang) {
-    var summary = data.summary || {};
-    var active = summary.activeSeconds;
-    var title = document.createElement('h2');
+  // All bars at a given level share one scale, including the target markers.
+  function timeScale(rows, mode) {
+    return rows.reduce((max, row) => Math.max(max,
+      mode.self ? row.time?.median || 0 : 0,
+      mode.targets ? (row.estimatedMinutes || 0) * 60 : 0,
+      mode.live ? row.presentationSeconds || 0 : 0,
+    ), 1);
+  }
+  function timeTrack(value, max, target) {
+    const track = svgNode('svg', { viewBox: '0 0 100 16', preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+    track.append(svgNode('rect', { x: 0, y: 4, width: 100, height: 8, class: 'ac-time-track' }));
+    if (Number.isFinite(value)) track.append(svgNode('rect', { x: 0, y: 4, width: 100 * value / max, height: 8 }));
+    if (target) {
+      const x = 100 * target / max;
+      track.append(svgNode('line', { x1: x, x2: x, y1: 0, y2: 16, class: 'ac-time-marker' }));
+    }
+    return track;
+  }
+  function timeRow(row, title, scale, mode) {
+    const item = element('span', 'ac-duration-row');
+    item.append(element('span', 'ac-duration-title', title));
+    const series = element('span', 'ac-duration-series');
+    if (mode.self && row.time) {
+      const time = row.time;
+      const estimate = mode.targets ? Number(row.estimatedMinutes) || 0 : 0;
+      const line = element('span', 'ac-duration-line is-active');
+      const sample = time.count === 1 ? uiText('report.session') : uiText('report.sessions');
+      const detail = i18n.number(time.count) + ' ' + sample + (time.count > 1 ? ' · P75 ' + formatDuration(time.p75) : '');
+      line.append(element('span', 'ac-series-label', uiText('report.activeTime')),
+        timeTrack(time.median, scale, estimate * 60),
+        element('strong', '', formatDuration(time.median)),
+        element('span', 'ac-series-sample', detail));
+      if (estimate) {
+        line.append(element('span', 'ac-series-target', uiText('report.estimate') + ' ' + i18n.duration(estimate * 60)));
+        const difference = time.median - estimate * 60;
+        if (time.count >= MIN_ESTIMATE_SAMPLE && Math.abs(difference) > estimate * 30) {
+          const text = difference > 0 ? uiText('+{amount} longer than estimated', { amount: formatDuration(difference) })
+            : uiText('−{amount} shorter than estimated', { amount: formatDuration(-difference) });
+          const flag = element('span', 'el-chart-flag' + (difference < 0 ? ' is-under' : ''), text);
+          flag.title = uiText('Shown when the median differs from the estimate by more than half and at least {n} sessions have measured time.', { n: MIN_ESTIMATE_SAMPLE });
+          line.append(flag);
+        }
+      }
+      series.append(line);
+    }
+    if (mode.live && Number.isFinite(row.presentationSeconds)) {
+      const line = element('span', 'ac-duration-line is-room');
+      line.append(element('span', 'ac-series-label', uiText('report.roomTime')),
+        timeTrack(row.presentationSeconds, scale),
+        element('strong', '', formatDuration(row.presentationSeconds)),
+        element('span', 'ac-series-sample', uiText('report.countMeetings', { count: row.timedMeetings })));
+      series.append(line);
+    }
+    item.append(series);
+    return item;
+  }
+
+  function renderTime({ data, reportLang, courseLang, mode }) {
+    const summary = data.summary || {};
+    const active = mode.self && summary.activeSeconds;
+    const room = mode.live && Number.isFinite(summary.presentationSeconds);
+    const title = element('h2', '', uiText('Time spent'));
     title.id = 'el-resp-time-title';
-    title.setAttribute('translate', 'no');
-    title.textContent = uiText('Time spent');
     timeEl.hidden = !(data.funnel || []).length;
-    if (!active) {
-      timeEl.replaceChildren(title, emptyCard(uiText('report.noTimeTitle'), uiText('No measured time yet. Time is only measured for learners who chose to share.')));
+    if (!active && !room) {
+      const empty = mode.self ? uiText('No measured time yet. Time is only measured for learners who chose to share.') : uiText('report.roomEmpty');
+      timeEl.replaceChildren(title, emptyCard(uiText('report.noTimeTitle'), empty));
       return;
     }
-    var figures = document.createElement('dl');
-    figures.className = 'el-split-stats el-time-figures';
-    figures.append(
+    const figures = element('dl', 'el-split-stats el-time-figures');
+    if (active) figures.append(
       splitFigure(uiText('Median active time'), formatDuration(active.median), false, true, uiText('The middle active time per session, only for sessions with measured time. Active time counts while the page is open and the learner is using it, up to 15 minutes per visit.')),
       splitFigure(uiText('Middle half'), formatDurationRange(active.p25, active.p75), false, true, uiText('Half of the sessions with measured time fall between these two values (25th to 75th percentile).')),
       splitFigure(uiText('Sessions with measured time'), String(summary.timedSessions || active.count), false, true, uiText('Shared sessions whose active time was measured. This only happens after consent to time measurement.'))
     );
-    var stations = (data.stations || []).filter(function (station) { return station.time; });
-    var slowestStation = Math.max.apply(null, stations.map(function (station) { return station.time.median; }).concat(1));
-    var list = document.createElement('div');
-    list.className = 'el-time-stations';
-    stations.forEach(function (station) {
-      var estimate = Number(station.estimatedMinutes) || 0;
-      var difference = estimate > 0 ? station.time.median - estimate * 60 : 0;
-      var notable = estimate > 0 && station.time.count >= MIN_ESTIMATE_SAMPLE && Math.abs(difference) > estimate * 60 * 0.5;
-      var detail = 'P75 ' + formatDuration(station.time.p75) + (estimate ? ' · ' + uiText('estimated {n} min', { n: estimate }) : '');
-      var row = barRow(Model.getLocalized(station.moduleTitle, reportLang, courseLang), formatDuration(station.time.median),
-        detail, station.time.median, slowestStation, notable ? (difference > 0 ? 'is-over' : 'is-under') : '');
-      if (notable) {
-        var flag = document.createElement('span');
-        flag.className = 'el-chart-flag' + (difference < 0 ? ' is-under' : '');
-        flag.textContent = difference > 0 ? uiText('+{amount} longer than estimated', { amount: formatDuration(difference) }) : uiText('−{amount} shorter than estimated', { amount: formatDuration(-difference) });
-        flag.title = uiText('Shown when the median differs from the estimate by more than half and at least {n} sessions have measured time.', { n: MIN_ESTIMATE_SAMPLE });
-        row.querySelector('.el-chart-value').append(' ', flag);
-      }
-      var item = document.createElement('details');
-      item.className = 'el-time-station';
-      // Opt out of the shared disclosure enhancer, which would restyle this chart row as a panel.
-      item._appDisclosure = true;
-      var head = document.createElement('summary');
-      head.appendChild(row);
-      var steps = document.createElement('div');
-      steps.className = 'el-chart-rows el-time-steps';
-      var stationSteps = (data.funnel || []).filter(function (step) { return step.moduleId === station.moduleId && step.time; });
-      var slowestStep = Math.max.apply(null, stationSteps.map(function (step) { return step.time.median; }).concat(1));
-      stationSteps.forEach(function (step) {
-        steps.appendChild(barRow(Model.getLocalized(step.stepTitle, reportLang, courseLang), formatDuration(step.time.median),
-          'P75 ' + formatDuration(step.time.p75) + ' · ' + uiText('n {n}', { n: step.time.count }), step.time.median, slowestStep));
-      });
-      item.append(head, steps);
-      list.appendChild(item);
-    });
-    var distribution = document.createElement('figure');
-    distribution.className = 'academy-time-distribution';
-    var totals = stations.map(function (station) { return station.activeSecondsTotal || 0; });
-    var total = totals.reduce(function (sum, value) { return sum+value; },0);
-    var hasDistribution = totals.filter(function (seconds) { return seconds > 0; }).length > 1;
-    if (hasDistribution) {
-      var svg = svgNode('svg',{viewBox:'0 0 100 8',preserveAspectRatio:'none','aria-hidden':'true'});
-      var shares = document.createElement('table');
-      var shareCaption = shares.createCaption();
-      shareCaption.textContent = uiText('report.stationTimeShare');
-      var columns = shares.createTHead().insertRow();
-      [uiText('report.stationColumn'), uiText('report.timeShareColumn')].forEach(function (name) {
-        var heading = document.createElement('th');
-        heading.scope = 'col';
-        heading.textContent = name;
-        columns.append(heading);
-      });
-      var values = shares.createTBody();
-      var left = 0;
-      stations.forEach(function (station,i) {
-        var percent = 100*totals[i]/total;
-        var row = values.insertRow();
-        var stationName = document.createElement('th');
-        stationName.scope = 'row';
-        stationName.textContent = Model.getLocalized(station.moduleTitle, reportLang, courseLang);
-        row.append(stationName);
-        row.insertCell().textContent = formatPercent(percent);
-        svg.appendChild(svgNode('rect',{x:left,y:0,width:percent,height:8,class:'academy-time-segment tone-'+i%4}));
-        left += percent;
-      });
-      distribution.append(svg, shares);
+    if (room) {
+      const sample = summary.meetingCount ? uiText('report.recordedMeetings', { count: summary.timedMeetings, total: summary.meetingCount }) : String(summary.timedMeetings);
+      figures.append(splitFigure(uiText('report.roomTime'), formatDuration(summary.presentationSeconds), false, true, uiText('report.roomHelp')),
+        splitFigure(uiText('report.timedMeetings'), sample, false, true, uiText('report.roomHelp')));
     }
-    distribution.hidden = !hasDistribution;
-    timeEl.replaceChildren(title, figures, distribution, list, chartNote(uiText('n = {n} sessions with measured time. Active time counts only while the page is open and the learner is using it, up to 15 minutes per visit. Open a station for the time per step.', { n: summary.timedSessions || active.count })));
+    const legend = element('div', 'ac-time-legend');
+    if (active) legend.append(element('span', 'is-active', uiText('report.personalLabel')));
+    if (room) legend.append(element('span', 'is-room', uiText('report.roomLabel')));
+    if (active && active.count > 1) {
+      const help = metricHelp('P75', uiText('report.upperQuartile'), 'span');
+      const key = element('span', 'ac-time-explain', 'P75');
+      key.append(help.info, help.tip);
+      legend.append(key);
+    }
+    const measured = row => (active && row.time) || (room && Number.isFinite(row.presentationSeconds));
+    const stations = (data.stations || []).filter(measured);
+    const stationScale = timeScale(stations, mode);
+    const list = element('div', 'el-time-stations');
+    const opened = new Set(Array.from(timeEl.querySelectorAll('details[open]'), item => item.dataset.station));
+    const localize = value => Model.getLocalized(value, reportLang, courseLang);
+    stations.forEach(station => {
+      const row = timeRow(station, localize(station.moduleTitle), stationScale, mode);
+      const stationSteps = (data.funnel || []).filter(step => step.moduleId === station.moduleId && measured(step));
+      if (!stationSteps.length) {
+        const stationOnly = element('div', 'el-time-station');
+        stationOnly.append(row);
+        list.append(stationOnly);
+        return;
+      }
+      const item = element('details', 'el-time-station');
+      item.dataset.station = station.moduleId;
+      item.open = opened.has(station.moduleId);
+      item._appDisclosure = true;
+      const head = element('summary');
+      head.append(row);
+      const steps = element('div', 'el-time-steps');
+      const stepScale = timeScale(stationSteps, mode);
+      stationSteps.forEach(step => steps.append(timeRow(step, localize(step.stepTitle), stepScale, mode)));
+      item.append(head, steps);
+      list.append(item);
+    });
+    timeEl.replaceChildren(title, figures, legend, list);
+    if (room) timeEl.append(chartNote(uiText('report.roomHelp')));
+    if (active) appendTimeShares(stations, localize);
+    if (active) timeEl.append(chartNote(uiText('n = {n} sessions with measured time. Active time counts only while the page is open and the learner is using it, up to 15 minutes per visit. Open a station for the time per step.', { n: summary.timedSessions || active.count })));
+  }
+
+  function appendTimeShares(stations, localize) {
+    const timed = stations.filter(station => station.activeSecondsTotal > 0);
+    if (timed.length < 2) return;
+    const total = timed.reduce((sum, station) => sum + station.activeSecondsTotal, 0);
+    const distribution = element('figure', 'academy-time-distribution');
+    const caption = element('figcaption', '', uiText('report.stationTimeShare'));
+    caption.id = 'ac-station-shares';
+    const shares = element('table');
+    shares.setAttribute('aria-labelledby', caption.id);
+    const columns = shares.createTHead().insertRow();
+    [uiText('report.stationColumn'), uiText('report.timeShareColumn')].forEach(name => {
+      const heading = element('th', '', name);
+      heading.scope = 'col';
+      columns.append(heading);
+    });
+    const values = shares.createTBody();
+    // Above four stations, compare lengths per row instead of repeating swatch colors.
+    const strip = timed.length <= 4 && svgNode('svg', { viewBox: '0 0 100 8', preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+    let left = 0;
+    timed.forEach((station, index) => {
+      const percent = 100 * station.activeSecondsTotal / total;
+      const row = values.insertRow();
+      const name = element('th');
+      name.scope = 'row';
+      row.append(name);
+      const value = row.insertCell();
+      if (strip) {
+        const tone = 'academy-time-segment tone-' + index;
+        strip.append(svgNode('rect', { x: left, y: 0, width: percent, height: 8, class: tone }));
+        name.append(element('span', tone));
+        left += percent;
+      } else {
+        value.append(chartBar(percent, 'ac-share-track'));
+      }
+      name.append(localize(station.moduleTitle));
+      value.append(formatPercent(percent));
+    });
+    distribution.append(caption);
+    if (strip) distribution.append(strip);
+    distribution.append(shares);
+    timeEl.append(distribution);
   }
 
   var SVG_NS = 'http://www.w3.org/2000/svg';
@@ -805,7 +936,7 @@
     return i18n.date(new Date(isoDate + 'T00:00:00Z'), { day: 'numeric', month: 'short', timeZone: 'UTC' });
   }
 
-  // Weekly starts (neutral) with completions (mint) drawn over them, plus a table for screen readers.
+  // Draw starts and completions side by side so neither can obscure the other.
   function renderTrend(weekly) {
     var weeks = Array.isArray(weekly) ? weekly : [];
     trendEl.hidden = !weeks.length;
@@ -837,50 +968,62 @@
       trendEl.replaceChildren(title, week, bars, chartNote(uiText('report.trendOneWeek')));
       return;
     }
-    var legend = document.createElement('div');
-    legend.className = 'el-trend-legend';
+    const self = weeks.some(row => (row.ownPaceSessions ?? row.started) > 0) && lastAnalytics.mode.self;
+    const series = [['is-started', uiText('Started')]];
+    if (self) series.push(['is-completed', uiText('Completed')]);
+    const legend = element('div', 'el-trend-legend');
     legend.setAttribute('aria-hidden', 'true');
-    [['is-started', uiText('Started')], ['is-completed', uiText('Completed')]].forEach(function (entry) {
-      var key = document.createElement('span');
-      key.className = 'el-trend-key ' + entry[0];
-      key.textContent = entry[1];
-      legend.appendChild(key);
-    });
-    var started = weeks.reduce(function (sum, week) { return sum + week.started; }, 0);
-    var completed = weeks.reduce(function (sum, week) { return sum + week.completed; }, 0);
-    // Drawn at the card's real width so labels keep their size; redrawn on resize.
-    var width = Math.max(260, Math.round(trendEl.clientWidth - 40));
+    series.forEach(([tone, name]) => legend.append(element('span', 'el-trend-key ' + tone, name)));
+    const started = weeks.reduce((sum, week) => sum + week.started, 0);
+    const completed = weeks.reduce((sum, week) => sum + week.completed, 0);
+    const description = self
+      ? uiText('{weeks} weeks: {started} sessions started, {completed} completed.', { weeks: weeks.length, started, completed })
+      : uiText('report.liveWeeks', { weeks: weeks.length, started });
+    const width = Math.max(260, Math.round(trendEl.clientWidth - 40));
     trendWidth = width;
-    var plot = 132;
-    var slot = width / weeks.length;
-    var barWidth = Math.max(4, Math.min(28, slot * 0.58));
-    var most = Math.max.apply(null, weeks.map(function (week) { return week.started; }).concat(1));
-    var chart = svgNode('svg', { viewBox: '0 0 ' + width + ' 160', width: width, height: 160, class: 'el-trend-chart', role: 'img',
-      'aria-label': uiText('{weeks} weeks: {started} sessions started, {completed} completed.', { weeks: weeks.length, started: started, completed: completed }) });
-    chart.appendChild(svgNode('line', { x1: 0, x2: width, y1: plot + 0.5, y2: plot + 0.5, class: 'el-trend-axis' }));
-    var every = Math.ceil(weeks.length / Math.max(2, Math.floor(width / 84)));
-    weeks.forEach(function (week, index) {
-      var x = index * slot + (slot - barWidth) / 2;
-      var group = svgNode('g');
-      var hint = svgNode('title');
-      hint.textContent = uiText('Week of') + ' ' + weekLabel(week.week) + ': ' + week.started + ' · ' + week.completed;
-      group.appendChild(hint);
-      var startHeight = plot * week.started / most;
-      var doneHeight = plot * week.completed / most;
-      group.appendChild(svgNode('rect', { x: x, y: plot - startHeight, width: barWidth, height: startHeight, rx: 3, class: 'el-trend-started' }));
-      group.appendChild(svgNode('rect', { x: x, y: plot - doneHeight, width: barWidth, height: doneHeight, rx: 3, class: 'el-trend-completed' }));
+    const plot = 160;
+    const left = 38;
+    const slot = (width - left - 12) / weeks.length;
+    const barWidth = Math.min(24, slot * (self ? 0.32 : 0.62));
+    const max = Math.max(1, ...weeks.map(week => week.started));
+    const interval = Math.ceil(max / 4);
+    const most = Math.ceil(max / interval) * interval;
+    const chart = svgNode('svg', { viewBox: '0 0 ' + width + ' 192', width, height: 192, class: 'el-trend-chart', role: 'img', 'aria-label': description });
+    const height = count => (plot - 14) * count / most;
+    for (let count = 0; count <= most; count += interval) {
+      const y = plot - height(count);
+      const tick = svgNode('text', { x: left - 8, y: y + 4, 'text-anchor': 'end', class: 'el-trend-label' });
+      tick.textContent = i18n.number(count);
+      chart.append(tick, svgNode('line', { x1: left, x2: width, y1: y, y2: y, class: 'el-trend-axis' }));
+    }
+    const labelCount = Math.max(2, Math.floor((width - left) / 85));
+    const labelled = new Set(Array.from({ length: labelCount }, (_, index) => Math.round(index * (weeks.length - 1) / (labelCount - 1))));
+    weeks.forEach((week, index) => {
+      const x = left + (index + 0.5) * slot;
+      const group = svgNode('g');
+      const hint = svgNode('title');
+      hint.textContent = uiText('Week of') + ' ' + weekLabel(week.week) + ' · ' + uiText('Started') + ' ' + week.started;
+      if (self) hint.textContent += ' · ' + uiText('Completed') + ' ' + week.completed;
+      const gap = Math.min(2, .06 * slot);
+      group.append(hint, svgNode('rect', {
+        x: self ? x - barWidth - gap : x - barWidth / 2, y: plot - height(week.started), width: barWidth,
+        height: height(week.started), rx: 2, class: 'el-trend-started',
+      }));
+      if (self) group.append(svgNode('rect', {
+        x: x + gap, y: plot - height(week.completed), width: barWidth, height: height(week.completed), rx: 2, class: 'el-trend-completed',
+      }));
       if (week.revision) {
-        var marker = svgNode('line', {x1: x+barWidth/2, x2: x+barWidth/2, y1: 4, y2: plot, class:'academy-report-revision'});
-        var caption = svgNode('title');
+        const marker = svgNode('line', { x1: x, x2: x, y1: 4, y2: plot, class: 'academy-report-revision' });
+        const caption = svgNode('title');
         caption.textContent = 'v' + week.revision.revision + ' · ' + i18n.date(week.revision.at * 1000, { dateStyle: 'medium', timeZone: 'UTC' });
-        marker.appendChild(caption);
-        group.appendChild(marker);
+        marker.append(caption);
+        group.append(marker);
       }
-      chart.appendChild(group);
-      if (index % every === 0 || index === weeks.length - 1) {
-        var tick = svgNode('text', { x: x + barWidth / 2, y: 154, 'text-anchor': 'middle', class: 'el-trend-label' });
+      chart.append(group);
+      if (labelled.has(index)) {
+        const tick = svgNode('text', { x: Math.min(width - 22, x), y: 182, 'text-anchor': 'middle', class: 'el-trend-label' });
         tick.textContent = weekLabel(week.week);
-        chart.appendChild(tick);
+        chart.append(tick);
       }
     });
     var table = document.createElement('table');
@@ -888,7 +1031,7 @@
     var caption = document.createElement('caption');
     caption.textContent = uiText('Weekly activity');
     var headRow = table.createTHead().insertRow();
-    [uiText('Week of'), uiText('Started'), uiText('Completed'), uiText('report.publicVersion')].forEach(function (text) {
+    [uiText('Week of'), ...series.map(entry => entry[1]), uiText('report.publicVersion')].forEach(function (text) {
       var cell = document.createElement('th');
       cell.scope = 'col';
       cell.textContent = text;
@@ -897,7 +1040,7 @@
     var body = table.createTBody();
     weeks.forEach(function (week) {
       var row = body.insertRow();
-      [weekLabel(week.week), week.started, week.completed, week.revision ? 'v' + week.revision.revision : '—'].forEach(function (value) { row.insertCell().textContent = String(value); });
+      [weekLabel(week.week), week.started, ...(self ? [week.completed] : []), week.revision ? 'v' + week.revision.revision : '—'].forEach(function (value) { row.insertCell().textContent = String(value); });
     });
     table.prepend(caption);
     var details = document.createElement('details');
@@ -907,16 +1050,22 @@
     details.append(hint,table);
     var figure = document.createElement('figure');
     var captionNode = document.createElement('figcaption');
-    captionNode.textContent = uiText('{weeks} weeks: {started} sessions started, {completed} completed.', {weeks: weeks.length, started: started, completed: completed});
+    captionNode.textContent = description;
     figure.append(chart,captionNode);
+    details.open = !!trendEl.querySelector('details[open]');
     trendEl.replaceChildren(title, legend, figure, details, chartNote(uiText('Sessions by the week they started (Monday to Sunday).')));
   }
 
   var trendWidth = 0;
   if (window.ResizeObserver) {
+    let redraw;
     new window.ResizeObserver(function () {
-      if (!lastAnalytics || trendEl.hidden) return;
-      if (Math.abs(Math.round(trendEl.clientWidth - 40) - trendWidth) > 8) renderTrend(lastAnalytics.data.weekly);
+      // A height change from the newly scaled chart must not retrigger this resize in the same frame.
+      cancelAnimationFrame(redraw);
+      redraw = requestAnimationFrame(() => {
+        if (!lastAnalytics || trendEl.hidden || !trendEl.clientWidth || lastAnalytics.data.weekly?.length < 2) return;
+        if (Math.abs(Math.round(trendEl.clientWidth - 40) - trendWidth) > 8) renderTrend(lastAnalytics.data.weekly);
+      });
     }).observe(trendEl);
   }
 
@@ -997,7 +1146,7 @@
 
   // Completion as two shares of one bar, with the supporting figures beneath.
   var lastAnalytics = null;
-  function renderSummary(summary) {
+  function renderSummary(summary, mode) {
     // Completion is about people who follow the course on their own; a live meeting has answers instead.
     var live = Number(summary.liveSessions) || 0;
     var everyone = Number(summary.totalSessions) || 0;
@@ -1021,7 +1170,10 @@
       tiles.append(splitFigure(uiText('report.inMeetings'), String(live), false, false, uiText('report.inMeetingsHelp')),
         splitFigure(uiText('report.answered'), formatPercent(100 * (Number(summary.answeredSessions) || 0) / everyone), false, false, uiText('report.answeredHelp')));
     }
-    if (total || !live) {
+    if (mode.live && Number.isFinite(summary.presentationSeconds)) {
+      tiles.append(splitFigure(uiText('report.roomTime'), formatDuration(summary.presentationSeconds), false, true, uiText('report.roomHelp')));
+    }
+    if (mode.self) {
       var done = splitFigure(uiText('Completed'), total ? formatPercent(rate) : '—', false, false, uiText('overview.metric.completionHelp'));
       var of = document.createElement('dd');
       of.className = 'ac-tile-of';
@@ -1092,6 +1244,307 @@
     loadResponses();
   }
 
+  function timeMode(data, query) {
+    const summary = data.summary || {};
+    const delivery = data.expedition.deliveryMode;
+    const kind = query.get('kind');
+    const meeting = query.has('meeting') || kind === 'live';
+    // An expedition can change mode after earlier sessions were recorded.
+    const hasSelf = summary.totalSessions > (summary.liveSessions || 0) || !!summary.activeSeconds;
+    const hasLive = summary.liveSessions > 0 || summary.timedMeetings > 0;
+    const self = !meeting && (kind === 'self' || hasSelf || (!hasLive && delivery !== 'presentation'));
+    const live = meeting || (kind !== 'self' && (hasLive || delivery === 'presentation' && !hasSelf));
+    return { self, live, targets: self && delivery !== 'presentation' };
+  }
+
+  async function updateEstimate(row, minutes) {
+    const view = lastAnalytics;
+    const path = '/api/academy/courses/' + encodeURIComponent(expeditionId) + '/stations/' + encodeURIComponent(row.moduleId);
+    const step = row.stepId ? '/steps/' + encodeURIComponent(row.stepId) : '';
+    const response = await client.authFetch(path + step + '/estimate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ estimatedMinutes: minutes, previousMinutes: row.estimatedMinutes ?? null }),
+    });
+    const body = await readJson(response);
+    if (!response.ok || !body || body.estimatedMinutes !== minutes) throw new Error(serverError(body, uiText('report.estimateFailed')));
+    if (lastAnalytics !== view) return;
+    row.estimatedMinutes = minutes;
+    const station = view.data.expedition.modules.find(mod => mod.id === row.moduleId);
+    const source = row.stepId ? station?.steps.find(item => item.id === row.stepId) : station;
+    if (source) source.estimatedMinutes = minutes;
+    renderTime(view);
+    platformUx.toast(uiText('report.estimateSaved'), { type: 'success' });
+  }
+
+  // Question cards and per-step charts are the bulk of a large report. Only materialize
+  // them for the selected tab or drawer, once per response. No extra reads on tab changes.
+  function renderPart(tab) {
+    closeMetricTip();
+    const view = lastAnalytics;
+    if (!view || view.ready.has(tab)) return;
+    if (tab === 'progress') {
+      renderTime(view);
+      renderReach(view);
+      window.Xped.reportDetails.renderProgress();
+    } else if (tab === 'questions') {
+      renderQuestions(view);
+      window.Xped.reportDetails.decorateQuestions();
+      window.Xped.reportGroups.questions();
+    }
+    view.ready.add(tab);
+  }
+
+  function renderReach({ data, reportLang, courseLang, mode }) {
+    const s = data.summary || {};
+    // Reach per step, grouped by station
+    funnelEl.textContent = '';
+    var maxReached = Math.max(1, s.totalSessions || 1);
+    var stationGroup = null;
+    var stationId = null;
+    var drops = (data.funnel || []).map(function (row) { return row.lostFromPrevious || 0; });
+    var largestDrop = Math.max.apply(null, drops.concat(0));
+    const measuredStations = (data.stations || []).filter(station => Number.isFinite(station.reached));
+    if (measuredStations.length > 1 && s.totalSessions > 0) {
+      const route = measuredStations.map(station => ({
+        title:Model.getLocalized(station.moduleTitle,reportLang,courseLang),
+        reached:station.reached / s.totalSessions,
+      }));
+      const label = uiText('report.stationReach') + ' · ' +
+        route.map(station => station.title + ' ' + formatPercent(100 * station.reached)).join(', ');
+      funnelEl.appendChild(window.XpedAcademyControls.routeStrip(route,{size:'regular',label}));
+    }
+    (data.funnel || []).forEach(function (row, index) {
+      if (!stationGroup || row.moduleId !== stationId) {
+        stationId = row.moduleId;
+        stationGroup = document.createElement('div');
+        stationGroup.className = 'el-chart-group';
+        var stationTitle = document.createElement('h3');
+        stationTitle.className = 'el-chart-group-title';
+        stationTitle.setAttribute('translate', 'no');
+        stationTitle.textContent = Model.getLocalized(row.moduleTitle, reportLang, courseLang);
+        stationGroup.appendChild(stationTitle);
+        funnelEl.appendChild(stationGroup);
+      }
+      var pct = (row.reached / maxReached) * 100;
+      var reachRow = chartRow(Model.getLocalized(row.stepTitle, reportLang, courseLang), row.reached, pct);
+      if (drops[index]) {
+        var previous = row.previousReached;
+        var drop = document.createElement('span');
+        drop.className = 'el-chart-drop' + (drops[index] === largestDrop ? ' is-largest' : '');
+        drop.title = uiText('Drop-off from the previous step');
+        drop.textContent = '−' + drops[index] + ' (−' + formatPercent(100 * drops[index] / previous) + ')';
+        reachRow.querySelector('.el-chart-value').append(' ', drop);
+      }
+      var stepLink = document.createElement('button');
+      stepLink.className = 'academy-report-step';
+      stepLink.textContent = Model.getLocalized(row.stepTitle, reportLang, courseLang);
+      stepLink.addEventListener('click', function () { window.Xped.reportDetails.openStep(row.stepId); });
+      var stepSummary = document.createElement('span');
+      stepSummary.className = 'academy-step-summary';
+      stepSummary.id = 'academy-step-summary-' + index;
+      stepSummary.setAttribute('role', 'tooltip');
+      stepSummary.setAttribute('translate', 'no');
+      stepSummary.textContent = !mode.self ? uiText('report.roomStep', {
+        reached: row.reached, time: formatDuration(row.presentationSeconds),
+      }) : uiText('Reached {reached} · continued {continued} · median active time {time}', {
+        reached: row.reached,
+        continued: row.continued === undefined || row.continued === null ? '—' : row.continued,
+        time: row.time ? formatDuration(row.time.median) : uiText('not measured'),
+      });
+      stepLink.setAttribute('aria-describedby', stepSummary.id);
+      stepLink.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') stepSummary.classList.add('is-dismissed');
+      });
+      ['blur', 'mouseleave'].forEach(function (type) {
+        stepLink.addEventListener(type, function () { stepSummary.classList.remove('is-dismissed'); });
+      });
+      reachRow.querySelector('.el-chart-label').replaceChildren(stepLink, stepSummary);
+      stationGroup.appendChild(reachRow);
+    });
+    if (funnelEl.childElementCount) {
+      let caption = uiText('report.countPeople', { count: s.totalSessions || 0 });
+      if (drops.length > 1) caption += ' · ' + uiText('report.stepDropMeaning');
+      if (largestDrop) {
+        const steps = data.funnel.filter((row, i) => drops[i] === largestDrop)
+          .map(row => Model.getLocalized(row.stepTitle,reportLang,courseLang));
+        caption += ' · ' + uiText('report.worstDrop') + steps.join(', ') + ' (−' + largestDrop + ')';
+      }
+      funnelEl.appendChild(chartNote(caption));
+    }
+
+    document.getElementById('el-resp-funnel-card').hidden = !funnelEl.childElementCount;
+  }
+
+  function renderQuestions({ data, reportLang, courseLang }) {
+    // Question charts (UX-116, UX-117, UX-120)
+    blocksEl.textContent = '';
+    var statsMap = data.blockStats || {};
+    var cardOrder = 0;
+    (data.expedition.modules || []).forEach(function (mod, mIdx) {
+      (mod.steps || []).forEach(function (step, sIdx) {
+        (step.blocks || []).forEach(function (blk) {
+          var agg = statsMap[blk.id];
+          if (!agg) return;
+          var name = activityName(blk.type);
+          var position = uiText('report.position', { station: mIdx + 1, step: sIdx + 1 });
+          var card = document.createElement('article');
+          card.className = 'el-exp-card';
+          card.dataset.order = String(cardOrder++);
+          card.dataset.step = step.id;
+          card.dataset.block = blk.id;
+          var h = document.createElement('h2');
+          h.setAttribute('translate', 'no');
+          var authoredTitle = Model.getLocalized(blk.data.question || blk.data.statement || blk.data.prompt || blk.data.title, reportLang, courseLang);
+          h.textContent = authoredTitle || name + ' · ' + position;
+          // The statement is clamped to two lines; the full text stays readable on hover and to assistive technology.
+          if (authoredTitle) h.title = authoredTitle;
+          card.appendChild(h);
+          var sub = chartNote(uiText('report.countPeople', { count: agg.count }) + (authoredTitle ? ' · ' + name + ' · ' + position : ''));
+          sub.setAttribute('translate', 'no');
+          if (agg.average !== undefined && agg.average !== null) {
+            var avg = document.createElement('strong');
+            avg.textContent = uiText('report.averageScore', { score: i18n.number(agg.average, { maximumFractionDigits: 1 }) });
+            card.appendChild(avg);
+          }
+          if (blk.type === 'balance_scale' && (agg.avgLoad !== null || agg.avgResource !== null)) {
+            var balRow = document.createElement('div');
+            balRow.className = 'el-summary-balance-grid';
+            var lc = document.createElement('div');
+            lc.className = 'el-summary-balance-col';
+            var lt = document.createElement('strong');
+            lt.textContent = uiText('report.averageLoad', { value: agg.avgLoad !== null ? i18n.number(agg.avgLoad, { maximumFractionDigits: 1 }) : '—' });
+            lc.appendChild(lt);
+            var rc = document.createElement('div');
+            rc.className = 'el-summary-balance-col';
+            var rt = document.createElement('strong');
+            rt.textContent = uiText('report.averageResource', { value: agg.avgResource !== null ? i18n.number(agg.avgResource, { maximumFractionDigits: 1 }) : '—' });
+            rc.appendChild(rt);
+            balRow.appendChild(lc);
+            balRow.appendChild(rc);
+            card.appendChild(balRow);
+          }
+          // Removing an item can make the side totals unknown. Other scores still stand.
+          if (blk.type === 'balance_scale') {
+            ['load', 'resource'].forEach(function (side) {
+              // How many people gave each factor a score, and their average score from 1 to 5.
+              var chosen = (blk.data.factors || []).filter(function (factor) {
+                return (factor.category === 'resource') === (side === 'resource') && agg.factors && agg.factors[factor.id];
+              }).sort(function (a, b) {
+                return agg.factors[b.id].people - agg.factors[a.id].people || (agg.factors[b.id].total || 0) - (agg.factors[a.id].total || 0);
+              });
+              if (!chosen.length) return;
+              var sideName = document.createElement('h3');
+              sideName.setAttribute('translate', 'no');
+              sideName.textContent = Model.getLocalized(blk.data[side + 'Label'], reportLang, courseLang) || Model.ui(reportLang, side);
+              var factorRows = document.createElement('div');
+              factorRows.className = 'el-chart-rows';
+              chosen.forEach(function (factor) {
+                var entry = agg.factors[factor.id];
+                var row = chartRow(Model.getLocalized(factor.label, reportLang, courseLang), entry.people, Math.round(entry.people / Math.max(1, agg.count) * 100));
+                if (typeof entry.total === 'number') {
+                  var score = document.createElement('span');
+                  score.className = 'el-chart-score';
+                  score.textContent = uiText('report.averageScore', { score: i18n.number(entry.total / entry.people, { maximumFractionDigits: 1 }) });
+                  row.querySelector('.el-chart-value').append(' · ', score);
+                }
+                factorRows.appendChild(row);
+              });
+              card.append(sideName, factorRows);
+            });
+            if (agg.ownFactors) card.appendChild(chartNote(uiText('report.ownFactors', { count: agg.ownFactors })));
+          }
+          if (agg.counts) {
+            var isMulti = (blk.type === 'mcq' || blk.type === 'image_choice') && !!(blk.settings && blk.settings.allowMultiple);
+            var denom = isMulti
+              ? Math.max(1, agg.count || 1)
+              : (Object.keys(agg.counts).reduce(function (acc, k) { return acc + (agg.counts[k] || 0); }, 0) || 1);
+            if (isMulti) {
+              var mNote = document.createElement('p');
+              mNote.className = 'el-exp-meta';
+              mNote.textContent = uiText('report.multipleShare', { count: Number(agg.count) || 0 });
+              card.appendChild(mNote);
+            }
+            var choices = (blk.data.options || []).map(function (option) { return option.id; });
+            var keys = Array.from(new Set(choices.concat(Object.keys(agg.counts))));
+            var rows = document.createElement('div');
+            rows.className = 'el-chart-rows';
+            var rightKeys = {};
+            keys.forEach(function (k) {
+              var cnt = agg.counts[k] || 0;
+              var pct = Math.min(100, Math.round((cnt / denom) * 100));
+              var opt = (blk.data.options || []).find(function (o) { return o.id === k; });
+              var isRight = (blk.type === 'myth_fact' && k === (blk.data.correctAnswer || 'myth')) || !!(opt && opt.isCorrect && blk.data.graded !== false);
+              var name = opt ? Model.getLocalized(opt.label, reportLang, courseLang) : (k === 'myth' || k === 'fact' ? Model.ui(reportLang, k) : k);
+              rightKeys[k] = isRight;
+              var row = chartRow(name, cnt, pct, isRight);
+              if (isRight && window.XpedElearningIcons) {
+                var chkIco = window.XpedElearningIcons.icon('check', 14);
+                chkIco.classList.add('el-resp-check-ico');
+                chkIco.setAttribute('aria-hidden', 'true');
+                row.querySelector('.el-chart-label').appendChild(chkIco);
+              }
+              rows.appendChild(row);
+            });
+            card.appendChild(rows);
+            if (agg.gradedAnswers) {
+              card.dataset.correct = String(agg.correctAnswers / agg.gradedAnswers);
+              var correctText = uiText('{pct} answered correctly', {pct: formatPercent(100 * agg.correctAnswers / agg.gradedAnswers)}) + ' · ' + agg.correctAnswers + '/' + agg.gradedAnswers;
+              if (isMulti) card.appendChild(chartNote(correctText));
+              else card.insertBefore(answerMix(keys, agg.counts, rightKeys, correctText), h.nextSibling);
+            }
+          }
+          (agg.questions ? blk.data.questions : []).forEach(function (question) {
+            var counts = agg.questions[question.id] || {};
+            // A choice that was taken out stays visible for whoever picked it before.
+            var offered = blk.data.options.filter(function (option) {
+              return option.question === question.id && (!option.retired || counts[option.id]);
+            });
+            var rows = document.createElement('div');
+            rows.className = 'el-chart-rows';
+            offered.forEach(function (option) {
+              var chosen = counts[option.id] || 0;
+              rows.appendChild(chartRow(Model.getLocalized(option.label, reportLang, courseLang), chosen,
+                Math.round(chosen / Math.max(1, agg.count) * 100)));
+            });
+            var heading = document.createElement('h3');
+            heading.setAttribute('translate', 'no');
+            heading.textContent = Model.getLocalized(question.label, reportLang, courseLang);
+            card.append(heading, rows);
+          });
+          if (Array.isArray(agg.words) && agg.words.length) {
+            var tags = document.createElement('div');
+            tags.className = 'xped-word-tags';
+            agg.words.slice(0, 15).forEach(function (w) {
+              var ch = document.createElement('span');
+              ch.className = 'xped-word-chip';
+              ch.setAttribute('translate', 'no');
+              var label = document.createElement('span');
+              label.textContent = uiText('report.wordMentions', w);
+              ch.appendChild(label);
+              tags.appendChild(ch);
+            });
+            card.appendChild(tags);
+          }
+          if (Array.isArray(agg.samples) && agg.samples.length) {
+            // UX-117: Explicit count + Show all toggle instead of silent slice(0, 8)
+            card.appendChild(charts.excerpts(agg.samples, agg.sampleTotal === undefined ? agg.samples.length : agg.sampleTotal, {
+              summary: function (shown, count, partial) {
+                return partial ? uiText('report.excerptsShownPartial', { shown: shown, count: count }) : uiText('report.excerptsShown', { shown: shown, count: count });
+              },
+              more: function (count) { return uiText('report.showExcerpts', { count: count }); },
+              fewer: uiText('Show fewer'),
+            }));
+          }
+          card.appendChild(sub);
+          blocksEl.appendChild(card);
+        });
+      });
+    });
+    renderOrderControl();
+    applyQuestionOrder();
+  }
+
   async function loadResponses() {
     var sequence = ++requestId;
     clearTimeout(groupTimer);
@@ -1149,7 +1602,7 @@
       label.textContent = courseTitle || uiText('report.title');
       document.title = courseTitle ? uiText('report.title') + ' · ' + courseTitle + ' · xPED Academy' : pageTitle;
       document.dispatchEvent(new CustomEvent('academy:course-title',{detail:courseTitle}));
-      renderFilterControls(data.cohorts || [], data.cohortMeta || {});
+      cohortMeta = data.cohortMeta || {};
       status.textContent = uiText('report.filteredResults');
       // Said to screen readers; the figures below already show it.
       status.classList.add('is-quiet');
@@ -1158,280 +1611,21 @@
       report.hidden = false;
       settle();
 
-      var s = data.summary || {};
-      renderSummary(s);
+      closeMetricTip();
+      const mode = timeMode(data, qs);
+      lastAnalytics = { data, reportLang, courseLang, mode, ready: new Set() };
+      window.Xped.reportDetails.setData(data, {
+        mode,
+        onUpdateEstimate: updateEstimate,
+        ensureQuestions: () => renderPart('questions'),
+      });
+      [timeEl, funnelEl, orderEl, blocksEl].forEach(panel => panel.replaceChildren());
+      renderSummary(data.summary || {}, mode);
       renderGroupComparison(data.cohortSummary || []);
       window.Xped.reportGroups.render(data);
-      lastAnalytics = { data: data, reportLang: reportLang, courseLang: courseLang };
-      renderTime(data, reportLang, courseLang);
+      renderFilterControls(data.cohorts || []);
       renderTrend(data.weekly);
-
-      // Reach per step, grouped by station
-      funnelEl.textContent = '';
-      var maxReached = Math.max(1, s.totalSessions || 1);
-      var stationGroup = null;
-      var stationId = null;
-      var drops = (data.funnel || []).map(function (row) { return row.lostFromPrevious || 0; });
-      var largestDrop = Math.max.apply(null, drops.concat(0));
-      const measuredStations = (data.stations || []).filter(station => Number.isFinite(station.reached));
-      if (measuredStations.length > 1 && s.totalSessions > 0) {
-        const route = measuredStations.map(station => ({
-          title:Model.getLocalized(station.moduleTitle,reportLang,courseLang),
-          reached:station.reached / s.totalSessions,
-        }));
-        const label = uiText('report.stationReach') + ' · ' +
-          route.map(station => station.title + ' ' + formatPercent(100 * station.reached)).join(', ');
-        funnelEl.appendChild(window.XpedAcademyControls.routeStrip(route,{size:'regular',label}));
-      }
-      (data.funnel || []).forEach(function (row, index) {
-        if (!stationGroup || row.moduleId !== stationId) {
-          stationId = row.moduleId;
-          stationGroup = document.createElement('div');
-          stationGroup.className = 'el-chart-group';
-          var stationTitle = document.createElement('h3');
-          stationTitle.className = 'el-chart-group-title';
-          stationTitle.setAttribute('translate', 'no');
-          stationTitle.textContent = Model.getLocalized(row.moduleTitle, reportLang, courseLang);
-          stationGroup.appendChild(stationTitle);
-          funnelEl.appendChild(stationGroup);
-        }
-        var pct = (row.reached / maxReached) * 100;
-        var reachRow = chartRow(Model.getLocalized(row.stepTitle, reportLang, courseLang), row.reached, pct);
-        if (drops[index]) {
-          var previous = row.previousReached;
-          var drop = document.createElement('span');
-          drop.className = 'el-chart-drop' + (drops[index] === largestDrop ? ' is-largest' : '');
-          drop.title = uiText('Drop-off from the previous step');
-          drop.textContent = '−' + drops[index] + ' (−' + formatPercent(100 * drops[index] / previous) + ')';
-          reachRow.querySelector('.el-chart-value').append(' ', drop);
-        }
-        var stepLink = document.createElement('button');
-        stepLink.className = 'academy-report-step';
-        stepLink.textContent = Model.getLocalized(row.stepTitle, reportLang, courseLang);
-        stepLink.addEventListener('click', function () { window.Xped.reportDetails.openStep(row.stepId); });
-        var stepSummary = document.createElement('span');
-        stepSummary.className = 'academy-step-summary';
-        stepSummary.id = 'academy-step-summary-' + index;
-        stepSummary.setAttribute('role', 'tooltip');
-        stepSummary.setAttribute('translate', 'no');
-        stepSummary.textContent = uiText('Reached {reached} · continued {continued} · median active time {time}', {
-          reached: row.reached,
-          continued: row.continued === undefined || row.continued === null ? '—' : row.continued,
-          time: row.time ? formatDuration(row.time.median) : uiText('not measured'),
-        });
-        stepLink.setAttribute('aria-describedby', stepSummary.id);
-        stepLink.addEventListener('keydown', function (event) {
-          if (event.key === 'Escape') stepSummary.classList.add('is-dismissed');
-        });
-        ['blur', 'mouseleave'].forEach(function (type) {
-          stepLink.addEventListener(type, function () { stepSummary.classList.remove('is-dismissed'); });
-        });
-        reachRow.querySelector('.el-chart-label').replaceChildren(stepLink, stepSummary);
-        stationGroup.appendChild(reachRow);
-      });
-      if (funnelEl.childElementCount) {
-        let caption = uiText('report.countPeople', { count: s.totalSessions || 0 });
-        if (drops.length > 1) caption += ' · ' + uiText('report.stepDropMeaning');
-        if (largestDrop) {
-          const steps = data.funnel.filter((row, i) => drops[i] === largestDrop)
-            .map(row => Model.getLocalized(row.stepTitle,reportLang,courseLang));
-          caption += ' · ' + uiText('report.worstDrop') + steps.join(', ') + ' (−' + largestDrop + ')';
-        }
-        funnelEl.appendChild(chartNote(caption));
-      }
-
-      document.getElementById('el-resp-funnel-card').hidden = !funnelEl.childElementCount;
-
-      // Question charts (UX-116, UX-117, UX-120)
-      blocksEl.textContent = '';
-      var statsMap = data.blockStats || {};
-      var cardOrder = 0;
-      (data.expedition.modules || []).forEach(function (mod, mIdx) {
-        (mod.steps || []).forEach(function (step, sIdx) {
-          (step.blocks || []).forEach(function (blk) {
-            var agg = statsMap[blk.id];
-            if (!agg) return;
-            var name = activityName(blk.type);
-            var position = uiText('report.position', { station: mIdx + 1, step: sIdx + 1 });
-            var card = document.createElement('article');
-            card.className = 'el-exp-card';
-            card.dataset.order = String(cardOrder++);
-            card.dataset.step = step.id;
-            card.dataset.block = blk.id;
-            var h = document.createElement('h2');
-            h.setAttribute('translate', 'no');
-            var authoredTitle = Model.getLocalized(blk.data.question || blk.data.statement || blk.data.prompt || blk.data.title, reportLang, courseLang);
-            h.textContent = authoredTitle || name + ' · ' + position;
-            // The statement is clamped to two lines; the full text stays readable on hover and to assistive technology.
-            if (authoredTitle) h.title = authoredTitle;
-            card.appendChild(h);
-            var sub = chartNote(uiText('report.countPeople', { count: agg.count }) + (authoredTitle ? ' · ' + name + ' · ' + position : ''));
-            sub.setAttribute('translate', 'no');
-            if (agg.average !== undefined && agg.average !== null) {
-              var avg = document.createElement('strong');
-              avg.textContent = uiText('report.averageScore', { score: i18n.number(agg.average, { maximumFractionDigits: 1 }) });
-              card.appendChild(avg);
-            }
-            if (blk.type === 'balance_scale' && (agg.avgLoad !== null || agg.avgResource !== null)) {
-              var balRow = document.createElement('div');
-              balRow.className = 'el-summary-balance-grid';
-              var lc = document.createElement('div');
-              lc.className = 'el-summary-balance-col';
-              var lt = document.createElement('strong');
-              lt.textContent = uiText('report.averageLoad', { value: agg.avgLoad !== null ? i18n.number(agg.avgLoad, { maximumFractionDigits: 1 }) : '—' });
-              lc.appendChild(lt);
-              var rc = document.createElement('div');
-              rc.className = 'el-summary-balance-col';
-              var rt = document.createElement('strong');
-              rt.textContent = uiText('report.averageResource', { value: agg.avgResource !== null ? i18n.number(agg.avgResource, { maximumFractionDigits: 1 }) : '—' });
-              rc.appendChild(rt);
-              balRow.appendChild(lc);
-              balRow.appendChild(rc);
-              card.appendChild(balRow);
-            }
-            // Removing an item can make the side totals unknown. Other scores still stand.
-            if (blk.type === 'balance_scale') {
-              ['load', 'resource'].forEach(function (side) {
-                // How many people gave each factor a score, and their average score from 1 to 5.
-                var chosen = (blk.data.factors || []).filter(function (factor) {
-                  return (factor.category === 'resource') === (side === 'resource') && agg.factors && agg.factors[factor.id];
-                }).sort(function (a, b) {
-                  return agg.factors[b.id].people - agg.factors[a.id].people || (agg.factors[b.id].total || 0) - (agg.factors[a.id].total || 0);
-                });
-                if (!chosen.length) return;
-                var sideName = document.createElement('h3');
-                sideName.setAttribute('translate', 'no');
-                sideName.textContent = Model.getLocalized(blk.data[side + 'Label'], reportLang, courseLang) || Model.ui(reportLang, side);
-                var factorRows = document.createElement('div');
-                factorRows.className = 'el-chart-rows';
-                chosen.forEach(function (factor) {
-                  var entry = agg.factors[factor.id];
-                  var row = chartRow(Model.getLocalized(factor.label, reportLang, courseLang), entry.people, Math.round(entry.people / Math.max(1, agg.count) * 100));
-                  if (typeof entry.total === 'number') {
-                    var score = document.createElement('span');
-                    score.className = 'el-chart-score';
-                    score.textContent = uiText('report.averageScore', { score: i18n.number(entry.total / entry.people, { maximumFractionDigits: 1 }) });
-                    row.querySelector('.el-chart-value').append(' · ', score);
-                  }
-                  factorRows.appendChild(row);
-                });
-                card.append(sideName, factorRows);
-              });
-              if (agg.ownFactors) card.appendChild(chartNote(uiText('report.ownFactors', { count: agg.ownFactors })));
-            }
-            if (agg.counts) {
-              var isMulti = (blk.type === 'mcq' || blk.type === 'image_choice') && !!(blk.settings && blk.settings.allowMultiple);
-              var denom = isMulti
-                ? Math.max(1, agg.count || 1)
-                : (Object.keys(agg.counts).reduce(function (acc, k) { return acc + (agg.counts[k] || 0); }, 0) || 1);
-              if (isMulti) {
-                var mNote = document.createElement('p');
-                mNote.className = 'el-exp-meta';
-                mNote.textContent = uiText('report.multipleShare', { count: Number(agg.count) || 0 });
-                card.appendChild(mNote);
-              }
-              var choices = (blk.data.options || []).map(function (option) { return option.id; });
-              var keys = Array.from(new Set(choices.concat(Object.keys(agg.counts))));
-              var rows = document.createElement('div');
-              rows.className = 'el-chart-rows';
-              var rightKeys = {};
-              keys.forEach(function (k) {
-                var cnt = agg.counts[k] || 0;
-                var pct = Math.min(100, Math.round((cnt / denom) * 100));
-                var opt = (blk.data.options || []).find(function (o) { return o.id === k; });
-                var isRight = (blk.type === 'myth_fact' && k === (blk.data.correctAnswer || 'myth')) || !!(opt && opt.isCorrect && blk.data.graded !== false);
-                var name = opt ? Model.getLocalized(opt.label, reportLang, courseLang) : (k === 'myth' || k === 'fact' ? Model.ui(reportLang, k) : k);
-                rightKeys[k] = isRight;
-                var row = chartRow(name, cnt, pct, isRight);
-                if (isRight && window.XpedElearningIcons) {
-                  var chkIco = window.XpedElearningIcons.icon('check', 14);
-                  chkIco.classList.add('el-resp-check-ico');
-                  chkIco.setAttribute('aria-hidden', 'true');
-                  row.querySelector('.el-chart-label').appendChild(chkIco);
-                }
-                rows.appendChild(row);
-              });
-              card.appendChild(rows);
-              if (agg.gradedAnswers) {
-                card.dataset.correct = String(agg.correctAnswers / agg.gradedAnswers);
-                var correctText = uiText('{pct} answered correctly', {pct: formatPercent(100 * agg.correctAnswers / agg.gradedAnswers)}) + ' · ' + agg.correctAnswers + '/' + agg.gradedAnswers;
-                if (isMulti) card.appendChild(chartNote(correctText));
-                else card.insertBefore(answerMix(keys, agg.counts, rightKeys, correctText), h.nextSibling);
-              }
-            }
-            (agg.questions ? blk.data.questions : []).forEach(function (question) {
-              var counts = agg.questions[question.id] || {};
-              // A choice that was taken out stays visible for whoever picked it before.
-              var offered = blk.data.options.filter(function (option) {
-                return option.question === question.id && (!option.retired || counts[option.id]);
-              });
-              var rows = document.createElement('div');
-              rows.className = 'el-chart-rows';
-              offered.forEach(function (option) {
-                var chosen = counts[option.id] || 0;
-                rows.appendChild(chartRow(Model.getLocalized(option.label, reportLang, courseLang), chosen,
-                  Math.round(chosen / Math.max(1, agg.count) * 100)));
-              });
-              var heading = document.createElement('h3');
-              heading.setAttribute('translate', 'no');
-              heading.textContent = Model.getLocalized(question.label, reportLang, courseLang);
-              card.append(heading, rows);
-            });
-            if (Array.isArray(agg.words) && agg.words.length) {
-              var tags = document.createElement('div');
-              tags.className = 'xped-word-tags';
-              agg.words.slice(0, 15).forEach(function (w) {
-                var ch = document.createElement('span');
-                ch.className = 'xped-word-chip';
-                ch.setAttribute('translate', 'no');
-                var label = document.createElement('span');
-                label.textContent = uiText('report.wordMentions', w);
-                ch.appendChild(label);
-                tags.appendChild(ch);
-              });
-              card.appendChild(tags);
-            }
-            if (Array.isArray(agg.samples) && agg.samples.length) {
-              // UX-117: Explicit count + Show all toggle instead of silent slice(0, 8)
-              card.appendChild(charts.excerpts(agg.samples, agg.sampleTotal === undefined ? agg.samples.length : agg.sampleTotal, {
-                summary: function (shown, count, partial) {
-                  return partial ? uiText('report.excerptsShownPartial', { shown: shown, count: count }) : uiText('report.excerptsShown', { shown: shown, count: count });
-                },
-                more: function (count) { return uiText('report.showExcerpts', { count: count }); },
-                fewer: uiText('Show fewer'),
-              }));
-            }
-            card.appendChild(sub);
-            blocksEl.appendChild(card);
-          });
-        });
-      });
-      renderOrderControl();
-      applyQuestionOrder();
-      window.Xped.reportDetails.render(data, {
-        onUpdateEstimate: async function (moduleId, minutes) {
-          var url = '/api/academy/courses/' + encodeURIComponent(expeditionId)
-            + '/stations/' + encodeURIComponent(moduleId) + '/estimate';
-          var res = await client.authFetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ estimatedMinutes: minutes }),
-          });
-          var body = await readJson(res);
-          if (!res.ok || !body) throw new Error(serverError(body, uiText('report.estimateFailed')));
-          (data.stations || []).forEach(function (st) {
-            if (st.moduleId === moduleId) st.estimatedMinutes = body.estimatedMinutes;
-          });
-          (data.expedition.modules || []).forEach(function (mod) {
-            if (mod.id === moduleId) mod.estimatedMinutes = body.estimatedMinutes;
-          });
-          renderTime(data, reportLang, courseLang);
-          platformUx.toast(uiText('report.estimateSaved'), { type: 'success' });
-          return body.estimatedMinutes;
-        },
-      });
-
-      window.Xped.reportGroups.questions();
+      renderPart(report.dataset.tab);
 
       // Slide-by-Slide Reviewer Comments with deep links to Builder (UX-118)
       var commentsCard = document.getElementById('el-resp-comments-card');
@@ -1683,6 +1877,7 @@
     report.setAttribute('aria-busy', 'false');
     report.hidden = true;
     report.classList.remove('el-resp-updating');
+    closeMetricTip();
     lastAnalytics = null;
     cohortMeta = {};
     window.Xped.reportDetails.reset();
