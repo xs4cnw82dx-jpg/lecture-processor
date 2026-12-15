@@ -419,6 +419,7 @@ test('a large history offers a shorter period and hides personal estimates for l
   await expect(page.getByText(/te veel sessies/)).toBeVisible();
   await page.getByRole('button',{name:'7 dagen',exact:true}).click();
   await expect(page.getByRole('region',{name:'Groepen en sessies'})).toContainText('23 deelnemers');
+  await expect(page.getByRole('region',{name:'Groepen en sessies'})).toContainText('Zonder groep');
   await expect(page.getByText(/te veel sessies/)).toBeHidden();
   await expect(page.locator('#ao-stats')).not.toContainText('Mediane actieve tijd');
   await expect(page.locator('#ao-rows [data-column=medianSeconds]')).toHaveCount(0);
