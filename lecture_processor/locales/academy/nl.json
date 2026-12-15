@@ -3399,6 +3399,18 @@
     "workbook.summary.timeStation": "Actieve tijd per station (min)",
     "workbook.summary.medianMinutes": "Mediaan (min)",
     "workbook.summary.timesOnlySelf": "Alleen gemeten bij zelfstandig leren.",
-    "workbook.summary.groupsTitle": "Deelnemers per groep"
+    "workbook.summary.groupsTitle": "Deelnemers per groep",
+    "workbook.recentMeetings": "Recente bijeenkomsten",
+    "workbook.comparison": "Stations en stappen",
+    "workbook.comparison.item": "Station of stap",
+    "workbook.comparison.continued": "Verder gegaan",
+    "workbook.comparison.stopped": "Niet verder",
+    "workbook.comparison.active": "Mediane actieve tijd (s)",
+    "workbook.comparison.difference": "Verschil (s)",
+    "workbook.comparison.timedMeetings": "Bijeenkomsten met tijdmeting",
+    "workbook.comparison.correct": "Goed beantwoord (%)",
+    "workbook.guide.comparison": "Elke gekleurde rij is een station. Met de plus en min links in Excel toon of verberg je de stappen. Een leeg tijdvak betekent dat er geen meting is.",
+    "workbook.guide.targets": "Blauw toont de mediane actieve tijd bij zelfstandig leren, geel de richttijd. Het verschil is de actieve tijd min de richttijd, in seconden.",
+    "workbook.guide.presentations": "Groen toont de totale presentatietijd van de geselecteerde bijeenkomsten. Elke bijeenkomst telt één keer."
   }
 }

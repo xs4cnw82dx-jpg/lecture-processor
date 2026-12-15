@@ -578,13 +578,21 @@ def _write_sheets(book, reader, course, rows, now, chosen, presentation_times):
     tables.summary(charts)
     guide = [[t('workbook.sheet'), t('workbook.explanation')], [charts.title, t('workbook.guide.overview')]]
 
-    def add(name, lines, description, freeze='B2', *, required=False):
-        if tables.fill(name, lines, freeze=freeze, empty=t('workbook.empty') if required else ''):
+    def add(name, lines, description, freeze='B2', *, required=False, signed=None):
+        if tables.fill(name, lines, freeze=freeze, empty=t('workbook.empty') if required else '', signed=signed):
             guide.append([name, description])
 
-    add(t('workbook.people'), reader.people(rows, metrics), t('workbook.guide.people'), 'C2', required=True)
+    if metrics.stations and rows:
+        tables.comparison(metrics)
+        notes = [t('workbook.guide.comparison')]
+        if metrics.timed and metrics.targets:
+            notes.append(t('workbook.guide.targets'))
+        if metrics.presentation_times:
+            notes.append(t('workbook.guide.presentations'))
+        guide.append([t('workbook.comparison'), ' '.join(notes)])
     for name, lines, description, freeze in metrics.sheets():
-        add(name, lines, description, freeze)
+        add(name, lines, description, freeze, signed=t('workbook.comparison.difference'))
+    add(t('workbook.people'), reader.people(rows, metrics), t('workbook.guide.people'), 'C2', required=True)
     if reader.questions:
         analysis_note = t('workbook.guide.analysis') if reader.graded else t('workbook.guide.simple')
         add(t('workbook.analysis'), reader.analysis(rows), analysis_note)

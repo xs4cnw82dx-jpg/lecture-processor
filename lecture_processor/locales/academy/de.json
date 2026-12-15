@@ -3356,8 +3356,8 @@
     "workbook.summary.graded": "Bewertet",
     "workbook.summary.correct": "Richtig",
     "workbook.summary.correctShare": "Richtig (%)",
-    "workbook.summary.comments": "Anmerkungen",
-    "workbook.summary.target": "Richtwert (Min.)",
+    "workbook.summary.comments": "Kommentare",
+    "workbook.summary.target": "Richtzeit (Min.)",
     "workbook.summary.measured": "Mit Zeitmessung",
     "workbook.summary.median": "Median (s)",
     "workbook.summary.mean": "Mittelwert (s)",
@@ -3399,6 +3399,18 @@
     "workbook.summary.timeStation": "Aktive Zeit je Station (Min.)",
     "workbook.summary.medianMinutes": "Median (Min.)",
     "workbook.summary.timesOnlySelf": "Nur beim selbstständigen Lernen gemessen.",
-    "workbook.summary.groupsTitle": "Teilnehmende je Gruppe"
+    "workbook.summary.groupsTitle": "Teilnehmende je Gruppe",
+    "workbook.recentMeetings": "Letzte Treffen",
+    "workbook.comparison": "Stationen und Schritte",
+    "workbook.comparison.item": "Station oder Schritt",
+    "workbook.comparison.continued": "Weitergegangen",
+    "workbook.comparison.stopped": "Nicht weiter",
+    "workbook.comparison.active": "Mediane aktive Zeit (s)",
+    "workbook.comparison.difference": "Abweichung (s)",
+    "workbook.comparison.timedMeetings": "Treffen mit Zeitmessung",
+    "workbook.comparison.correct": "Richtig beantwortet (%)",
+    "workbook.guide.comparison": "Jede farbige Zeile steht für eine Station. Mit dem Plus- und Minuszeichen links in Excel blenden Sie die Schritte ein oder aus. Ein leeres Zeitfeld bedeutet, dass keine Messung vorliegt.",
+    "workbook.guide.targets": "Blau zeigt die mediane aktive Zeit beim selbstständigen Lernen, Gelb die Richtzeit. Die Abweichung ist die aktive Zeit minus Richtzeit in Sekunden.",
+    "workbook.guide.presentations": "Grün zeigt die gesamte Präsentationszeit der ausgewählten Treffen. Jedes Treffen zählt einmal."
   }
 }

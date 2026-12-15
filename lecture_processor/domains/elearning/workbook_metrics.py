@@ -115,12 +115,12 @@ class Metrics:
         visits = self.timed or any(step['reached'] for step in self.steps)
         journey_note = 'workbook.summary.journeyNote' if self.timed else 'workbook.summary.visitsNote'
         for key, note, lines, freeze in (
+            ('workbook.summary.groups', 'workbook.summary.groupsNote', self._groups() if self.groups else None, 'B2'),
+            ('workbook.summary.meetings', 'workbook.summary.meetingsNote', self._meetings() if self.meetings else None, 'B2'),
             ('workbook.summary.stations', 'workbook.summary.stationsNote', self._progress(self.stations, station=True), 'B2'),
             ('workbook.summary.steps', 'workbook.summary.stepsNote', self._progress(self.steps, station=False), 'C2'),
             ('workbook.summary.journey', journey_note, self._journey() if visits else None, 'B2'),
-            ('workbook.summary.meetings', 'workbook.summary.meetingsNote', self._meetings() if self.meetings else None, 'B2'),
             ('workbook.presentation', 'workbook.presentationNote', self._presentations() if self.presentation_times else None, 'B2'),
-            ('workbook.summary.groups', 'workbook.summary.groupsNote', self._groups() if self.groups else None, 'B2'),
             ('workbook.summary.weekly', 'workbook.summary.weeklyNote', self._weekly() if len(self.weeks) > 1 else None, 'B2'),
         ):
             if lines is not None:
@@ -131,7 +131,64 @@ class Metrics:
                     description += ' ' + self.reader.t('workbook.summary.timeNote')
                 yield self.reader.t(key), lines, description, freeze
 
+    @property
+    def targets(self):
+        return (self.reader.course.get('deliveryMode') != 'presentation' and not self.live_selection
+                and (bool(self.own) or not self.rows))
+
+    @staticmethod
+    def _difference(item):
+        target = item.get('estimatedMinutes')
+        return item['time']['median'] - 60 * target if target and item['time'] else None
+
+    def comparison(self):
+        """One summary row per station, followed by its steps in report order."""
+        keys = ['workbook.summary.nr', 'workbook.comparison.item', 'workbook.summary.reached']
+        if self.own:
+            keys += ['workbook.comparison.continued', 'workbook.comparison.stopped']
+        if self.timed:
+            keys += ['workbook.comparison.active', 'workbook.summary.measured']
+        if self.targets:
+            keys.append('workbook.summary.target')
+            if self.timed:
+                keys.append('workbook.comparison.difference')
+        if self.presentation_times:
+            keys += ['workbook.presentedSeconds', 'workbook.comparison.timedMeetings']
+        if self.grades:
+            keys.append('workbook.comparison.correct')
+        if self.comments:
+            keys.append('workbook.summary.comments')
+        yield keys
+
+        def line(number, item, station):
+            title = item['moduleTitle' if station else 'stepTitle']
+            fallback = self.reader.t('workbook.summary.station' if station else 'workbook.summary.step')
+            values = [number, self.reader.label(title, fallback), item['reached']]
+            if self.own:
+                values += [item['continued'], item['lost']]
+            if self.timed:
+                time = item['time'] or {}
+                values += [time.get('median'), time.get('count', 0)]
+            if self.targets:
+                values.append(item.get('estimatedMinutes') or None)
+                if self.timed:
+                    values.append(self._difference(item))
+            if self.presentation_times:
+                values += [item['presentationSeconds'], item['timedMeetings']]
+            if self.grades:
+                values.append(_share(item['correctAnswers'], item['gradedAnswers']) if item['gradedAnswers'] else None)
+            if self.comments:
+                values.append(item['comments'])
+            return values
+
+        steps = iter(self.steps)
+        for n, (station, ids) in enumerate(zip(self.stations, self.station_steps), 1):
+            yield line(str(n), station, True)
+            for sid in ids:
+                yield line(self.step_numbers[sid], next(steps), False)
+
     def _progress(self, items, *, station):
+        targets = self.targets and any(item.get('estimatedMinutes') for item in items)
         keys = ['workbook.summary.station'] if station else ['workbook.summary.station', 'workbook.summary.step']
         keys += ['workbook.summary.reached', 'workbook.summary.reachShare']
         if self.own and self.meetings:
@@ -142,9 +199,11 @@ class Metrics:
             keys += ['workbook.summary.graded', 'workbook.summary.correct', 'workbook.summary.correctShare']
         if self.comments:
             keys += ['workbook.summary.comments']
+        if targets:
+            keys.append('workbook.summary.target')
+            if self.timed:
+                keys.append('workbook.comparison.difference')
         if self.timed:
-            if station:
-                keys += ['workbook.summary.target']
             keys += ['workbook.summary.measured', 'workbook.summary.median', 'workbook.summary.mean',
                      'workbook.summary.p25', 'workbook.summary.p75',
                      'workbook.activeTotal' if self.presented else 'workbook.summary.total']
@@ -166,9 +225,11 @@ class Metrics:
                 row.extend([n, good, _share(good, n) if n else ''])
             if self.comments:
                 row.append(item['comments'])
+            if targets:
+                row.append(item.get('estimatedMinutes') or None)
+                if self.timed:
+                    row.append(self._difference(item))
             if self.timed:
-                if station:
-                    row.append(item.get('estimatedMinutes') or '')
                 q, total = item['time'], item['activeSecondsTotal']
                 row.extend([q['count'], q['median'], round(total / q['count'], 1), q['p25'], q['p75'], total]
                            if q else [0, '', '', '', '', ''])

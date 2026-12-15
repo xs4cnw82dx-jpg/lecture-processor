@@ -5,6 +5,7 @@ from textwrap import wrap
 
 from openpyxl.cell import Cell, WriteOnlyCell
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
+from openpyxl.formatting.rule import DataBarRule
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter, quote_sheetname
 from openpyxl.worksheet.hyperlink import Hyperlink
@@ -20,6 +21,13 @@ _LINK = Font(name='Calibri', size=11, bold=True, underline='single', color='004F
 _WRAPPED = Alignment(vertical='center', horizontal='left', wrap_text=True, indent=1)
 _CENTER = Alignment(vertical='center', horizontal='center', wrap_text=True)
 _RIGHT = Alignment(vertical='center', horizontal='right', indent=1, wrap_text=True)
+_SIGNED = '+0;-0;0'
+_ACTIVE = PatternFill('solid', fgColor='005F99')
+_LIVE = PatternFill('solid', fgColor='126550')
+_TARGET = PatternFill('solid', fgColor='735500')
+_STATION = PatternFill('solid', fgColor='D5F3E9')
+_HEADING = Font(name='Calibri', size=11, bold=True, color='062940')
+_STEP = Alignment(vertical='center', horizontal='left', wrap_text=True, indent=2)
 
 
 def _height(line, widths, *, header=False):
@@ -56,7 +64,7 @@ class Tables:
         if self.remaining < 0 or width > _EXCEL_COLUMNS or height > _EXCEL_ROWS:
             raise _too_large()
 
-    def fill(self, name, lines, *, empty='', freeze='A2', hidden=False, guide=False):
+    def fill(self, name, lines, *, empty='', freeze='A2', hidden=False, guide=False, signed=None):
         """Omit unused tables entirely. Sample a bounded prefix before writing widths."""
         lines = iter(lines)
         headers = next(lines)
@@ -115,6 +123,8 @@ class Tables:
                 if not hidden:
                     if count % 2 == 0:
                         cell.fill = _MINT
+                    if signed and headers[i] == signed and isinstance(value, (int, float)):
+                        cell.number_format = _SIGNED
                     cell.alignment = _WRAPPED if isinstance(value, str) else _CENTER if isinstance(value, datetime) else _RIGHT
                     if guide and i == 0:
                         if value in self.book.sheetnames:
@@ -127,6 +137,65 @@ class Tables:
         if not guide:
             sheet.auto_filter.ref = f'A1:{get_column_letter(width)}{count}'
         return True
+
+    def comparison(self, metrics):
+        """Use Excel outlines for the report hierarchy. Sorting would detach steps from stations."""
+        t = metrics.reader.t
+        rows = metrics.comparison()
+        keys = next(rows)
+        height = 1 + len(metrics.stations) + len(metrics.steps)
+        self.charge(len(keys), height)
+        sheet = self.book.create_sheet(t('workbook.comparison'))
+        sheet.sheet_view.showGridLines = False
+        sheet.sheet_properties.outlinePr.summaryBelow = False
+        sheet.sheet_properties.tabColor = '007ACC'
+        sheet.freeze_panes = 'C2'
+        sheet.print_title_rows = '1:1'
+        sheet.page_setup.orientation = 'landscape'
+        sheet.sheet_properties.pageSetUpPr.fitToPage = True
+        sheet.page_setup.fitToWidth = 1
+        sheet.page_setup.fitToHeight = 0
+        widths = [9, 38] + [max(11, min(19, len(t(key)) + 3)) for key in keys[2:]]
+        colors = {'workbook.comparison.active': _ACTIVE, 'workbook.summary.measured': _ACTIVE,
+                  'workbook.summary.target': _TARGET, 'workbook.comparison.difference': _TARGET,
+                  'workbook.presentedSeconds': _LIVE, 'workbook.comparison.timedMeetings': _LIVE}
+        # Compare active seconds and target minutes on the same scale. The room clock is independent.
+        maximum = max(max((item['time'] or {}).get('median', 0), (item.get('estimatedMinutes') or 0) * 60)
+                      for item in chain(metrics.stations, metrics.steps))
+        bars = {'workbook.comparison.active': ('B4DDF6', maximum), 'workbook.presentedSeconds': ('95DBBD', None),
+                'workbook.summary.target': ('F7DE8C', maximum / 60)}
+        headers = []
+        for i, key in enumerate(keys, 1):
+            column = get_column_letter(i)
+            sheet.column_dimensions[column].width = widths[i - 1]
+            head = _cell(sheet, t(key))
+            head.fill, head.font, head.alignment = colors.get(key, _NAVY), _HEADER, _WRAPPED if i == 2 else _CENTER
+            headers.append(head)
+            if key in bars:
+                color, limit = bars[key]
+                sheet.conditional_formatting.add(f'{column}2:{column}{height}', DataBarRule(
+                    start_type='num', start_value=0, end_type='num' if limit else 'max', end_value=limit,
+                    color=color, showValue=True))
+        sheet.row_dimensions[1].height = 52
+        sheet.append(headers)
+        for index, row in enumerate(rows, 2):
+            step = '.' in row[0]
+            dim = sheet.row_dimensions[index]
+            dim.outlineLevel = int(step)
+            dim.height = max(25 if step else 32, _height(row, widths))
+            cells = []
+            for i, (key, value) in enumerate(zip(keys, row)):
+                cell = _cell(sheet, value)
+                if key == 'workbook.comparison.difference':
+                    cell.number_format = _SIGNED
+                if not step:
+                    cell.fill, cell.font = _STATION, _HEADING
+                if i == 1:
+                    cell.alignment = _STEP if step else _WRAPPED
+                else:
+                    cell.alignment = _CENTER if i == 0 else _RIGHT
+                cells.append(cell)
+            sheet.append(cells)
 
     def summary(self, source):
         """Build the small chart page with cell references, then stream it like the tables."""
