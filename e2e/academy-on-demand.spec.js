@@ -59,6 +59,30 @@ test('an autosave gets a short answer and the typed text survives a reload', asy
   await expect(page.locator('#el-canvas-card [contenteditable]').first()).toHaveText('Tweede titel');
 });
 
+test('the library retries default folder setup until it succeeds and still loads current folders on every visit', async ({ academyPage: page, academyOrigin, request }) => {
+  const id = await createCourse(request, academyOrigin);
+  let setups = 0;
+  await page.route('**/api/academy/folders/ensure-defaults', route => {
+    setups += 1;
+    if (setups === 1) return route.fulfill({ status: 503, json: { error: 'Offline' } });
+    return route.continue();
+  });
+  const course = page.locator('#el-dash-grid h2 a[href*="' + id + '"]');
+  await page.goto(academyOrigin + '/expedities');
+  await expect(course).toBeVisible();
+  expect(setups).toBe(1);
+  await page.reload();
+  await expect(course).toBeVisible();
+  await expect(page.locator('#academy-folder-filter option[value="track-wij-teams"]')).toHaveCount(1);
+  expect(setups).toBe(2);
+  const changed = await request.post(academyOrigin + '/api/academy/folders', { headers, data: { name: 'Nieuwe reeks' } });
+  expect(changed.status()).toBe(201);
+  await page.reload();
+  await expect(course).toBeVisible();
+  await expect(page.locator('#academy-folder-filter')).toContainText('Nieuwe reeks');
+  expect(setups).toBe(2);
+});
+
 test('the saved language is checked once per browser session', async ({ academyPage: page, academyOrigin }) => {
   let checks = 0;
   await page.route('**/api/academy/preferences', route => {
