@@ -701,7 +701,8 @@
     if (!metricTip) return;
     const { info, tip } = metricTip;
     clearTimeout(metricTip.timer);
-    info.setAttribute('aria-expanded', 'false');
+    if (info.hasAttribute('aria-expanded')) info.setAttribute('aria-expanded', 'false');
+    info.removeAttribute('data-explaining');
     if (tip.hidePopover && tip.matches(':popover-open')) tip.hidePopover();
     tip.hidden = true;
     metricTip = null;
@@ -722,23 +723,29 @@
     item.append(tip);
     return item;
   }
-  function metricHelp(label, definition, tag) {
-    const info = element('button', 'academy-metric-info', 'i');
-    info.type = 'button';
-    info.setAttribute('aria-label', uiText('About {name}', { name: label }));
-    info.setAttribute('aria-expanded', 'false');
+  function metricHelp(label, definition, tag, trigger) {
+    const info = trigger || element('button', 'academy-metric-info', 'i');
+    const heading = info.closest('th');
+    if (!trigger) {
+      info.type = 'button';
+      info.setAttribute('aria-label', uiText('About {name}', { name: label }));
+    }
     const tip = element(tag, 'academy-metric-definition academy-control-tip', definition);
     tip.hidden = true;
     tip.id = 'academy-report-help-' + (++metricCount);
     tip.setAttribute('role', 'tooltip');
     if ('showPopover' in tip) tip.popover = 'manual';
-    info.setAttribute('aria-controls', tip.id);
+    if (!heading) {
+      info.setAttribute('aria-expanded', 'false');
+      info.setAttribute('aria-controls', tip.id);
+    }
     info.setAttribute('aria-describedby', tip.id);
     function showTip() {
       if (metricTip?.info === info) return clearTimeout(metricTip.timer);
       closeMetricTip();
       metricTip = { info, tip, pinned: false };
-      info.setAttribute('aria-expanded', 'true');
+      if (!heading) info.setAttribute('aria-expanded', 'true');
+      info.setAttribute('data-explaining', '');
       tip.hidden = false;
       tip.showPopover?.();
     }
@@ -750,7 +757,7 @@
     tip.addEventListener('pointerenter', showTip);
     tip.addEventListener('pointerleave', hideTip);
     info.addEventListener('focus', () => { if (info.matches(':focus-visible')) showTip(); });
-    info.addEventListener('click', () => {
+    if (!heading) info.addEventListener('click', () => {
       if (metricTip?.info === info && metricTip.pinned) return closeMetricTip();
       showTip();
       metricTip.pinned = true;
@@ -824,7 +831,8 @@
     const room = mode.live && Number.isFinite(summary.presentationSeconds);
     const title = element('h2', '', uiText('Time spent'));
     title.id = 'el-resp-time-title';
-    timeEl.hidden = !(data.funnel || []).length;
+    timeEl.hidden = !(data.funnel || []).length || (!room && !active && !summary.totalSessions);
+    if (timeEl.hidden) return;
     if (!active && !room) {
       const empty = mode.self ? uiText('No measured time yet. Time is only measured for learners who chose to share.') : uiText('report.roomEmpty');
       timeEl.replaceChildren(title, emptyCard(uiText('report.noTimeTitle'), empty));
@@ -1231,6 +1239,13 @@
       share.href = Model.coursePaths(expeditionId).overview + '#delen';
       share.textContent = uiText('report.shareLink');
       row.append(share);
+      const progress = document.querySelector('[role=tab][data-tab=progress]');
+      if (progress && lastAnalytics?.data.stations?.length) {
+        const plan = element('button', 'btn small', uiText('report.planTime'));
+        plan.type = 'button';
+        plan.onclick = () => { progress.click(); progress.focus(); };
+        row.append(plan);
+      }
     }
     box.append(heading, text, row);
     return box;
@@ -1261,20 +1276,23 @@
     const view = lastAnalytics;
     const path = '/api/academy/courses/' + encodeURIComponent(expeditionId) + '/stations/' + encodeURIComponent(row.moduleId);
     const step = row.stepId ? '/steps/' + encodeURIComponent(row.stepId) : '';
+    const planning = view.data.expedition.deliveryMode === 'presentation';
     const response = await client.authFetch(path + step + '/estimate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ estimatedMinutes: minutes, previousMinutes: row.estimatedMinutes ?? null }),
+      body: JSON.stringify({ estimatedMinutes: minutes, previousMinutes: row.estimatedMinutes ?? null, planning: planning || undefined }),
     });
     const body = await readJson(response);
-    if (!response.ok || !body || body.estimatedMinutes !== minutes) throw new Error(serverError(body, uiText('report.estimateFailed')));
+    if (!response.ok || !body || body.estimatedMinutes !== minutes) {
+      throw new Error(serverError(body, planning ? uiText('report.planFailed') : uiText('report.estimateFailed')));
+    }
     if (lastAnalytics !== view) return;
     row.estimatedMinutes = minutes;
     const station = view.data.expedition.modules.find(mod => mod.id === row.moduleId);
     const source = row.stepId ? station?.steps.find(item => item.id === row.stepId) : station;
     if (source) source.estimatedMinutes = minutes;
     renderTime(view);
-    platformUx.toast(uiText('report.estimateSaved'), { type: 'success' });
+    platformUx.toast(planning ? uiText('report.planSaved') : uiText('report.estimateSaved'), { type: 'success' });
   }
 
   // Question cards and per-step charts are the bulk of a large report. Only materialize
@@ -1299,6 +1317,10 @@
     const s = data.summary || {};
     // Reach per step, grouped by station
     funnelEl.textContent = '';
+    if (!s.totalSessions) {
+      document.getElementById('el-resp-funnel-card').hidden = true;
+      return;
+    }
     var maxReached = Math.max(1, s.totalSessions || 1);
     var stationGroup = null;
     var stationId = null;
@@ -1616,6 +1638,8 @@
       lastAnalytics = { data, reportLang, courseLang, mode, ready: new Set() };
       window.Xped.reportDetails.setData(data, {
         mode,
+        metricHelp,
+        closeMetricTip,
         onUpdateEstimate: updateEstimate,
         ensureQuestions: () => renderPart('questions'),
       });

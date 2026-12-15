@@ -35,6 +35,34 @@
     root.history.replaceState(root.history.state, '', url);
   }
   const expanded = new Set();
+  let planning = false;
+  const presentation = () => state.expedition.deliveryMode === 'presentation';
+  const hasResults = () => state.summary.totalSessions > 0 || state.summary.timedMeetings > 0;
+  const hints = {
+    reached: uiText('report.helpReached'),
+    continued: uiText('report.helpContinued'),
+    lost: uiText('report.helpStopped'),
+    time: uiText('report.helpMedian'),
+    estimatedMinutes: uiText('report.helpEstimate'),
+    delta: uiText('report.helpDifference'),
+    presentationSeconds: uiText('report.helpPresented'),
+    score: uiText('report.helpScore'),
+    comments: uiText('report.helpComments'),
+  };
+
+  function explanation(key) {
+    return key === 'estimatedMinutes' && presentation() ? uiText('report.helpPlan') : hints[key];
+  }
+
+  // On phones the labels move into each row. Create the tip only when that label is used.
+  function prepareHint(event) {
+    const label = event.target.closest('.ac-cell-label');
+    if (!label || label.hasAttribute('aria-describedby')) return;
+    const cell = label.parentElement;
+    const { tip } = callbacks.metricHelp(cell.dataset.label, explanation(cell.dataset.column), 'span', label);
+    host.append(tip);
+  }
+  for (const event of ['focus', 'pointerenter', 'click']) host.addEventListener(event, prepareHint, true);
 
   function button(text, action) {
     const node = el('button', '', text);
@@ -169,7 +197,7 @@
     return row[key];
   }
 
-  function cells(tr, row, name, visibleColumns) {
+  function cells(tr, row, name, visibleColumns, longest) {
     tr.insertCell().append(name);
     const diff = sortValue(row, 'delta');
     const values = {
@@ -192,16 +220,33 @@
         btn.type = 'button';
         btn.className = 'ac-estimate-btn' + (row.estimatedMinutes ? '' : ' is-unset');
         btn.dataset.focusKey = row.stepId ? 'step-est-' + row.stepId : 'est-' + row.moduleId;
-        const action = row.estimatedMinutes ? uiText('report.editEstimate') : uiText('report.estimateAdd');
+        const action = presentation()
+          ? (row.estimatedMinutes ? uiText('report.editPlan') : uiText('report.addPlan'))
+          : (row.estimatedMinutes ? uiText('report.editEstimate') : uiText('report.estimateAdd'));
         const title = action + ' · ' + local(row.stepTitle || row.moduleTitle);
         btn.setAttribute('aria-haspopup', 'dialog');
         btn.setAttribute('aria-label', title + (row.estimatedMinutes ? ' · ' + values[key] : ''));
         btn.append(el('span', '', row.estimatedMinutes ? values[key] : uiText('report.setMinutes')),
           root.XpedElearningIcons.icon(row.estimatedMinutes ? 'pencil' : 'plus', 14));
         btn.addEventListener('click', () => startEstimateEdit(row, title, btn.dataset.focusKey));
-        td.append(btn);
+        if (planning) {
+          const track = el('div', 'ac-plan-value');
+          const bar = el('progress');
+          bar.max = longest;
+          bar.value = row.estimatedMinutes || 0;
+          bar.setAttribute('aria-hidden', 'true');
+          track.append(bar, btn);
+          td.append(track);
+        } else td.append(btn);
       } else {
         td.textContent = values[key];
+      }
+      if (!planning && hints[key]) {
+        const help = el('button', 'ac-cell-label');
+        help.type = 'button';
+        help.dataset.label = label;
+        help.setAttribute('aria-label', uiText('About {name}', { name: label }));
+        td.prepend(help);
       }
     });
   }
@@ -222,6 +267,9 @@
     const error = form.querySelector('[role=alert]');
     const original = state;
     target.querySelector('h2').textContent = title;
+    form.querySelector('label').textContent = presentation() ? uiText('report.planMinutes') : uiText('report.estimateMinutes');
+    form.querySelector('#ac-target-description').textContent = presentation() ? uiText('report.planScope') : uiText('report.estimateScope');
+    clear.textContent = presentation() ? uiText('report.removePlan') : uiText('report.estimateRemove');
     input.value = String(row.estimatedMinutes || '');
     clear.hidden = !row.stepId || !row.estimatedMinutes;
     error.hidden = true;
@@ -256,12 +304,28 @@
   }
 
   function stations(focusKey) {
-    const title = el('h2', '', uiText('report.compareStations'));
+    callbacks.closeMetricTip();
+    const header = el('div', 'ac-station-heading');
+    const title = el('h2', '', planning ? uiText('report.planTime') : uiText('report.compareStations'));
+    header.append(title);
+    if (hasResults()) {
+      const toggle = button(planning ? uiText('report.backToMetrics') : uiText('report.planTime'), () => {
+        planning = !planning;
+        if (planning) state.stations.forEach(row => expanded.add(row.moduleId));
+        stations('plan');
+      });
+      toggle.dataset.focusKey = 'plan';
+      toggle.className = 'btn small';
+      toggle.prepend(root.XpedElearningIcons.icon(planning ? 'arrowLeft' : 'pencil', 15));
+      header.append(toggle);
+    }
     const { self, live, targets } = callbacks.mode;
-    const visible = columns.filter(([key]) => {
+    const visible = planning ? [columns[0], ['estimatedMinutes', presentation() ? uiText('report.plannedTime') : uiText('report.estimate')]] : columns.filter(([key]) => {
       if (key === 'presentationSeconds') return live;
       if (key === 'time' || key === 'continued' || key === 'lost') return self;
       if (key === 'delta' || key === 'estimatedMinutes') return targets;
+      if (key === 'score') return state.stations.some(row => row.gradedAnswers > 0);
+      if (key === 'comments') return state.stations.some(row => row.comments > 0);
       return true;
     });
     const data = table(visible.map(entry => entry[1]));
@@ -275,6 +339,8 @@
     mobileSort.setAttribute('aria-controls', 'ac-station-headers');
     data.tHead.id = 'ac-station-headers';
     data.setAttribute('aria-label', uiText('report.stationResults'));
+    // Keep descriptions separate from the sortable headings and copied table values.
+    const tips = document.createDocumentFragment();
     visible.forEach(([key, label], index) => {
       const th = data.tHead.rows[0].cells[index];
       th.dataset.column = key;
@@ -287,6 +353,10 @@
       trigger.setAttribute('aria-label',label);
       trigger.dataset.focusKey = 'sort-' + key;
       th.replaceChildren(trigger);
+      if (hints[key]) {
+        const { tip } = callbacks.metricHelp(label, explanation(key), 'span', trigger);
+        tips.append(tip);
+      }
       if (sort === key) th.setAttribute('aria-sort', descending ? 'descending' : 'ascending');
     });
     const items = [...state.stations];
@@ -295,6 +365,13 @@
       if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
       return (typeof x === 'string' ? x.localeCompare(y, i18n.language) : x - y) * (descending ? -1 : 1);
     });
+    const byStation = new Map(items.map(row => [row.moduleId, []]));
+    let longest = 1;
+    state.funnel.forEach(step => {
+      byStation.get(step.moduleId)?.push(step);
+      longest = Math.max(longest, step.estimatedMinutes || 0);
+    });
+    items.forEach(row => { longest = Math.max(longest, row.estimatedMinutes || 0); });
     for (const row of items) {
       const trigger = button(local(row.moduleTitle), () => {
         if (expanded.has(row.moduleId)) expanded.delete(row.moduleId); else expanded.add(row.moduleId);
@@ -303,9 +380,9 @@
       trigger.setAttribute('aria-label', local(row.moduleTitle));
       trigger.dataset.focusKey = row.moduleId;
       trigger.setAttribute('aria-expanded', String(expanded.has(row.moduleId)));
-      cells(data.tBodies[0].insertRow(), row, trigger, visible);
+      cells(data.tBodies[0].insertRow(), row, trigger, visible, longest);
       if (expanded.has(row.moduleId)) {
-        state.funnel.filter(step => step.moduleId === row.moduleId).forEach((step, index) => {
+        byStation.get(row.moduleId).forEach((step, index) => {
           const tr = data.tBodies[0].insertRow();
           tr.className = 'academy-step-line';
           const title = local(step.stepTitle);
@@ -315,22 +392,25 @@
           const number = el('span', 'ac-step-number', num(index + 1));
           number.setAttribute('aria-hidden', 'true');
           open.prepend(number);
-          cells(tr, step, open, visible);
+          cells(tr, step, open, visible, longest);
         });
       }
     }
     const scroller = el('div');
-    scroller.className = 'academy-report-scroll';
+    scroller.className = 'academy-report-scroll' + (planning ? ' ac-planning' : '');
     scroller.setAttribute('role','region');
     scroller.setAttribute('aria-label',title.textContent);
     scroller.append(mobileSort, data);
-    const definitions = el('details');
-    definitions.append(el('summary', '', uiText('report.definitionTitle')),
-      el('p', '', uiText('report.reachDefinition')));
     const prior = host.querySelector('.academy-report-scroll')?.scrollLeft;
-    host.replaceChildren(title);
-    if (targets) host.append(el('p', 'ac-target-note', uiText('report.targetNote')));
-    host.append(scroller, definitions);
+    host.replaceChildren(header);
+    if (planning) {
+      const intro = el('div', 'ac-plan-summary');
+      const minutes = items.reduce((total, row) => total + (row.estimatedMinutes || 0), 0);
+      intro.append(el('span', '', uiText('report.planNote')),
+        el('strong', '', uiText('report.planTotal', { time: i18n.duration(minutes * 60) })));
+      host.append(intro);
+    } else if (targets) host.append(el('p', 'ac-target-note', uiText('report.targetNote')));
+    host.append(scroller, tips);
     if (prior && focusKey) scroller.scrollLeft = prior;
     host.hidden = !items.length;
     if (focusKey) Array.from(host.querySelectorAll('[data-focus-key]')).find(n=>n.dataset.focusKey===focusKey)?.focus();
@@ -341,10 +421,13 @@
     if (target.open) target.close();
     state = data;
     callbacks = opts;
+    planning = !hasResults();
+    if (planning) (state.stations || []).forEach(row => expanded.add(row.moduleId));
     host.replaceChildren();
   }
   function renderProgress() {
     stations();
+    if (!state.summary.totalSessions) return;
     const funnel = document.getElementById('el-resp-funnel');
     const reachTable = tableToggle(uiText('report.stepReach'),
       [uiText('Step'), uiText('report.allSessionsShare'), uiText('report.previousReached'), dropLabel],

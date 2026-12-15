@@ -141,7 +141,9 @@ def meeting_summary(rows):
             entry['answered'] += bool(row.get('answers'))
             stamp = row.get('started_at') or row.get('updated_at') or 0
             entry['at'] = min(entry['at'] or stamp, stamp)
-    return sorted(meetings.values(), key=lambda entry: entry['at'] or 0, reverse=True)
+    # Timestamps are rounded to the hour. Break ties in the same order as
+    # the results list so the workbook numbers do not depend on read order.
+    return sorted(meetings.values(), key=lambda entry: (-(entry['at'] or 0), entry['id']))
 
 
 def _gave_answer(row, wanted):
@@ -528,10 +530,10 @@ def _add_charts(dash, course, rows, now, metrics, chosen):
     from textwrap import wrap
 
     from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
-    from openpyxl.chart import BarChart, Reference
     from openpyxl.styles import Alignment, Font, PatternFill
 
-    from lecture_processor.domains.elearning.workbook import _share
+    from lecture_processor.domains.elearning.workbook import _share, day
+    from lecture_processor.domains.elearning.workbook_layout import chart_for, clock_format, navigation
 
     t = metrics.reader.t
     navy = PatternFill('solid', fgColor='062940')
@@ -548,7 +550,7 @@ def _add_charts(dash, course, rows, now, metrics, chosen):
     for name, width in zip('ABCDE', (37, 19, 20, 19, 3)):
         dash.column_dimensions[name].width = width
     dash.sheet_view.showGridLines = False
-    dash.freeze_panes = 'A2' if len(chosen) > 120 else 'A3'
+    dash.freeze_panes = 'A2' if len(chosen) > 120 else 'A4'
 
     def cell(r, c, data, font=label, fill=None, fmt=None, *, centered=False):
         if isinstance(data, str):
@@ -563,7 +565,9 @@ def _add_charts(dash, course, rows, now, metrics, chosen):
         item.font = font
         if fill:
             item.fill = fill
-        if fmt:
+        if isinstance(data, timedelta):
+            item.number_format = clock_format(data)
+        elif fmt:
             item.number_format = fmt
 
     def banner(r, text, font, fill, size=24):
@@ -576,6 +580,9 @@ def _add_charts(dash, course, rows, now, metrics, chosen):
     course_title = metrics.reader.label(course.get('localizedTitle')) or metrics.reader.label(course.get('title'))
     banner(1, course_title or t('workbook.summary.title'), title, navy, 38)
     banner(2, f"{local_day(now):%d-%m-%Y}   ·   {chosen or t('workbook.summary.all')}", label, pale, 26)
+    links = [(metrics.stations and rows, 'workbook.comparison'), (metrics.groups, 'workbook.summary.groups'),
+             (metrics.meetings, 'workbook.summary.meetings'), (True, 'workbook.guide')]
+    navigation(dash, [t(key) for visible, key in links if visible])
     banner(4, t('workbook.summary.keyFigures') if rows else t('workbook.summary.empty'), heading, mint)
     r = 5
 
@@ -598,8 +605,8 @@ def _add_charts(dash, course, rows, now, metrics, chosen):
         kpi('workbook.summary.meetings', len(metrics.meetings))
         kpi('workbook.summary.livePeople', len(rows) - own)
         if metrics.presentation_times:
-            kpi('workbook.presentedSeconds', round(sum(metrics.presented.values()), 3), 'General',
-                t('workbook.timedMeetings', count=len(metrics.presentation_times), total=len(metrics.meetings)))
+            kpi('workbook.comparison.presented', timedelta(seconds=metrics.summary['presentationSeconds']),
+                note=t('workbook.timedMeetings', count=len(metrics.presentation_times), total=len(metrics.meetings)))
     if own:
         kpi('workbook.summary.self', own)
         kpi('workbook.summary.finished', metrics.completed)
@@ -608,7 +615,9 @@ def _add_charts(dash, course, rows, now, metrics, chosen):
     minute_fmt = '[=0]"<0,1";0.0'
     show_time = metrics.timed or (not rows and not metrics.live_selection and course.get('deliveryMode') != 'presentation')
     if show_time:
-        kpi('workbook.summary.time', minutes(metrics.summary['activeSeconds']), minute_fmt, t('workbook.summary.timesOnlySelf'))
+        active = metrics.summary['activeSeconds']
+        kpi('workbook.comparison.active', timedelta(seconds=active['median']) if active else None,
+            note=t('workbook.summary.timesOnlySelf'))
         if metrics.timed:
             kpi('workbook.summary.measurements', metrics.summary['timedSessions'])
     for field, key in (('clarity', 'workbook.summary.avgClarity'), ('engagement', 'workbook.summary.avgEngagement')):
@@ -635,21 +644,44 @@ def _add_charts(dash, course, rows, now, metrics, chosen):
             dash.row_dimensions[r].height = min(400, 8 + 16 * max(1, len(wrap(line[0], 32))))
         if not colors or not rows or start == r:
             return
-        chart = BarChart()
-        chart.type = 'col'
-        chart.title = t(key)
-        chart.y_axis.scaling.min = 0
-        chart.width, chart.height = 15.5, 8
-        chart.add_data(Reference(dash, min_col=2, max_col=1 + len(colors), min_row=start, max_row=r), titles_from_data=True)
-        chart.set_categories(Reference(dash, min_col=categories, min_row=start + 1, max_row=r))
-        if len(colors) == 1:
-            chart.legend = None
-        else:
-            chart.legend.position = 'b'
-        for series, color in zip(chart.series, colors):
-            series.graphicalProperties.solidFill = color
-            series.graphicalProperties.line.noFill = True
-        charts.append(chart)
+        charts.append(chart_for(dash, t(key), start, r, colors, categories))
+
+    if metrics.groups:
+        names = [metrics.reader.group({'cohort': g['slug']}) for g in metrics.groups]
+        numbered = len(names) > 7 or any(len(name) > 20 for name in names) or len(set(names)) != len(names)
+
+        def groups():
+            for n, (g, name) in enumerate(zip(metrics.groups, names), 1):
+                participants = metrics.group_sizes[g['slug']]
+                value = _share(g['completed'], participants) if participants else None
+                if numbered or not own:
+                    value = n if numbered else g['meetings']
+                yield name, g['sessions'], _share(g['sessions'], len(rows)), value
+
+        detail = 'workbook.summary.completion' if own else 'workbook.summary.meetings'
+        table('workbook.summary.groupsTitle',
+              ('workbook.summary.group', 'workbook.summary.participants', 'workbook.groupShare',
+               'workbook.summary.nr' if numbered else detail), groups(),
+              (None, '0', '0.0%', '0.0%' if own and not numbered else '0'),
+              ('062940',) if len(names) > 1 else (), categories=4 if numbered else 1)
+
+    if metrics.meetings:
+        def recent():
+            for meeting in metrics.meetings[:5]:
+                number = metrics.meeting_numbers[meeting['id']]
+                date = day(meeting['at'])
+                group = metrics.reader.group({'cohort': meeting['group']})
+                name = ' · '.join(filter(None, (str(number), date.strftime('%d-%m-%Y') if date else '', group)))
+                seconds = metrics.meeting_seconds.get(meeting['id'])
+                value = timedelta(seconds=seconds) if seconds is not None else None
+                if not metrics.presentation_times:
+                    value = _share(meeting['answered'], meeting['participants'])
+                yield name, meeting['participants'], meeting['answered'], value
+
+        table('workbook.recentMeetings',
+              ('workbook.recentMeeting', 'workbook.summary.participants', 'workbook.summary.answered',
+               'workbook.comparison.presented' if metrics.presentation_times else 'workbook.summary.answeredShare'),
+              recent(), (None, '0', '0', None if metrics.presentation_times else '0.0%'))
 
     if metrics.steps:
         if metrics.meetings:
@@ -659,35 +691,31 @@ def _add_charts(dash, course, rows, now, metrics, chosen):
               ('workbook.summary.step', 'workbook.summary.reached', 'workbook.summary.reachShare', 'workbook.summary.nr'),
               ((metrics.reader.label(s['stepTitle'], t('workbook.summary.step')), s['reached'],
                 _share(s['reached'], len(rows)) if rows else None, metrics.step_numbers[s['stepId']]) for s in metrics.steps),
-              (None, '0', '0.0%', None), ('126550',), categories=4)
+              (None, '0', '0.0%', None), ('062940',), categories=4)
     if metrics.stations:
         names = [metrics.reader.label(s['moduleTitle'], t('workbook.summary.station')) for s in metrics.stations]
-        numbered = len(names) > 6 or any(len(name) > 16 for name in names) or len(set(names)) != len(names)
+        numbered = len(names) > 7 or any(len(name) > 20 for name in names) or len(set(names)) != len(names)
     if metrics.stations and show_time:
+        # A course can still have independent responses from before a switch to presentation mode.
+        use_targets = metrics.targets
         table('workbook.summary.timeStation',
-              ('workbook.summary.station', 'workbook.summary.medianMinutes', 'workbook.summary.target',
-               'workbook.summary.nr' if numbered else 'workbook.summary.measured'),
-              ((name, minutes(s['time']), s.get('estimatedMinutes') or None,
-                n if numbered else (s['time'] or {}).get('count', 0))
+              ('workbook.summary.station', 'workbook.summary.medianMinutes',
+               'workbook.summary.target' if use_targets else 'workbook.summary.measured',
+               'workbook.summary.nr' if numbered or not use_targets else 'workbook.summary.measured'),
+              ((name, minutes(s['time']), s.get('estimatedMinutes') if use_targets else (s['time'] or {}).get('count', 0),
+                n if numbered or not use_targets else (s['time'] or {}).get('count', 0))
                for n, (s, name) in enumerate(zip(metrics.stations, names), 1)),
-              (None, minute_fmt, '0', '0'), ('007ACC', 'E5B800'), categories=4 if numbered else 1)
+              (None, minute_fmt, '0', '0'), ('007ACC', 'E5B800') if use_targets else ('007ACC',),
+              categories=4 if numbered else 1)
     if metrics.stations and metrics.presentation_times:
         table('workbook.presentedStations',
               ('workbook.summary.station', 'workbook.summary.total', 'workbook.summary.meetings', 'workbook.summary.nr'),
-              ((name, metrics.presented_by_station.get(n), metrics.timed_meetings[n], n)
-               for n, name in enumerate(names, 1)),
-              (None, 'General', '0', '0'), ('007ACC',), categories=4 if numbered else 1)
-    if len(metrics.groups) > 1:
-        names = [metrics.reader.group({'cohort': g['slug']}) for g in metrics.groups]
-        numbered = len(names) > 6 or any(len(name) > 16 for name in names)
-        table('workbook.summary.groupsTitle',
-              ('workbook.summary.group', 'workbook.summary.participants', 'workbook.summary.reachShare', 'workbook.summary.nr'),
-              ((name, g['sessions'], _share(g['sessions'], len(rows)), n)
-               for n, (g, name) in enumerate(zip(metrics.groups, names), 1)),
-              (None, '0', '0.0%', '0'), ('062940',), categories=4 if numbered else 1)
+              ((name, s['presentationSeconds'], s['timedMeetings'], n)
+               for n, (s, name) in enumerate(zip(metrics.stations, names), 1)),
+              (None, 'General', '0', '0'), ('126550',), categories=4 if numbered else 1)
 
     # Convert chart heights in centimetres to row heights in points, including wrapped labels.
-    top = 3
+    top = 4
     for chart in charts:
         dash.add_chart(chart, f'F{top}')
         space = chart.height * 72 / 2.54 + 14

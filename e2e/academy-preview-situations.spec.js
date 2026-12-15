@@ -433,3 +433,72 @@ test('Donker chosen while the phone\'s page is still on its way is the look it a
   await expect(page.locator('.ac-phone-device')).toHaveAttribute('data-appearance', 'dark');
   await expect(phone(page).locator('body')).toHaveAttribute('data-learner-appearance', 'dark');
 });
+
+async function createPreviewCourse(request, origin, deliveryMode, hideAll = false) {
+  const step = (id, nl) => ({ id, title: { nl }, blocks: [] });
+  const data = {
+    title: 'Preview ' + deliveryMode, deliveryMode, defaultLanguage: 'nl', enabledLanguages: ['nl'],
+    startPage: { title: { nl: 'Welkom bij de start' } },
+    modules: [
+      { id: 'hidden', title: { nl: 'Verborgen' }, visibleToLearners: false, steps: [step('secret', 'Verborgen stap')] },
+      { id: 'station', title: { nl: 'Zichtbaar' }, visibleToLearners: !hideAll,
+        steps: [step('first', 'Eerste stap'), step('second', 'Tweede stap')] }
+    ]
+  };
+  const made = await request.post(origin + '/api/elearning/expeditions', { headers: AUTH, data });
+  expect(made.status()).toBe(201);
+  const { expedition } = await made.json();
+  return origin + '/expedities/' + expedition.id + '/bewerken?modus=voorbeeld';
+}
+
+test('the overview preview starts on the start page and an explicit step skips hidden stations', async ({ academyPage: page, academyOrigin, request }) => {
+  await createPreviewCourse(request, academyOrigin, 'elearning');
+  await page.goto(academyOrigin);
+  await page.getByRole('link', { name: 'Voorbeeld · Preview elearning' }).click();
+  await expect(preview(page).locator('.xped-hero-title')).toHaveText('Welkom bij de start');
+  await expect(radio(page, 'Startpagina')).toHaveAttribute('aria-checked', 'true');
+  await radio(page, 'Huidige stap').click();
+  await expect(preview(page).locator('.xped-step-title')).toHaveText('Eerste stap');
+  await page.getByRole('button', { name: 'Voorbeeld resetten' }).click();
+  await expect(radio(page, 'Huidige stap')).toHaveAttribute('aria-checked', 'true');
+  await expect(preview(page).locator('.xped-step-title')).toHaveText('Eerste stap');
+});
+
+test('the presentation preview opens on the waiting screen and can start with the first slide', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.goto(await createPreviewCourse(request, academyOrigin, 'presentation'));
+  await expect(preview(page).locator('.xp-lobby-title')).toHaveText('Welkom bij de start');
+  await expect(radio(page, 'Wachtscherm')).toHaveAttribute('aria-checked', 'true');
+  await radio(page, 'Wachtscherm').press('ArrowRight');
+  await expect(radio(page, 'Huidige stap')).toBeFocused();
+  await expect(preview(page).locator('.xp-slide-counter')).toHaveText('1 / 2');
+  await expect(preview(page)).toContainText('Eerste stap');
+});
+
+test('preview follows the selected step until the author chooses a different starting point', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.goto(await createPreviewCourse(request, academyOrigin, 'hybrid'));
+  await expect(preview(page).locator('.xped-hero-title')).toBeVisible();
+  const edit = page.getByRole('tab', { name: 'Maken', exact: true });
+  await edit.click();
+  await page.locator('.el-step-row[data-step-id="second"]').click();
+  await showPreview(page);
+  await expect(radio(page, 'Huidige stap')).toHaveAttribute('aria-checked', 'true');
+  await expect(preview(page).locator('.xped-step-title')).toHaveText('Tweede stap');
+  await radio(page, 'Startpagina').click();
+  await edit.click();
+  await showPreview(page);
+  await expect(radio(page, 'Startpagina')).toHaveAttribute('aria-checked', 'true');
+  await expect(preview(page).locator('.xped-hero-title')).toBeVisible();
+  await radio(page, 'Huidige stap').click();
+  await expect(preview(page).locator('.xped-step-title')).toHaveText('Tweede stap');
+});
+
+test('a phone preview cannot start on a hidden step', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  const url = await createPreviewCourse(request, academyOrigin, 'elearning', true);
+  await page.goto(url + '&step=secret');
+  await expect(preview(page).locator('.xped-hero-title')).toBeVisible();
+  await expect(radio(page, 'Startpagina')).toHaveAttribute('aria-checked', 'true');
+  await expect(radio(page, 'Huidige stap')).toBeDisabled();
+  await expect(radio(page, 'Afrondingspagina')).toBeDisabled();
+  await expect(radio(page, 'Huidige stap')).toHaveCSS('cursor', 'not-allowed');
+});

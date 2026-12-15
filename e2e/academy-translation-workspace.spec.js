@@ -106,7 +106,8 @@ test('the original opens at the same step in Maken and returns to the matching t
   const field = page.locator('[data-field-key="' + key + '"] textarea');
   await expect(field).toBeFocused();
   await field.fill('Aufbruch');
-  await page.getByRole('button', { name: 'Origineel in Maken' }).click();
+  await page.locator('details.el-tr-transfer summary').click();
+  await page.getByRole('button', { name: 'Origineel bewerken in Maken' }).click();
   await expect(page.locator('#el-mode-tab-edit')).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('.el-step-row.is-active')).toHaveAttribute('data-step-id', step.id);
   await expect(page.locator('#el-edit-lang-host')).toContainText('NL');
@@ -522,6 +523,23 @@ for (const primary of ['nl', 'de']) {
     await expect(page.locator(subtitle + ' .ac-tr-suggestion')).toContainText('Earlier wording');
   });
 }
+
+test('translation tools explain preview visibility and save automatically', async ({ academyPage: page, academyOrigin, request }) => {
+  const { editor, read } = await openCourse(academyOrigin, request);
+  await page.goto(editor);
+  const preview = page.locator('#el-tr-preview-pane');
+  const input = page.locator('[data-field-key="startPage.title"] textarea');
+  await expect(preview).toBeVisible();
+  await input.fill('Auf dem Weg');
+  await page.getByRole('button', {name:'Voorbeeld verbergen'}).click();
+  await expect(preview).toBeHidden();
+  await page.getByRole('button', {name:'Voorbeeld tonen'}).click();
+  await expect(preview).toBeVisible();
+  await expect(input).toHaveValue('Auf dem Weg');
+  await page.locator('details.el-tr-transfer summary').click();
+  await expect(page.getByRole('button', {name:'Nu opslaan'})).toHaveCount(0);
+  await expect.poll(async () => (await read()).startPage.title.de).toBe('Auf dem Weg');
+});
 
 test('the editor reserves 100% for fully translated courses', async ({ academyPage: page, academyOrigin, request }) => {
   const modules = Array.from({ length: 5 }, (_, i) => ({

@@ -1,6 +1,6 @@
 """Reporting through the API with synthetic courses, participants and storage."""
 from collections import OrderedDict
-from datetime import datetime
+from datetime import datetime, timedelta
 import io
 import time
 
@@ -167,16 +167,17 @@ def test_excel_distinguishes_unmeasured_from_a_small_measured_time(academy):
     course = make_course(client)
     sid = course['modules'][0]['steps'][0]['id']
     label = course['modules'][0]['title']['nl']
-    def minutes():
+    def times():
         response = client.get(f"{LIBRARY}/{course['id']}/responses/export.xlsx", headers=ADMIN)
         assert response.status_code == 200
         sheet = load_workbook(io.BytesIO(response.data))['Grafieken & Overzicht']
         values = {row[0]: row[1] for row in sheet.values}
-        return values['Mediane actieve tijd (min)'], values[label]
-    assert minutes() == (None, None)
+        return values['Mediane actieve tijd (m:ss)'], values[label]
+    assert times() == (None, None)
     store.put('elearning_responses/timed', {'expedition_id': course['id'], 'started_at': time.time(),
               'activeTimeDisclosure': 1, 'stepSeconds': {sid: 1}})
-    assert minutes() == (0.0, 0.0)
+    # The headline clock keeps seconds. The chart uses tenths of a minute as its scale.
+    assert times() == (timedelta(seconds=1), 0.0)
 
 
 def test_large_workbook_can_still_be_downloaded_as_csv_or_with_narrower_filters(academy, monkeypatch):

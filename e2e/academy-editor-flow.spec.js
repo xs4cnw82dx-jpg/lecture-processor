@@ -319,8 +319,8 @@ test('a translation saved without a connection says so in Dutch', async ({ page,
   await expect(page.locator('.el-topbar').getByRole('link')).toHaveCount(0);
   await page.route('**/api/elearning/expeditions/' + course.id + '/translations', route => route.abort('internetdisconnected'));
   await page.locator('[data-field-key="startPage.title"] textarea').fill('Ohne Verbindung');
-  await page.locator('details.el-tr-transfer summary').click();
-  await page.getByRole('button', { name: 'Nu opslaan' }).click();
+  // Autosave surfaces the offline state without a manual save.
+  await expect(page.getByRole('button', { name: 'Nu opslaan' })).toHaveCount(0);
   await expect(page.locator('#el-tr-autosave')).toHaveText('Niet-opgeslagen vertaling');
   await expect(page.getByText(OFFLINE).first()).toBeVisible();
   await expect(page.getByText('Failed to fetch')).toHaveCount(0);

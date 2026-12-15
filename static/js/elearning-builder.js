@@ -57,6 +57,7 @@
   var savedAltPref = false;
   try { savedAltPref = localStorage.getItem('xped_tr_show_alt') === '1'; } catch (_e) {}
 
+  var academyUi = window.Xped && window.Xped.i18n;
   var state = {
     exp: null,
     role: '',
@@ -95,7 +96,8 @@
     previewConsent: '',
     previewJoined: false,
     previewAppearance: 'light',
-    previewFrom: 'step',
+    // Until the author chooses a starting point, follow the selected step or open the start page.
+    previewFrom: academyUi ? '' : 'step',
     previewSamplePeers: false,
     collapsedModules: {},
     sessionId: 'ses_' + Math.random().toString(36).slice(2, 12),
@@ -189,7 +191,6 @@
     nextMissInit.appendChild(Icons.icon('arrowRight', 14));
   }
 
-  var academyUi = window.Xped && window.Xped.i18n;
   var stationWords = academyUi && JSON.parse(moduleRecipeDialog.dataset.stationWords);
   /* The Academy's top bar gives the name of the expedition room as the window narrows, one label at a time
      (elearning-builder-authoring.css): below 1600px the content language drops "Inhoudstaal:", below 1440px its
@@ -397,9 +398,7 @@
     var translatedLabel = uiText('builder.translatedText');
     sourceLabel.textContent = reverse ? translatedLabel : originalLabel;
     targetLabel.textContent = reverse ? originalLabel : translatedLabel;
-    sourceLabel.hidden = !reverse && !openOriginal.hidden;
-    targetLabel.hidden = reverse && !openOriginal.hidden;
-    (reverse ? targetLabel : sourceLabel).after(openOriginal);
+    document.querySelector('.el-tr-pairing').classList.toggle('is-reversed', reverse);
     document.getElementById('el-tr-source-host').textContent = translationLanguageName(state.trSource);
     document.getElementById('el-tr-target-host').textContent = translationLanguageName(state.trTarget);
     document.getElementById('el-tr-source-edit').hidden = state.trTarget !== state.exp.defaultLanguage;
@@ -2138,22 +2137,26 @@
     if (!state.exp) return;
     // The page chosen here wins over where the participant went in the phone (adoptPhonePosition).
     state.previewPosFresh = true;
-    if (state.previewFrom === 'summary') {
-      state.previewPos = { view: 'summary', modIdx: 0, stepIdx: 0, navDir: 'next', navHistory: [], answers: {}, completedIds: [] };
-      return;
+    var visibleMods = (state.exp.modules || []).filter(m => m.visibleToLearners !== false);
+    var first = visibleMods.findIndex(m => m.steps?.length);
+    var view = state.previewFrom || 'step';
+    var modIdx = 0;
+    var stepIdx = 0;
+    if (academyUi && first < 0) view = 'start';
+    if (view === 'step') {
+      var target = state.selectedTarget;
+      var station = target.type === 'step' ? visibleMods.findIndex(m => m.id === target.moduleId) : -1;
+      var index = station < 0 ? -1 : (visibleMods[station].steps || []).findIndex(step => step.id === target.stepId);
+      if (index >= 0) {
+        modIdx = station;
+        stepIdx = index;
+      } else if (academyUi && state.previewFrom === 'step') {
+        // Explicit step request without a visible selection. Never open a hidden station.
+        modIdx = first;
+      } else view = 'start';
     }
-    var visibleMods = (state.exp.modules || []).filter(function (m) { return m.visibleToLearners !== false; });
-    if (state.previewFrom === 'step' && state.selectedTarget.type === 'step') {
-      var mIdx = visibleMods.findIndex(function (m) { return m.id === state.selectedTarget.moduleId; });
-      if (mIdx >= 0) {
-        var sIdx = (visibleMods[mIdx].steps || []).findIndex(function (s) { return s.id === state.selectedTarget.stepId; });
-        if (sIdx >= 0) {
-          state.previewPos = { view: 'step', modIdx: mIdx, stepIdx: sIdx, navDir: 'next', navHistory: [], answers: {}, completedIds: [] };
-          return;
-        }
-      }
-    }
-    state.previewPos = { view: 'start', modIdx: 0, stepIdx: 0, navDir: 'next', navHistory: [], answers: {}, completedIds: [] };
+    state.previewPos = { view, modIdx, stepIdx, navDir: 'next', navHistory: [], answers: {}, completedIds: [] };
+    updatePreviewStartButtons(academyUi ? view : state.previewFrom, first >= 0);
   }
 
   // Past answers remain in the reports even after the author turns collection off.
@@ -2482,10 +2485,9 @@
       state.previewPos.consent = state.previewPos.consent || 'share';
     }
     setMode('preview');
-    updatePreviewStartButtons();
   }
 
-  function updatePreviewStartButtons() {
+  function updatePreviewStartButtons(view, hasSteps) {
     var btns = [
       ['el-pv-from-step', 'step'],
       ['el-pv-from-start', 'start'],
@@ -2494,7 +2496,8 @@
     btns.forEach(function (pair) {
       var b = document.getElementById(pair[0]);
       if (!b) return;
-      var on = state.previewFrom === pair[1];
+      if (academyUi) b.disabled = !hasSteps && pair[1] !== 'start';
+      var on = view === pair[1];
       b.classList.toggle('is-active', on);
       b.setAttribute('aria-pressed', String(on));
     });
@@ -6669,7 +6672,6 @@
         state.previewViewports.live = 'beamer';
         state.previewFrom = 'start';
         rememberPreviewChoice();
-        updatePreviewStartButtons();
         setMode('preview');
       });
       showLobby.classList.add('el-live-start-link');
@@ -7804,19 +7806,12 @@
     }
   }
 
-  // Keep the manual save in More. Only an action the author needs to take
-  // (retry or resolve a conflict) belongs beside the warning in the header.
+  // Autosave needs an action only when the author can retry or resolve a conflict.
   function showTranslationWarning(warning) {
     if (!academyUi) return;
-    if (warning) {
-      translateAutosaveEl.after(translateSaveBtn);
-      translateSaveBtn.removeAttribute('aria-disabled');
-    } else if (!trTransfer.contains(translateSaveBtn)) {
-      var focused = document.activeElement === translateSaveBtn;
-      trTransfer.querySelector('.el-tr-transfer-actions').append(translateSaveBtn);
-      translateSaveBtn.textContent = uiText('Save now');
-      if (focused) trTransfer.querySelector('summary').focus({ preventScroll: true });
-    }
+    if (!warning && document.activeElement === translateSaveBtn) trTransfer.querySelector('summary').focus({ preventScroll: true });
+    translateSaveBtn.hidden = !warning;
+    if (warning) translateSaveBtn.removeAttribute('aria-disabled');
   }
 
   function scheduleTranslateAutosave() {
@@ -8552,9 +8547,7 @@
       altBtn.textContent = altLanguage.toUpperCase() + uiText(' reference');
       altBtn.setAttribute('aria-pressed', String(!!state.trShowAltLang));
     }
-    document.getElementById('el-tr-toggle-preview').setAttribute('aria-pressed', String(state.trShowPreview));
-    translatePreviewPane.hidden = !state.trShowPreview;
-    translateSplit.classList.toggle('no-preview', !state.trShowPreview);
+    syncTranslationPreview();
     var rows = academyUi ? window.XpedTranslation.fields(state, keepFieldKey) : Model.extractTranslationRows(state.exp, state.trSource, state.trTarget);
     updateTranslationProgress(rows);
     if (academyUi) {
@@ -9829,6 +9822,9 @@
   // Close the translation tools on outside click, Escape or an action.
   var trTransfer = academyUi && document.querySelector('details.el-tr-transfer');
   if (trTransfer) {
+    [['el-tr-manage-langs', 'globe'], ['el-tr-export-csv', 'external'], ['el-tr-import-csv-btn', 'upload'], ['el-tr-open-edit', 'pencil']].forEach(function (item) {
+      document.getElementById(item[0]).prepend(Icons.icon(item[1], 16));
+    });
     document.addEventListener('click', function (event) {
       if (trTransfer.open && !trTransfer.contains(event.target)) trTransfer.open = false;
     });
@@ -10743,20 +10739,17 @@
   if (pvFromStep && pvFromStart) {
     pvFromStep.addEventListener('click', function () {
       state.previewFrom = 'step';
-      updatePreviewStartButtons();
       syncPreviewStartPosition();
       renderPreviewMode();
     });
     pvFromStart.addEventListener('click', function () {
       state.previewFrom = 'start';
-      updatePreviewStartButtons();
       syncPreviewStartPosition();
       renderPreviewMode();
     });
     if (pvFromSummary) {
       pvFromSummary.addEventListener('click', function () {
         state.previewFrom = 'summary';
-        updatePreviewStartButtons();
         syncPreviewStartPosition();
         // The closing page belongs to a participant who went through the course. In the Academy the consent
         // question stays open until the participant answers it in a step.
@@ -11208,6 +11201,18 @@
   // UX-098: On narrow screens, Live Preview opens a field-scoped dialog sheet and returns focus to the active field
   var trSheetDialog = document.getElementById('el-tr-preview-dialog');
   var trSheetStage = document.getElementById('el-tr-sheet-stage');
+  function syncTranslationPreview() {
+    var toggle = document.getElementById('el-tr-toggle-preview');
+    var visible = state.trShowPreview;
+    if (academyUi) {
+      toggle.setAttribute('aria-expanded', String(visible));
+      toggle.querySelector('span').textContent = visible ? uiText('builder.hidePreview') : uiText('builder.showPreview');
+    } else {
+      toggle.setAttribute('aria-pressed', String(visible));
+    }
+    translatePreviewPane.hidden = !visible;
+    translateSplit.classList.toggle('no-preview', !visible);
+  }
   document.getElementById('el-tr-toggle-preview').addEventListener('click', function () {
     if (window.matchMedia('(max-width: 720px)').matches && trSheetDialog && trSheetStage) {
       renderTranslatePreviewInto(trSheetStage);
@@ -11215,8 +11220,12 @@
       return;
     }
     state.trShowPreview = !state.trShowPreview;
-    this.setAttribute('aria-pressed', state.trShowPreview ? 'true' : 'false');
-    renderTranslateMode();
+    if (academyUi) {
+      syncTranslationPreview();
+      if (state.trShowPreview) renderTranslatePreviewInto(translatePreviewStage);
+    } else {
+      renderTranslateMode();
+    }
   });
   if (trSheetDialog) {
     trSheetDialog.addEventListener('close', function () {

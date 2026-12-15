@@ -80,6 +80,49 @@ test('meeting filters show the elapsed presentation clock without e-learning tar
   await expect(page.locator('#el-resp-time')).not.toContainText('1:21 min');
 });
 
+test('authors can plan each presentation step before anyone joins', async ({ academyPage: page, academyOrigin }) => {
+  const saved = [];
+  await page.route('**/api/academy/courses/visual/stations/m/steps/s/estimate', route => {
+    const data = route.request().postDataJSON();
+    saved.push(data);
+    return route.fulfill({ json: { estimatedMinutes: data.estimatedMinutes } });
+  });
+  await load(page, academyOrigin, '&tab=progress', {
+    summary: { totalSessions: 0 },
+    expedition: { id: 'visual', title: 'Samen leren', defaultLanguage: 'nl', deliveryMode: 'presentation',
+      modules: [{ id: 'm', steps: [{ id: 's', blocks: [] }] }] },
+  });
+  const panel = page.locator('#academy-station-report');
+  await expect(panel.getByRole('heading', { name: 'Tijd plannen' })).toBeVisible();
+  await expect(page.locator('#el-resp-funnel-card')).toBeHidden();
+  const step = panel.getByRole('button', { name: /Tijd instellen · Start hier/ });
+  await step.click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('spinbutton', { name: 'Geplande tijd in minuten' }).fill('3');
+  await dialog.getByRole('button', { name: 'Opslaan' }).click();
+  const changed = panel.getByRole('button', { name: /Tijd wijzigen · Start hier/ });
+  await expect(changed).toHaveText('3 min');
+  await expect(panel.getByRole('button', { name: /Tijd wijzigen · Oefenen/ })).toHaveText('5 min');
+  await changed.click();
+  await dialog.getByRole('button', { name: 'Geplande tijd verwijderen' }).click();
+  await expect(step).toBeVisible();
+  expect(saved).toEqual([{ planning: true, estimatedMinutes: 3, previousMinutes: null },
+    { planning: true, estimatedMinutes: null, previousMinutes: 3 }]);
+});
+
+test('the station headers explain the numbers where authors read them', async ({ academyPage: page, academyOrigin }) => {
+  await load(page, academyOrigin, '&tab=progress');
+  const panel = page.locator('#academy-station-report');
+  const heading = panel.getByRole('button', { name: 'Bereikt', exact: true });
+  await heading.hover();
+  const tip = panel.getByRole('tooltip').filter({ hasText: /dit onderdeel openden/ });
+  await expect(tip).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tip).toBeHidden();
+  await heading.click();
+  await expect(panel.locator('[aria-sort=descending]')).toContainText('Bereikt');
+});
+
 test('a concurrent target edit leaves the previous measurement and the entered value in place', async ({ academyPage: page, academyOrigin }) => {
   const submitted = [];
   await page.route('**/api/academy/courses/visual/stations/m/estimate', route => {
@@ -135,5 +178,11 @@ test.describe('phone results', () => {
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(375);
     await page.locator('.ac-duration-title').first().tap();
     await expect(tip).toBeHidden();
+    const station = page.locator('#academy-station-report');
+    await station.getByRole('button', { name: 'Uitleg bij Bereikt' }).tap();
+    const reached = station.getByRole('tooltip').filter({ hasText: 'dit onderdeel openden' });
+    await expect(reached).toBeVisible();
+    await station.getByRole('button', { name: 'Uitleg bij Bereikt' }).tap();
+    await expect(reached).toBeHidden();
   });
 });

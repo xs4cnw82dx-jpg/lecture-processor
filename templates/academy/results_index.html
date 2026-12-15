@@ -62,9 +62,13 @@
     <template id="ao-arrow">{{ icon('chevron',16) }}</template>
   </section>
   <section id="ao-stats" hidden aria-label="{{ xped_t('overview.participation') }}">
-    <div class="ac-empty" id="ao-no-sessions" hidden>
-      <p class="ac-empty-title">{{ xped_t('overview.noSessions') }}</p>
-      <p class="ac-empty-text">{{ xped_t('overview.noSessionsHelp') }}</p>
+    <div class="ao-awaiting" id="ao-no-sessions" role="status" hidden>
+      <span class="ao-awaiting-icon" aria-hidden="true">{{ icon('chart', 24) }}</span>
+      <div>
+        <h2 id="ao-empty-heading">{{ xped_t('overview.noSessions') }}</h2>
+        <p id="ao-empty-description">{{ xped_t('overview.noSessionsHelp') }}</p>
+      </div>
+      <button type="button" class="btn small" id="ao-reset-filters" hidden>{{ xped_t('overview.resetSelection') }}</button>
     </div>
     <h2 id="ao-comparison" class="ao-section-head">{{ xped_t('overview.compareCourses') }}</h2>
     <div class="ao-figures" id="ao-figures">

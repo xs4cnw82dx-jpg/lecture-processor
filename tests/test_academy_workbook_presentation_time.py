@@ -1,4 +1,5 @@
 """Download an Academy workbook after an actual presentation with two phones."""
+from datetime import timedelta
 import io
 
 from openpyxl import load_workbook
@@ -77,7 +78,8 @@ def test_revisits_are_added_once_per_meeting_and_pause_does_not_count(download):
 def test_overview_separates_measured_presentation_time_from_active_time(download):
     dash = download().worksheets[0]
     rows = list(dash.values)
-    assert ('Presentatietijd (s)', 40, 'Bijeenkomsten met meting · 1 van 2', None) in rows
+    assert ('Presentatietijd (m:ss)', timedelta(seconds=40), 'Bijeenkomsten met meting · 1 van 2', None) in rows
+    assert ('Mediane actieve tijd (m:ss)', timedelta(seconds=67), 'Alleen gemeten bij zelfstandig leren.', None) in rows
     index = next(i for i, row in enumerate(rows) if row[0] == 'Presentatietijd per station (s)')
     assert rows[index + 1] == ('Station', 'Totaal (s)', 'Bijeenkomsten', 'Nr')
     assert rows[index + 2] == ('Station A', 40, 1, 1)

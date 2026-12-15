@@ -343,6 +343,28 @@ test('completion highlights only a group whose self-paced sessions all finished'
   }
 });
 
+test('a collecting course with no answers needs no setup and a filtered view offers a reset', async ({page,academyOrigin}) => {
+  const current = {...totals,sessions:0,ownPaceSessions:0,completed:0,measured:0};
+  const item = {...course('fresh','Begin'),metrics:current,shareEnabled:true,collectResponses:true};
+  await page.route('**/api/academy/overview*',route=>route.fulfill({ json:overview([item],{current,previous:current}) }));
+  await page.goto(academyOrigin + '/resultaten');
+  const panel = page.locator('#ao-no-sessions');
+  await expect(panel).toContainText('Je verzamelt antwoorden');
+  await expect(panel).not.toContainText('Delen en toegang');
+  const period = page.locator('#ao-period-toggle');
+  await period.click();
+  await page.getByRole('button',{name:'7 dagen',exact:true}).click();
+  await panel.getByRole('button',{name:'Wis filters'}).click();
+  await expect(panel).toContainText('Je verzamelt antwoorden');
+  await expect(page).toHaveURL(academyOrigin + '/resultaten');
+  await period.click();
+  await expect(page.locator('#ao-period')).toBeHidden();
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await period.click();
+  await expect(page.locator('#ao-period')).toBeVisible();
+  expect(await page.locator('#ao-period').evaluate(node=>node.getAnimations().length)).toBe(0);
+});
+
 test('equal meetings stay distinguishable from the results list to the selected report', async ({page,academyOrigin}) => {
   const item = course('route','Pijn begrijpen');
   const ids = ['live-20261215-xyz123', 'live-20261215-abc234'];
