@@ -305,16 +305,16 @@
       }
       const ready = Math.max(0,(coverage.translated || 0) - (coverage.needsReview || 0));
       const label = code.toUpperCase() + ' ' + number(ready) + '/' + number(coverage.total);
-      const wrap = node('span',null,'ao-cell');
+      const remaining = coverage.total - ready;
+      const actionable = code !== course.defaultLanguage && remaining > 0;
+      const wrap = actionable ? link('', translationUrl(course) + '&filter=untranslated', 'ao-cell')
+        : node('span', null, 'ao-cell');
+      if (actionable) {
+        wrap.setAttribute('aria-label', [code.toUpperCase(), uiText('queue.remaining', {count: remaining}), course.title].join(' · '));
+      }
       wrap.title = label;
       wrap.append(node('span',code.toUpperCase()),bar(ready,coverage.total,label));
       group.append(wrap);
-      if (code !== course.defaultLanguage && coverage.needsReview > 0) {
-        const action = uiText('overview.review') + ' (' + number(coverage.needsReview) + ')';
-        const review = link(action,translationUrl(course) + '&filter=controleren','ao-review');
-        review.setAttribute('aria-label',action + ' · ' + code.toUpperCase() + ' · ' + course.title);
-        group.append(review);
-      }
     }
     return group;
   }
@@ -361,12 +361,15 @@
       const open = link(label,href,cls);
       open.setAttribute('aria-label',accessibleName + ' · ' + course.title);
       group.append(open);
+      return open;
     }
     if (results) action(text.open,resultUrl(course.id),text.report);
     else if (course.role === 'translate') action(text.translate,translationUrl(course));
     else {
-      action(text.preview,page + '/bewerken?modus=voorbeeld',text.preview,'ao-text-link');
-      action(text.edit,page + '/bewerken');
+      group.classList.add('ao-author-actions');
+      const preview = action(text.preview, page + '/bewerken?modus=voorbeeld');
+      preview.prepend(el('preview-icon').content.cloneNode(true));
+      action(text.edit, page + '/bewerken', text.edit, 'btn small primary');
     }
     return group;
   }

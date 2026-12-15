@@ -60,11 +60,11 @@ test('in the German view of Maken the speaker notes field writes German and show
   await expect(field).toHaveValue(DUTCH);
   await expect(shown).toBeHidden();
 
-  // Also with the panel closed, the German view says that the German notes are missing.
+  // Opening notes in another language shows the original without extra status badges.
   await drawer.locator('summary').click();
   await expect(drawer).not.toHaveAttribute('open');
   await chooseOption(page, '#el-edit-lang-host', /DE/);
-  await expect(status).toHaveText('Ontbreekt');
+  await expect(status).toBeHidden();
   await drawer.locator('summary').click();
   await expect(field).toHaveValue('');
   await expect(field).toHaveAttribute('lang', 'de');
@@ -87,10 +87,10 @@ test('in the German view of Maken the speaker notes field writes German and show
   await expect(shown).toBeHidden();
   await expect(status).toBeHidden();
 
-  // German notes whose Dutch notes changed since are to be checked, with the Dutch notes as they are now beside them.
+  // When the original changed, show it alongside the previous German text.
   await page.locator('.el-step-row').nth(1).click();
   await expect(field).toHaveValue('ZIEL: Abschluss.');
-  await expect(status).toHaveText('Te controleren');
+  await expect(status).toBeHidden();
   await expect(shown).toBeVisible();
   await expect(shown.locator('.el-notes-source-label')).toHaveText('Brontekst · NL');
   await expect(page.locator('#el-presenter-notes-source-text')).toHaveText('DOEL: Afsluiten.');
@@ -111,7 +111,9 @@ test('a translator translates speaker notes, reads no notes for colleagues, and 
   const row = page.locator('.el-tr-row[data-field-key="' + notesKey(0) + '"]');
   await expect(row.locator('.el-tr-row-head strong')).toHaveText('Station 1 · Stap 1 · Spreeknotities');
   await expect(row.locator('.el-tr-source')).toHaveText(DUTCH);
-  await expect(page.locator('.el-tr-row[data-field-key="' + notesKey(1) + '"] textarea')).toHaveValue('ZIEL: Abschluss.');
+  const previous = page.locator('.el-tr-row[data-field-key="' + notesKey(1) + '"]');
+  await expect(previous.locator('textarea')).toHaveValue('');
+  await expect(previous.getByText('ZIEL: Abschluss.')).toBeVisible();
   await expect(page.getByText(TEAM_NOTE)).toHaveCount(0);
   const progress = page.locator('#el-tr-progress');
   await expect(progress).toContainText(' · Spreeknotities: 1 / 3');
@@ -181,7 +183,7 @@ test('the presenter screen and the beamer show the notes in the language of the 
   await page.getByRole('button', { name: 'Vorherige Folie' }).click();
   await expect(page.locator('#xpn-slide-title')).toHaveText('Zweiter Schritt');
   await expect(notes).toHaveText('ZIEL: Abschluss.');
-  await expect(state).toHaveText('Zu prüfen: Die niederländischen Notizen wurden geändert');
+  await expect(state).toHaveText('Die niederländischen Notizen wurden geändert');
   await expect(state).toHaveAttribute('data-tone', 'review');
   await page.getByRole('button', { name: 'Vorherige Folie' }).click();
   await expect(page.locator('#xpn-slide-title')).toHaveText('Erster Schritt');

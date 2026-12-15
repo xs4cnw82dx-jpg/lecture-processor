@@ -64,7 +64,8 @@ def workspace(expedition_id):
         share = course.get('share') or {}
         overview['share'] = {'enabled': bool(share.get('enabled')), 'collectResponses': model.collects_responses(share)}
         overview['hasPublished'] = bool(share.get('enabled') or course.get('publicRevisionWeeks'))
-    translations = [{'key': row['key'], 'source': row['source'] or row['nl'], 'target': row['target'],
+    # A cleared original is meaningful. Dutch may be the previous translation.
+    translations = [{'key': row['key'], 'source': row['source'], 'target': row['target'],
                      'status': row['status'], **({'notes': True} if row.get('notes') else {})} for row in rows]
     extra = {}
     if role in ('owner', 'edit'):

@@ -18,35 +18,37 @@ test('the translation list links directly to outstanding work and restores filte
   await expect(page.getByText('3 vertalingen · 1 andere expeditie')).toBeVisible();
   await expect(page.getByText('Alleen de eigenaar kan de streefdatum wijzigen.')).toBeVisible();
   const first = page.getByRole('row').filter({ hasText: 'Eerste stap' });
-  await expect(first).toContainText('11 van 50 teksten klaar');
+  await expect(first).toContainText('11 van 50 teksten vertaald');
   await expect(first.getByRole('link', {name: /39.*te vertalen/i})).toHaveAttribute('href',
     '/expedities/one/bewerken?modus=vertalen&taal=de&van=vertalingen&filter=untranslated');
-  await expect(first.getByRole('cell').filter({ hasText: /^0$/ })).toBeVisible();
+  await expect(page.getByRole('columnheader')).toHaveCount(5);
+  await expect(page.getByRole('button',{name:'Te controleren',exact:true})).toHaveCount(0);
+  await expect(first.getByRole('link', {name: /39.*te vertalen/i})).toHaveText('Vertalen');
   const second = page.getByRole('row').filter({ hasText: 'Über Schmerzen' });
-  await expect(second).toContainText('13 van 20 teksten klaar');
+  await expect(second).toContainText('13 van 20 teksten vertaald');
   await expect(second).toContainText('Nog niet zichtbaar voor deelnemers');
   await expect(second.getByText('Geen datum')).toHaveAccessibleDescription('Alleen de eigenaar kan de streefdatum wijzigen.');
   await expect(page.getByRole('row').filter({hasText: /Über Schmerzen|Afronding/}).getByRole('button')).toHaveCount(0);
-  await expect(second.getByRole('link', {name:/2 teksten te controleren/})).toHaveAttribute('href',
-    '/expedities/two/bewerken?modus=vertalen&taal=nl&van=vertalingen&filter=needs_review');
+  await expect(second.getByRole('link', {name:/7 teksten te vertalen/})).toHaveAttribute('href',
+    '/expedities/two/bewerken?modus=vertalen&taal=nl&van=vertalingen&filter=untranslated');
 
   const search = page.getByRole('searchbox', { name: 'Expedities zoeken' });
   await search.fill('uber');
-  const review = page.getByRole('button', { name: 'Te controleren', exact: true });
-  await review.click();
+  const remaining = page.getByRole('button', { name: 'Te vertalen', exact: true });
+  await remaining.click();
   await expect(first).toHaveCount(0);
   await expect(second).toBeVisible();
   await page.goto(academyOrigin + '/expedities');
   await page.goto(academyOrigin + '/vertalingen');
   await expect(search).toHaveValue('uber');
-  await expect(review).toHaveAttribute('aria-pressed','true');
+  await expect(remaining).toHaveAttribute('aria-pressed','true');
   await expect(second).toBeVisible();
-  await page.getByRole('button', {name:'Klaar', exact:true}).click();
+  await page.getByRole('button', {name:'Vertaald', exact:true}).click();
   await page.getByRole('button', {name:'Filters wissen'}).click();
   await expect(search).toHaveValue('');
   await expect(first).toBeVisible();
-  await page.getByRole('button', {name:'Klaar', exact:true}).click();
-  await expect(page.getByRole('row').filter({hasText:'Afronding'})).toContainText('1 van 1 tekst klaar');
+  await page.getByRole('button', {name:'Vertaald', exact:true}).click();
+  await expect(page.getByRole('row').filter({hasText:'Afronding'})).toContainText('1 van 1 tekst vertaald');
   await expect(page.getByRole('row').filter({hasText:/Eerste stap|Über Schmerzen/})).toHaveCount(0);
   await page.getByRole('button', {name:'Alle', exact:true}).click();
   await search.fill('drempel');
@@ -171,15 +173,15 @@ test.describe('translation list on a phone', () => {
     await search.tap();
     await expect(search).toBeFocused();
     expect(await search.evaluate(input => parseFloat(getComputedStyle(input).fontSize))).toBeGreaterThanOrEqual(16);
-    await page.getByRole('button', {name:'Zu prüfen',exact:true}).tap();
+    await page.getByRole('button', {name:'Zu übersetzen',exact:true}).tap();
     await expect(page.getByRole('row').filter({hasText:'Über Schmerzen'})).toBeVisible();
-    await expect(page.getByRole('row').filter({hasText:'Eerste stap'})).toHaveCount(0);
-    await expect(page.getByRole('link',{name:/2 Texte/})).toHaveAttribute('href', /filter=needs_review/);
+    await expect(page.getByRole('row').filter({hasText:'Afronding'})).toHaveCount(0);
+    await expect(page.getByRole('link',{name:/7 Texte/})).toHaveAttribute('href', /filter=untranslated/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   });
 });
 
-test('the worklist tracks review and approval in the translation workspace', async ({academyPage: page, academyOrigin, request}) => {
+test('the translation list opens only unfinished texts and updates on return', async ({academyPage: page, academyOrigin, request}) => {
   const title = 'Op weg naar werk';
   const create = await request.post(academyOrigin + '/api/elearning/expeditions', {
     headers, data: {title, defaultLanguage: 'nl', enabledLanguages: ['nl','de'],
@@ -192,35 +194,70 @@ test('the worklist tracks review and approval in the translation workspace', asy
   await page.goto(hub);
   const row = page.getByRole('row').filter({ hasText: title });
   const back = page.getByRole('link', {name:'Terug naar Vertalingen'});
-  const field = page.locator('[data-field-key="startPage.title"]');
-  const review = page.getByRole('button', {name:'Te controleren', exact:true});
-  await expect(row).toContainText('1 van 2 teksten klaar');
+  const remaining = page.getByRole('button', {name:'Te vertalen', exact:true});
+  await remaining.click();
+  await expect(row).toContainText('1 van 2 teksten vertaald');
+  // Covers load as the row comes into view. A long worklist can put this course below the fold.
+  await row.scrollIntoViewIfNeeded();
   await expect.poll(() => row.locator('img').evaluateAll(images => images.some(image => image.naturalWidth > 0))).toBe(true);
-  await row.getByRole('link', {name:title, exact:true}).click();
-  await expect(field.locator('textarea')).toHaveValue('Hallo');
-  const progress = page.locator('#el-tr-progress');
-  await expect(progress).toContainText('1 / 2');
-  const flag = page.waitForResponse(endpoint);
-  await field.getByRole('button', {name:'Laten controleren'}).click();
-  expect((await flag).ok()).toBeTruthy();
-  await expect(progress).toContainText('0 / 2');
-  await back.click();
-  await expect(page).toHaveURL(hub);
-  await review.click();
-  await expect(row).toContainText('0 van 2 teksten klaar');
-  await row.getByRole('link', {name:/1 tekst te controleren/}).click();
-  await expect(page.locator('.el-tr-row')).toHaveCount(1);
-  await expect(field).toHaveAttribute('data-status', 'needs_review');
-  const approve = page.waitForResponse(endpoint);
-  await field.getByRole('button', {name:'Vertaling goedkeuren'}).click();
-  expect((await approve).ok()).toBeTruthy();
-  await expect(progress).toContainText('1 / 2');
-  await back.click();
-  await expect(review).toHaveAttribute('aria-pressed', 'true');
-  await expect(row).toHaveCount(0);
-  await page.getByRole('button', {name:'Alle', exact:true}).click();
-  await expect(row).toContainText('1 van 2 teksten klaar');
   await row.getByRole('link', {name:/1 tekst te vertalen/}).click();
   await expect(page.locator('.el-tr-row')).toHaveCount(1);
-  await expect(page.locator('[data-field-key="startPage.subtitle"]')).toHaveAttribute('data-status', 'untranslated');
+  const field = page.locator('[data-field-key="startPage.subtitle"] textarea');
+  await expect(field).toHaveValue('');
+  const saved = page.waitForResponse(endpoint);
+  await field.fill('Erster Schritt');
+  expect((await saved).ok()).toBeTruthy();
+  await back.click();
+  await expect(page).toHaveURL(hub);
+  await expect(remaining).toHaveAttribute('aria-pressed', 'true');
+  await expect(row).toHaveCount(0);
+  await page.getByRole('button', {name:'Vertaald', exact:true}).click();
+  await expect(row).toContainText('2 van 2 teksten vertaald');
+  await row.getByRole('link',{name:/Openen · Op weg naar werk/}).click();
+  await expect(field).toHaveValue('Erster Schritt');
+  await expect(page.locator('[data-field-key="startPage.title"] textarea')).toHaveValue('Hallo');
+});
+
+test('older Dutch wording never fills an empty German original on the course page', async ({academyPage: page, academyOrigin, request}) => {
+  const create = await request.post(academyOrigin + '/api/elearning/expeditions', {
+    headers, data: {title:'Uit de praktijk', defaultLanguage:'de', enabledLanguages:['nl','de'],
+      startPage: {routeTitle: {de:'',nl:'Verouderde route',_review:{nl:true}}}},
+  });
+  expect(create.status()).toBe(201);
+  const {id} = (await create.json()).expedition;
+  await page.goto(academyOrigin + '/expedities/' + id + '#vertalingen');
+  const table = page.locator('#xc-translation-rows');
+  await expect(table.getByText('Geen eigen brontekst')).toBeVisible();
+  await expect(table).not.toContainText('Verouderde route');
+  await expect(table.getByRole('link',{name:/Verouderde route/})).toHaveCount(0);
+  await expect(table.getByRole('link',{name:/Vertalen · Tekst [0-9]+/})).toBeVisible();
+});
+
+test('one remaining count covers blank and older text, and keeps the original when a suggestion is used', async ({academyPage: page, academyOrigin, request}) => {
+  const title = 'Samen onderweg';
+  const create = await request.post(academyOrigin + '/api/elearning/expeditions', {
+    headers, data: {title, defaultLanguage: 'nl', enabledLanguages: ['nl','de'],
+      startPage: { title: {nl: 'Welkom terug', de: 'Willkommen', _review:{de:true}}, subtitle: {nl: 'Vertrek'} }},
+  });
+  expect(create.status()).toBe(201);
+  const {id} = (await create.json()).expedition;
+  const api = academyOrigin + '/api/elearning/expeditions/' + id;
+  await page.goto(academyOrigin + '/vertalingen');
+  const row = page.getByRole('row').filter({ hasText: title });
+  await expect(row).toContainText('0 van 2 teksten vertaald');
+  await row.getByRole('link', {name:/2 teksten te vertalen/}).click();
+  await expect(page.locator('.el-tr-row')).toHaveCount(2);
+  const field = page.locator('[data-field-key="startPage.title"]');
+  await expect(field.locator('textarea')).toHaveValue('');
+  await expect(field).toContainText('Willkommen');
+  const saved = page.waitForResponse(api + '/translations');
+  await field.getByRole('button', {name:'Vorige vertaling gebruiken'}).click();
+  expect((await saved).ok()).toBeTruthy();
+  await page.getByRole('link', {name:'Terug naar Vertalingen'}).click();
+  await expect(row).toContainText('1 van 2 teksten vertaald');
+  await row.getByRole('link', {name:/1 tekst te vertalen/}).click();
+  await expect(page.locator('.el-tr-row')).toHaveCount(1);
+  await expect(page.locator('[data-field-key="startPage.subtitle"] textarea')).toHaveValue('');
+  const {expedition} = await (await request.get(api, {headers})).json();
+  expect(expedition.startPage.title).toMatchObject({nl:'Welkom terug',de:'Willkommen'});
 });

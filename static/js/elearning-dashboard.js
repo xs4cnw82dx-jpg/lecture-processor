@@ -446,8 +446,8 @@
         var stat = cov && cov[code];
         var pill = document.createElement(stat && stat.total > 0 ? 'button' : 'span');
         if (stat && stat.total > 0 && Number.isFinite(Number(stat.translated))) {
-          var ready = library ? Math.max(0, stat.translated - (stat.needsReview || 0)) : stat.translated;
-          var pct = Math.round((ready / Number(stat.total)) * 100);
+          var ready = academy ? Math.max(0, stat.translated - (stat.needsReview || 0)) : stat.translated;
+          var pct = academy ? academyLocale.translationPercent(ready, stat.total) : Math.round((ready / Number(stat.total)) * 100);
           pill.type = 'button';
           pill.setAttribute('aria-controls', coverageDetail.id);
           pill.setAttribute('aria-expanded', 'false');
@@ -456,14 +456,14 @@
             covRow.querySelectorAll('button').forEach(function (other) { other.setAttribute('aria-expanded', 'false'); });
             pill.setAttribute('aria-expanded', String(open));
             const counts = academyLocale
-              ? uiText('count.translated', { ready: academyLocale.number(stat.translated), count: stat.total }) +
-                (stat.needsReview ? ' · ' + uiText('count.needsReview', { count: stat.needsReview }) : '')
+              ? uiText('count.translated', { ready: academyLocale.number(ready), count: stat.total })
               : stat.translated + uiText(' of ') + stat.total + uiText(' fields translated') + (stat.needsReview ? ' · ' + stat.needsReview + uiText(' need review') : '');
             coverageDetail.textContent = code.toUpperCase() + ' · ' + counts;
             coverageDetail.hidden = !open;
           });
-          pill.className = 'el-lang-cov' + (pct === 100 && !stat.needsReview ? ' is-done' : (stat.needsReview ? ' is-warn' : ''));
-          pill.textContent = code.toUpperCase() + ' ' + (academyLocale ? academyLocale.percent(pct) : pct + '%') + (stat.needsReview ? uiText(' · review') : '');
+          var review = !academy && stat.needsReview;
+          pill.className = 'el-lang-cov' + (pct === 100 && !review ? ' is-done' : (review ? ' is-warn' : ''));
+          pill.textContent = code.toUpperCase() + ' ' + (academyLocale ? academyLocale.percent(pct) : pct + '%') + (review ? uiText(' · review') : '');
           if (library) {
             pill.setAttribute('aria-label', pill.textContent);
             var progress = document.createElement('progress');
@@ -471,22 +471,13 @@
             progress.value = ready;
             progress.setAttribute('aria-hidden','true');
             pill.replaceChildren(document.createTextNode(code.toUpperCase()), progress);
-            pill.title = pct + '%';
+            pill.title = academyLocale.percent(pct);
           }
         } else {
           pill.className = 'el-lang-cov';
           pill.textContent = code.toUpperCase();
         }
         covRow.appendChild(pill);
-        if (library && stat?.needsReview > 0 && code !== exp.defaultLanguage && !exp.deletionPending) {
-          var review = document.createElement('a');
-          var target = new URLSearchParams({modus: 'vertalen', taal: code, filter: 'controleren'});
-          review.href = editUrl + '?' + target;
-          review.className = 'ac-review-flag';
-          review.textContent = uiText('library.toReview', { language: code.toUpperCase() });
-          review.setAttribute('aria-label', review.textContent + ' · ' + exp.title);
-          covRow.appendChild(review);
-        }
       });
       if (!library) detail.append(covRow, coverageDetail);
       mainWrap.appendChild(detail);

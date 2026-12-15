@@ -39,7 +39,7 @@
   const covers = xped.courseCovers(api);
   let revision = 0;
 
-  // The whole row opens the translation, except for task links and date controls.
+  // The course opens all fields. Its action jumps straight to the remaining texts.
   function openOnClick(row, href) {
     row.addEventListener('click', event => {
       if (!event.target.closest('a, button, .ac-queue-date') && !window.getSelection()?.toString()) location.assign(href);
@@ -168,15 +168,6 @@
     return wrap;
   }
 
-  function taskLink(count, filter, href, title) {
-    if (!count) return node('span', number(0), 'ac-queue-quiet');
-    const link = node('a', number(count), 'ac-queue-task');
-    const label = filter === 'needs_review' ? uiText('count.needsReview', { count }) : uiText('queue.remaining', { count });
-    link.setAttribute('aria-label', label + ' · ' + title);
-    link.href = href + '&filter=' + filter;
-    return link;
-  }
-
   function optionalCourse(title, name, language, open) {
     const element = node('li');
     element.append(name, direction(language, false), open);
@@ -224,19 +215,25 @@
         continue;
       }
 
-      // Coverage includes flagged translations, but excludes drawings and speaker notes.
-      const coverage = course.languageCoverage?.[language] || {};
-      const { total = 0, translated = 0, needsReview = 0 } = coverage;
+      // An older translation is preserved as a suggestion until the current text is translated.
+      const { total = 0, translated = 0, needsReview = 0 } = course.languageCoverage?.[language] || {};
       const ready = Math.max(0, translated - needsReview);
-      const missing = Math.max(0, total - translated);
+      const missing = Math.max(0, total - ready);
+      const unscheduledAction = course.deadlineOnly ? open.cloneNode(true) : null;
+      if (missing) {
+        open.href = href + '&filter=untranslated';
+        open.setAttribute('aria-label', [uiText('indexes.translate'), course.title, uiText('queue.remaining', { count: missing })].join(' · '));
+      } else {
+        open.textContent = uiText('indexes.open');
+        open.setAttribute('aria-label', open.textContent + ' · ' + course.title + ' · ' + languageNames[language]);
+      }
       const entry = {
         title, href, readOnly: course.role !== 'owner',
-        ready: total > 0 && ready === total, untranslated: missing, needs_review: needsReview,
+        ready: total > 0 && !missing, untranslated: missing,
         cells: [
-          name, direction(language, pending), total ? progress(ready, total, uiText('indexes.readyOf', { ready: number(ready), count: total }))
+          name, direction(language, pending), total ? progress(ready, total, uiText('count.translated', { ready: number(ready), count: total }))
             : node('span', uiText('queue.noText'), 'ac-queue-quiet'),
-          taskLink(missing, 'untranslated', href, course.title), taskLink(needsReview, 'needs_review', href, course.title),
-          deadline(course, language, () => unschedule(entry, optionalCourse(title, name, language, open))), open,
+          deadline(course, language, () => unschedule(entry, optionalCourse(title, name, language, unscheduledAction))), open,
         ],
       };
       entries.push(entry);
@@ -333,7 +330,7 @@
       available.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), locale));
       const rows = translationRows(available);
       const headings = [uiText('indexes.course'), uiText('indexes.language'), uiText('indexes.progress'),
-        uiText('queue.missing'), uiText('indexes.toReview'), uiText('indexes.dueDate'), uiText('indexes.translate')];
+        uiText('indexes.dueDate'), uiText('indexes.translate')];
       if (rows.length) host.replaceChildren(table(headings, rows));
       empty.hidden = entries.length > 0;
       status.hidden = !entries.length;

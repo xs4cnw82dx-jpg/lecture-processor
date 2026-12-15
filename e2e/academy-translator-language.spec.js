@@ -3,10 +3,10 @@ const Model = require('../static/js/elearning-model');
 
 const headers = { Authorization: 'Bearer academy-preview-token' };
 
-for (const filter of ['Nog te vertalen', 'Te controleren']) {
+for (const filter of ['Nog te vertalen', 'Alle velden']) {
   test('typing continues in a focused field after a concurrent save under ' + filter, async ({ academyPage: page, academyOrigin, request }) => {
     const draft = Model.createExpeditionPreset('blank', 'Taal', 'nl', { academy: true });
-    const review = filter === 'Te controleren';
+    const review = filter === 'Alle velden';
     draft.startPage.title = { nl: 'Titel', de: 'Titel' };
     draft.startPage.subtitle = { nl: 'Ondertitel', de: review ? 'Alt' : '', _review: review ? { de: true } : {} };
     const created = await request.post(academyOrigin + '/api/elearning/expeditions', { headers, data: draft });
@@ -27,8 +27,9 @@ for (const filter of ['Nog te vertalen', 'Te controleren']) {
     await page.keyboard.type('titel');
     await expect(field).toHaveValue('Untertitel');
     await expect.poll(async () => (await (await request.get(course, { headers })).json()).expedition.startPage.subtitle.de).toBe('Untertitel');
-    await page.locator('#el-tr-save-btn').focus();
-    await expect(field).toHaveCount(0);
+    await page.locator('#el-tr-next-missing').focus();
+    if (review) await expect(field).toHaveValue('Untertitel');
+    else await expect(field).toHaveCount(0);
   });
 }
 

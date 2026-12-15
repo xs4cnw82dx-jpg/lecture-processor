@@ -112,7 +112,7 @@ test('translator home, pending state, retry and a course-free invited account', 
   await expect(page.getByRole('heading',{name:'Mijn vertaalopdrachten'})).toBeVisible();
   await expect(page.getByRole('heading',{name:'Recente feedback'})).toBeHidden();
   await expect(page.getByRole('link',{name:'Gesunde Bewegung',exact:true})).toBeVisible();
-  await expect(page.getByRole('link',{name:'Te controleren (1) · DE · Gesunde Bewegung'})).toHaveAttribute('href','/expedities/pilot/bewerken?modus=vertalen&taal=de&filter=controleren');
+  await expect(page.getByRole('link',{name:'DE · 6 teksten te vertalen · Gesunde Bewegung'})).toHaveAttribute('href','/expedities/pilot/bewerken?modus=vertalen&taal=de&filter=untranslated');
   await page.reload();
   await expect(page.getByRole('heading',{name:'Toegang op uitnodiging'})).toBeVisible();
   await expect(page.locator('[data-preset]').first()).toBeHidden();
@@ -135,10 +135,10 @@ test('an admin can dismiss the archived-language notice for previously translate
 });
 
 
-test('authors can review pending translations and see their own private cover after sorting', async ({page,academyOrigin}) => {
+test('authors can continue translations, preview each course and see their own private cover after sorting', async ({page,academyOrigin,browserName}) => {
   const courses = [course('alpha','Alfa','owner'),course('beta','Beta','edit'),course('done','Klaar','owner')];
   courses[0].coverMedia = {kind:'asset',assetId:'uploaded-cover'};
-  courses[2].languageCoverage.de.needsReview = 0;
+  courses[2].languageCoverage.de = {translated:10, total:10};
   const requests = [];
   // WebKit sends our own blob URLs through the network filter as well.
   await page.route('blob:' + academyOrigin + '/**',route => route.continue());
@@ -149,9 +149,16 @@ test('authors can review pending translations and see their own private cover af
   });
   await page.goto(academyOrigin);
   for (const {id,title} of courses.slice(0,2)) {
-    await expect(page.getByRole('link',{name:'Te controleren (1) · DE · '+title})).toHaveAttribute('href','/expedities/'+id+'/bewerken?modus=vertalen&taal=de&filter=controleren');
+    await expect(page.getByRole('link',{name:'DE · 6 teksten te vertalen · '+title})).toHaveAttribute('href','/expedities/'+id+'/bewerken?modus=vertalen&taal=de&filter=untranslated');
   }
-  await expect(page.getByRole('row').filter({hasText:'Klaar'}).getByRole('link',{name:/Te controleren/})).toHaveCount(0);
+  await expect(page.getByRole('row').filter({hasText:'Klaar'}).getByRole('link',{name:/te vertalen/})).toHaveCount(0);
+  const preview = page.getByRole('link', {name:'Voorbeeld · Alfa'});
+  await expect(preview).toHaveAttribute('href','/expedities/alpha/bewerken?modus=voorbeeld');
+  await expect(preview.locator('svg')).toBeVisible();
+  expect(await preview.evaluate(link => parseFloat(getComputedStyle(link).borderTopWidth))).toBeGreaterThan(0);
+  await preview.focus();
+  await page.keyboard.press(browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab');
+  await expect(page.getByRole('link',{name:'Editor openen · Alfa'})).toBeFocused();
   const image = page.getByRole('link',{name:'Alfa',exact:true}).locator('img');
   await image.scrollIntoViewIfNeeded();
   await expect.poll(()=>image.evaluate(img => img.currentSrc.startsWith('blob:') && img.naturalWidth)).toBe(1);
@@ -221,7 +228,7 @@ test('home opens work directly without loading a period, analytics or a duplicat
   await expect(main.getByRole('button',{name:/Routes tonen|30 dagen/})).toHaveCount(0);
   await expect(main.getByText('Gestarte sessies')).toHaveCount(0);
   await expect(main.getByRole('link',{name:'Editor openen · De eerste stap'})).toHaveAttribute('href','/expedities/a/bewerken');
-  await expect(main.getByRole('link',{name:'Vertalen · Naar buiten'})).toHaveAttribute('href','/expedities/b/bewerken?modus=vertalen&taal=de');
+  await expect(main.getByRole('link',{name:'Vertalen · Naar buiten',exact:true})).toHaveAttribute('href','/expedities/b/bewerken?modus=vertalen&taal=de');
   await expect(main.getByRole('link',{name:'Editor openen · Naar buiten'})).toHaveCount(0);
 });
 

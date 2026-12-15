@@ -18,6 +18,61 @@
     else if (row.locObj._review) delete row.locObj._review[target];
   }
 
+  // The earlier wording belongs to an older original. Keep it in the document
+  // (including history and conflict checks), but show it only as a suggestion.
+  function fields(state, keepKey) {
+    const rows = root.XpedElearningModel.extractTranslationRows(state.exp, state.trSource, state.trTarget,
+      keepKey ? new Set([keepKey]) : undefined);
+    for (const row of rows) {
+      // An older translation is not a suitable reference in the reverse direction either.
+      if (state.trTarget === state.exp.defaultLanguage && row.locObj._review?.[state.trSource]) row.source = '';
+      if (row.status !== 'needs_review') continue;
+      row.previous = row.target;
+      row.target = '';
+      row.status = 'untranslated';
+    }
+    return rows;
+  }
+
+  function previousText(row, language, use) {
+    const uiText = root.Xped.i18n.t;
+    const box = document.createElement('div');
+    box.className = 'ac-tr-suggestion';
+    const reason = document.createElement('strong');
+    reason.textContent = uiText('builder.previousText');
+    const text = document.createElement('p');
+    text.translate = false;
+    text.lang = language;
+    text.textContent = row.previous;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'el-btn el-btn-sm';
+    button.textContent = uiText('builder.reuseText');
+    button.addEventListener('click', use);
+    box.append(reason, text, button);
+    return box;
+  }
+
+  // Never write a placeholder to the live course. Most courses have no stale
+  // field and can be previewed as-is. On older courses copy only affected paths.
+  function preview(exp) {
+    const primary = exp.defaultLanguage || 'nl';
+    function current(value) {
+      if (!value || typeof value !== 'object') return value;
+      let copy = value;
+      for (const key of Object.keys(value)) {
+        // The player can fall back to another language when the original is empty.
+        const stale = key !== primary && value._review?.[key] && typeof value[key] === 'string';
+        const child = stale ? '' : current(value[key]);
+        if (value[key] === child) continue;
+        if (copy === value) copy = Array.isArray(value) ? value.slice() : { ...value };
+        copy[key] = child;
+      }
+      return copy;
+    }
+    return current(exp);
+  }
+
   function create(state, hooks) {
     const history = new Map();
     const uiText = root.Xped.i18n.t;
@@ -54,16 +109,16 @@
 
     function same(a, b) { return a.value === b.value && a.review === b.review; }
 
-    function edit(row, value, review = false, event) {
+    function edit(row, value, event) {
       const before = field(row);
-      const after = { value, review };
+      const after = { value, review: false };
       if (same(before, after)) return;
       const { undo, redo } = stacks();
       const last = undo.at(-1);
       const source = row.locObj[state.trSource] || '';
       const now = performance.now();
       // Group uninterrupted typing. A paste, a replacement, a new cursor position
-      // or a review decision always starts a new undo step.
+      // or reusing a previous translation always starts a new undo step.
       const typing = event?.inputType === 'insertText' && event.data?.length === 1;
       const caret = typing ? event.target.selectionStart : null;
       if (typing && last?.key === row.key && last.caret === caret - 1 && last.source === source
@@ -75,7 +130,7 @@
         if (undo.length > 100) undo.shift();
       }
       redo.length = 0;
-      store(row, value, review);
+      store(row, value, false);
     }
 
     function move(redo) {
@@ -98,7 +153,7 @@
       entry.caret = null;
       const restored = redo ? entry.after : entry.before;
       store(row, restored.value, restored.review);
-      hooks.restore(entry.key, restored.value);
+      hooks.restore(entry.key);
     }
 
     function shortcut(event, action) {
@@ -123,8 +178,12 @@
         shortcut(event, event.inputType === 'historyRedo' ? 'redo' : 'undo');
       }
     });
-    return { edit, move, syncButtons, clear: () => history.clear() };
+    function hasHistory(language) {
+      const entries = history.get(language);
+      return !!(entries && (entries.undo.length || entries.redo.length));
+    }
+    return { edit, move, syncButtons, hasHistory, clear: () => history.clear() };
   }
 
-  root.XpedTranslation = { create, original, apply };
+  root.XpedTranslation = { create, original, apply, fields, previousText, preview };
 })(window);

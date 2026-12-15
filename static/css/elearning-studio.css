@@ -101,26 +101,6 @@
 .el-status-inline.is-live::before { background: var(--xped-mint-bright); }
 .el-status-inline.is-warn { color: var(--theme-warning-ink); }
 .el-status-inline.is-warn::before { background: var(--xped-yellow); }
-/* The status of a field in the Academy's translation view: missing (yellow), to review (blue) or done (green).
-   One shape, three tones. */
-[data-product="academy"] .el-tr-status {
-  display: inline-flex;
-  align-items: center;
-  box-sizing: border-box;
-  min-height: 26px;
-  padding: 2px 10px;
-  border: 1px solid var(--el-tr-status-line);
-  border-radius: 999px;
-  background: var(--el-tr-status-soft);
-  color: var(--el-tr-status-ink);
-  font-size: 0.78rem;
-  font-weight: 700;
-  line-height: 1.2;
-  white-space: nowrap;
-}
-[data-product="academy"] .el-tr-status.is-missing { --el-tr-status-soft: var(--theme-warning-soft); --el-tr-status-line: var(--theme-warning-line); --el-tr-status-ink: var(--theme-warning-ink); }
-[data-product="academy"] .el-tr-status.is-review { --el-tr-status-soft: var(--theme-accent-soft); --el-tr-status-line: var(--theme-accent-line); --el-tr-status-ink: var(--theme-accent-ink); }
-[data-product="academy"] .el-tr-status.is-done { --el-tr-status-soft: var(--theme-success-soft); --el-tr-status-line: var(--theme-success-line); --el-tr-status-ink: var(--theme-success-ink); }
 /* On the slide in Maken, a text shown in the course's other language until it is translated: the yellow of
    "missing" as a dashed line under the words. */
 [data-product="academy"] #el-canvas-card .el-untranslated {
@@ -1043,7 +1023,7 @@ button.el-dropzone {
 .el-grant-url { flex: 1; min-width: 0; }
 .el-editor-unavailable { margin: clamp(24px, 6vw, 72px) auto; text-align: center; font-size: 1rem; color: var(--xped-ink); }
 /* Course artwork keeps its own language and palette inside the editor. */
-.el-canvas-frame, #el-tr-preview-stage {
+.el-canvas-frame, #el-tr-preview-stage, [data-product="academy"] #el-tr-sheet-stage {
   box-sizing: border-box;
   padding: clamp(12px, 2vw, 24px);
   border: 1px solid var(--xped-border);
@@ -1051,6 +1031,7 @@ button.el-dropzone {
   background: var(--xped-canvas);
   color-scheme: light;
 }
+[data-product="academy"] #el-tr-sheet-stage { margin-inline: -8px; padding: 8px; }
 .el-canvas-frame.is-mobile { background: var(--xped-canvas); border-color: var(--xped-border-strong); }
 .el-utilities { display: flex; align-items: center; gap: 4px; }
 .el-utilities-toggle, .el-pane-nav { display: none; }

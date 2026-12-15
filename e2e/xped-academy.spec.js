@@ -627,7 +627,7 @@ test('system appearance follows device changes and an explicit choice is retaine
   await expect(root).toHaveAttribute('data-theme', 'dark');
 });
 
-test('review links open the requested field, approving its unchanged translation preserves the English archive', async ({ page }) => {
+test('field links open the requested suggestion and reusing it preserves the English archive', async ({ page }) => {
   const model = require('../static/js/elearning-model.js');
   const course = { ...model.createExpeditionPreset('blank', 'Cursus ter beoordeling', 'nl'), id: 'review', role: 'translate', revision: 1 };
   course.startPage.title = { nl: 'Welkom onderweg', de: 'Willkommen unterwegs', en: 'Retained historical text', _review: { de: true } };
@@ -645,9 +645,10 @@ test('review links open the requested field, approving its unchanged translation
   await page.goto(academy + '/expedities/review/bewerken?modus=vertalen&taal=de&veld=startPage.title');
   const row = page.locator('[data-field-key="startPage.title"]');
   await expect(row.getByRole('textbox')).toBeFocused();
-  await expect(row.getByRole('textbox')).toHaveValue('Willkommen unterwegs');
+  await expect(row.getByRole('textbox')).toHaveValue('');
+  await expect(row.getByText('Willkommen unterwegs', { exact: true })).toBeVisible();
   await expect(page.getByText('Deze expeditie bevat ook Engelse tekst.', { exact: false })).toBeVisible();
-  await row.getByRole('button', { name: 'Vertaling goedkeuren' }).click();
+  await row.getByRole('button', { name: 'Vorige vertaling gebruiken' }).click();
   await expect.poll(() => course.revision).toBe(2);
   expect(course.startPage.title.en).toBe('Retained historical text');
 });

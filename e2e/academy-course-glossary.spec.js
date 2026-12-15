@@ -29,7 +29,7 @@ async function course(request, origin, { terms = [term], source = 'nl', empty = 
 async function open(page) {
   const section = page.locator(glossary);
   await section.locator('summary').click();
-  await expect(section.getByRole('searchbox')).toBeVisible();
+  await expect(section.locator('#el-tr-glossary-body')).toBeVisible();
   // Let the disclosure reach its final height before scrolling a long list in WebKit.
   await section.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished.catch(() => {}))));
   return section;
@@ -181,11 +181,15 @@ test('deleting the last term keeps examples separate, including after reload', a
   await expect(button(page.locator('[data-field-key="startPage.subtitle"]'), 'Geschwindigkeit invoegen')).toHaveCount(0);
   await button(section, 'Tempo verwijderen').click();
   await button(page.getByRole('dialog'), 'Verwijderen').click();
-  await expect(section.locator('summary')).toContainText('0 begrippen');
+  await expect(section.locator('summary')).toHaveText('Begrippenlijst');
+  await expect(section.getByRole('heading', { name: 'Nog geen begrippen' })).toBeVisible();
   await page.reload();
   await open(page);
   expect((await read()).glossary).toEqual([]);
   await expect(button(page.locator(row), 'Geschwindigkeit invoegen')).toHaveCount(0);
+  await expect(section.getByText('Belasting', { exact: true })).toBeHidden();
+  await expect(section.getByRole('searchbox')).toBeHidden();
+  await button(section, 'Bekijk 5 voorbeelden').click();
   await expect(section.getByText('Belasting', { exact: true })).toBeVisible();
   await button(section, 'Alle voorbeelden overnemen').click();
   await expect(section.locator('summary')).toContainText('5 begrippen');

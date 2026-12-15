@@ -180,6 +180,7 @@
       <form method="dialog"><button type="submit" class="el-icon-btn" aria-label="{{ tr("Close") }}">×</button></form>
     </div>
     <div class="el-dialog-body">
+      {% if academy_mode %}<p class="ac-tr-fallback" hidden></p>{% endif %}
       <div class="xped-surface-scope" id="el-tr-sheet-stage" data-i18n-ignore data-xped-theme="xped-warm-sand"></div>
     </div>
   </dialog>

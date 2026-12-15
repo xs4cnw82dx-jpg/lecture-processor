@@ -7,8 +7,11 @@
     {% endif %}
     <div class="el-translate-welcome" id="el-tr-welcome">
       <div>
-        <h1>{{ tr("Translation Studio") }}</h1>
-        {% if academy_mode %}<span id="el-tr-progress"></span>
+        <h1>{{ tr("builder.translate") if academy_mode else tr("Translation Studio") }}</h1>
+        {% if academy_mode %}<div class="ac-tr-coverage">
+          <progress id="ac-tr-meter" aria-labelledby="el-tr-progress" hidden></progress>
+          <span id="el-tr-progress"></span>
+        </div>
         {% else %}<p>{{ tr("Edit translations directly below — module structure stays safely locked and changes save automatically.") }}</p>{% endif %}
       </div>
       <span class="el-status-inline is-live" role="status" id="el-tr-autosave"{% if academy_mode %} hidden{% endif %}>{{ tr("Saved") }}</span>
@@ -23,12 +26,19 @@
       <div class="el-btn-row">
         {% if academy_mode %}
         <div class="el-tr-pairing" role="group" aria-label="{{ tr('builder.translationDirection') }}">
-          <span id="el-tr-source-host"></span>
+          <div class="ac-tr-language">
+            <span id="ac-tr-source-role"></span>
+            <button type="button" id="el-tr-open-edit" hidden>{{ tr('builder.originalInEditor') }}</button>
+            <strong id="el-tr-source-host"></strong>
+          </div>
           <span class="el-tr-arrow-host" id="el-tr-arrow-host" aria-hidden="true"></span>
           <button type="button" class="el-icon-btn" id="el-tr-swap" hidden aria-label="{{ tr('builder.swapLanguages') }}" title="{{ tr('builder.swapLanguages') }}">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18m-4-4 4 4-4 4M21 17H3m4-4-4 4 4 4"/></svg>
           </button>
-          <span id="el-tr-target-host"></span>
+          <div class="ac-tr-language">
+            <span id="ac-tr-target-role"></span>
+            <strong id="el-tr-target-host"></strong>
+          </div>
         </div>
         {% else %}
         <div id="el-tr-source-host"></div>
@@ -36,22 +46,35 @@
         <div id="el-tr-target-host"></div>
         <span class="el-status-inline is-live" id="el-tr-progress">{{ tr("0 / 0 translated") }}</span>
         {% endif %}
-        <button type="button" class="el-btn el-btn-sm" id="el-tr-manage-langs" hidden>{{ tr("Course languages") }}</button>
+        {% if not academy_mode %}<button type="button" class="el-btn el-btn-sm" id="el-tr-manage-langs" hidden>{{ tr("Course languages") }}</button>{% endif %}
       </div>
       <div class="el-btn-row el-tr-actions">
         <div id="el-tr-filter-host"></div>
+        {% if academy_mode %}
+        <label class="el-field-check ac-tr-originals" hidden>
+          <input type="checkbox" id="ac-tr-all-originals">
+          <span>{{ tr('builder.includeOriginals') }}</span>
+        </label>
+        {% endif %}
         {% block reference_language %}{% endblock %}
         <button type="button" class="el-btn el-btn-sm{% if academy_mode %} el-btn-primary{% endif %}" id="el-tr-next-missing"{% if academy_mode %} aria-keyshortcuts="Control+Enter Meta+Enter" title="{{ tr('builder.nextTranslationShortcut') }}"{% endif %}>{{ tr("Next missing") }}</button>
         <button type="button" class="el-btn el-btn-sm" id="el-tr-toggle-preview" aria-pressed="true">{{ tr("Live Preview") }}</button>
         <details class="el-tr-transfer">
-          <summary class="el-btn el-btn-sm">{% if academy_mode %}<span class="el-tr-csv-label">{{ tr("CSV files") }}</span><span class="el-tr-csv-short" aria-hidden="true">{{ tr("builder.csvShort") }}</span>{% else %}{{ tr("CSV files") }}{% endif %}</summary>
+          <summary class="el-btn el-btn-sm">{% if academy_mode %}<span>{{ tr("builder.moreOptions") }}</span>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>{% else %}{{ tr("CSV files") }}{% endif %}</summary>
           <div class="el-tr-transfer-actions">
-        <button type="button" class="el-btn el-btn-sm" id="el-tr-export-csv">{{ tr("Export CSV") }}</button>
-        <button type="button" class="el-btn el-btn-sm" id="el-tr-import-csv-btn">{{ tr("Import CSV") }}</button>
-        <input type="file" id="el-tr-import-csv-input" accept=".csv,text/csv" hidden>
+            {% if academy_mode %}
+            <button type="button" class="el-btn el-btn-sm" id="el-tr-manage-langs" hidden>{{ tr("Course languages") }}</button>
+            {% endif %}
+            <button type="button" class="el-btn el-btn-sm" id="el-tr-export-csv">{{ tr("Export CSV") }}</button>
+            <button type="button" class="el-btn el-btn-sm" id="el-tr-import-csv-btn">{{ tr("Import CSV") }}</button>
+            <input type="file" id="el-tr-import-csv-input" accept=".csv,text/csv" hidden>
+            {% if academy_mode %}
+            <button type="button" class="el-btn el-btn-sm" id="el-tr-save-btn" aria-keyshortcuts="Control+S Meta+S" aria-disabled="true">{{ tr("Save Now") }}</button>
+            {% endif %}
           </div>
         </details>
-        <button type="button" class="el-btn{% if not academy_mode %} el-btn-primary{% endif %} el-btn-sm" id="el-tr-save-btn"{% if academy_mode %} aria-keyshortcuts="Control+S Meta+S" aria-disabled="true"{% endif %}>{{ tr("Save Now") }}</button>
+        {% if not academy_mode %}<button type="button" class="el-btn el-btn-primary el-btn-sm" id="el-tr-save-btn">{{ tr("Save Now") }}</button>{% endif %}
       </div>
     </div>
     {% if config.XPED_ACADEMY %}
@@ -83,6 +106,7 @@
           <span>{{ tr("Live Slide Preview") }}</span>
           <span id="el-tr-preview-lang-tag">{{ tr("DE") }}</span>
         </div>
+        {% if academy_mode %}<p id="el-tr-preview-fallback" class="ac-tr-fallback" hidden></p>{% endif %}
         <div class="xped-surface-scope" id="el-tr-preview-stage" data-i18n-ignore data-xped-theme="xped-warm-sand"></div>
       </aside>
     </div>

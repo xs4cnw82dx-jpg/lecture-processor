@@ -1404,6 +1404,11 @@ def export_translations_csv(runtime, expedition_id: str):
     if academy:
         source_lang = _sheet_reference(exp, target_lang, academy)
     rows = model.extract_translation_rows(exp, source_lang=source_lang, target_lang=target_lang, canonical_source=academy)
+    if academy:
+        # Keep the older text for reuse and the two versions for conflict detection.
+        for row in rows:
+            if row['status'] == 'needs_review':
+                row['status'] = 'untranslated'
     csv_data = model.translation_rows_to_csv(rows, target_lang=target_lang, with_versions=academy,
                                               include_german_source=academy and source_lang == 'de')
     filename = f"xped-translations-{expedition_id}-{target_lang}.csv"

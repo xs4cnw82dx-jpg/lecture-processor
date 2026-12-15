@@ -233,7 +233,7 @@ test('translating names drawings with Dutch words, and a German version made the
   const progress = page.locator('#el-tr-progress');
   // Until the answer is in, the drawing is neither missing nor done, and the progress leaves it out.
   await expect(builtInItem).toHaveAttribute('data-state', 'checking');
-  await expect(builtInItem.locator('.el-tr-status')).toHaveText('Controleren…');
+  await expect(builtInItem.locator('.el-tr-status')).toHaveText('Taalversie zoeken…');
   await expect(sunItem).toHaveAttribute('data-state', 'checking');
   const textProgress = (await progress.textContent()).split(' · ')[0];
   await expect(progress).not.toContainText('Tekeningen:');
