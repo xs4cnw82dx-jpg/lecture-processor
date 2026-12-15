@@ -343,6 +343,31 @@ test('completion highlights only a group whose self-paced sessions all finished'
   }
 });
 
+test('equal meetings stay distinguishable from the results list to the selected report', async ({page,academyOrigin}) => {
+  const item = course('route','Pijn begrijpen');
+  const ids = ['live-20261215-xyz123', 'live-20261215-abc234'];
+  item.activity = ids.map(meeting => ({cohort:'default',meeting,sessions:2,at:1797332400}));
+  const meetings = ids.slice().reverse().map(id => ({id,group:'default',participants:2,answered:2,at:1797332400}));
+  await page.route('**/api/academy/overview*',route=>route.fulfill({json:overview([item])}));
+  await page.route('**/api/elearning/expeditions/route/responses*',route=>route.fulfill({json:{
+    expedition:{id:'route',title:item.title,defaultLanguage:'nl',deliveryMode:'presentation',modules:[]},
+    meetings,summary:{totalSessions:2,liveSessions:2},stations:[],funnel:[],blockStats:{},weekly:[],
+  }}));
+  for (const [i,label] of ['Sessie B','Sessie A'].entries()) {
+    await page.goto(academyOrigin + '/resultaten');
+    const link = page.getByRole('region',{name:'Groepen en sessies'}).getByRole('link').filter({hasText:label});
+    await expect(link).toHaveCount(1);
+    await expect(link).not.toContainText('live-');
+    await link.click();
+    expect(new URL(page.url()).searchParams.get('meeting')).toBe(ids[i]);
+    await expect(page.locator('#academy-filter-chips')).toContainText(label);
+    const names = page.locator('#ac-report-meetings tbody th');
+    await expect(names).toHaveCount(2);
+    await expect(names.nth(1 - i)).toContainText(label);
+    await expect(names.nth(i)).not.toContainText(label);
+  }
+});
+
 test('results start with groups and meetings across all dates and open each exact selection', async ({page,academyOrigin}) => {
   const item = course('route','Pijn begrijpen');
   item.activity = [

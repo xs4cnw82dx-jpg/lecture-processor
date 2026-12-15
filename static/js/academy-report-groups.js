@@ -98,6 +98,7 @@
   const meetingNames = new Map();
   function indexMeetings(meetings) {
     meetingNames.clear();
+    const labels = i18n.meetingLabels(meetings);
     const byDate = new Map();
     for (const meeting of meetings) {
       const base = meetingBase(meeting);
@@ -110,6 +111,7 @@
       for (const meeting of sameMinute) {
         const name = meeting.group && meeting.group !== 'default' ? options.groupName(meeting.group) : '';
         const parts = name ? [name] : [];
+        if (labels.has(meeting.id)) parts.push(labels.get(meeting.id));
         if (!name || counts.get(meeting.group) > 1) parts.push(uiText('report.countPeople', { count: Number(meeting.participants) || 0 }));
         const label = sameMinute.length > 1 ? uiText('report.meetingWith', { name: base, detail: parts.join(' · ') }) : base;
         meetingNames.set(meeting.id, label);
@@ -124,7 +126,7 @@
     var day = /^live-(\d{4})(\d{2})(\d{2})-/.exec(meeting.id);
     var at = meeting.at ? new Date(meeting.at * 1000) : day && new Date(day[1] + '-' + day[2] + '-' + day[3] + 'T12:00:00');
     if (!at) return String(meeting.id);
-    var format = { day: 'numeric', month: 'long', year: 'numeric' };
+    var format = { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Amsterdam' };
     if (meeting.at) Object.assign(format, { hour: '2-digit', minute: '2-digit' });
     return uiText('report.meetingOn', { date: i18n.date(at, format) });
   }

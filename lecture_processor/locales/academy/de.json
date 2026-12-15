@@ -1911,6 +1911,7 @@
     "report.thisQuarter": "Dieses Quartal"
   },
   "shared": {
+    "report.sessionLetter": "Sitzung {letter}",
     "indexes.seeResults": "Ergebnisse ansehen",
     "indexes.open": "Öffnen",
     "overview.metric.completionHelp": "Anteil der abgeschlossenen Sitzungen an allen im eigenen Tempo gestarteten Sitzungen.",

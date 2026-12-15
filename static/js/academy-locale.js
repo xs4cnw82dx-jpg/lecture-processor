@@ -81,6 +81,31 @@
   function percent(value) {
     return Number.isFinite(value) ? number(value / 100, { style: 'percent', maximumFractionDigits: Math.abs(value) < 10 ? 1 : 0 }) : '—';
   }
+  // Live responses have hour-level precision. Label ties within a course and
+  // group without displaying a join code or implying a more precise time.
+  let meetingMinute;
+  function meetingLabels(meetings) {
+    const labels = new Map();
+    if (meetings.length < 2) return labels;
+    meetingMinute ??= new Intl.DateTimeFormat(locale, { timeZone:'Europe/Amsterdam', dateStyle:'short', timeStyle:'short' });
+    const groups = new Map();
+    for (const { id, group, at } of meetings) {
+      const stamp = at ? meetingMinute.format(at * 1000) : id.slice(5, 13);
+      const key = stamp + '/' + (group || 'default');
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(id);
+    }
+    for (const ids of groups.values()) {
+      if (ids.length < 2) continue;
+      // Input order and participant counts can change on each refresh.
+      ids.sort().forEach((id, index) => {
+        let letter = '';
+        for (let i = index; i >= 0; i = Math.floor(i / 26) - 1) letter = String.fromCharCode(65 + i % 26) + letter;
+        labels.set(id, t('report.sessionLetter', { letter }));
+      });
+    }
+    return labels;
+  }
   function duration(seconds, style = 'minutes') {
     if (!Number.isFinite(seconds) || seconds < 0) return '—';
     const unit = (value, name, digits = 0) => number(value, {
@@ -217,6 +242,6 @@
   };
   root.Xped.learnerPath = token => '/start/' + encodeURIComponent(token);
   root.Xped.translatorPath = token => '/vertalen/' + encodeURIComponent(token);
-  root.Xped.i18n = Object.freeze({ language, locale, copy, t, tIn, has, courseStatus, number, date, relative, percent, translationPercent, duration, searchKey, localizeCalendars, selectLabels, validationMessage, theme: () => selectedTheme, setLanguage, setTheme });
+  root.Xped.i18n = Object.freeze({ language, locale, copy, t, tIn, has, courseStatus, number, date, relative, percent, translationPercent, meetingLabels, duration, searchKey, localizeCalendars, selectLabels, validationMessage, theme: () => selectedTheme, setLanguage, setTheme });
   root.Xped.dom = Object.freeze({ el });
 })(window);

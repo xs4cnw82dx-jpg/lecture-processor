@@ -1911,6 +1911,7 @@
     "report.thisQuarter": "Dit kwartaal"
   },
   "shared": {
+    "report.sessionLetter": "Sessie {letter}",
     "indexes.seeResults": "Resultaten bekijken",
     "indexes.open": "Openen",
     "overview.metric.completionHelp": "Afgeronde sessies als aandeel van de zelfstandig gestarte sessies.",

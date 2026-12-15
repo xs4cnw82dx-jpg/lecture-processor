@@ -177,7 +177,7 @@
     return cohort === 'default' ? uiText('overview.defaultGroup') : label || cohort;
   }
 
-  function activityLink({course, session, name}) {
+  function activityLink({course, session, name, label}) {
     const live = !!session.meeting;
     const kind = live ? 'presentation' : 'elearning';
     const row = link(null, resultUrl(course.id,session), 'ao-session');
@@ -185,6 +185,7 @@
     const heading = node('strong',name);
     heading.translate = false;
     group.append(heading);
+    if (label) group.append(node('span',label));
     if (session.at) {
       const options = {timeZone:'Europe/Amsterdam',dateStyle:'medium',...(live ? {timeStyle:'short'} : {})};
       const stamp = date(session.at * 1000,options);
@@ -217,9 +218,14 @@
   }
 
   function drawActivity() {
-    activityRows = data.courses.flatMap(course => (course.activity || []).map(session => ({
-      course,session,name:groupName(session.cohort,session.name),
-    }))).sort((a,b) => b.session.at - a.session.at || a.name.localeCompare(b.name) || a.course.title.localeCompare(b.course.title));
+    activityRows = data.courses.flatMap(course => {
+      const activity = course.activity || [];
+      const labels = xped.i18n.meetingLabels(activity.filter(s => s.meeting).map(s => ({id:s.meeting,group:s.cohort,at:s.at})));
+      return activity.map(session => ({
+        course,session,name:groupName(session.cohort,session.name),label:labels.get(session.meeting),
+      }));
+    }).sort((a,b) => b.session.at - a.session.at || a.name.localeCompare(b.name) || a.course.title.localeCompare(b.course.title)
+      || (a.session.meeting || '').localeCompare(b.session.meeting || ''));
     el('activity').hidden = !activityRows.length;
     el('activity-find').hidden = activityRows.length <= activityPage;
     if (el('activity-find').hidden) el('activity-search').value = '';
@@ -228,7 +234,7 @@
 
   function showActivity(start = 0) {
     const query = searchKey(el('activity-search').value.trim());
-    const all = query ? activityRows.filter(({name,course}) => searchKey(name + ' ' + course.title).includes(query)) : activityRows;
+    const all = query ? activityRows.filter(({name,course,label}) => searchKey([name,course.title,label].join(' ')).includes(query)) : activityRows;
     const list = el('activity-list');
     if (!start) list.replaceChildren();
     list.append(...all.slice(start,activityLimit).map(item => {
