@@ -156,7 +156,9 @@ class Metrics:
 
     def comparison(self):
         """One summary row per station, followed by its steps in report order."""
-        keys = ['workbook.summary.nr', 'workbook.comparison.item', 'workbook.summary.reached']
+        keys = ['workbook.summary.nr', 'workbook.comparison.item']
+        if self.rows:
+            keys.append('workbook.summary.reached')
         if self.own:
             keys += ['workbook.comparison.continued', 'workbook.comparison.stopped']
         if self.timed:
@@ -176,7 +178,9 @@ class Metrics:
         def line(number, item, station):
             title = item['moduleTitle' if station else 'stepTitle']
             fallback = self.reader.t('workbook.summary.station' if station else 'workbook.summary.step')
-            values = [number, self.reader.label(title, fallback), item['reached']]
+            values = [number, self.reader.label(title, fallback)]
+            if self.rows:
+                values.append(item['reached'])
             if self.own:
                 values += [item['continued'], item['lost']]
             if self.timed:

@@ -586,7 +586,7 @@ def _write_sheets(book, reader, course, rows, now, chosen, presentation_times):
         if tables.fill(name, lines, freeze=freeze, empty=t('workbook.empty') if required else ''):
             guide.append([name, description])
 
-    if metrics.stations and rows:
+    if metrics.stations and (rows or metrics.targets or metrics.presentation_plan):
         tables.comparison(metrics)
         notes = [t('workbook.guide.comparison')]
         if metrics.timed and metrics.targets:

@@ -82,6 +82,22 @@ def test_overview_starts_with_selected_groups_and_links_to_comparison(independen
     assert 'Präsentationszeit (m:ss)' not in rows[0]
 
 
+@pytest.mark.parametrize('mode,column', [('presentation', 'Geplande tijd (m:ss)'), ('elearning', 'Richttijd (m:ss)')])
+def test_before_first_participation_the_station_sheet_shows_the_plan_without_zero_metrics(academy, mode, column):
+    client, store = academy.client, academy.store
+    eid = _mixed_course(client)['id']
+    store_edit(store, eid, lambda course: course.update(deliveryMode=mode))
+    first = store.get('elearning_expeditions/' + eid)['modules'][0]
+    path = f"/api/academy/courses/{eid}/stations/{first['id']}/steps/{first['steps'][0]['id']}/estimate"
+    assert client.post(path, headers=ADMIN, json={'planning': mode == 'presentation', 'estimatedMinutes': 2}).status_code == 200
+    response = client.get(f'{LIBRARY}/{eid}/responses/export.xlsx', headers=ADMIN)
+    assert response.status_code == 200
+    comparison = _records(load_workbook(io.BytesIO(response.data))['Stations en stappen'])
+    assert len(comparison[0]) == 3
+    assert comparison[0][column] == timedelta(minutes=first['estimatedMinutes'])
+    assert comparison[1][column] == timedelta(minutes=2)
+
+
 def test_presentation_mode_keeps_earlier_active_times_without_target_comparisons(academy):
     client, store = academy.client, academy.store
     eid = _mixed_course(client)['id']
