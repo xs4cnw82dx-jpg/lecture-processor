@@ -66,6 +66,23 @@ test('every card has one fixed size and nothing the learner chose is left out', 
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
 
+  test('opening end cards from a long outline starts at the heading and later edits keep the author in place', async ({ academyPage: page, academyOrigin, request }) => {
+    const { expedition: starter } = await (await request.get(academyOrigin + '/api/academy/starters/wij-teams-live', { headers: AUTH })).json();
+    const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', {
+      headers: AUTH, data: { ...starter, deliveryMode: 'presentation' },
+    })).json();
+    await page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken');
+    await page.locator('#ac-small-go').tap();
+    await page.locator('.el-pane-btn[data-pane="outline"]').tap();
+    await page.getByRole('button', { name: 'Eindkaarten', exact: true }).tap();
+    const heading = page.locator('.ec-page').getByRole('heading', { name: 'Eindkaarten' });
+    await expect(heading).toBeInViewport({ ratio: 1 });
+    const help = page.locator('.ec-card').filter({ has: page.locator('.ec-help') });
+    await help.getByRole('button', { name: 'Hulp toevoegen' }).tap();
+    await expect(help).toBeInViewport();
+    await expect(heading).not.toBeInViewport();
+  });
+
   test('the save button keeps working when the share screen never answers', async ({ academyPage: page, academyOrigin, request }) => {
     await page.addInitScript(() => {
       window.shared = [];
@@ -104,6 +121,60 @@ test('an author edits the end cards next to a preview of every card', async ({ a
   // The three lines for key points are always there; only the filled one reaches the card.
   expect((await saved()).points.map(point => point.label.nl).filter(Boolean)).toEqual(['Pijn is altijd echt.']);
   expect(await saved()).toMatchObject({ titles: { points: { nl: 'Mijn kernpunten' }, plans: { nl: 'Dit ga ik doen' } } });
+});
+
+test('the editor makes only the card previews it needs and releases pictures when leaving', async ({ academyPage: page, academyOrigin, request }) => {
+  const { expedition: starter } = await (await request.get(academyOrigin + '/api/academy/starters/wij-teams-live', { headers: AUTH })).json();
+  const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', {
+    headers: AUTH, data: { ...starter, deliveryMode: 'presentation' },
+  })).json();
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken');
+  const open = page.getByRole('button', { name: 'Eindkaarten', exact: true });
+  await expect(open).toBeVisible();
+  // Count full-size JPEG encodes and live image URLs, independent of machine or network speed.
+  await page.evaluate(() => {
+    const active = new Set();
+    const encode = HTMLCanvasElement.prototype.toBlob;
+    const create = URL.createObjectURL;
+    const revoke = URL.revokeObjectURL;
+    let encoded = 0;
+    HTMLCanvasElement.prototype.toBlob = function (...args) {
+      if (this.width === 1080 && this.height === 1350 && args[1] === 'image/jpeg') encoded++;
+      return encode.apply(this, args);
+    };
+    URL.createObjectURL = blob => {
+      const url = create.call(URL, blob);
+      if (blob.type === 'image/jpeg') active.add(url);
+      return url;
+    };
+    URL.revokeObjectURL = url => { active.delete(url); revoke.call(URL, url); };
+    window.cardWork = () => ({ encoded, active: active.size });
+  });
+  const work = () => page.evaluate(() => window.cardWork());
+  const images = page.locator('.ec-preview img');
+  const ready = () => expect.poll(() => images.evaluateAll(nodes => nodes.filter(
+    image => image.complete && image.naturalWidth === 1080 && image.naturalHeight === 1350).length)).toBe(5);
+  const sources = () => images.evaluateAll(nodes => nodes.map(image => image.src));
+  await open.click();
+  await ready();
+  expect(await work()).toEqual({ encoded: 5, active: 5 });
+  await page.locator('#el-nav-start-page').click();
+  await expect.poll(work).toEqual({ encoded: 5, active: 0 });
+  await open.click();
+  await ready();
+  expect(await work()).toEqual({ encoded: 5, active: 5 });
+  const original = await sources();
+  await page.getByLabel('Kernpunt 1').fill('Mijn eerste punt');
+  await expect(images.first()).not.toHaveAttribute('src', original[0]);
+  await ready();
+  expect((await sources()).slice(1)).toEqual(original.slice(1));
+  expect(await work()).toEqual({ encoded: 6, active: 5 });
+  // The expedition name is printed on every card.
+  const edited = await sources();
+  await page.getByRole('textbox', { name: 'Naam boven elke kaart' }).fill('Onze bijeenkomst');
+  await expect.poll(async () => (await sources()).filter((src, index) => src !== edited[index]).length).toBe(5);
+  await ready();
+  expect(await work()).toEqual({ encoded: 11, active: 5 });
 });
 
 test('the step card says step or steps and uses the title of the author', async ({ academyPage: page, academyOrigin }) => {

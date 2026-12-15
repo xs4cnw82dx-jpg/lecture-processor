@@ -148,18 +148,53 @@
     return Promise.race([qrScripts, new Promise(function (resolve) { setTimeout(resolve, 5000, null); })]);
   }
 
-  async function makeCards(given) {
+  // The editor displays just the first picture of each kind. Only reuse a picture when its
+  // content, language, date and position in the complete set of pages are still the same.
+  function previewKeys(content, date) {
+    function key(heading, value) { return JSON.stringify([content.lang, date, content.title, heading, value]); }
+    return {
+      points: key(titleOf(content, 'points'), [content.points, content.picture]),
+      balance: key(titleOf(content, 'balance'), content.balances),
+      plan: key([titleOf(content, 'plan'), titleOf(content, 'plans')], content.plan),
+      help: key(titleOf(content, 'help'), [content.help, content.note]),
+      answers: key(titleOf(content, 'answers'), content.answers),
+    };
+  }
+
+  async function makeCards(given, preview) {
     var content = complete(given);
-    if (document.fonts && document.fonts.load) {
-      await Promise.all([document.fonts.load('700 40px Nohemi'), document.fonts.load('400 38px "General Sans"')]).catch(function () {});
+    var date = 'xped.academy · ' + today(content.lang);
+    var keys = preview && previewKeys(content, date);
+    var previous = preview && preview.previous;
+    if (previous && previous.length === Object.keys(keys).length &&
+        previous.every(function (card) { return card.key === keys[card.kind]; })) return previous;
+
+    // Reuse the editor's static artwork, including requests already in progress. Never retain
+    // participant pictures, generated scales or a failed load.
+    var reusable = true;
+    function artwork(src) {
+      if (!preview || !src || src === content.picture) return image(src);
+      if (!preview.art.has(src)) {
+        preview.art.set(src, image(src).then(function (picture) {
+          if (!picture) preview.art.delete(src);
+          return picture;
+        }));
+      }
+      return preview.art.get(src).then(function (picture) {
+        if (!picture) reusable = false;
+        return picture;
+      });
     }
     // The logo with light letters for the navy bar at the top of each card.
     var [logo, pointsArt, planArt, helpArt, answersArt] = await Promise.all([
-      image(String(content.lang || '').slice(0, 2) === 'de' ? '/static/images/xped/logo_de.svg' : '/static/images/xped/logo_nl.svg'),
-      image(content.points.length && (content.picture || DRAWING)),
-      image(content.plan && '/static/images/xped/xped-wandelen.png'),
-      image((content.help.length || content.note) && '/static/images/xped/gesprek.png'),
-      image(content.answers.length && '/static/images/xped/xped-esther.png'),
+      artwork(String(content.lang || '').slice(0, 2) === 'de' ? '/static/images/xped/logo_de.svg' : '/static/images/xped/logo_nl.svg'),
+      artwork(content.points.length && (content.picture || DRAWING)),
+      artwork(content.plan && '/static/images/xped/xped-wandelen.png'),
+      artwork((content.help.length || content.note) && '/static/images/xped/gesprek.png'),
+      artwork(content.answers.length && '/static/images/xped/xped-esther.png'),
+      document.fonts && document.fonts.load && Promise.all([
+        document.fonts.load('700 40px Nohemi'), document.fonts.load('400 38px "General Sans"'),
+      ]).catch(function () { reusable = false; }),
     ]);
     var pages = [];
     var ctx;
@@ -295,6 +330,7 @@
       var titles = balance.titles;
       var figure = Balance.figure(sides, { variant: 'scale', lang: content.lang, colors: balance.colors, otherColor: balance.otherColor });
       var drawing = await image('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(figure)));
+      if (!drawing) reusable = false;
       var rest = { load: Balance.byColour(sides.load), resource: Balance.byColour(sides.resource) };
       var column = (ROOM - 40) / 2;
       var continued = {};
@@ -359,6 +395,11 @@
        account, the title of the post and a code to scan. Without a code the address of the post stands there instead. */
     async function tipPage(all) {
       if (!all.length) return;
+      // These follow the scale and are never the preview. Keep their dots without requesting QR codes.
+      if (preview) {
+        for (var i = 0; i < all.length; i += TIPS_PER_CARD) pages.push(null);
+        return;
+      }
       var text = root.XpedBalance.words(content.lang);
       var maker = await qrMaker();
       var glyph = await image(GLYPH.card);
@@ -427,8 +468,20 @@
       footer.forEach(function (line) { y += 42; ctx.fillText(line, LEFT, y + 10); });
     }
 
-    var date = 'xped.academy · ' + today(content.lang);
-    pages.forEach(function (made, index) {
+    var selected = pages;
+    if (preview) {
+      selected = pages.filter(function (made, index) {
+        if (!made || pages[index - 1]?.kind === made.kind) return false;
+        made.index = index;
+        return true;
+      });
+    }
+    return Promise.all(selected.map(async function (made, index) {
+      if (preview) {
+        index = made.index;
+        var cached = previous && previous.find(function (card) { return card.kind === made.kind; });
+        if (reusable && cached && cached.key === keys[made.kind] && cached.index === index && cached.total === pages.length) return cached;
+      }
       var pen = made.ctx;
       pen.font = plain(34);
       pen.fillStyle = '#536878';
@@ -436,18 +489,15 @@
       if (pen.measureText(date).width + 36 + pages.length * 30 > ROOM) {
         pen.textAlign = 'right';
         pen.fillText((index + 1) + ' / ' + pages.length, WIDTH - LEFT, HEIGHT - 48);
-        return;
-      }
-      pages.forEach(function (_, dot) {
+      } else pages.forEach(function (_, dot) {
         pen.beginPath();
         pen.arc(WIDTH - LEFT - (pages.length - 1 - dot) * 30, HEIGHT - 60, dot === index ? 10 : 7, 0, Math.PI * 2);
         pen.fillStyle = dot === index ? '#007acc' : '#c9d3da';
         pen.fill();
       });
-    });
-    return Promise.all(pages.map(async function (made, index) {
       var blob = await new Promise(function (resolve) { made.canvas.toBlob(resolve, 'image/jpeg', 0.92); });
       if (!blob) throw new Error('empty');
+      if (preview) return { kind: made.kind, key: reusable && keys[made.kind], index: index, total: pages.length, blob: blob };
       return { heading: made.heading, kind: made.kind, text: made.text.filter(Boolean).join(' '), blob: blob, file: new File([blob], 'xped-' + (index + 1) + '.jpg', { type: 'image/jpeg' }), width: WIDTH, height: HEIGHT };
     }));
   }

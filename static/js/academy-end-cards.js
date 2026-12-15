@@ -4,6 +4,8 @@
 
   var TITLES = ['course', 'points', 'balance', 'plan', 'plans', 'help', 'answers'];
   var POINTS = 3;
+  // One set of example pictures per open course. No participant data or persistent storage.
+  var previews = new WeakMap();
 
   var el = root.Xped.dom.el;
   /* The preview shows a card in the language of its texts, also when the editor speaks another language. Lines that
@@ -33,6 +35,11 @@
     var timer = 0;
     var round = 0;
     var pictures = {};
+    var preview = previews.get(options.exp);
+    if (!preview) {
+      preview = { art: new Map(), previous: [] };
+      previews.set(options.exp, preview);
+    }
 
     function change(edit, label) {
       options.change(function () { start.takeaway = data; edit(); }, label);
@@ -168,25 +175,43 @@
         answers: [{ heading: (question && loc(question.data.prompt || question.data.question)) || sample.question, items: [sample.answer] }],
       });
     }
+    // Replacing the canvas (including undo, changing language or leaving the cards) releases
+    // its object URLs. A later visit can use the same JPEGs with fresh URLs.
+    var removal = new MutationObserver(function () {
+      if (page.parentNode === host) return;
+      removal.disconnect();
+      clearTimeout(timer);
+      Object.values(pictures).forEach(function (picture) { if (picture.src) URL.revokeObjectURL(picture.src); });
+    });
+    removal.observe(host, { childList: true });
+
+    async function draw(mine) {
+      if (!page.isConnected) return;
+      var content = example();
+      if (!content.points.length) content.points = [sample.point];
+      if (!content.help.length && !content.note) content.help = [{ name: sample.help, detail: '', contact: '' }];
+      var cards = await root.XpedSummaryCard.makeCards(content, preview).catch(function () { return []; });
+      if (mine !== round || !page.isConnected || !cards.length) return;
+      cards.forEach(function (card) {
+        var picture = pictures[card.kind];
+        if (picture.src && preview.previous.includes(card)) return;
+        if (picture.src) URL.revokeObjectURL(picture.src);
+        picture.src = URL.createObjectURL(card.blob);
+      });
+      preview.previous = cards;
+    }
     function refresh() {
       clearTimeout(timer);
-      timer = setTimeout(async function () {
-        var mine = ++round;
-        var content = example();
-        if (!content.points.length) content.points = [sample.point];
-        if (!content.help.length && !content.note) content.help = [{ name: sample.help, detail: '', contact: '' }];
-        var cards = await root.XpedSummaryCard.makeCards(content).catch(function () { return []; });
-        if (mine !== round || !page.isConnected) return;
-        Object.keys(pictures).forEach(function (kind) {
-          var card = cards.find(function (item) { return item.kind === kind; });
-          if (!card) return;
-          URL.revokeObjectURL(pictures[kind].src);
-          pictures[kind].src = URL.createObjectURL(card.blob);
-        });
-      }, 350);
+      timer = setTimeout(draw, 80, ++round);
     }
-    refresh();
+    draw(++round);
   }
+
+  // On phones the outline and cards share the same page scroll. Reset only on this navigation
+  // action, never when editing a card, undoing or jumping straight to a field.
+  document.getElementById('el-nav-end-cards')?.addEventListener('click', function () {
+    if (this.closest('[data-pane="outline"]')) root.scrollTo({ top: 0, behavior: 'instant' });
+  });
 
   root.XpedEndCards = { render: render, TITLES: TITLES };
 })(window);
