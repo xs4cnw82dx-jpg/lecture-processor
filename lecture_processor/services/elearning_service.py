@@ -2441,6 +2441,13 @@ def _report_rows(db, exp, args, stamp):
     return reporting.place_rows(exp, _clean_report_rows(exp, rows))
 
 
+def _presentation_times(db, exp, rows):
+    if not any(row.get('meeting') for row in rows):
+        return {}
+    from lecture_processor.services import elearning_live
+    return elearning_live.meeting_step_seconds(db, exp, rows)
+
+
 def get_responses(runtime, expedition_id: str):
     db, exp, role, _, _ = access(runtime, expedition_id, required='edit')
     cohort_filter = str(request.args.get('cohort') or '').strip()
@@ -2459,14 +2466,14 @@ def get_responses(runtime, expedition_id: str):
         g['slug']: {'name': g['name'], 'tone': idx, 'configured': True, 'archived': bool(g.get('archived'))}
         for idx, g in enumerate(configured_groups)
     }
-    rows = [
-        r for r in all_rows
-        if (not cohort_filter or r.get('cohort') == cohort_filter)
-        and (not lang_filter or r.get('language') == lang_filter)
-    ]
-
     if academy:
         rows = reporting.filter_responses(all_rows, request.args, stamp)
+    else:
+        rows = [
+            r for r in all_rows
+            if (not cohort_filter or r.get('cohort') == cohort_filter)
+            and (not lang_filter or r.get('language') == lang_filter)
+        ]
 
     # Someone in a live meeting answers questions but never finishes the course on their own.
     own_pace = [r for r in rows if not r.get('meeting')] if academy else rows
@@ -2489,8 +2496,10 @@ def get_responses(runtime, expedition_id: str):
                     'moduleTitle': mod.get('title', {}),
                     'stepId': step['id'],
                     'stepTitle': step.get('title', {}),
-                    'reached': sum(1 for r in rows if step['id'] in (r.get('visitedStepIds') or [])),
                 })
+                # The Academy counts visits once alongside active time and drop-off.
+                if not academy:
+                    funnel[-1]['reached'] = sum(1 for r in rows if step['id'] in (r.get('visitedStepIds') or []))
             for blk in step.get('blocks', []):
                 if blk['type'] in reporting.REPORTED_TYPES:
                     bid = blk['id']
@@ -2536,7 +2545,8 @@ def get_responses(runtime, expedition_id: str):
 
     summary_metrics, extra = {}, {}
     if academy:
-        summary_metrics, stations = reporting.course_metrics(exp, rows, funnel, block_stats)
+        summary_metrics, stations, _ = reporting.course_metrics(
+            exp, rows, funnel, block_stats, _presentation_times(db, exp, rows))
         cohort_comparison = reporting.cohort_summary(exp, all_rows, request.args, stamp)
         extra = {
             'stations': stations,
@@ -2840,10 +2850,7 @@ def export_responses_csv(runtime, expedition_id: str, extension='csv', *, locale
             raise model.ElearningError('Another download is being prepared. Try again in a moment.', 429)
         try:
             scoped = reporting.filter_responses(_report_rows(db, exp, request.args, stamp), request.args, stamp)
-            presentation_times = None
-            if extension == 'xlsx' and any(row.get('meeting') for row in scoped):
-                from lecture_processor.services import elearning_live
-                presentation_times = elearning_live.meeting_step_seconds(db, exp, scoped)
+            presentation_times = _presentation_times(db, exp, scoped) if extension == 'xlsx' else None
             buf, media, filename = reporting.export_file(exp, scoped, extension, stamp, request.args,
                                                          locale=locale, presentation_times=presentation_times)
         finally:

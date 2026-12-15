@@ -187,7 +187,7 @@ def merge_seconds(stored, reported, steps):
 
 
 def measured_seconds(row):
-    if row.get('activeTimeDisclosure') != 1:
+    if row.get('meeting') or row.get('activeTimeDisclosure') != 1:
         return {}
     return {sid: min(seconds, MAX_STEP_SECONDS) for sid, seconds in (row.get('stepSeconds') or {}).items()
             if type(seconds) is int and seconds > 0}
@@ -299,7 +299,32 @@ def route_steps(modules):
         yield module, steps
 
 
-def course_metrics(course, rows, funnel, block_stats):
+class PresentationTimes:
+    """One clock per selected meeting. Only recorded intervals on the current route count."""
+
+    def __init__(self, rows, station_of, times):
+        selected = {row['meeting'] for row in rows if row.get('meeting')}
+        self.meeting_count = len(selected)
+        self.by_meeting = {}
+        self.seconds = Counter()
+        self.step_counts = Counter()
+        self.station_counts = Counter()
+        for meeting, steps in (times or {}).items():
+            if meeting not in selected:
+                continue
+            visible = {sid: value for sid, value in steps.items() if sid in station_of}
+            if visible:
+                self.by_meeting[meeting] = visible
+                self.seconds.update(visible)
+                self.step_counts.update(visible.keys())
+                self.station_counts.update({station_of[sid] for sid in visible})
+
+    def total(self, ids):
+        # The room clock stores milliseconds. A missing measurement is not a zero.
+        return round(sum(self.seconds[sid] for sid in ids), 3) or None
+
+
+def course_metrics(course, rows, funnel, block_stats, presentation_times=None):
     """Reach, progression and drop-off use sets of the same sessions, even when steps were skipped.
 
     Only stations learners can see are in the route. Someone in a live meeting reaches only the
@@ -308,6 +333,8 @@ def course_metrics(course, rows, funnel, block_stats):
     route = list(route_steps(visible_modules(course)))
     order = [step for _, steps in route for step in steps]
     positions = {step['id']: n for n, step in enumerate(order)}
+    station_of = {step['id']: n for n, (_, steps) in enumerate(route, 1) for step in steps}
+    room = PresentationTimes(rows, station_of, presentation_times)
     if len(funnel) > len(positions):
         first = {}
         for line in funnel:
@@ -317,16 +344,28 @@ def course_metrics(course, rows, funnel, block_stats):
     own_visitors = {sid: set() for sid in positions}
     continued = {sid: set() for sid in positions}
     comments, scores, graded = Counter(), Counter(), Counter()
-    times = [measured_seconds(row) for row in rows]
+    step_times = {sid: [] for sid in positions}
+    station_times = {n: [] for n in range(1, len(route) + 1)}
+    course_times = []
     correct_by_block, answered_by_block = Counter(), Counter()
     # Answers keep counting for every question, also on a station that is hidden now.
     questions = {block['id']: (step['id'], block)
                  for module in course.get('modules', []) for step in module.get('steps', [])
                  for block in step.get('blocks', []) if block['type'] in ('myth_fact', 'mcq', 'image_choice')}
     for ordinal, row in enumerate(rows):
-        visited = set(positions).intersection(row.get('visitedStepIds') or [])
+        visited = positions.keys() & (row.get('visitedStepIds') or [])
         furthest = max((positions[sid] for sid in visited), default=-1)
         own_pace = not row.get('meeting')
+        # Index the recorded intervals once, instead of scanning all sessions for each step.
+        totals = Counter()
+        for sid, seconds in measured_seconds(row).items():
+            if sid in station_of:
+                step_times[sid].append(seconds)
+                totals[station_of[sid]] += seconds
+        if totals:
+            course_times.append(sum(totals.values()))
+            for n, seconds in totals.items():
+                station_times[n].append(seconds)
         for sid in visited:
             visitors[sid].add(ordinal)
             if own_pace:
@@ -353,33 +392,37 @@ def course_metrics(course, rows, funnel, block_stats):
         sid = line['stepId']
         if sid not in positions:
             continue
-        measured = [value[sid] for value in times if sid in value]
+        measured = step_times[sid]
         bins = Counter(seconds // 30 * 30 for seconds in measured)
         # `lost` and `ownReached` are the people on their own route; `reached` counts everyone.
-        line.update(continued=len(continued[sid]), lost=len(own_visitors[sid] - continued[sid]),
+        line.update(reached=len(visitors[sid]), continued=len(continued[sid]), lost=len(own_visitors[sid] - continued[sid]),
                     ownReached=len(own_visitors[sid]),
                     previousReached=len(previous) if previous is not None else None,
                     lostFromPrevious=len(previous - own_visitors[sid]) if previous is not None else None,
                     comments=comments[sid], correctAnswers=scores[sid], gradedAnswers=graded[sid],
-                    time=quartiles(measured),
+                    estimatedMinutes=order[positions[sid]].get('estimatedMinutes'),
+                    time=quartiles(measured), activeSecondsTotal=sum(measured),
+                    presentationSeconds=room.total([sid]), timedMeetings=room.step_counts[sid],
                     timeHistogram=[{'fromSeconds': start, 'sessionCount': bins[start]} for start in sorted(bins)])
         previous = own_visitors[sid]
     stations = []
-    for module, steps in route:
+    for n, (module, steps) in enumerate(route, 1):
         ids = [step['id'] for step in steps]
         reached = set().union(*(visitors[sid] for sid in ids))
         # An unfinished learner stops at just their furthest visited step. Someone
         # can finish or reach a later station without visiting this station's last step.
         stopped = sum(len(own_visitors[sid]) - len(continued[sid]) for sid in ids)
-        totals = [sum(value.get(sid, 0) for sid in ids) for value in times]
+        totals = station_times[n]
         own_reached = set().union(*(own_visitors[sid] for sid in ids))
         stations.append(dict(activeSecondsTotal=sum(totals), moduleId=module['id'], moduleTitle=module.get('title', {}), reached=len(reached),
                              continued=len(own_reached) - stopped, lost=stopped, ownReached=len(own_reached),
                              comments=sum(comments[sid] for sid in ids), correctAnswers=sum(scores[sid] for sid in ids),
                              gradedAnswers=sum(graded[sid] for sid in ids), estimatedMinutes=module.get('estimatedMinutes'),
-                             time=quartiles(totals)))
-    active = quartiles(sum(value.get(sid, 0) for sid in positions) for value in times)
-    return {'activeSeconds': active, 'timedSessions': active['count'] if active else 0}, stations
+                             time=quartiles(totals), presentationSeconds=room.total(ids), timedMeetings=room.station_counts[n]))
+    summary = {'activeSeconds': quartiles(course_times), 'timedSessions': len(course_times),
+               'presentationSeconds': room.total(positions), 'timedMeetings': len(room.by_meeting),
+               'meetingCount': room.meeting_count}
+    return summary, stations, room
 
 
 def cohort_summary(course, all_rows, args, now):
@@ -400,7 +443,7 @@ def cohort_summary(course, all_rows, args, now):
         slug = str(row.get('cohort') or 'default')
         by_slug.setdefault(slug, []).append(row)
 
-    step_ids = {step['id'] for mod in course.get('modules', []) for step in mod.get('steps', [])}
+    step_ids = {step['id'] for mod in visible_modules(course) for step in mod.get('steps', [])}
     ordered_slugs = [g['slug'] for g in configured] + sorted(s for s in by_slug if s not in config_by_slug)
     result = []
     for slug in ordered_slugs:

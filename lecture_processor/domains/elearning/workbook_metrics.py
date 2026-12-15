@@ -19,8 +19,7 @@ class Metrics:
         self.groups = []
         # Align the active time per group with the same visible route as the course total.
         if any(row.get('cohort') not in ('default', None, '') for row in rows):
-            route = {**reader.course, 'modules': reporting.visible_modules(reader.course)}
-            self.groups = [group for group in reporting.cohort_summary(route, rows, {}, 0) if group['sessions']]
+            self.groups = [group for group in reporting.cohort_summary(reader.course, rows, {}, 0) if group['sessions']]
         self.weeks = defaultdict(Counter)
         for row in rows:
             stamp = row.get('started_at') or row.get('updated_at')
@@ -32,7 +31,6 @@ class Metrics:
                 else:
                     week['self'] += 1
                     week['completed'] += int(bool(row.get('completed')))
-        visits = Counter(sid for row in rows for sid in set(row.get('visitedStepIds') or []))
         self.steps = []
         self.step_numbers = {}
         self.station_steps = []
@@ -44,33 +42,15 @@ class Metrics:
                 sid = step['id']
                 ids.append(sid)
                 self.step_numbers[sid] = f'{m}.{s}'
-                self.steps.append(dict(stepId=sid, stepTitle=step.get('title'), moduleTitle=module.get('title'),
-                                       reached=visits[sid]))
+                self.steps.append(dict(stepId=sid, stepTitle=step.get('title'), moduleTitle=module.get('title')))
         # Keep the same reach, drop-off, grades and quartiles as the on-screen report.
         blocks = {block['id']: {} for _, block, _ in reader.questions}
-        self.summary, self.stations = reporting.course_metrics(reader.course, rows, self.steps, blocks)
-        totals = Counter()
-        for row in self.own:
-            totals.update(reporting.measured_seconds(row))
-        for step in self.steps:
-            step['activeSecondsTotal'] = totals[step['stepId']]
-        # Count each presentation once, even if several phones answered. Match the visible route.
-        self.presentation_times = {}
-        self.presented = Counter()
-        self.timed_meetings = Counter()
-        station_of = {sid: n for n, ids in enumerate(self.station_steps, 1) for sid in ids}
-        for meeting, times in (presentation_times or {}).items():
-            if meeting not in self.meeting_numbers:
-                continue
-            visible = {sid: value for sid, value in times.items() if sid in self.step_numbers}
-            if visible:
-                self.presentation_times[meeting] = visible
-                self.presented.update(visible)
-                self.timed_meetings.update({station_of[sid] for sid in visible})
-        self.presented_by_station = {
-            n: round(sum(self.presented[sid] for sid in ids), 3)
-            for n, ids in enumerate(self.station_steps, 1) if self.timed_meetings[n]
-        }
+        self.summary, self.stations, room = reporting.course_metrics(reader.course, rows, self.steps, blocks, presentation_times)
+        self.presentation_times = room.by_meeting
+        self.presented = room.seconds
+        self.timed_meetings = room.station_counts
+        self.presented_by_station = {n: item['presentationSeconds'] for n, item in enumerate(self.stations, 1)
+                                     if item['timedMeetings']}
         self.timed = bool(self.summary['timedSessions'])
         self.grades = any(s['gradedAnswers'] for s in self.steps)
         self.comments = any(s['comments'] for s in self.steps)
