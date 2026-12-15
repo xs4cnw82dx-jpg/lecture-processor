@@ -482,7 +482,7 @@ test('a translator translates the course\'s own texts in the list, and cannot wr
   await expect(row('highlightsTitle')).toHaveCount(0);
   await row('joinLine').locator('textarea').fill('Oder öffnen Sie {address} und geben Sie den Code ein.');
   await row('routeTitle').locator('textarea').fill('Unsere Route heute');
-  await page.locator('#el-tr-save-btn').click();
+  await row('routeTitle').locator('textarea').press('Meta+s');
   await expect.poll(async () => {
     const start = (await stored(request, academyOrigin, course)).startPage;
     return [start.joinLine.de, start.routeTitle.de];

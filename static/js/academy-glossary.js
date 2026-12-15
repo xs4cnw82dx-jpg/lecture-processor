@@ -10,6 +10,9 @@
   const search = section.querySelector('input[type="search"]');
   const add = document.getElementById('ac-term-add');
   const examples = document.getElementById('ac-use-examples');
+  const showExamples = document.getElementById('ac-show-examples');
+  const termsList = document.getElementById('ac-terms-list');
+  const termsHelp = document.getElementById('ac-terms-help');
   const table = section.querySelector('table');
   const body = table.tBodies[0];
   const form = dialog.querySelector('form');
@@ -128,15 +131,30 @@
     });
   }
 
+  function revealExamples(show) {
+    showExamples.setAttribute('aria-expanded', String(show));
+    showExamples.textContent = show ? uiText('glossary.hideExamples')
+      : uiText('glossary.showExamples', { count: DEFAULT_GLOSSARY.length });
+    termsList.hidden = !course.entries.length && !show;
+    document.getElementById('ac-terms-example-tools').hidden = !show;
+    table.setAttribute('aria-label', show ? uiText('glossary.examplesTitle') : uiText('glossary.title'));
+  }
+
   function render(options) {
     course = options;
     const { entries, source, target, editable } = course;
-    document.getElementById('el-tr-glossary-summary').textContent = uiText('glossary.count', { count: entries.length });
+    const empty = entries.length === 0;
+    document.getElementById('el-tr-glossary-summary').textContent = empty ? '' : uiText('glossary.count', { count: entries.length });
+    document.getElementById('ac-terms-start').hidden = !empty;
+    search.closest('.el-field').hidden = empty;
+    if (empty) search.value = '';
+    showExamples.hidden = !empty;
+    revealExamples(empty && showExamples.getAttribute('aria-expanded') === 'true');
     add.hidden = !editable;
     add.disabled = entries.length >= maxTerms;
     examples.hidden = !editable || !!entries.length;
-    document.getElementById('ac-terms-help').textContent = !entries.length ? uiText('glossary.examples')
-      : editable && add.disabled ? uiText('glossary.maximum') : uiText('glossary.listHelp');
+    termsHelp.hidden = empty;
+    termsHelp.textContent = editable && add.disabled ? uiText('glossary.maximum') : uiText('glossary.listHelp');
     [source, target].forEach((lang, index) => {
       table.tHead.rows[0].cells[index].textContent = lang === 'nl' ? uiText('builder.trLanguage.nl') : uiText('builder.trLanguage.de');
     });
@@ -219,6 +237,7 @@
 
   add.prepend(icon('plus', 16));
   add.addEventListener('click', () => edit(-1, false, add));
+  showExamples.addEventListener('click', () => revealExamples(termsList.hidden));
   examples.addEventListener('click', () => save(course.entries, DEFAULT_GLOSSARY));
   search.addEventListener('input', list);
   form.addEventListener('input', () => {

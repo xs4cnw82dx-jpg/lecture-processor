@@ -285,8 +285,8 @@ for (const entry of ['course', 'index']) {
     await expect(page.locator(titleField)).toBeVisible();
     await expect(page.locator(titleField)).toHaveValue('');
     await page.goto(editor + '?modus=vertalen&taal=de&filter=controleren');
-    await expect(page.locator('.el-tr-complete')).toBeVisible();
-    await expect(page.locator(titleField)).toHaveCount(0);
+    await expect(page.locator(titleField)).toHaveValue('');
+    await expect(page.locator('.el-tr-complete')).toBeHidden();
   });
 }
 
@@ -329,12 +329,13 @@ for (const lang of ['nl', 'de']) {
     await expect(notice).toBeVisible();
     for (const [width, height] of [[360, 800], [375, 667], [390, 844], [430, 932]]) {
       await page.setViewportSize({ width, height });
+      // WebKit can deliver the resize event one frame after Playwright changes the viewport.
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       const box = await notice.boundingBox();
       await expect(page.locator('#el-tr-autosave')).toBeHidden();
       const progress = await page.locator('#el-tr-progress').boundingBox();
       expect(box.x + box.width).toBeLessThanOrEqual(width);
       expect(box.y).toBeGreaterThanOrEqual(progress.y + progress.height);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     }
   });
 }

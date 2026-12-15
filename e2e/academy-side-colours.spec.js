@@ -58,7 +58,7 @@ test('the phone says "Deelname is anoniem" with the lock and the green of the be
   } finally { await context.close(); }
 });
 
-test('the translation preview has no badges, and a missing translation is yellow, apart from to review and done', async ({ academyPage: page, academyOrigin, request }) => {
+test('the translation preview explains original text and keeps old translations out until reused', async ({ academyPage: page, academyOrigin, request }) => {
   const draft = Model.createExpeditionPreset('blank', 'Vertalen', 'nl');
   draft.enabledLanguages = ['nl', 'de'];
   draft.startPage.title = { nl: 'Het pad', de: 'Der Weg', en: '', _review: { de: true } };
@@ -68,19 +68,13 @@ test('the translation preview has no badges, and a missing translation is yellow
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken?modus=vertalen&taal=de&filter=alle');
 
-  const status = key => page.locator('.el-tr-row[data-field-key="' + key + '"] .el-tr-status');
-  await expect(status('startPage.subtitle')).toHaveText('Ontbreekt');
-  await expect(status('startPage.title')).toHaveText('Te controleren');
-  const done = page.locator('.el-tr-row[data-status="translated"] .el-tr-status').first();
-  await expect(done).toHaveText('Klaar');
-  const paint = node => node.evaluate(badge => ({ background: getComputedStyle(badge).backgroundColor, border: getComputedStyle(badge).borderTopColor }));
-  const [missing, review, ready] = await Promise.all([paint(status('startPage.subtitle')), paint(status('startPage.title')), paint(done)]);
-  // Yellow: red and green well above blue, with a border of its own.
-  const [r, g, b] = missing.background.match(/\d+/g).map(Number);
-  expect(r - b).toBeGreaterThan(20);
-  expect(g - b).toBeGreaterThan(10);
-  expect(missing.border).not.toBe(missing.background);
-  expect(new Set([missing.background, review.background, ready.background]).size).toBe(3);
+  const title = page.locator('[data-field-key="startPage.title"]');
+  await expect(title.locator('textarea')).toHaveValue('');
+  await expect(page.locator('.el-tr-row .el-tr-status')).toHaveCount(0);
+  await expect(page.locator('#el-tr-progress')).not.toContainText('te controleren');
+  await expect(page.locator('#el-tr-preview-fallback')).toContainText('Nederlands');
+  await expect(page.locator('#el-tr-preview-stage')).toContainText('Het pad');
+  await expect(page.locator('#el-tr-preview-stage')).not.toContainText('Der Weg');
 
   // The untranslated subtitle shows in Dutch in the preview, marked as Dutch, without a badge.
   await page.locator('.el-tr-row[data-field-key="startPage.subtitle"] textarea').focus();
@@ -90,8 +84,9 @@ test('the translation preview has no badges, and a missing translation is yellow
   await expect(stage.locator('.el-tr-fallback-pill')).toHaveCount(0);
   // Typing a translation makes the field done.
   await page.locator('.el-tr-row[data-field-key="startPage.subtitle"] textarea').fill('Ein Anfang');
-  await expect(status('startPage.subtitle')).toHaveText('Klaar');
-  expect((await paint(status('startPage.subtitle'))).background).toBe(ready.background);
+  await expect(stage.getByText('Ein Anfang')).toHaveAttribute('lang', 'de');
+  await title.getByRole('button', { name: 'Vorige vertaling gebruiken' }).click();
+  await expect(stage.getByText('Der Weg')).toHaveAttribute('lang', 'de');
 });
 
 test('the dishes and the names of the sides have one pair of colours on the phone and the beamer, also with old stored defaults', async ({ academyPage: page, academyOrigin, request, browser }) => {
@@ -129,10 +124,12 @@ test('the dishes and the names of the sides have one pair of colours on the phon
     await expect(tag.locator('text')).toHaveText(name);
     await expect(tag.locator('rect')).toHaveAttribute('fill', colour);
     await expect(tag.locator('text')).toHaveAttribute('fill', '#ffffff');
-    // The word stays inside its tag.
-    const [box, word] = await Promise.all([tag.locator('rect').boundingBox(), tag.locator('text').boundingBox()]);
-    expect(word.x).toBeGreaterThan(box.x);
-    expect(word.x + word.width).toBeLessThan(box.x + box.width);
+    // Measure both in SVG coordinates. WebKit's screen box for a <text> can span the whole drawing.
+    await expect.poll(() => tag.evaluate(group => {
+      const box = group.querySelector('rect').getBBox();
+      const word = group.querySelector('text').getBBox();
+      return word.width > 0 && word.x > box.x && word.x + word.width < box.x + box.width;
+    })).toBe(true);
   }
 });
 
