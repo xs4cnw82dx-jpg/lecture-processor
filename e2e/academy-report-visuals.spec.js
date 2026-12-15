@@ -115,6 +115,11 @@ test('same-minute meetings use group labels in the original filter and the list'
   const titles = page.locator('#ac-report-meetings tbody th');
   await expect(titles.first()).toContainText('Westelijke groep');
   await expect(titles.last()).toContainText('Oostelijke groep');
+  const table = page.locator('#ac-report-meetings .ac-groups-table-wrap');
+  for (const width of [1280, 1024, 768, 650, 375]) {
+    await page.setViewportSize({width, height: 800});
+    await expect.poll(() => table.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+  }
 });
 
 test.describe('phone results', () => {

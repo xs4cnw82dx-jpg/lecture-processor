@@ -553,7 +553,7 @@ span.academy-time-segment { display: inline-block; vertical-align: middle; width
   text-decoration: none;
 }
 .ac-groups-head-link:hover { text-decoration: underline; }
-.ac-groups-table-wrap { overflow-x: auto; max-width: 100%; }
+.ac-groups-table-wrap { container: report-groups / inline-size; overflow-x: auto; max-width: 100%; }
 .ac-groups-table {
   width: 100%;
   border-collapse: collapse;
@@ -577,6 +577,16 @@ span.academy-time-segment { display: inline-block; vertical-align: middle; width
 .ac-groups-table tbody tr:last-child :is(th, td) { border-bottom: 0; }
 .ac-groups-table tbody tr.is-filtered { background: var(--ac-selected); }
 .ac-groups-table tbody th { font-weight: 600; color: var(--theme-ink); }
+#ac-report-meetings .ac-groups-table tbody th {
+  white-space: normal;
+  text-wrap: balance;
+  hyphens: manual;
+  overflow-wrap: anywhere;
+}
+@container report-groups (min-width: 46rem) {
+  #ac-report-meetings .ac-groups-table .app-select { max-width: 22cqi; }
+  #ac-report-meetings .ac-meeting-tools { flex-wrap: nowrap; }
+}
 .ac-group-cell-name {
   display: inline-flex;
   align-items: center;
@@ -783,9 +793,8 @@ span.academy-time-segment { display: inline-block; vertical-align: middle; width
 .ac-erase-check[hidden] { display: none; }
 
 
-/* Phones: group and meeting tables become one card per row, with the buttons at the bottom. */
-@media (max-width: 600px) {
-  .ac-groups-table-wrap { overflow: visible; }
+/* Fit the actual report area, including laptops with the sidebar expanded. */
+@container report-groups (width < 46rem) {
   .ac-groups-table, .ac-groups-table tbody, .ac-groups-table tr { display: block; width: 100%; }
   .ac-groups-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .ac-groups-table tbody tr { padding: 12px 0; border-bottom: 1px solid var(--theme-line); }

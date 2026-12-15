@@ -101,7 +101,7 @@
       ids.sort().forEach((id, index) => {
         let letter = '';
         for (let i = index; i >= 0; i = Math.floor(i / 26) - 1) letter = String.fromCharCode(65 + i % 26) + letter;
-        labels.set(id, t('report.sessionLetter', { letter }));
+        labels.set(id, uiText('report.sessionLetter', { letter }));
       });
     }
     return labels;

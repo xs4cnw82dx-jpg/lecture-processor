@@ -106,13 +106,11 @@
       byDate.get(base).push(meeting);
     }
     for (const [base, sameMinute] of byDate) {
-      const counts = new Map();
-      for (const { group } of sameMinute) counts.set(group, (counts.get(group) || 0) + 1);
       for (const meeting of sameMinute) {
         const name = meeting.group && meeting.group !== 'default' ? options.groupName(meeting.group) : '';
         const parts = name ? [name] : [];
         if (labels.has(meeting.id)) parts.push(labels.get(meeting.id));
-        if (!name || counts.get(meeting.group) > 1) parts.push(uiText('report.countPeople', { count: Number(meeting.participants) || 0 }));
+        if (!parts.length) parts.push(uiText('report.countPeople', { count: Number(meeting.participants) || 0 }));
         const label = sameMinute.length > 1 ? uiText('report.meetingWith', { name: base, detail: parts.join(' · ') }) : base;
         meetingNames.set(meeting.id, label);
       }
