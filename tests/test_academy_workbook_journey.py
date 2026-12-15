@@ -83,6 +83,20 @@ def test_live_selection_uses_local_meeting_numbers_and_no_completion_or_duration
         assert {'Gestopt', 'Met tijd', 'Mediaan (s)'}.isdisjoint(_records(book[name])[0])
 
 
+def test_same_hour_meetings_follow_the_results_list_in_report_and_workbook(academy):
+    client, store = academy.client, academy.store
+    eid = _mixed_course(client)['id']
+    stamp = 1797332400
+    first, second = 'live-20261215-abc234', 'live-20261215-xyz567'
+    for i, meeting in enumerate((second, first, first)):
+        _row(store, eid, f'lrn_same_hour_{i}', meeting=meeting, started_at=stamp, updated_at=stamp, visitedStepIds=['s1'])
+    assert [item['id'] for item in _report(client, eid)['meetings']] == [first, second]
+    book = _download(client, eid)
+    meetings = _records(book['Bijeenkomsten'])
+    assert [(row['Bijeenkomst nr.'], row['Deelnemers']) for row in meetings] == [(1, 2), (2, 1)]
+    assert all('live-' not in str(c.value) for sheet in book for row in sheet for c in row)
+
+
 def test_summary_uses_author_locale_and_only_selected_groups_and_background_answer(results):
     client, eid = results
     client.set_cookie('xped-language', 'de')

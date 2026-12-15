@@ -141,7 +141,9 @@ def meeting_summary(rows):
             entry['answered'] += bool(row.get('answers'))
             stamp = row.get('started_at') or row.get('updated_at') or 0
             entry['at'] = min(entry['at'] or stamp, stamp)
-    return sorted(meetings.values(), key=lambda entry: entry['at'] or 0, reverse=True)
+    # Timestamps are rounded to the hour. Break ties in the same order as
+    # the results list so the workbook numbers do not depend on read order.
+    return sorted(meetings.values(), key=lambda entry: (-(entry['at'] or 0), entry['id']))
 
 
 def _gave_answer(row, wanted):
