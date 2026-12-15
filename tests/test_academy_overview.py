@@ -107,14 +107,15 @@ def test_results_views_count_hybrid_sessions_and_feedback_by_how_people_joined(s
         store.update_fields('elearning_expeditions/' + course['id'], changes)
     scans = []
 
-    def records(eid, *args, **kwargs):
-        scans.append(eid)
+    def records(eids, *args, **kwargs):
+        scans.extend(eids)
+        eid, = eids
         for group, meeting, seconds in [('west', 'live-20261128-aabbcc', 60), ('west', '', 120), ('east', '', 40)]:
-            yield dict(started_at=now, cohort=group, meeting=meeting, stepSeconds={first_step: seconds},
+            yield dict(expedition_id=eid, started_at=now, cohort=group, meeting=meeting, stepSeconds={first_step: seconds},
                        activeTimeDisclosure=1, completed=True, pilotFeedback={'comment': str(seconds)})
-        yield dict(started_at=now - 8 * 86400, cohort='west', meeting='live-20261120-bbccdd')
+        yield dict(expedition_id=eid, started_at=now - 8 * 86400, cohort='west', meeting='live-20261120-bbccdd')
 
-    monkeypatch.setattr(store, 'dashboard_sessions', records)
+    monkeypatch.setattr(store, 'dashboard_periods', records)
 
     def report(query=''):
         result = studio.get(URL + '?view=results&days=7' + query, headers=ADMIN).json
@@ -134,3 +135,105 @@ def test_results_views_count_hybrid_sessions_and_feedback_by_how_people_joined(s
     assert own_pace['current']['completion'] == 100 and own_pace['current']['medianSeconds'] == 120
     assert [item['comment'] for item in own_pace['feedback']] == ['120']
     assert scans == [own['id']]
+
+
+def test_results_open_all_groups_and_live_meetings_with_one_clock_and_separate_personal_times(studio, monkeypatch):
+    from lecture_processor.services import elearning_live
+
+    now = datetime(2026, 12, 15, 12, tzinfo=ZONE).timestamp()
+    monkeypatch.setattr(service, 'now', lambda: now)
+    monkeypatch.setattr(elearning_live, '_now', lambda: now)
+    course = create_course(studio, ADMIN)
+    eid = course['id']
+    step = course['modules'][0]['steps'][0]['id']
+    db = service._store(None)
+    meeting = 'live-20261215-abc234'
+    share = {'groups': [{'slug': 'west', 'name': 'Team West'}], 'meetings': {meeting: 'west'}}
+    db.update_fields('elearning_expeditions/' + eid, {'share': share, 'deliveryMode': 'hybrid'})
+    room = dict(code='ABC234', expedition_id=eid, createdAt=now - 100, updatedAt=now,
+                presentationTime={'scope': eid, 'milliseconds': {'s_' + step: 40000, 's_removed': 3000}})
+    db.put('elearning_live_sessions/ABC234', room)
+    for index in range(2):
+        db.put(f'elearning_responses/live{index}', dict(expedition_id=eid, started_at=now - index, consentVersion=1,
+                                                       meeting=meeting, liveSessionCode='ABC234',
+                                                       activeTimeDisclosure=1, stepSeconds={step: 500}))
+        db.put(f'elearning_responses/self{index}', dict(expedition_id=eid, started_at=now - 200 * 86400, consentVersion=1,
+                                                       cohort='west', completed=bool(index), activeTimeDisclosure=index,
+                                                       stepSeconds={step: 100 + 20 * index}))
+
+    def results(filters=''):
+        data = studio.get(URL + '?view=results' + filters, headers=ADMIN).json
+        return data, data['courses'][0]['activity']
+
+    data, activity = results()
+    assert data['period']['all'] and data['current']['sessions'] == 4
+    assert data['current']['medianSeconds'] == 120
+    assert data['cohortNames'] == {'west': 'Team West'}
+    live, own = sorted(activity, key=lambda a: a['at'], reverse=True)
+    assert live['cohort'] == own['cohort'] == 'west'
+    assert live['name'] == own['name'] == 'Team West'
+    assert live['sessions'] == own['sessions'] == 2
+    assert live['meeting'] == meeting and live['presentationSeconds'] == 40
+    assert own['completed'] == 1 and own['medianSeconds'] == 120 and not own.get('meeting')
+    assert 'liveSessionCode' not in live
+    assert results('&days=7')[1] == [live]
+    assert results('&kind=self&cohort=west')[1] == [own]
+    details = '/api/elearning/expeditions/' + eid + '/responses?cohort=west&kind='
+    assert studio.get(details + 'live&meeting=' + meeting, headers=ADMIN).json['summary']['totalSessions'] == live['sessions']
+    assert studio.get(details + 'self', headers=ADMIN).json['summary']['totalSessions'] == own['sessions']
+    # The group assignment can change while the result counts are cached.
+    db.update_fields('elearning_expeditions/' + eid, {'share': {**share, 'meetings': {meeting: 'default'}}})
+    assert results('&cohort=west')[1] == [own]
+    # A stale room or a reused code should never provide a time for this group.
+    db.put('elearning_live_sessions/ABC234', {**room, 'createdAt': now - 86400})
+    assert results('&kind=live')[1][0]['presentationSeconds'] is None
+
+
+def test_results_batches_authorized_courses_and_reuses_summaries_within_a_generation(studio, monkeypatch):
+    db = service._store(None)
+    ids = [create_course(studio, ADMIN)['id'] for _ in range(4)]
+    db.update_fields('elearning_expeditions/' + ids[2], {'_statisticsReset': {'version': 'reset-generation'}})
+    db.update_fields('elearning_expeditions/' + ids[3], {'archivedAt': service.now()})
+    assert studio.post('/api/elearning/expeditions/' + ids[0] + '/sharing', headers=ADMIN, json={
+        'action': 'add_member', 'email': 'other@example.test', 'role': 'translate',
+    }).status_code == 200
+    for i, eid in enumerate([*ids, ids[2]]):
+        db.put(f'elearning_responses/r{i}', dict(expedition_id=eid, started_at=service.now(),
+                                                statisticsScope='reset-generation' if i == 4 else eid,
+                                                consentVersion=1, cohort='shared', pilotFeedback={'comment': str(i)}))
+    reads = []
+    original = db.stream
+
+    def scan(collection, field, values, *args, **kwargs):
+        if collection == 'elearning_responses':
+            reads.append((field, set(values)))
+        return original(collection, field, values, *args, **kwargs)
+
+    monkeypatch.setattr(db, 'stream', scan)
+    url = URL + '?view=results'
+    assert studio.get(url, headers=OTHER).json['courses'] == [] and not reads
+    data = studio.get(url, headers=ADMIN).json
+    assert len(data['courses']) == 3 and data['current']['sessions'] == 3
+    assert {item['comment'] for item in data['feedback']} == {'0', '1', '4'}
+    assert all(course['activity'][0]['sessions'] == 1 for course in data['courses'])
+    assert len(reads) <= 2 and ('expedition_id', set(ids[:2])) in reads
+    reads.clear()
+    assert studio.get(url + '&kind=self', headers=ADMIN).json['current']['sessions'] == 3 and not reads
+    db.update_fields('elearning_expeditions/' + ids[0], {'_overviewChange': 'new'})
+    assert studio.get(url, headers=ADMIN).json['current']['sessions'] == 3
+    assert reads == [('expedition_id', {ids[0]})]
+    reads.clear()
+    # Optional dates must still use one query, with each course's reset applied.
+    week = studio.get(url + '&days=7', headers=ADMIN).json
+    assert {item['comment'] for item in week['feedback']} == {'0', '1', '4'}
+    assert reads == [('expedition_id', set(ids[:3]))]
+
+
+def test_results_ask_for_a_period_instead_of_showing_incomplete_all_time_counts(studio, monkeypatch):
+    course = create_course(studio, ADMIN)
+    db = service._store(None)
+    for index in range(2):
+        db.put(f'elearning_responses/s{index}', dict(expedition_id=course['id'], started_at=service.now(),
+                                                     consentVersion=1))
+    monkeypatch.setattr(service, 'REPORT_ROW_LIMIT', 1)
+    assert studio.get(URL + '?view=results', headers=ADMIN).status_code == 422

@@ -113,7 +113,7 @@ test('the results and translation indexes show the courses available to each rol
   await page.goto(academyOrigin + '/resultaten');
   const reportRows = page.locator('#ao-rows tr');
   await expect(reportRows).toHaveCount(1);
-  await expect(reportRows.first().getByRole('link', { name: 'Een route', exact: true })).toHaveAttribute('href','/expedities/one/resultaten?van=resultaten&days=30');
+  await expect(reportRows.first().getByRole('link', { name: 'Een route', exact: true })).toHaveAttribute('href','/expedities/one/resultaten?van=resultaten');
   await expect(reportRows.first()).toContainText('Verzamelt resultaten');
   await expect(reportRows.first()).toContainText('16');
   await expect(reportRows.first().locator('[data-column=completion] small')).toHaveText('9 / 12');

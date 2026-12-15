@@ -199,30 +199,38 @@ def meeting_step_seconds(db, course, rows):
     Only read rooms with a result in this selection. A short code on its own does
     not identify a meeting, and results can outlive the room and its clock.
     """
+    eid = course['id']
+    return meeting_times_for_courses(db, {eid: course}, ((eid, row) for row in rows)).get(eid, {})
+
+
+def meeting_times_for_courses(db, courses, rows):
+    """Read each unique selected room once, even across many groups and courses."""
     meetings = set()
     paths = set()
-    for row in rows:
+    for eid, row in rows:
         code = str(row.get('liveSessionCode') or '').upper()
-        if not _CODE_RE.fullmatch(code) or row.get('expedition_id', course['id']) != course['id']:
+        if eid not in courses or not _CODE_RE.fullmatch(code) or row.get('expedition_id', eid) != eid:
             continue
         meeting = reporting.meeting_id(row)
         if model.MEETING_ID_RE.fullmatch(meeting) and meeting.endswith('-' + code.lower()):
             paths.add(f'{LIVE_COLLECTION}/{code}')
-            meetings.add(meeting)
+            meetings.add((eid, meeting))
     if not paths:
         return {}
     fields = ['code', 'expedition_id', 'createdAt', 'updatedAt', 'answersErasedAt',
               'presentationTime.scope', 'presentationTime.milliseconds']
     cutoff = _now() - ENDED_SESSION_DAYS * 86400
     times = {}
-    for path, room in db.get_many(sorted(paths), fields=fields).items():
-        if (not room or room.get('answersErasedAt') or room.get('expedition_id') != course['id']
-                or not room.get('createdAt') or (room.get('updatedAt') or 0) < cutoff
-                or room.get('code') != path.rsplit('/', 1)[-1]):
-            continue
-        meeting = _meeting_id(room)
-        if meeting in meetings and (seconds := presentation_time.seconds(course, room)):
-            times[meeting] = seconds
+    paths = sorted(paths)
+    for start in range(0, len(paths), 100):
+        rooms = db.get_many(paths[start:start + 100], fields=fields)
+        for path, room in rooms.items():
+            if (not room or room.get('answersErasedAt') or not room.get('createdAt')
+                    or (room.get('updatedAt') or 0) < cutoff or room.get('code') != path.rsplit('/', 1)[-1]):
+                continue
+            eid, meeting = room.get('expedition_id'), _meeting_id(room)
+            if (eid, meeting) in meetings and (seconds := presentation_time.seconds(courses[eid], room)):
+                times.setdefault(eid, {})[meeting] = seconds
     return times
 
 

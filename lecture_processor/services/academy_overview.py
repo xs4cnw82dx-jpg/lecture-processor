@@ -1,12 +1,13 @@
 """Period comparisons for expeditions the signed-in Academy member may open."""
-from collections import Counter, OrderedDict
+from collections import Counter, OrderedDict, defaultdict
 from datetime import date, timedelta
 from heapq import nlargest
+from itertools import islice
 from threading import Lock
 import time
 
 from lecture_processor.domains.elearning import model, reporting
-from lecture_processor.services import elearning_service as studio
+from lecture_processor.services import elearning_live, elearning_service as studio
 
 # The dashboard and the course report count the same local calendar days.
 ZONE = reporting.ZONE
@@ -95,6 +96,8 @@ class CoursePeriod:
         self.current, self.previous = PeriodStatistics(), PeriodStatistics()
         self.reached, self.incoming, self.lost = Counter(), Counter(), Counter()
         self.feedback = []
+        self.latest = 0
+        self.meetings = {}
 
     def merge(self, other):
         self.current.merge(other.current)
@@ -106,17 +109,15 @@ class CoursePeriod:
 
     def size(self):
         return (1 + len(self.current.times) + len(self.previous.times) + len(self.reached)
-                + len(self.incoming) + len(self.lost) + len(self.feedback))
+                + len(self.incoming) + len(self.lost) + len(self.feedback) + len(self.meetings))
 
 
-def _read_period(db, exp, previous, begin, stop):
+def _collect_period(exp, rows, begin, groups):
     eid = exp['id']
     stations = {step['id']: station['id'] for station in exp.get('modules') or [] if station.get('visibleToLearners', True)
                 for step in station.get('steps') or []}
     following = dict(zip(stations, list(stations)[1:]))
     first = next(iter(stations), None)
-    groups = {}
-    rows = db.dashboard_sessions(eid, previous, stop, FIELDS, generation=reporting.response_generation(exp))
     for row in reporting.iter_placed_rows(exp, rows):
         # A hybrid course can have both kinds in the same group. Keep them separate
         # while scanning once, so changing either filter can reuse this period.
@@ -124,11 +125,22 @@ def _read_period(db, exp, previous, begin, stop):
         if key not in groups:
             groups[key] = CoursePeriod()
         group = groups[key]
-        seconds = sum(t for sid, t in reporting.measured_seconds(row).items() if sid in stations)
-        if row['started_at'] < begin:
+        meeting = row.get('meeting')
+        seconds = 0 if meeting else sum(t for sid, t in reporting.measured_seconds(row).items() if sid in stations)
+        started = row.get('started_at') or row.get('updated_at') or 0
+        if begin is not None and started < begin:
             group.previous.add(eid, row, seconds)
             continue
         group.current.add(eid, row, seconds)
+        if meeting and model.MEETING_ID_RE.fullmatch(meeting):
+            live = group.meetings.setdefault(meeting, dict(meeting=meeting, at=started, sessions=0))
+            live['sessions'] += 1
+            live['at'] = min(live['at'], started)
+            code = row.get('liveSessionCode')
+            if code and meeting.endswith('-' + str(code).lower()):
+                live['liveSessionCode'] = code
+        else:
+            group.latest = max(group.latest, started)
         visited = stations.keys() & (row.get('visitedStepIds') or ())
         group.reached.update({stations[sid] for sid in visited})
         if first and not row.get('meeting'):
@@ -138,34 +150,132 @@ def _read_period(db, exp, previous, begin, stop):
             group.lost.update(sid for sid in targets if sid not in visited)
         for item in _feedback(eid, exp.get('title', ''), row):
             group.feedback = nlargest(6, (*group.feedback, item), key=lambda entry: entry['at'])
-    return groups
 
 
-def _course_period(db, exp, previous, begin, stop, configured):
+def _period_key(exp, previous, begin, stop, configured):
     share = exp.get('share') or {}
     # Group moves, removed comments and meeting erasure can change a summary without
     # editing course content. Every worker reads the current assignments and erasure marker.
     links = model.normalize_meetings(share.get('meetings'), configured)
-    key = (exp['id'], exp.get('revision'), exp.get('title'), reporting.response_generation(exp), exp.get('_overviewChange'),
-           previous, begin, stop,
-           tuple((g['slug'], g.get('mergedInto')) for g in configured), tuple(sorted(links.items())))
+    return (exp['id'], exp.get('revision'), exp.get('title'), reporting.response_generation(exp), exp.get('_overviewChange'),
+            previous, begin, stop,
+            tuple((g['slug'], g.get('mergedInto')) for g in configured), tuple(sorted(links.items())))
+
+
+def _cached(key):
+    with _session_lock:
+        entry = _periods.get(key)
+        if entry and entry[0] > time.monotonic():
+            _periods.move_to_end(key)
+            return entry[2]
+    return None
+
+
+def _remember(key, value):
+    size = 1 + sum(group.size() for group in value.values())
+    with _session_lock:
+        now = time.monotonic()
+        for old in [old for old, (until, _, _) in _periods.items() if until <= now]:
+            del _periods[old]
+        if size <= _PERIOD_CACHE_VALUES:
+            _periods[key] = (now + SESSION_ROWS_SECONDS, size, value)
+            while len(_periods) > _PERIOD_CACHE_LIMIT or sum(entry[1] for entry in _periods.values()) > _PERIOD_CACHE_VALUES:
+                _periods.popitem(last=False)
+
+
+def _course_period(db, exp, previous, begin, stop, configured):
+    key = _period_key(exp, previous, begin, stop, configured)
     with _period_loaders[hash(key) % len(_period_loaders)]:
-        with _session_lock:
-            entry = _periods.get(key)
-            if entry and entry[0] > time.monotonic():
-                _periods.move_to_end(key)
-                return entry[2]
-        value = _read_period(db, exp, previous, begin, stop)
-        size = 1 + sum(group.size() for group in value.values())
-        with _session_lock:
-            now = time.monotonic()
-            for old in [old for old, (until, _, _) in _periods.items() if until <= now]:
-                del _periods[old]
-            if size <= _PERIOD_CACHE_VALUES:
-                _periods[key] = (now + SESSION_ROWS_SECONDS, size, value)
-                while len(_periods) > _PERIOD_CACHE_LIMIT or sum(entry[1] for entry in _periods.values()) > _PERIOD_CACHE_VALUES:
-                    _periods.popitem(last=False)
+        if (value := _cached(key)) is None:
+            rows = db.dashboard_sessions(exp['id'], previous, stop, FIELDS, generation=reporting.response_generation(exp))
+            value = {}
+            _collect_period(exp, rows, begin, value)
+            _remember(key, value)
         return value
+
+
+def _result_rows(db, field, values, previous, stop, remaining):
+    fields = [*FIELDS, 'expedition_id', 'statisticsScope']
+    if previous is not None:
+        return db.dashboard_periods(values, previous, stop, fields, limit=remaining + 1)
+    return db.stream('elearning_responses', field, values, 'in', limit=remaining + 1, fields=fields)
+
+
+def _results_periods(db, courses, configured, previous=None, begin=None, stop=None):
+    """Reuse per-course summaries and batch the missing ones on existing indexes.
+
+    The read budget includes cached sessions, plus one comparison period for
+    date filters. Reject an oversized report instead of truncating a group.
+    """
+    summaries, pending = {}, defaultdict(list)
+    remaining = studio.REPORT_ROW_LIMIT * (2 if previous is not None else 1)
+    keys = {eid: _period_key(exp, previous, begin, stop, configured[eid]) for eid, exp in courses.items()}
+    lock = hash((tuple(sorted(keys)), begin, stop)) % len(_period_loaders)
+    with _period_loaders[lock]:
+        for eid, key in keys.items():
+            value = _cached(key)
+            if value is None:
+                # A range uses the course/date index. Without dates the current
+                # generation can be selected directly, even during a reset.
+                field, scope = reporting.response_scope(courses[eid]) if previous is None else ('expedition_id', eid)
+                pending[field].append((scope, eid))
+                summaries[eid] = {}
+            else:
+                summaries[eid] = value
+                remaining -= sum(g.current.total + g.previous.total for g in value.values())
+        if remaining < 0:
+            _too_large()
+        for field, missing in pending.items():
+            for offset in range(0, len(missing), 30):
+                batch = dict(missing[offset:offset + 30])
+                rows = iter(_result_rows(db, field, list(batch), previous, stop, remaining))
+                while chunk := list(islice(rows, 256)):
+                    remaining -= len(chunk)
+                    if remaining < 0:
+                        _too_large()
+                    by_course = defaultdict(list)
+                    for row in chunk:
+                        eid = row.get('expedition_id')
+                        if eid and batch.get(row.get(field)) == eid:
+                            generation = reporting.response_generation(courses[eid])
+                            if not generation or row.get('statisticsScope') == generation:
+                                by_course[eid].append(row)
+                    for eid, selected in by_course.items():
+                        _collect_period(courses[eid], selected, begin, summaries[eid])
+                for eid in batch.values():
+                    _remember(keys[eid], summaries[eid])
+    if any(sum(g.current.total for g in value.values()) > studio.REPORT_ROW_LIMIT for value in summaries.values()):
+        _too_large()
+    return summaries
+
+
+def _too_large():
+    raise model.ElearningError('This report has too many sessions to show at once. Choose a shorter period.',
+                               422, code='report_too_large')
+
+
+def _activity(counts, cohort, name, mode, rooms):
+    if mode == 'self' and counts.current.total:
+        yield dict(cohort=cohort, name=name, at=counts.latest, sessions=counts.current.total,
+                   completed=counts.current.completed, medianSeconds=counts.current.summary()['medianSeconds'])
+    for live in counts.meetings.values():
+        card = dict(cohort=cohort, name=name, at=live['at'], sessions=live['sessions'], meeting=live['meeting'])
+        rooms.append((live, card))
+        yield card
+
+
+def _presentation_times(db, courses, rooms):
+    # Clocks change while the presenter advances. Never write into a cached group.
+    selected = ((eid, row) for eid, meetings in rooms.items() for row, _ in meetings)
+    durations = elearning_live.meeting_times_for_courses(db, courses, selected)
+    for eid, meetings in rooms.items():
+        if not meetings:
+            continue
+        visible = {step['id'] for station in courses[eid].get('modules') or [] if station.get('visibleToLearners', True)
+                   for step in station.get('steps') or []}
+        for row, card in meetings:
+            per_step = durations.get(eid, {}).get(row['meeting'], {})
+            card['presentationSeconds'] = round(sum(t for sid, t in per_step.items() if sid in visible), 3) or None
 
 
 def _stations(exp):
@@ -188,11 +298,11 @@ def _drop(exp, incoming, lost):
 def _feedback(eid, title, row):
     comment = reporting.pilot_comment(row.get('pilotFeedback'))
     if comment:
-        yield dict(id=eid, title=title, comment=comment, at=row.get('updated_at') or row['started_at'])
+        yield dict(id=eid, title=title, comment=comment, at=row.get('updated_at') or row.get('started_at') or 0)
     for sc in row.get('stepComments') or []:
         if sc.get('comment'):
             yield dict(id=eid, title=title, comment=sc['comment'], step=sc.get('stepTitle') or '',
-                       at=sc.get('createdAt') or row['started_at'])
+                       at=sc.get('createdAt') or row.get('started_at') or 0)
 
 
 def navigation(runtime):
@@ -298,9 +408,17 @@ def dashboard(runtime, args):
     cohort = args.get('cohort', '')
     current, prior = PeriodStatistics(), PeriodStatistics()
     feedback, entries, options = [], [], set()
+    courses = [(eid, exp, role) for eid, exp, role in courses if not exp.get('deleted')
+               and not ((work or results) and exp.get('archivedAt')) and not (results and role == 'translate')]
+    allowed = {eid: exp for eid, exp, role in courses if not work and role != 'translate'}
+    groups_by_course = {eid: model.normalize_cohort_groups((exp.get('share') or {}).get('groups'))
+                        for eid, exp in allowed.items()}
+    all_time = results and not any(args.get(k) for k in ('days', 'from', 'to'))
+    if results:
+        dates = () if all_time else (previous, begin, stop)
+        periods = _results_periods(db, allowed, groups_by_course, *dates)
+    names, rooms = defaultdict(set), defaultdict(list)
     for eid, exp, role in courses:
-        if exp.get('deleted') or ((work or results) and exp.get('archivedAt')) or (results and role == 'translate'):
-            continue
         entry = studio._summary_card(exp, role)
         entry.pop('shareToken', None)
         entries.append(entry)
@@ -316,14 +434,21 @@ def dashboard(runtime, args):
         entry['estimate'] = sum(m.get('estimatedMinutes') or 0 for m in exp.get('modules') or [] if m.get('visibleToLearners', True))
         if role == 'translate':
             continue
-        configured = model.normalize_cohort_groups((exp.get('share') or {}).get('groups'))
+        configured = groups_by_course[eid]
         options.update(g['slug'] for g in configured if not g.get('archived') and not g.get('mergedInto'))
-        groups = _course_period(db, exp, previous, begin, stop, configured)
+        labels = {g['slug']: g['name'] for g in configured}
+        if results:
+            entry['activity'] = []
+            for slug, label in labels.items():
+                names[slug].add(label)
+        groups = periods[eid] if results else _course_period(db, exp, previous, begin, stop, configured)
         group = CoursePeriod()
         for (name, mode), counts in groups.items():
             options.add(name)
             if (not cohort or name == cohort) and (not kind or mode == kind):
                 group.merge(counts)
+                if results:
+                    entry['activity'].extend(_activity(counts, name, labels.get(name, ''), mode, rooms[eid]))
         current.merge(group.current)
         prior.merge(group.previous)
         if not results and group.current.total:
@@ -339,4 +464,8 @@ def dashboard(runtime, args):
     if not work:
         response.update(period={'from': start.isoformat(), 'to': end.isoformat()}, cohorts=sorted(options),
                         current=current.summary(), previous=prior.summary(), feedback=feedback)
+    if results:
+        _presentation_times(db, allowed, rooms)
+        response['cohortNames'] = {slug: ' / '.join(sorted(names[slug])) for slug in options if names[slug]}
+        response['period']['all'] = all_time
     return response

@@ -23,6 +23,7 @@ test('changing the period keeps the filters on screen and focus on the chosen pe
     return route.fulfill({json:overview});
   });
   await page.goto(academyOrigin + '/resultaten');
+  await page.locator('#ao-period-toggle').click();
   const week = page.getByRole('button', {name:'7 dagen', exact:true});
   await expect(week).toBeVisible();
   await week.focus();
@@ -44,6 +45,7 @@ test('a failed period change moves focus to the retry button', async ({page, aca
     ? route.fulfill({status:504, contentType:'text/html', body:'<html>Gateway timeout</html>'})
     : route.fulfill({json:overview}));
   await page.goto(academyOrigin + '/resultaten');
+  await page.locator('#ao-period-toggle').click();
   await page.getByRole('button', {name:'90 dagen', exact:true}).click();
   await expect(page.getByRole('button', {name:'Opnieuw proberen'})).toBeFocused();
 });

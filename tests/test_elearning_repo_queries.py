@@ -116,3 +116,30 @@ def test_a_listing_can_ask_for_several_values_of_one_field(firestore):
     transport.answer('academy_drawings', {'tek_a': {'markupHash': 'abc'}})
     assert store.list('academy_drawings', 'markupHash', ['abc', 'def'], 'in', limit=None)[0]['_id'] == 'tek_a'
     assert transport.filters() == [('markupHash', 'IN', ['abc', 'def'])]
+
+
+def test_results_batch_courses_on_the_same_calendar_bounds_with_a_read_limit(firestore):
+    transport, store = firestore
+    transport.answer('elearning_responses', {'r': {'expedition_id': 'a', 'started_at': 101}})
+    fields = ['expedition_id', 'started_at', 'statisticsScope']
+    rows = list(store.dashboard_periods(['a', 'b'], 100, 200, fields, limit=34))
+    assert rows == [{'expedition_id': 'a', 'started_at': 101}]
+    assert transport.filters() == [('expedition_id', 'IN', ['a', 'b']), ('started_at', 'GREATER_THAN_OR_EQUAL', 100),
+                                   ('started_at', 'LESS_THAN', 200)]
+    assert transport.selected() == fields and transport.queries[-1].limit == 34
+
+
+def test_results_fallback_keeps_the_course_filter_and_never_silently_truncates(firestore):
+    transport, store = firestore
+    docs = {'early': {'started_at': 50}, 'inside': {'started_at': 120}, 'late': {'started_at': 200}}
+    for limit in [3, 2]:
+        transport.answer('elearning_responses', fail_with=FailedPrecondition('The query requires an index.'))
+        transport.answer('elearning_responses', docs)
+        rows = store.dashboard_periods(['a', 'b'], 100, 200, ['started_at'], limit=limit)
+        if limit == 3:
+            assert list(rows) == [{'started_at': 120, '_id': 'inside'}]
+        else:
+            with pytest.raises(FailedPrecondition):
+                list(rows)
+        assert transport.filters() == [('expedition_id', 'IN', ['a', 'b'])]
+        assert transport.queries[-1].limit == limit + 1

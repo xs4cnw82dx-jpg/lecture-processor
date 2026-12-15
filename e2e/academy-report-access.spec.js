@@ -28,6 +28,7 @@ test('the comparison date field keeps the calendar open after a month change', a
   await createCourse(academyOrigin, request);
   await page.setViewportSize({width:375, height:667});
   await page.goto(academyOrigin + '/resultaten');
+  await page.locator('#ao-period-toggle').click();
   await page.locator('#ao-custom').click();
   const dates = page.locator('#ao-dates');
   await dates.locator('.app-date-trigger').first().click();
