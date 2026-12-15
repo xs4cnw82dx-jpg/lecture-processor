@@ -31,6 +31,9 @@
   let ascending = false;
   let metricFilter = '';
   let customDatesOpen = false;
+  const activityPage = 6;
+  let activityRows = [];
+  let activityLimit = activityPage;
   let filters = new URLSearchParams();
   let generation = 0;
   let data, user, api, auth, covers;
@@ -68,6 +71,7 @@
     try {
       sessionStorage.setItem('xped.results.' + user.uid, JSON.stringify({
         query: filters.toString(), sorting, ascending, metricFilter, search: el('search').value.slice(0,160),
+        activityQuery: el('activity-search').value.slice(0,160), activityLimit,
       }));
     } catch (_) { /* The address still contains the period. */ }
   }
@@ -79,7 +83,10 @@
     const savedFilters = readFilters(new URLSearchParams(saved?.query));
     filters = bookmarked.size ? new URLSearchParams(bookmarked) : savedFilters;
     customDatesOpen = bookmarked.has('from');
+    el('period').hidden = !(filters.has('from') || filters.has('days'));
     if (!bookmarked.size || filters.toString() === savedFilters.toString()) {
+      if (typeof saved?.activityQuery === 'string') el('activity-search').value = saved.activityQuery.slice(0,160);
+      if (Number.isSafeInteger(saved?.activityLimit) && saved.activityLimit >= activityPage) activityLimit = saved.activityLimit;
       if (typeof saved?.search === 'string') el('search').value = saved.search.slice(0,160);
       if (typeof saved?.metricFilter === 'string' && Object.hasOwn(metrics,saved.metricFilter)) metricFilter = saved.metricFilter;
     }
@@ -89,10 +96,14 @@
     }
   }
 
-  function resultUrl(id) {
+  function resultUrl(id, activity) {
     const query = new URLSearchParams({ van: 'resultaten' });
     filters.forEach((value, key) => query.set(key, value));
-    if (!query.has('from') && !query.has('days')) query.set('days', '30');
+    if (activity) {
+      query.set('cohort', activity.cohort);
+      query.set('kind', activity.meeting ? 'live' : 'self');
+      if (activity.meeting) query.set('meeting', activity.meeting);
+    }
     return courseUrl(id) + '/resultaten?' + query;
   }
 
@@ -120,10 +131,11 @@
     el('status-actions').hidden = el('retry').hidden;
   }
   function hideContent() {
-    for (const id of ['new-course','welcome','start','stats','range','filters','courses','feedback','archive','retry','signin','contact','no-results']) {
+    for (const id of ['new-course','welcome','start','stats','activity','filters','courses','feedback','archive','retry','signin','contact','no-results']) {
       if (el(id)) el(id).hidden = true;
     }
-    for (const id of ['rows','feedback-list','archive-list','kpis','completion']) el(id)?.replaceChildren();
+    activityRows = [];
+    for (const id of ['rows','activity-list','feedback-list','archive-list','kpis','completion']) el(id)?.replaceChildren();
   }
 
   function welcome(title, body, action) {
@@ -161,25 +173,120 @@
     return button;
   }
 
+  function groupName(cohort, label) {
+    return cohort === 'default' ? uiText('overview.defaultGroup') : label || cohort;
+  }
+
+  function activityLink({course, session, name}) {
+    const live = !!session.meeting;
+    const kind = live ? 'presentation' : 'elearning';
+    const row = link(null, resultUrl(course.id,session), 'ao-session');
+    const group = node('span',null,'ao-session-group');
+    const heading = node('strong',name);
+    heading.translate = false;
+    group.append(heading);
+    if (session.at) {
+      const options = {timeZone:'Europe/Amsterdam',dateStyle:'medium',...(live ? {timeStyle:'short'} : {})};
+      const stamp = date(session.at * 1000,options);
+      const time = node('time',live ? stamp : uiText('overview.latestStart',{date:stamp}));
+      time.dateTime = new Date(session.at * 1000).toISOString();
+      group.append(time);
+    }
+    const route = node('span',null,'ao-session-course');
+    const title = node('span',course.title);
+    title.translate = false;
+    const badge = node('span', courseTypes[kind], 'ac-kind-badge');
+    badge.dataset.kind = kind;
+    route.append(title,badge);
+    const count = live ? uiText('overview.participants',{count:session.sessions})
+      : uiText('overview.selfSessions',{count:session.sessions});
+    const tally = node('span',null,'ao-session-count');
+    tally.append(node('strong',count));
+    if (!live) {
+      const completed = uiText('overview.completedCount',{count:number(session.completed)});
+      const progress = bar(session.completed,session.sessions,completed);
+      progress.setAttribute('aria-hidden','true');
+      tally.append(node('small',completed),progress);
+    }
+    const timing = node('span',null,'ao-session-time');
+    const seconds = live ? session.presentationSeconds : session.medianSeconds;
+    timing.append(node('small',live ? uiText('overview.presentationTime') : metrics.medianSeconds[0]),
+      node(seconds == null ? 'span' : 'strong',seconds == null ? uiText('overview.unmeasured') : duration(seconds,'compact')));
+    row.append(group,route,tally,timing,el('arrow').content.cloneNode(true));
+    return row;
+  }
+
+  function drawActivity() {
+    activityRows = data.courses.flatMap(course => (course.activity || []).map(session => ({
+      course,session,name:groupName(session.cohort,session.name),
+    }))).sort((a,b) => b.session.at - a.session.at || a.name.localeCompare(b.name) || a.course.title.localeCompare(b.course.title));
+    el('activity').hidden = !activityRows.length;
+    el('activity-find').hidden = activityRows.length <= activityPage;
+    if (el('activity-find').hidden) el('activity-search').value = '';
+    showActivity();
+  }
+
+  function showActivity(start = 0) {
+    const query = searchKey(el('activity-search').value.trim());
+    const all = query ? activityRows.filter(({name,course}) => searchKey(name + ' ' + course.title).includes(query)) : activityRows;
+    const list = el('activity-list');
+    if (!start) list.replaceChildren();
+    list.append(...all.slice(start,activityLimit).map(item => {
+      const entry = node('li');
+      entry.append(activityLink(item));
+      return entry;
+    }));
+    list.hidden = !all.length;
+    el('activity-empty').hidden = !!all.length;
+    el('more').hidden = list.childElementCount >= all.length;
+    el('more').textContent = uiText('overview.activityMore',{count:number(list.childElementCount),total:number(all.length)});
+  }
+
+  el('activity-search')?.addEventListener('input', () => {
+    activityLimit = activityPage;
+    showActivity();
+    remember();
+  });
+  el('activity-clear')?.addEventListener('click', () => {
+    el('activity-search').value = '';
+    el('activity-search').focus();
+    showActivity();
+    remember();
+  });
+  el('more')?.addEventListener('click', () => {
+    const firstNew = activityLimit;
+    activityLimit += activityPage;
+    showActivity(firstNew);
+    el('activity-list').children[firstNew]?.firstElementChild.focus();
+    remember();
+  });
+
   function drawStats() {
     const { current, previous } = data;
     if (!current.sessions || (metricFilter === 'completion' && !current.ownPaceSessions)) metricFilter = '';
     const emptyPeriod = !current.sessions && !previous.sessions;
-    el('figures').hidden = emptyPeriod;
-    el('no-sessions').hidden = !emptyPeriod;
-    el('kpis-note').hidden = !!previous.sessions || !current.sessions;
+    el('comparison').hidden = el('figures').hidden = emptyPeriod;
+    el('no-sessions').hidden = !!current.sessions;
+    el('kpis-note').hidden = data.period.all || !!previous.sessions || !current.sessions;
     if (emptyPeriod) return;
     const own = current.ownPaceSessions || 0;
     const live = current.sessions - own;
-    const split = uiText('overview.sessionSplit', {self:number(own),live:number(live)});
+    const split = !current.sessions ? '' : own && live ? uiText('overview.sessionSplit', {self:number(own),live:number(live)}) :
+      (live ? courseTypes.presentation : courseTypes.elearning);
     const measured = current.measured ? uiText('overview.measured',{count:current.measured}) : uiText('overview.noMeasurements');
     const available = data.courses.filter(matchesKind).length;
-    el('kpis').replaceChildren(figure('sessions',split),figure('medianSeconds',measured),
-      figure('active',uiText('overview.activeOf',{count:available})));
+    const liveOnly = filters.get('kind') === 'live' ||
+      (current.sessions > 0 && current.ownPaceSessions === 0 && !previous.ownPaceSessions);
+    if (liveOnly && metricFilter === 'medianSeconds') metricFilter = '';
+    const figures = [figure('sessions',split)];
+    if (!liveOnly) figures.push(figure('medianSeconds',live ? measured + ' · ' + courseTypes.elearning : measured));
+    figures.push(figure('active',uiText('overview.activeOf',{count:available})));
+    el('kpis').replaceChildren(...figures);
     const done = el('completion');
-    done.hidden = filters.get('kind') === 'live';
+    done.hidden = liveOnly;
     done.toggleAttribute('data-complete', own > 0 && current.completed === own);
-    if (own) {
+    if (liveOnly) done.replaceChildren();
+    else if (own) {
       const legend = [uiText('overview.completedCount',{ count:number(current.completed) }),
         uiText('overview.openCount',{ count:number(own - current.completed) })].join(', ');
       done.replaceChildren(figure('completion',legend));
@@ -217,18 +324,16 @@
   }
 
   function filterControls() {
+    el('filters').removeAttribute('data-needs-period');
     const cohort = el('cohort');
     const value = filters.get('cohort') || '';
     cohort.replaceChildren(new Option(uiText('overview.allGroups'),''));
     [...new Set([...data.cohorts, ...(value ? [value] : [])])].forEach(name => {
-      cohort.add(new Option(name === 'default' ? uiText('overview.defaultGroup') : name,name));
+      cohort.add(new Option(groupName(name,data.cohortNames?.[name]),name));
     });
     cohort.value = value;
     xped.ux.refreshEnhancedSelect(cohort);
     if (!customDatesOpen || !el('from').value) syncDates();
-    const range = [data.period.from, data.period.to].map(value => shortDate(value + 'T12:00:00'));
-    el('range').textContent = range.join(' – ');
-    el('range').hidden = false;
     el('filters').hidden = false;
     updateSelection();
   }
@@ -240,6 +345,12 @@
     }
   }
   function updateSelection() {
+    const days = filters.get('days');
+    const selectedRange = filters.has('from')
+      ? ['from','to'].map(key => shortDate(filters.get(key) + 'T12:00:00')).join(' – ')
+      : days ? uiText('overview.days',{count:Number(days)}) : uiText('overview.allTime');
+    el('range').textContent = selectedRange;
+    el('period-toggle').setAttribute('aria-expanded', String(!el('period').hidden));
     const kind = filters.get('kind') || '';
     kinds.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.kind === kind)));
     el('dates').hidden = !customDatesOpen;
@@ -247,7 +358,7 @@
     const selected = customDatesOpen || filters.has('from');
     el('custom').setAttribute('aria-pressed', String(selected));
     document.querySelectorAll('[data-days]').forEach(button => {
-      button.setAttribute('aria-pressed', String(!selected && button.dataset.days === (filters.get('days') || '30')));
+      button.setAttribute('aria-pressed', String(!selected && button.dataset.days === (days || '')));
     });
     window.XpedAcademyControls?.repositionSegments?.();
   }
@@ -416,7 +527,8 @@
     wrap.append(node('small',number(metrics.completed) + ' / ' + number(metrics.ownPaceSessions)));
     return wrap;
   }
-  function timing({ metrics, estimate }) {
+  function timing({ metrics, estimate, deliveryMode }) {
+    if (!metrics?.ownPaceSessions && (deliveryMode === 'presentation' || metrics?.sessions)) return '—';
     const wrap = node('span',duration(metrics?.medianSeconds,'compact'),'ao-figure');
     if (estimate) wrap.append(node('small',uiText('overview.estimate',{time:duration(estimate * 60)})));
     return wrap;
@@ -434,8 +546,7 @@
     if (results) {
       columns.push(['sessions',participation]);
       if (data.current.sessions) {
-        if (filters.get('kind') !== 'live') columns.push(['completion',completion]);
-        columns.push(['medianSeconds',timing]);
+        if (!el('completion').hidden) columns.push(['completion',completion],['medianSeconds',timing]);
       } else columns.push(['updatedAt',updated]);
       if (data.courses.some(c => c.drop)) columns.push(['drop',drop]);
     } else {
@@ -585,10 +696,11 @@
     if (results) {
       el('no-results').hidden = !!data.courses.length;
       if (!data.courses.length) {
-        el('filters').hidden = el('courses').hidden = el('stats').hidden = el('feedback').hidden = el('range').hidden = true;
+        el('filters').hidden = el('courses').hidden = el('stats').hidden = el('feedback').hidden = el('activity').hidden = true;
         return;
       }
       filterControls();
+      drawActivity();
       drawStats();
       drawFeedback();
       el('stats').hidden = false;
@@ -613,10 +725,10 @@
   }
 
   function setBusy(busy) {
-    for (const id of ['stats','courses','feedback']) el(id)?.setAttribute('aria-busy',String(busy));
+    for (const id of ['activity','stats','courses','feedback']) el(id)?.setAttribute('aria-busy',String(busy));
     if (results) {
       // A stale row would still lead to the old period. Keep the filters usable while it updates.
-      for (const id of ['figures', 'rows', 'feedback-list']) el(id).inert = busy;
+      for (const id of ['activity', 'figures', 'rows', 'feedback-list']) el(id).inert = busy;
       el('progress').textContent = busy ? uiText('overview.resultsLoading') : '';
     }
   }
@@ -636,6 +748,16 @@
       const query = new URLSearchParams(filters);
       query.set('view',results ? 'results' : 'work');
       const response = await api.authFetch('/api/academy/overview?' + query);
+      if (results && response.status === 422) {
+        if (request !== generation || user?.uid !== auth.currentUser?.uid) return;
+        hideContent();
+        el('loading').hidden = true;
+        el('period').hidden = el('filters').hidden = false;
+        el('filters').setAttribute('data-needs-period','');
+        updateSelection();
+        notice(uiText('overview.choosePeriod'),'warning');
+        return;
+      }
       if (!response.ok) throw new Error('overview');
       const result = await response.json();
       if (request !== generation || user?.uid !== auth.currentUser?.uid) return;
@@ -666,10 +788,17 @@
     updateSelection();
     if (fromDates) el('custom').focus();
     metricFilter = '';
+    activityLimit = activityPage;
+    el('activity-search').value = '';
     refresh(true);
   }
 
   function bindFilters() {
+    el('period-toggle').addEventListener('click',() => {
+      el('period').hidden = !el('period').hidden;
+      customDatesOpen = false;
+      updateSelection();
+    });
     el('cohort').addEventListener('change',event => {
       if (event.target.value) filters.set('cohort',event.target.value);
       else filters.delete('cohort');
@@ -683,9 +812,14 @@
       changeFilter();
     });
     document.querySelectorAll('[data-days]').forEach(button => button.addEventListener('click',() => {
+      if (!filters.has('from') && button.dataset.days === (filters.get('days') || '')) {
+        toggleDates(false);
+        return;
+      }
       filters.delete('from');
       filters.delete('to');
-      filters.set('days',button.dataset.days);
+      if (button.dataset.days) filters.set('days',button.dataset.days);
+      else filters.delete('days');
       changeFilter();
     }));
     function toggleDates(open) {
@@ -766,6 +900,8 @@
       metricFilter = '';
       if (results) {
         el('search').value = '';
+        activityLimit = activityPage;
+        el('activity-search').value = '';
         if (user) restore();
       } else {
         try { dismissedArchive = new Set(user && JSON.parse(localStorage.getItem('xped.archive.seen.' + user.uid)) || []); }

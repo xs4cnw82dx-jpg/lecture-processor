@@ -10,9 +10,7 @@
 <main class="ao" id="main-content" tabindex="-1" data-view="{{ 'results' if results else 'work' }}">
   <div class="ao-title">
     <h1 id="ao-title">{{ title }}</h1>
-    {% if results %}
-    <p id="ao-range" class="ao-caption" hidden></p>
-    {% else %}
+    {% if not results %}
     <a id="ao-new-course" class="btn primary" href="/expedities?actie=nieuw" hidden>{{ xped_t('overview.newCourse') }}</a>
     {% endif %}
   </div>

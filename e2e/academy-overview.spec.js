@@ -50,6 +50,7 @@ test('results filters, statistics and keyboard course links use one overview req
   await expect(cards.getByRole('button', {name:/Gestarte sessies/})).toContainText('+4 t.o.v. vorige periode');
   await expect(cards.locator('svg,canvas,img,[role="img"]')).toHaveCount(0);
   await expect(page.getByText('De tekeningen maakten het duidelijk.')).toBeVisible();
+  await page.locator('#ao-period-toggle').click();
   await page.getByRole('button',{name:'7 dagen',exact:true}).click();
   await expect(page).toHaveURL(/days=7/);
   await expect(page.locator('#ao-rows tr')).toHaveCount(2);
@@ -244,6 +245,7 @@ test('results keep selected filters in this tab, pass them to reports and discar
     return route.fulfill({json:overview(courses,{current})});
   });
   await page.goto(academyOrigin+'/resultaten');
+  await page.locator('#ao-period-toggle').click();
   const week = page.getByRole('button',{name:'7 dagen',exact:true});
   await expect(week).toBeVisible();
   await week.click();
@@ -308,6 +310,7 @@ test('browser Back restores a search and metric after selecting the group before
   await page.locator('#ao-filters .app-select-button').click();
   await page.getByRole('option',{name:'onderzoek'}).click();
   await page.locator('#ao-filters button[data-kind=self]').click();
+  await page.locator('#ao-period-toggle').click();
   await page.locator('#ao-filters button[data-days="7"]').click();
   const search = page.locator('#ao-search');
   await search.fill('adem');
@@ -338,4 +341,87 @@ test('completion highlights only a group whose self-paced sessions all finished'
     const background = await card.evaluate(button => getComputedStyle(button).backgroundColor);
     expect(background === neutral).toBe(completed !== totals.ownPaceSessions);
   }
+});
+
+test('results start with groups and meetings across all dates and open each exact selection', async ({page,academyOrigin}) => {
+  const item = course('route','Pijn begrijpen');
+  item.activity = [
+    {cohort:'west',name:'Team West',sessions:12,completed:8,medianSeconds:1039,at:1755662400},
+    {cohort:'west',name:'Team West',meeting:'live-20261215-abc234',sessions:23,at:1797332400,presentationSeconds:2421},
+  ];
+  const payload = overview([item],{period:{all:true,from:'2026-11-16',to:'2026-12-15'},cohorts:['west'],cohortNames:{west:'Team West'}});
+  await page.route('**/api/academy/overview*',route=>route.fulfill({json:payload}));
+  await page.goto(academyOrigin + '/resultaten');
+  const list = page.getByRole('region',{name:'Groepen en sessies'});
+  await expect(list).toBeVisible();
+  await expect(page.getByRole('button',{name:'7 dagen',exact:true})).toBeHidden();
+  const links = list.getByRole('link');
+  await expect(links).toHaveCount(2);
+  await expect(links.first()).toContainText('Team West');
+  await expect(links.first()).toContainText('23 deelnemers');
+  await expect(links.first()).toContainText('40:21');
+  await expect(links.last()).toContainText('8 afgerond');
+  await expect(links.last()).toContainText('17:19');
+  for (const [link,kind] of [[links.first(),'live'],[links.last(),'self']]) {
+    const url = new URL(await link.getAttribute('href'), academyOrigin);
+    expect(url.pathname).toBe('/expedities/route/resultaten');
+    expect(Object.fromEntries(url.searchParams)).toEqual({van:'resultaten',cohort:'west',kind,...(kind==='live'?{meeting:'live-20261215-abc234'}:{})});
+  }
+  await expect(page.locator('#ao-cohort option[value=west]')).toHaveText('Team West');
+});
+
+test('older sessions stay searchable on a phone and filters survive returning to results', async ({page,academyOrigin}) => {
+  await page.setViewportSize({width:360,height:800});
+  const item = course('route','Pijn begrijpen');
+  item.activity = Array.from({length:8},(_,index) => ({
+    cohort:'groep-' + index,name:'Groep ' + index,sessions:12,completed:index,medianSeconds:null,at:1755662400-index,
+  }));
+  const reads=[];
+  await page.route('**/api/academy/overview*',route=>{
+    reads.push(route.request().url());
+    return route.fulfill({json:overview([item])});
+  });
+  await page.goto(academyOrigin + '/resultaten?days=90');
+  const list = page.getByRole('region',{name:'Groepen en sessies'});
+  const links = list.getByRole('link');
+  await expect(links).toHaveCount(6);
+  const groupButton = page.locator('#ao-filters .app-select-button');
+  expect((await groupButton.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await list.getByRole('button',{name:/Meer tonen/}).click();
+  await expect(links).toHaveCount(8);
+  await expect(links.nth(6)).toBeFocused();
+  const search = list.getByRole('searchbox');
+  await search.fill('groep 9');
+  await expect(links).toHaveCount(0);
+  await list.getByRole('button',{name:'Filter verwijderen'}).click();
+  await expect(search).toBeFocused();
+  await search.fill('groep 7');
+  await expect(links).toHaveCount(1);
+  await expect(links).toContainText('Niet gemeten');
+  await expect(links).toHaveAttribute('href',/days=90&cohort=groep-7&kind=self/);
+  expect(reads).toHaveLength(1);
+  await links.click();
+  await page.goBack();
+  await expect(search).toHaveValue('groep 7');
+  await expect(links).toHaveCount(1);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test('a large history offers a shorter period and hides personal estimates for live-only results', async ({page,academyOrigin}) => {
+  const item={...course('route','Pijn begrijpen'),deliveryMode:'presentation'};
+  item.activity = [{cohort:'default',sessions:23,at:1797332400,meeting:'live-20261215-abc234'}];
+  item.metrics = {...totals,sessions:23,ownPaceSessions:0,completed:0,completion:null,measured:0,medianSeconds:null};
+  await page.route('**/api/academy/overview*',route=>{
+    if (!new URL(route.request().url()).searchParams.has('days')) return route.fulfill({status:422,json:{error_code:'report_too_large'}});
+    return route.fulfill({json:overview([item],{current:item.metrics,previous:{sessions:0}})});
+  });
+  await page.goto(academyOrigin + '/resultaten');
+  await expect(page.getByText(/te veel sessies/)).toBeVisible();
+  await page.getByRole('button',{name:'7 dagen',exact:true}).click();
+  await expect(page.getByRole('region',{name:'Groepen en sessies'})).toContainText('23 deelnemers');
+  await expect(page.getByRole('region',{name:'Groepen en sessies'})).toContainText('Zonder groep');
+  await expect(page.getByText(/te veel sessies/)).toBeHidden();
+  await expect(page.locator('#ao-stats')).not.toContainText('Mediane actieve tijd');
+  await expect(page.locator('#ao-rows [data-column=medianSeconds]')).toHaveCount(0);
+  await expect(page.locator('#ao-completion')).toBeHidden();
 });

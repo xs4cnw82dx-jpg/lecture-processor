@@ -1,5 +1,6 @@
 """Isolated transactional course storage for HTTP and browser tests."""
 from copy import deepcopy
+from itertools import islice
 import operator as _operator
 import threading
 
@@ -90,6 +91,10 @@ class MemoryStore:
         return [{k: r[k] for k in fields if k in r}
                 for r in self.list('elearning_responses', 'expedition_id', expedition_id, limit=None)
                 if start <= (r.get('started_at') or 0) < end and (not generation or r.get('statisticsScope') == generation)]
+
+    def dashboard_periods(self, expedition_ids, start, end, fields, *, limit):
+        rows = self.stream('elearning_responses', 'expedition_id', expedition_ids, 'in', limit=None, fields=fields)
+        return islice((row for row in rows if start <= (row.get('started_at') or 0) < end), limit)
 
     def count(self, collection, filters):
         return sum(all(row.get(field) == value for field, _, value in filters)

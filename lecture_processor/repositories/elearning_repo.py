@@ -179,29 +179,40 @@ class ElearningStore:
         return list(self.stream(collection, field, value, operator, limit, fields))
 
     def dashboard_sessions(self, expedition_id, start, end, fields, *, generation=None):
-        # Use the same course/date composite index across resets. Older generations
-        # coexist only while a reset is clearing its bounded batches.
-        query = apply_where(self.db.collection('elearning_responses'), 'expedition_id', '==', expedition_id)
         if generation:
             fields = [*fields, 'statisticsScope']
+        for row in self._period_rows(expedition_id, '==', start, end, fields, limit=None):
+            if not generation or row.get('statisticsScope') == generation:
+                yield row
 
-        def current(row):
-            return not generation or row.get('statisticsScope') == generation
+    def dashboard_periods(self, expedition_ids, start, end, fields, *, limit):
+        """One projected read for up to 30 courses. The caller applies each statistics reset."""
+        return self._period_rows(expedition_ids, 'in', start, end, fields, limit=limit)
 
+    def _period_rows(self, courses, operator, start, end, fields, *, limit):
+        # Use the same course/date composite index across resets. Older generations
+        # coexist only while a reset is clearing its bounded batches.
+        query = apply_where(self.db.collection('elearning_responses'), 'expedition_id', operator, courses)
         period = apply_where(apply_where(query, 'started_at', '>=', start), 'started_at', '<', end)
+        if limit is not None:
+            period = period.limit(limit)
         count = 0
         try:
             for doc in period.select(fields).stream():
                 count += 1
-                row = decode(doc.to_dict())
-                if current(row):
-                    yield row
+                yield decode(doc.to_dict())
         except FailedPrecondition as exc:
             if count or 'index' not in str(exc).lower():
                 raise
-            # Serve new projects through the existing single-course index while the period index builds.
-            rows = self.stream('elearning_responses', 'expedition_id', expedition_id, limit=None, fields=fields)
-            yield from (row for row in rows if start <= (row.get('started_at') or 0) < end and current(row))
+            # While the period index builds, use the course index without ever
+            # returning a partial period as a complete one.
+            rows = self.stream('elearning_responses', 'expedition_id', courses, operator,
+                               limit=None if limit is None else limit + 1, fields=fields)
+            for position, row in enumerate(rows):
+                if limit is not None and position >= limit:
+                    raise
+                if start <= (row.get('started_at') or 0) < end:
+                    yield row
         finally:
             record('reads', max(1, count))
 
