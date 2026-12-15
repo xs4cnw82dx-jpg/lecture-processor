@@ -500,4 +500,5 @@ test('a phone preview cannot start on a hidden step', async ({ academyPage: page
   await expect(radio(page, 'Startpagina')).toHaveAttribute('aria-checked', 'true');
   await expect(radio(page, 'Huidige stap')).toBeDisabled();
   await expect(radio(page, 'Afrondingspagina')).toBeDisabled();
+  await expect(radio(page, 'Huidige stap')).toHaveCSS('cursor', 'not-allowed');
 });

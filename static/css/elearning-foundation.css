@@ -778,6 +778,11 @@
   transition: background var(--ac-motion-fast) ease, color var(--ac-motion-fast) ease, box-shadow var(--ac-motion-fast) ease;
 }
 [data-product="academy"] :is(.el-mode-tab, .el-vp-btn):hover { color: var(--theme-ink); }
+[data-product="academy"] .el-preview-controls .el-vp-btn:disabled {
+  color: var(--theme-muted-strong);
+  opacity: .45;
+  cursor: not-allowed;
+}
 [data-product="academy"] :is(.el-mode-tab.is-active, .el-vp-btn.is-active) {
   border-color: var(--theme-line);
   background: var(--theme-surface);
