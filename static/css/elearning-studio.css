@@ -101,22 +101,6 @@
 .el-status-inline.is-live::before { background: var(--xped-mint-bright); }
 .el-status-inline.is-warn { color: var(--theme-warning-ink); }
 .el-status-inline.is-warn::before { background: var(--xped-yellow); }
-/* While the Academy looks up a drawing in the selected language. */
-[data-product="academy"] .el-tr-status {
-  display: inline-flex;
-  align-items: center;
-  box-sizing: border-box;
-  min-height: 26px;
-  padding: 2px 10px;
-  border: 1px solid var(--el-tr-status-line);
-  border-radius: 999px;
-  background: var(--el-tr-status-soft);
-  color: var(--el-tr-status-ink);
-  font-size: 0.78rem;
-  font-weight: 700;
-  line-height: 1.2;
-  white-space: nowrap;
-}
 /* On the slide in Maken, a text shown in the course's other language until it is translated: the yellow of
    "missing" as a dashed line under the words. */
 [data-product="academy"] #el-canvas-card .el-untranslated {

@@ -197,6 +197,8 @@ test('the translation list opens only unfinished texts and updates on return', a
   const remaining = page.getByRole('button', {name:'Te vertalen', exact:true});
   await remaining.click();
   await expect(row).toContainText('1 van 2 teksten vertaald');
+  // Covers load as the row comes into view. A long worklist can put this course below the fold.
+  await row.scrollIntoViewIfNeeded();
   await expect.poll(() => row.locator('img').evaluateAll(images => images.some(image => image.naturalWidth > 0))).toBe(true);
   await row.getByRole('link', {name:/1 tekst te vertalen/}).click();
   await expect(page.locator('.el-tr-row')).toHaveCount(1);

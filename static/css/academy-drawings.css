@@ -166,7 +166,22 @@ details.xd-step:not([open]) { gap: 0; }
 }
 .el-tr-drawing[data-state="missing"] { border-color: var(--theme-warning-line); }
 /* While the editor asks whether a drawing comes with the Academy in this language: neither done nor missing. */
-[data-product="academy"] .el-tr-status.is-checking { --el-tr-status-soft: var(--theme-surface-soft); --el-tr-status-line: var(--theme-line); --el-tr-status-ink: var(--theme-muted-strong); }
+/* While the Academy looks up a drawing in the selected language. */
+[data-product="academy"] .el-tr-status.is-checking {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 26px;
+  padding: 2px 10px;
+  border: 1px solid var(--theme-line);
+  border-radius: var(--ac-radius-round);
+  background: var(--theme-surface-soft);
+  color: var(--theme-muted-strong);
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
 .el-tr-drawing-art {
   display: flex; align-items: center; justify-content: center; aspect-ratio: 16 / 9; padding: 6px; overflow: hidden;
   border-radius: var(--ac-radius-control); background: var(--theme-surface-soft);
