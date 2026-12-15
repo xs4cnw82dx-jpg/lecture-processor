@@ -2523,6 +2523,8 @@
     "workspace.noTranslatorLinks": "Noch keine Übersetzungslinks",
     "workspace.noTranslatorLinksHelp": "Mit einem Übersetzungslink übersetzt jemand die Texte ohne Studio-Konto.",
     "workspace.notTranslatedYet": "Noch nicht übersetzt",
+    "workspace.emptySource": "Kein eigener Ausgangstext",
+    "workspace.numberedText": "Text {number}",
     "workspace.onlyMissing": "Nur noch zu übersetzende Texte",
     "workspace.onlyYou": "Nur Sie arbeiten an dieser Expedition",
     "workspace.onlyYouHelp": "Fügen Sie ein Teammitglied hinzu, um gemeinsam zu bearbeiten oder zu übersetzen.",

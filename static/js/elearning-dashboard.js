@@ -447,7 +447,7 @@
         var pill = document.createElement(stat && stat.total > 0 ? 'button' : 'span');
         if (stat && stat.total > 0 && Number.isFinite(Number(stat.translated))) {
           var ready = academy ? Math.max(0, stat.translated - (stat.needsReview || 0)) : stat.translated;
-          var pct = Math.round((ready / Number(stat.total)) * 100);
+          var pct = academy ? academyLocale.translationPercent(ready, stat.total) : Math.round((ready / Number(stat.total)) * 100);
           pill.type = 'button';
           pill.setAttribute('aria-controls', coverageDetail.id);
           pill.setAttribute('aria-expanded', 'false');
@@ -471,7 +471,7 @@
             progress.value = ready;
             progress.setAttribute('aria-hidden','true');
             pill.replaceChildren(document.createTextNode(code.toUpperCase()), progress);
-            pill.title = pct + '%';
+            pill.title = academyLocale.percent(pct);
           }
         } else {
           pill.className = 'el-lang-cov';

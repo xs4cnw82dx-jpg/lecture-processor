@@ -59,6 +59,20 @@ test('an author navigates the visible courses, opens permitted actions and check
   await expect(page).toHaveURL(academyOrigin+'/expedities/b');
 });
 
+test('only a fully translated language is announced as 100 percent', async ({page,academyOrigin}) => {
+  await prepareAcademyPage(page,academyOrigin);
+  const expeditions = [0,1].map((needsReview, i) => ({
+    ...items[i],languageCoverage:{de:{total:205,translated:205,needsReview}},
+  }));
+  await page.route('**/api/elearning/expeditions',r => r.fulfill({json:{expeditions,canCreate:true,studioAdmin:false,folders:[]}}));
+  await page.goto(academyOrigin+'/expedities');
+  await expect(page.getByRole('button',{name:'DE 100%',exact:true})).toHaveCount(1);
+  const last = page.getByRole('button',{name:'DE 99%',exact:true});
+  await expect(last).toHaveAttribute('title','99%');
+  await last.click();
+  await expect(page.getByText('DE · 204 van 205 teksten vertaald')).toBeVisible();
+});
+
 test('a course goes to the trash first and comes back from there', async ({page,academyOrigin}) => {
   await prepareAcademyPage(page,academyOrigin);
   const trashed = new Map();

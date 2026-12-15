@@ -745,7 +745,9 @@
       srcCell.className = 'xc-tr-source';
       srcCell.dataset.column = colLabels[0];
       if (row.notes) srcCell.append(node('span', uiText('Speaker notes'), 'xc-tr-kind'));
-      srcCell.append(userText('p', row.source || row.nl || '—'));
+      const source = row.source || (sourceLang === 'NL' ? row.nl : '');
+      if (source) srcCell.append(userText('p', source));
+      else srcCell.append(node('span', uiText('workspace.emptySource'), 'xc-tr-empty'));
 
       const tgtCell = tr.insertCell();
       tgtCell.className = 'xc-tr-target';
@@ -761,7 +763,8 @@
       actionCell.className = 'xc-translation-action';
       actionCell.dataset.column = colLabels[2];
       const edit = link(translated ? uiText('workspace.edit') : uiText('workspace.translate'), translationPath(row.key) + '&tab=vertalingen', 'btn small xc-tr-edit-btn');
-      edit.setAttribute('aria-label', edit.textContent + ' · ' + (row.source || row.nl || row.target).slice(0, 70));
+      const label = source || (translated && row.target) || uiText('workspace.numberedText', { number: tbody.rows.length });
+      edit.setAttribute('aria-label', edit.textContent + ' · ' + label.slice(0, 70));
       actionCell.append(edit);
     }
     card.append(table);

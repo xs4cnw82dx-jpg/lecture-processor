@@ -2523,6 +2523,8 @@
     "workspace.noTranslatorLinks": "Nog geen vertalerslinks",
     "workspace.noTranslatorLinksHelp": "Met een vertalerslink vertaalt iemand de teksten zonder Studio-account.",
     "workspace.notTranslatedYet": "Nog niet vertaald",
+    "workspace.emptySource": "Geen eigen brontekst",
+    "workspace.numberedText": "Tekst {number}",
     "workspace.onlyMissing": "Alleen nog te vertalen teksten",
     "workspace.onlyYou": "Alleen jij werkt aan deze expeditie",
     "workspace.onlyYouHelp": "Voeg een teamlid toe om samen te bewerken of te vertalen.",

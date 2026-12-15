@@ -158,6 +158,10 @@ def test_clearing_an_optional_label_keeps_the_source_available_and_the_translati
     assert result.status_code == 200, result.json
     assert result.json['expedition']['enabledLanguages'] == [source]
     assert result.json['expedition']['startPage'][field] == {source: ''}
+    workspace = client.get(f'/api/academy/courses/{eid}/workspace', headers=ADMIN).json
+    row = next(item for item in workspace['translations'] if item['key'] == f'startPage.{field}')
+    assert row['source'] == ''
+    assert row['target'] == saved['startPage'][field][target]
 
 
 def test_a_required_source_text_still_counts_towards_completeness(academy):

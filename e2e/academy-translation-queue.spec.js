@@ -218,6 +218,21 @@ test('the translation list opens only unfinished texts and updates on return', a
   await expect(page.locator('[data-field-key="startPage.title"] textarea')).toHaveValue('Hallo');
 });
 
+test('older Dutch wording never fills an empty German original on the course page', async ({academyPage: page, academyOrigin, request}) => {
+  const create = await request.post(academyOrigin + '/api/elearning/expeditions', {
+    headers, data: {title:'Uit de praktijk', defaultLanguage:'de', enabledLanguages:['nl','de'],
+      startPage: {routeTitle: {de:'',nl:'Verouderde route',_review:{nl:true}}}},
+  });
+  expect(create.status()).toBe(201);
+  const {id} = (await create.json()).expedition;
+  await page.goto(academyOrigin + '/expedities/' + id + '#vertalingen');
+  const table = page.locator('#xc-translation-rows');
+  await expect(table.getByText('Geen eigen brontekst')).toBeVisible();
+  await expect(table).not.toContainText('Verouderde route');
+  await expect(table.getByRole('link',{name:/Verouderde route/})).toHaveCount(0);
+  await expect(table.getByRole('link',{name:/Vertalen · Tekst [0-9]+/})).toBeVisible();
+});
+
 test('one remaining count covers blank and older text, and keeps the original when a suggestion is used', async ({academyPage: page, academyOrigin, request}) => {
   const title = 'Samen onderweg';
   const create = await request.post(academyOrigin + '/api/elearning/expeditions', {
