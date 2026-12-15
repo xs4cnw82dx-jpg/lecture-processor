@@ -95,7 +95,7 @@
     const shortName = displayName ? displayName.split(/\s+/)[0] : (email.split('@')[0] || defaultSettingsText);
     const initials = window.XpedAcademyControls?.initials
       ? window.XpedAcademyControls.initials(displayName, email)
-      : (displayName || email || '?').split(/[\s.@_-]+/).filter(Boolean).slice(0, 2).map(w => w.charAt(0)).join('').toUpperCase();
+      : (displayName || email.split('@')[0]).split(/[\s.@_-]+/).filter(Boolean).slice(0, 2).map(w => w.charAt(0)).join('').toUpperCase() || '?';
     accountAvatar.textContent = initials;
     accountAvatar.hidden = false;
     settingsLabel.textContent = shortName;

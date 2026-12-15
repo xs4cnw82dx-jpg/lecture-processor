@@ -44,6 +44,13 @@
   var admin = academy ? null : window.XpedStudioAdmin.create(api, loadList);
   var teamLink = document.getElementById('el-team-link');
   var folders = academy && window.XpedAcademyFolders(api, loadList, function () { renderExpeditions(allExpeditions); });
+  // The server creates default folders only once per author. Remember a
+  // successful setup in this tab, never folder contents or access rights.
+  var seededFor;
+  var seedKey = 'xped.folders.seeded';
+  if (academy) {
+    try { seededFor = sessionStorage.getItem(seedKey); } catch (_) { /* This page only. */ }
+  }
   var listRequest = 0;
   var importAttempt = 0;
   var coverCache = new Map();
@@ -584,6 +591,7 @@
 
   async function loadList(folderSelection) {
     var request = ++listRequest;
+    var member = academy && auth.currentUser?.uid;
     if (library && !grid.childElementCount) {
       grid.setAttribute('aria-busy', 'true');
       statusEl.textContent = uiText('Loading your expeditions…');
@@ -591,23 +599,28 @@
     retry.hidden = true;
     try {
       var data = await api('/api/elearning/expeditions');
-      if (request !== listRequest) return;
+      if (request !== listRequest || (academy && member !== auth.currentUser?.uid)) return;
       allExpeditions = data.expeditions || [];
       canCreate = !academy || data.canCreate === true;
       var folderList = data.folders;
-      if (academy && canCreate && folders && !window.__xpedDefaultFoldersEnsured) {
-        window.__xpedDefaultFoldersEnsured = true;
+      if (member && canCreate && folders && seededFor !== member) {
+        var seeded;
         try {
-          var seeded = await api('/api/academy/folders/ensure-defaults', { method: 'POST', body: '{}' });
+          seeded = await api('/api/academy/folders/ensure-defaults', { method: 'POST', body: '{}' });
+        } catch (_) { /* Retry setup on the next visit. */ }
+        if (request !== listRequest || member !== auth.currentUser?.uid) return;
+        if (Array.isArray(seeded?.created)) {
+          seededFor = member;
+          try { sessionStorage.setItem(seedKey, member); } catch (_) { /* This page only. */ }
           // Add only the folders this call created; the library listing stays the source of truth.
-          var created = Array.isArray(seeded.created) ? seeded.created : [];
+          var created = seeded.created;
           if (created.length) {
             var known = {};
             (folderList || []).forEach(function (f) { known[f.id] = true; });
             folderList = (folderList || []).concat(created.filter(function (f) { return !known[f.id]; }))
               .sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }); });
           }
-        } catch (_) { /* Non-fatal if offline or transient */ }
+        }
       }
       if (folders) folders.update(folderList, canCreate, typeof folderSelection === 'string' ? folderSelection : undefined);
       actionsEl.hidden = !canCreate && !data.studioAdmin;

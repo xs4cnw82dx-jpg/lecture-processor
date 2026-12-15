@@ -2,7 +2,8 @@
 <script src="{{ academy_script('js/academy-controls.js') }}" defer></script>
 <link rel="preconnect" href="https://api.fontshare.com">
 <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
-<link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=general-sans@500,600&amp;display=swap">
+{# Local fonts cover first paint. academy-locale enables the extra weights on load. #}
+<link id="ac-studio-weights" media="print" rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=general-sans@500,600&amp;display=swap">
 
 <script defer src="{{ academy_script('js/academy-shell.js') }}"></script>
 <script defer src="{{ academy_script('js/academy-finder.js') }}"></script>
