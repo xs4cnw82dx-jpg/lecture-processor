@@ -1,6 +1,6 @@
 """One analysis of the selected Academy responses, shared by the workbook and its charts."""
 from collections import Counter, defaultdict
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from lecture_processor.domains.elearning import model, reporting
 from lecture_processor.domains.elearning.workbook import Difference, _share, day
@@ -139,6 +139,16 @@ class Metrics:
         target = item.get('estimatedMinutes')
         return Difference(item['time']['median'] - 60 * target) if target and item['time'] else None
 
+    @classmethod
+    def _signed_clock(cls, item):
+        # Negative Excel times show as ####. The sortable detail sheets keep signed numeric seconds.
+        seconds = cls._difference(item)
+        if seconds is None:
+            return None
+        minutes, remaining = divmod(abs(seconds), 60)
+        sign = '+' if seconds > 0 else '−' if seconds < 0 else ''
+        return f'{sign}{minutes}:{remaining:02}'
+
     def comparison(self):
         """One summary row per station, followed by its steps in report order."""
         keys = ['workbook.summary.nr', 'workbook.comparison.item', 'workbook.summary.reached']
@@ -147,11 +157,11 @@ class Metrics:
         if self.timed:
             keys += ['workbook.comparison.active', 'workbook.summary.measured']
         if self.targets:
-            keys.append('workbook.summary.target')
+            keys.append('workbook.comparison.target')
             if self.timed:
-                keys.append('workbook.comparison.difference')
+                keys.append('workbook.comparison.delta')
         if self.presentation_times:
-            keys += ['workbook.presentedSeconds', 'workbook.comparison.timedMeetings']
+            keys += ['workbook.comparison.presented', 'workbook.comparison.timedMeetings']
         if self.grades:
             keys.append('workbook.comparison.correct')
         if self.comments:
@@ -165,14 +175,16 @@ class Metrics:
             if self.own:
                 values += [item['continued'], item['lost']]
             if self.timed:
-                time = item['time'] or {}
-                values += [time.get('median'), time.get('count', 0)]
+                time = item['time']
+                values += [timedelta(seconds=time['median']) if time else None, time['count'] if time else 0]
             if self.targets:
-                values.append(item.get('estimatedMinutes') or None)
+                target = item.get('estimatedMinutes')
+                values.append(timedelta(minutes=target) if target else None)
                 if self.timed:
-                    values.append(self._difference(item))
+                    values.append(self._signed_clock(item))
             if self.presentation_times:
-                values += [item['presentationSeconds'], item['timedMeetings']]
+                seconds = item['presentationSeconds']
+                values += [timedelta(seconds=seconds) if seconds is not None else None, item['timedMeetings']]
             if self.grades:
                 values.append(_share(item['correctAnswers'], item['gradedAnswers']) if item['gradedAnswers'] else None)
             if self.comments:

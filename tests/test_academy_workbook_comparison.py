@@ -1,4 +1,5 @@
 """Compare the overview and expandable route in downloaded Academy workbooks."""
+from datetime import timedelta
 import io
 
 from openpyxl import load_workbook
@@ -15,6 +16,10 @@ download = live_download
 def _records(sheet):
     headers, *rows = sheet.values
     return [dict(zip(headers, row)) for row in rows]
+
+
+def _seconds(rows, label):
+    return [row[label].total_seconds() if row[label] is not None else None for row in rows]
 
 
 @pytest.fixture
@@ -51,15 +56,15 @@ def test_route_groups_the_visible_steps_and_matches_the_detailed_times(independe
     assert [route.row_dimensions[i].outlineLevel for i in range(2, 7)] == [0, 1, 1, 0, 1]
     assert route.sheet_properties.outlinePr.summaryBelow is False
     assert [row['Bereikt'] for row in rows] == [2, 2, 1, 1, 1]
-    assert [row['Richttijd (min)'] for row in rows] == [5, 1, None, 5, 2]
-    assert [row['Mediane actieve tijd (s)'] for row in rows] == [340, 40, 300, 120, 120]
-    assert [row['Verschil (s)'] for row in rows] == [40, -20, None, -180, 0]
+    assert _seconds(rows, 'Richttijd (m:ss)') == [300, 60, None, 300, 120]
+    assert _seconds(rows, 'Mediane actieve tijd (m:ss)') == [340, 40, 300, 120, 120]
+    assert [row['Verschil (m:ss)'] for row in rows] == ['+0:40', '−0:20', None, '−3:00', '0:00']
     assert [row['Verschil (s)'] for row in _records(book['Stappen'])] == [-20, None, 0]
     assert [row['Verschil (s)'] for row in _records(book['Stations'])] == [40, -180]
-    assert 'Presentatietijd (s)' not in rows[0]
+    assert 'Presentatietijd (m:ss)' not in rows[0]
     assert 'Zuid' not in [cell.value for row in book.active for cell in row]
     untimed_step = _records(independent('?cohort=south')['Stations en stappen'])[-1]
-    assert untimed_step['Richttijd (min)'] == 2 and untimed_step['Verschil (s)'] is None
+    assert untimed_step['Richttijd (m:ss)'] == timedelta(minutes=2) and untimed_step['Verschil (m:ss)'] is None
 
 
 def test_overview_starts_with_selected_groups_and_links_to_comparison(independent):
@@ -70,25 +75,45 @@ def test_overview_starts_with_selected_groups_and_links_to_comparison(independen
     assert any(c.hyperlink and c.hyperlink.location == "'Stationen und Schritte'!A1"
                for row in overview for c in row)
     rows = _records(book['Stationen und Schritte'])
-    assert rows[1]['Abweichung (s)'] == -30
-    assert rows[1]['Mediane aktive Zeit (s)'] == 30
-    assert 'Präsentationszeit (s)' not in rows[0]
+    assert rows[1]['Abweichung (m:ss)'] == '−0:30'
+    assert rows[1]['Mediane aktive Zeit (m:ss)'] == timedelta(seconds=30)
+    assert 'Präsentationszeit (m:ss)' not in rows[0]
+
+
+def test_presentation_mode_keeps_earlier_active_times_without_target_comparisons(academy):
+    client, store = academy.client, academy.store
+    eid = _mixed_course(client)['id']
+    _row(store, eid, 'lrn_1', visitedStepIds=['s1'], stepSeconds={'s1': 40}, activeTimeDisclosure=1)
+    store_edit(store, eid, lambda course: course.update(deliveryMode='presentation'))
+    response = client.get(f'{LIBRARY}/{eid}/responses/export.xlsx', headers=ADMIN)
+    assert response.status_code == 200
+    book = load_workbook(io.BytesIO(response.data))
+    assert 'Actieve tijd per station (min)' in [row[0] for row in book.active.values]
+    route = book['Stations en stappen']
+    assert _records(route)[0]['Mediane actieve tijd (m:ss)'] == timedelta(seconds=40)
+    assert {'Richttijd (min)', 'Richttijd (m:ss)'}.isdisjoint(cell.value for sheet in book for row in sheet for cell in row)
+    rule, = list(route.conditional_formatting)[0].rules
+    assert rule.dataBar.cfvo[-1].val == pytest.approx(40 / 86400)
 
 
 def test_clock_is_a_single_total_for_each_visible_meeting_and_has_no_target_in_live_mode(download):
     book = download()
     route = _records(book['Stations en stappen'])
-    assert [r['Presentatietijd (s)'] for r in route] == [40, 15, 25]
-    assert [r['Mediane actieve tijd (s)'] for r in route] == [67, 67, None]
+    assert _seconds(route, 'Presentatietijd (m:ss)') == [40, 15, 25]
+    assert _seconds(route, 'Mediane actieve tijd (m:ss)') == [67, 67, None]
+    assert any(row[3] == timedelta(seconds=40) for row in book.active.values)
     assert [r['Bijeenkomsten met tijdmeting'] for r in route] == [1, 1, 1]
     labels = [r[0] for r in book.active.values]
     assert labels.index('Recente bijeenkomsten') < labels.index('Bereik per stap')
     live = download('?kind=live')
-    for sheet, expected in [('Stations en stappen', [40, 15, 25]), ('Stations', [40]), ('Stappen', [15, 25])]:
+    comparison = _records(live['Stations en stappen'])
+    assert _seconds(comparison, 'Presentatietijd (m:ss)') == [40, 15, 25]
+    assert {'Richttijd (m:ss)', 'Verschil (m:ss)', 'Mediane actieve tijd (m:ss)'}.isdisjoint(comparison[0])
+    for sheet, expected in [('Stations', [40]), ('Stappen', [15, 25])]:
         rows = _records(live[sheet])
         assert [row['Presentatietijd (s)'] for row in rows] == expected
         assert {'Richttijd (min)', 'Verschil (s)', 'Mediane actieve tijd (s)'}.isdisjoint(rows[0])
     german = download('?kind=live', language='de')
     assert 'Treffen' in german.sheetnames
-    assert [r['Präsentationszeit (s)'] for r in _records(german['Stationen und Schritte'])] == [40, 15, 25]
-    assert 'Presentatietijd (s)' not in _records(download('?meeting=live-20261202-abc234')['Stations en stappen'])[0]
+    assert _seconds(_records(german['Stationen und Schritte']), 'Präsentationszeit (m:ss)') == [40, 15, 25]
+    assert 'Presentatietijd (m:ss)' not in _records(download('?meeting=live-20261202-abc234')['Stations en stappen'])[0]

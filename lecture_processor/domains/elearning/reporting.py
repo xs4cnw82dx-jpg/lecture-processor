@@ -531,7 +531,7 @@ def _add_charts(dash, course, rows, now, metrics, chosen):
     from openpyxl.styles import Alignment, Font, PatternFill
 
     from lecture_processor.domains.elearning.workbook import _share, day
-    from lecture_processor.domains.elearning.workbook_layout import chart_for, navigation
+    from lecture_processor.domains.elearning.workbook_layout import chart_for, clock_format, navigation
 
     t = metrics.reader.t
     navy = PatternFill('solid', fgColor='062940')
@@ -563,7 +563,9 @@ def _add_charts(dash, course, rows, now, metrics, chosen):
         item.font = font
         if fill:
             item.fill = fill
-        if fmt:
+        if isinstance(data, timedelta):
+            item.number_format = clock_format(data)
+        elif fmt:
             item.number_format = fmt
 
     def banner(r, text, font, fill, size=24):
@@ -666,14 +668,16 @@ def _add_charts(dash, course, rows, now, metrics, chosen):
                 date = day(meeting['at'])
                 group = metrics.reader.group({'cohort': meeting['group']})
                 name = ' · '.join(filter(None, (str(number), date.strftime('%d-%m-%Y') if date else '', group)))
-                value = (metrics.meeting_seconds.get(meeting['id']) if metrics.presentation_times
-                         else _share(meeting['answered'], meeting['participants']))
+                seconds = metrics.meeting_seconds.get(meeting['id'])
+                value = timedelta(seconds=seconds) if seconds is not None else None
+                if not metrics.presentation_times:
+                    value = _share(meeting['answered'], meeting['participants'])
                 yield name, meeting['participants'], meeting['answered'], value
 
         table('workbook.recentMeetings',
               ('workbook.recentMeeting', 'workbook.summary.participants', 'workbook.summary.answered',
-               'workbook.presentedSeconds' if metrics.presentation_times else 'workbook.summary.answeredShare'),
-              recent(), (None, '0', '0', 'General' if metrics.presentation_times else '0.0%'))
+               'workbook.comparison.presented' if metrics.presentation_times else 'workbook.summary.answeredShare'),
+              recent(), (None, '0', '0', None if metrics.presentation_times else '0.0%'))
 
     if metrics.steps:
         if metrics.meetings:
@@ -686,7 +690,7 @@ def _add_charts(dash, course, rows, now, metrics, chosen):
               (None, '0', '0.0%', None), ('062940',), categories=4)
     if metrics.stations:
         names = [metrics.reader.label(s['moduleTitle'], t('workbook.summary.station')) for s in metrics.stations]
-        numbered = len(names) > 6 or any(len(name) > 16 for name in names) or len(set(names)) != len(names)
+        numbered = len(names) > 7 or any(len(name) > 20 for name in names) or len(set(names)) != len(names)
     if metrics.stations and show_time:
         # A course can still have independent responses from before a switch to presentation mode.
         use_targets = metrics.targets

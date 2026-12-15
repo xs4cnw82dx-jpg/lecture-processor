@@ -3407,12 +3407,15 @@
     "workbook.comparison.item": "Station of stap",
     "workbook.comparison.continued": "Verder gegaan",
     "workbook.comparison.stopped": "Niet verder",
-    "workbook.comparison.active": "Mediane actieve tijd (s)",
+    "workbook.comparison.active": "Mediane actieve tijd (m:ss)",
+    "workbook.comparison.target": "Richttijd (m:ss)",
+    "workbook.comparison.presented": "Presentatietijd (m:ss)",
+    "workbook.comparison.delta": "Verschil (m:ss)",
     "workbook.comparison.difference": "Verschil (s)",
     "workbook.comparison.timedMeetings": "Bijeenkomsten met tijdmeting",
     "workbook.comparison.correct": "Goed beantwoord (%)",
     "workbook.guide.comparison": "De vetgedrukte rijen zijn stations. Met de plus en min links in Excel toon of verberg je de stappen. Ontbrekende metingen blijven leeg.",
-    "workbook.guide.targets": "Blauw toont de mediane actieve tijd bij zelfstandig leren, geel de richttijd. Het verschil is de actieve tijd min de richttijd, in seconden.",
+    "workbook.guide.targets": "Blauw toont de mediane actieve tijd bij zelfstandig leren, geel de richttijd. Een plus betekent langer dan de richttijd, een min korter. Op de tabbladen Stations en Stappen staat het verschil in seconden.",
     "workbook.guide.presentations": "Groen toont de totale presentatietijd van de geselecteerde bijeenkomsten. Elke bijeenkomst telt één keer."
   }
 }

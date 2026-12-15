@@ -1,5 +1,5 @@
 """Write styled Academy tables in one pass, within the export's cell budget."""
-from datetime import datetime
+from datetime import datetime, timedelta
 from itertools import chain, islice
 from textwrap import wrap
 
@@ -92,11 +92,18 @@ def _cell(sheet, value):
     result = WriteOnlyCell(sheet, value)
     if isinstance(value, datetime):
         result.number_format = 'dd-mm-yyyy'
+    elif isinstance(value, timedelta):
+        result.number_format = clock_format(value)
     elif isinstance(value, Share):
         result.number_format = '0%'
     elif isinstance(value, Difference):
         result.number_format = '+0;-0;0'
     return result
+
+
+def clock_format(value):
+    # Show elapsed minutes beyond one hour, preserving very short measured intervals.
+    return '[m]:ss.000' if value < timedelta(seconds=1) else '[m]:ss'
 
 
 class Tables:
@@ -200,13 +207,17 @@ class Tables:
         sheet.page_setup.fitToHeight = 0
         widths = [9, 38] + [max(11, min(19, len(t(key)) + 3)) for key in keys[2:]]
         colors = {'workbook.comparison.active': _ACTIVE, 'workbook.summary.measured': _ACTIVE,
-                  'workbook.summary.target': _TARGET, 'workbook.comparison.difference': _TARGET,
-                  'workbook.presentedSeconds': _LIVE, 'workbook.comparison.timedMeetings': _LIVE}
-        # Compare active seconds and target minutes on the same scale. The room clock is independent.
-        maximum = max(max((item['time'] or {}).get('median', 0), (item.get('estimatedMinutes') or 0) * 60)
-                      for item in chain(metrics.stations, metrics.steps))
-        bars = {'workbook.comparison.active': ('B4DDF6', maximum), 'workbook.presentedSeconds': ('95DBBD', None),
-                'workbook.summary.target': ('F7DE8C', maximum / 60)}
+                  'workbook.comparison.target': _TARGET, 'workbook.comparison.delta': _TARGET,
+                  'workbook.comparison.presented': _LIVE, 'workbook.comparison.timedMeetings': _LIVE}
+        # Excel stores durations in days. Active time and target use the same scale, the room clock its own.
+        maximum = 0
+        for item in chain(metrics.stations, metrics.steps):
+            maximum = max(maximum, (item['time'] or {}).get('median', 0))
+            if metrics.targets:
+                maximum = max(maximum, (item.get('estimatedMinutes') or 0) * 60)
+        scale = maximum / 86400
+        bars = {'workbook.comparison.active': ('B4DDF6', scale), 'workbook.comparison.presented': ('95DBBD', None),
+                'workbook.comparison.target': ('F7DE8C', scale)}
         headers = []
         for i, key in enumerate(keys, 1):
             column = get_column_letter(i)

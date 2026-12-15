@@ -3407,12 +3407,15 @@
     "workbook.comparison.item": "Station oder Schritt",
     "workbook.comparison.continued": "Weitergegangen",
     "workbook.comparison.stopped": "Nicht weiter",
-    "workbook.comparison.active": "Mediane aktive Zeit (s)",
+    "workbook.comparison.active": "Mediane aktive Zeit (m:ss)",
+    "workbook.comparison.target": "Richtzeit (m:ss)",
+    "workbook.comparison.presented": "Präsentationszeit (m:ss)",
+    "workbook.comparison.delta": "Abweichung (m:ss)",
     "workbook.comparison.difference": "Abweichung (s)",
     "workbook.comparison.timedMeetings": "Treffen mit Zeitmessung",
     "workbook.comparison.correct": "Richtig beantwortet (%)",
     "workbook.guide.comparison": "Fett gedruckte Zeilen sind Stationen. Mit dem Plus- und Minuszeichen links in Excel blenden Sie die Schritte ein oder aus. Felder ohne Messung bleiben leer.",
-    "workbook.guide.targets": "Blau zeigt die mediane aktive Zeit beim selbstständigen Lernen, Gelb die Richtzeit. Die Abweichung ist die aktive Zeit minus Richtzeit in Sekunden.",
+    "workbook.guide.targets": "Blau zeigt die mediane aktive Zeit beim selbstständigen Lernen, Gelb die Richtzeit. Ein Plus bedeutet länger als die Richtzeit, ein Minus kürzer. Auf den Blättern Stationen und Schritte finden Sie die Abweichung in Sekunden.",
     "workbook.guide.presentations": "Grün zeigt die gesamte Präsentationszeit der ausgewählten Treffen. Jedes Treffen zählt einmal."
   }
 }
