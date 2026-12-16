@@ -1,7 +1,7 @@
 /* The balance of one person or of a group: one drawing and one way to fill it in,
    shared by the slide, the live phone, the self-paced player and the take-home card.
 
-   Every item has a side, Belasting (load) or Belastbaarheid (resource), and one of four groups. A person
+   Every item has a side, Belasting (load) or Belastbaarheid (resource), and a group. A person
    gives an item a score from 1 to 5: how much it plays a role. Its points are its score. Answers from before
    scores (levels 0 to 3) are read as score 2 * level - 1. The server has the same rules in
    lecture_processor/domains/elearning/balance.py; both are checked against tests/fixtures/balance_v2_cases.json. */
@@ -116,6 +116,51 @@
   function words(lang) {
     return catalogueWords(lang || 'nl') || WORDS[lang] || WORDS.nl;
   }
+
+  /* The editor, participant and projector pages each show one expedition. Its optional palette is shared by
+     stations, steps and the balance. Only validated IDs and hex colours go into the sheet, never authored text. */
+  var palette = new Map();
+  var paletteSheet = null;
+  var paletteKey = '';
+  function setCategories(entries) {
+    if (!academyWords()) return;
+    var key = JSON.stringify(entries || []);
+    if (key === paletteKey) return;
+    paletteKey = key;
+    palette.clear();
+    (Array.isArray(entries) ? entries : []).forEach(function (item) {
+      if (!item || typeof item.id !== 'string' || (TONES.indexOf(item.id) < 0 && !/^cat_[a-z0-9]{1,32}$/.test(item.id))) return;
+      if (typeof item.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(item.color) || typeof item.name !== 'string' || !item.name.trim()) return;
+      palette.set(item.id, item);
+    });
+    if (!palette.size && !paletteSheet) return;
+    if (typeof root.CSSStyleSheet !== 'function' || !document.adoptedStyleSheets) return;
+    if (!paletteSheet) {
+      paletteSheet = new root.CSSStyleSheet();
+      document.adoptedStyleSheets = document.adoptedStyleSheets.concat(paletteSheet);
+    }
+    paletteSheet.replaceSync(Array.from(palette.values()).map(function (item) {
+      var id = item.id, hex = item.color;
+      return '.xped-domain-dot.domain-' + id + '{background:' + hex + '}'
+        + '.xped-card.domain-accent-' + id + '{border-top:3px solid ' + hex + '}'
+        + ':is(.xp-station-pill,.xp-slide)[data-domain="' + id + '"]{--xp-station-color:' + hex + '}'
+        + ':is(.xb-dot,.xb-group,.xb-tile,.xb-sheet,.xb-chip):is([data-group="' + id + '"],[data-tone="' + id
+        + '"]){--xb-group:' + hex + ';--xb-badge-ink:' + inkOn(hex) + '}';
+    }).join('\n'));
+  }
+  function allGroups() {
+    return GROUPS.slice(0, 3).concat(Array.from(palette.keys()).filter(function (id) { return id.startsWith('cat_'); }), 'other');
+  }
+  // Only offer extra groups used on this balance. A participant can still see their own items after an edit.
+  function groupsFor(data, personal) {
+    var used = (data.factors || []).concat(personal || []);
+    return allGroups().filter(function (group) {
+      return GROUPS.includes(group) || used.some(function (factor) { return factor && factor.domain === group; });
+    });
+  }
+  function groupName(group, text) {
+    return palette.has(group) ? palette.get(group).name : text[group];
+  }
   // Lecture Processor's words that only the classic view uses, on top of the words above.
   var CLASSIC = {
     nl: {
@@ -145,12 +190,14 @@
   function isObject(value) { return !!value && typeof value === 'object' && !Array.isArray(value); }
   // A whole number, also 3.0. Text, true and false are no number.
   function whole(value) { return typeof value === 'number' && Number.isInteger(value) ? value : null; }
-  /* The group of an item: bio, psycho or social; coral, general, other and anything else are Overige. */
-  function groupOf(domain) { return domain === 'bio' || domain === 'psycho' || domain === 'social' ? domain : 'other'; }
+  /* Coral, general and unknown colours of older items are Overige. */
+  function groupOf(domain) {
+    return domain === 'bio' || domain === 'psycho' || domain === 'social' || (palette.has(domain) && domain.startsWith('cat_')) ? domain : 'other';
+  }
   /* The side of an item. Only `resource` is Belastbaarheid; an old category bio, psycho or social is Belasting. */
   function sideOf(category) { return category === 'resource' ? 'resource' : 'load'; }
   /* The colour of the group Overige, as the author chose it. */
-  function toneOf(color) { return TONES.indexOf(color) >= 0 ? color : 'coral'; }
+  function toneOf(color) { return TONES.indexOf(color) >= 0 || palette.has(color) ? color : 'coral'; }
   function isV2(answer) { return isObject(answer) && whole(answer._v) === 2; }
   function scoreOf(value, v2) {
     var number = whole(value);
@@ -251,7 +298,7 @@
     if (whole(item.score) !== null) return Math.max(1, Math.min(MAX_SCORE, item.score));
     return whole(item.level) !== null ? Math.max(1, Math.min(MAX_SCORE, 2 * item.level - 1)) : 1;
   }
-  function groupFor(item) { return GROUPS.indexOf(item.group) >= 0 ? item.group : groupOf(item.domain); }
+  function groupFor(item) { return GROUPS.includes(item.group) || palette.has(item.group) ? groupOf(item.group) : groupOf(item.domain); }
 
   /* One name in a list of what someone chose: with its score ('Werkdruk, 4 van 5'), or in the classic view with its
      level as people chose it there ('Werkdruk (veel)'). */
@@ -263,8 +310,9 @@
 
   /* For a list of names: group by group, and within a group from the largest ball to the smallest. */
   function byColour(items) {
+    var order = allGroups();
     return items.slice().sort(function (a, b) {
-      return GROUPS.indexOf(groupFor(a)) - GROUPS.indexOf(groupFor(b)) || scoreFor(b) - scoreFor(a) || b.points - a.points;
+      return order.indexOf(groupFor(a)) - order.indexOf(groupFor(b)) || scoreFor(b) - scoreFor(a) || b.points - a.points;
     });
   }
 
@@ -338,12 +386,12 @@
   function inkOn(fill) { return contrast('#ffffff', fill) >= contrast(NAVY, fill) ? '#ffffff' : NAVY; }
 
   /* Overige in the colour of another group gets a white ring inside its dots and balls, so colour is not the only cue. */
-  function ringed(group, otherColor) { return groupOf(group) === 'other' && GROUPS.indexOf(toneOf(otherColor)) >= 0; }
+  function ringed(group, otherColor) { return groupOf(group) === 'other' && groupOf(toneOf(otherColor)) !== 'other'; }
 
   /* The colour of a ball or a dot of this group, for a canvas. */
   function colour(group, otherColor) {
     var name = groupOf(group) === 'other' ? toneOf(otherColor) : groupOf(group);
-    return BALL[name][0];
+    return palette.has(name) ? palette.get(name).color : BALL[name][0];
   }
   /* The attributes that give a dot its group colour in CSS. */
   function mark(node, group, otherColor) {
@@ -374,27 +422,28 @@
     return node;
   }
 
-  /* The width of a bold word at size 1, measured in the page's font where a canvas can, else estimated. */
+  /* The width of a side label at size 1, measured in the page's font where a canvas can, else estimated. */
   var measure = null;
-  function boldWidth(value) {
+  function tagWidth(value) {
     if (measure === null) {
       try { measure = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : false; } catch (_) { measure = false; }
     }
     if (!measure) return value.length * 0.6;
-    measure.font = '700 100px "General Sans", Arial, sans-serif';
+    measure.font = (academyWords() ? '500' : '700') + ' 100px "General Sans", Arial, sans-serif';
     return measure.measureText(value).width / 100;
   }
   /* The name of a side as a filled tag in the colour of that side, so it reads on the dark blue of the scale.
      x is its left edge, or its right edge with end; top is its upper edge. */
   function tag(side, value, x, top, size, fill, end) {
-    var text = boldWidth(value) * size;
+    var text = tagWidth(value) * size;
     var pad = size * 0.5;
     var width = text + 2 * pad, height = size * 1.5;
     var left = end ? x - width : x;
     // textLength keeps the word inside its tag when the font is not there yet and a fallback is wider.
     return shape('g', { class: 'xped-balance-tag', 'data-side': side }, [
       shape('rect', { x: round(left), y: round(top), width: round(width), height: round(height), rx: round(size * 0.3), fill: fill }),
-      label(left + pad, top + size * 1.1, value, size, { fill: inkOn(fill), 'font-weight': 700, textLength: round(text), lengthAdjust: 'spacingAndGlyphs' }),
+      label(left + width / 2, top + size * 1.1, value, size, { fill: inkOn(fill), 'text-anchor': 'middle',
+        'font-weight': academyWords() ? 500 : 700, textLength: round(text), lengthAdjust: 'spacingAndGlyphs' }),
     ]);
   }
 
@@ -479,9 +528,11 @@
     var to = right ? -1 : 1;
     var anchor = function (end) { return end === right ? {} : { 'text-anchor': 'end' }; };
     // The title is a tag in the corner; a long title gets smaller so its tag stays within the column.
-    var titleSize = Math.min(box.font * 1.05, box.width / (boldWidth(title) + 1));
+    var titleSize = Math.min(box.font * 1.05, box.width / (tagWidth(title) + 1));
     var tagTop = box.y + box.font * 0.3;
-    var group = shape('g', {}, [tag(right ? 'resource' : 'load', title, from, tagTop, titleSize, color, right)]);
+    var centered = !!academyWords();
+    var tagEdge = centered ? box.x + (box.width - (tagWidth(title) + 1) * titleSize) / 2 : from;
+    var group = shape('g', {}, [tag(right || box.resource ? 'resource' : 'load', title, tagEdge, tagTop, titleSize, color, right && !centered)]);
     var indent = box.font * 1.4;
     // In a group the number of people stands in a column of its own.
     var width = box.width - indent - (items.some(function (item) { return item.people; }) ? box.font * 2.2 : 0);
@@ -532,7 +583,7 @@
     var rows = Math.max(1, sides.load.length, sides.resource.length);
     var below = 56 + Math.min(rows, 14) * 46;
     return { width: 1000, height: 486 + below, center: 500, beam: 66, arm: 230, half: 170, drop: 272, foot: 446, ball: 38, base: 1.15,
-      lists: [{ x: 44, y: 478, width: 436, height: below - 12, font: 29 }, { x: 524, y: 478, width: 436, height: below - 12, font: 29 }] };
+      lists: [{ x: 44, y: 478, width: 436, height: below - 12, font: 29 }, { x: 524, y: 478, width: 436, height: below - 12, font: 29, resource: true }] };
   }
 
   function figure(sides, options) {
@@ -555,7 +606,6 @@
 
     svg.places = {};
     // Overige has the colour the author chose for it.
-    var tones = { bio: 'bio', psycho: 'psycho', social: 'social', other: toneOf(options.otherColor) };
     var paint = function (group) { return 'url(#' + id + groupOf(group) + ')'; };
     paint.ring = function (group) { return ringed(group, options.otherColor); };
     var defs = shape('defs', {}, [
@@ -563,10 +613,12 @@
       shape('linearGradient', { id: id + 'beam', x1: 0, y1: 0, x2: 0, y2: 1 }, [shape('stop', { offset: 0, 'stop-color': '#ffffff' }), shape('stop', { offset: 1, 'stop-color': '#cfdde6' })]),
       shape('linearGradient', { id: id + 'post', x1: 0, y1: 0, x2: 1, y2: 0 }, [shape('stop', { offset: 0, 'stop-color': '#7d93a3' }), shape('stop', { offset: 0.45, 'stop-color': '#b4c3cd' }), shape('stop', { offset: 1, 'stop-color': '#5d7687' })]),
     ]);
-    GROUPS.forEach(function (group) {
-      var ball = BALL[tones[group]];
+    allGroups().forEach(function (group) {
+      var tone = group === 'other' ? toneOf(options.otherColor) : group;
+      var fill = colour(group, options.otherColor);
+      var shade = palette.has(tone) ? NAVY : BALL[tone][1];
       defs.append(shape('radialGradient', { id: id + group, cx: '36%', cy: '30%', r: '75%' }, [
-        shape('stop', { offset: 0, 'stop-color': ball[0] }), shape('stop', { offset: 0.62, 'stop-color': ball[0] }), shape('stop', { offset: 1, 'stop-color': ball[1] })]));
+        shape('stop', { offset: 0, 'stop-color': fill }), shape('stop', { offset: palette.has(tone) ? 0.82 : 0.62, 'stop-color': fill }), shape('stop', { offset: 1, 'stop-color': shade })]));
     });
     svg.append(defs, shape('rect', { width: box.width, height: box.height, rx: options.variant === 'scale' ? 0 : 18, fill: options.variant === 'scale' ? '#082f4a' : 'url(#' + id + 'ground)' }),
       // Foot and column
@@ -603,9 +655,11 @@
     // Without the names beside it, the drawing still says which side is which.
     if (options.named) {
       // In the lower corners, under the lowest place a dish reaches (about 400 at the largest tilt).
-      var size = Math.min(30, (box.width / 2 - 60) / (Math.max(boldWidth(titles.load), boldWidth(titles.resource)) + 1));
+      var size = Math.min(30, (box.width / 2 - 60) / (Math.max(tagWidth(titles.load), tagWidth(titles.resource)) + 1));
       var top = box.height - 12 - size * 1.5;
-      svg.append(tag('load', titles.load, 24, top, size, tint.loadText), tag('resource', titles.resource, box.width - 24, top, size, tint.resourceText, true));
+      var left = academyWords() ? box.width / 4 - (tagWidth(titles.load) + 1) * size / 2 : 24;
+      var right = academyWords() ? box.width * 3 / 4 + (tagWidth(titles.resource) + 1) * size / 2 : box.width - 24;
+      svg.append(tag('load', titles.load, left, top, size, tint.loadText), tag('resource', titles.resource, right, top, size, tint.resourceText, true));
     }
     if (box.lists) svg.append(list(sides.load, titles.load, tint.loadText, box.lists[0], paint, text), list(sides.resource, titles.resource, tint.resourceText, box.lists[1], paint, text));
     return svg;
@@ -617,6 +671,16 @@
   var heads = {};
   var tabColours = {};
   var headSheet = null;
+  function sideLabels(node, colors) {
+    var tint = sideColours(colors);
+    if (tint.loadText === SIDE_COLOURS.loadText && tint.resourceText === SIDE_COLOURS.resourceText) return;
+    if (!node.id) node.id = 'xb-' + Math.random().toString(36).slice(2, 8);
+    tabColours[node.id] = SIDES.map(function (side) {
+      var colour = tint[side + 'Text'];
+      return ';--xb-' + side + ':' + colour + ';--xb-' + side + '-ink:' + inkOn(colour);
+    }).join('');
+    if (!node.classList.contains('xb-picker')) root.requestAnimationFrame(function () { keepHead(node.id, null); });
+  }
   function keepHead(id, height) {
     if (!headSheet) {
       if (typeof root.CSSStyleSheet !== 'function' || !document.adoptedStyleSheets) return;
@@ -681,13 +745,7 @@
     box.id = id;
     // A chosen tab and a side's title in the editor have the colour of the name of that side (xped-theme.css); colours
     // the author chose come with the head.
-    var tint = sideColours(options.colors || data.colors);
-    if (tint.loadText !== SIDE_COLOURS.loadText || tint.resourceText !== SIDE_COLOURS.resourceText) {
-      tabColours[id] = SIDES.map(function (side) {
-        var colour = tint[side + 'Text'];
-        return ';--xb-' + side + ':' + colour + ';--xb-' + side + '-ink:' + inkOn(colour);
-      }).join('');
-    }
+    sideLabels(box, options.colors || data.colors);
     var edge = el('div', 'xb-edge');
     var head = el('div', 'xb-head');
     var scale = el('div', 'xb-scale');
@@ -807,12 +865,12 @@
     SIDES.forEach(function (side) {
       var panel = parts[side].panel;
       var groups = {};
-      GROUPS.forEach(function (group) {
+      groupsFor(data, own).forEach(function (group) {
         var part = mark(el('div', 'xb-group'), group, tone);
         var title = el('h5', 'xb-group-title');
         var dot = mark(el('span', 'xb-dot'), group, tone);
         dot.setAttribute('aria-hidden', 'true');
-        title.append(dot, el('span', '', text[group]));
+        title.append(dot, el('span', '', groupName(group, text)));
         var list = el('div', 'xb-tiles');
         part.append(title, list);
         (data.factors || []).forEach(function (factor) {
@@ -854,7 +912,7 @@
         node.disabled = !!options.disabled;
         node.setAttribute('aria-expanded', 'false');
         node.setAttribute('aria-controls', id + '-sheet');
-        if (add) node.setAttribute('aria-label', fill(text.addTileAria, { group: text[entry.group] }));
+        if (add) node.setAttribute('aria-label', fill(text.addTileAria, { group: groupName(entry.group, text) }));
         node.addEventListener('click', function () { toggle(made); });
         // Escape on a tile closes its own panel too.
         node.addEventListener('keydown', function (event) {
@@ -988,7 +1046,7 @@
       var dot = mark(el('span', 'xb-dot'), entry.group, tone);
       dot.setAttribute('aria-hidden', 'true');
       var heading = el('p', adder ? 'xb-sheet-title' : 'xb-question', adder
-        ? fill(text.addTitle, { side: labels[side], group: text[entry.group] })
+        ? fill(text.addTitle, { side: labels[side], group: groupName(entry.group, text) })
         : (entry.kind === 'factor' && loc(entry.factor.question)) || text[side + 'Question']);
       heading.id = key + '-title';
       top.append(dot, heading);
@@ -1250,13 +1308,14 @@
       areas.setAttribute('role', 'group');
       areas.setAttribute('aria-labelledby', ask.id);
       var chosen = 'psycho';
-      GROUPS.forEach(function (group) {
+      groupsFor(data, own).forEach(function (group) {
         var area = el('button', 'xb-area');
+        if (palette.has(group)) area.classList.add('is-custom');
         area.type = 'button';
         area.setAttribute('aria-pressed', String(group === chosen));
         var dot = mark(el('span', 'xb-dot'), group, tone);
         dot.setAttribute('aria-hidden', 'true');
-        area.append(dot, el('span', '', text[group]));
+        area.append(dot, el('span', '', groupName(group, text)));
         area.addEventListener('click', function () {
           chosen = group;
           areas.querySelectorAll('.xb-area').forEach(function (other) { other.setAttribute('aria-pressed', String(other === area)); });
@@ -1322,11 +1381,13 @@
   }
 
   root.XpedBalance = {
+    categories: function () { return Array.from(palette.values()); },
+    setCategories: setCategories, allGroups: allGroups, groupsFor: groupsFor, groupName: groupName,
     STAGE_HEIGHT: STAGE_HEIGHT, MAX_OWN: MAX_OWN, MAX_SCORE: MAX_SCORE, GROUPS: GROUPS, TONES: TONES,
     picker: picker, words: words, fill: fill, scoresOf: scoresOf, pointsOf: pointsOf, groupOf: groupOf, sideOf: sideOf, toneOf: toneOf,
     sidesOf: sidesOf, groupSides: groupSides, tilt: tilt, sentence: sentence, byColour: byColour, tips: tips,
     colour: colour, ringed: ringed, mark: mark, scoreFor: scoreFor, groupFor: groupFor, figure: figure,
-    SIDE_COLOURS: SIDE_COLOURS, sideColours: sideColours, storedColour: storedColour, inkOn: inkOn,
+    SIDE_COLOURS: SIDE_COLOURS, sideColours: sideColours, sideLabels: sideLabels, storedColour: storedColour, inkOn: inkOn,
     levelOf: levelOf, levelScore: levelScore, styleOf: styleOf, classicWords: classicWords, listLine: listLine,
   };
   if (typeof module === 'object' && module.exports) module.exports = root.XpedBalance;

@@ -70,7 +70,7 @@ def starters(root):
 
 @lru_cache(maxsize=256)
 def starter_markup(folder, name):
-    return model.sanitize_svg_markup((folder / name).read_text(encoding='utf-8')) if name else ''
+    return model.sanitize_svg_markup((folder / name).read_text(encoding='utf-8'), academy=True) if name else ''
 
 
 def language_of(row):

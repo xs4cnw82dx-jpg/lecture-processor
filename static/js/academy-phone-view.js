@@ -136,6 +136,7 @@
       return {
         code: CODE, status: at.view === 'summary' ? 'ended' : at.view === 'start' ? 'lobby' : 'active', title: data.expedition.title,
         defaultLanguage: data.expedition.defaultLanguage, enabledLanguages: data.expedition.enabledLanguages, startPage: data.expedition.startPage || {},
+        categories: data.expedition.theme?.categories,
         slideIndex: at.view === 'start' ? 0 : at.slide, totalSlides: data.slides.length,
         currentSlide: slide, votingLocked: false, resultsVisible: false, revealCorrect: false,
         spotlightActive: false, isSpotlightHost: false, participantNum: 1, myAnswers: answers,

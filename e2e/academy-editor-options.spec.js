@@ -23,7 +23,8 @@ const savedBlock = async (request, origin, course, step) => {
 async function openStep(page, origin, course, step) {
   await page.goto(origin + '/expedities/' + course.id + '/bewerken?module=' + course.modules[0].id + '&step=stp_' + step);
   const block = page.locator('.el-canvas-block-wrap').first();
-  await block.locator('.el-block-properties').click();
+  const toggle = block.locator('.el-block-properties');
+  if (await toggle.getAttribute('aria-pressed') === 'false') await toggle.click();
   return block;
 }
 

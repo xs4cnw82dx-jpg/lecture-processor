@@ -175,6 +175,7 @@
     state.drafts = saved.drafts || {};
     state.unsent = saved.unsent || {};
     state.course = saved.course && typeof saved.course === 'object' ? saved.course : {};
+    window.XpedBalance.setCategories(state.course.categories);
     watchDeadline();
     return true;
   }
@@ -191,6 +192,7 @@
       title: data.title,
       defaultLanguage: data.defaultLanguage || 'nl',
       enabledLanguages: data.enabledLanguages || [data.defaultLanguage || 'nl'],
+      categories: data.categories,
       startPage: { title: start.title, heroMedia: start.heroMedia, takeaway: start.takeaway },
     };
   }
@@ -472,7 +474,7 @@
     else if (blk.type === 'mcq' || blk.type === 'image_choice') items = labels([].concat(value), blk.data.options);
     else if (blk.type === 'scale') items = [String(value)];
     else if (blk.type === 'wordcloud') items = value;
-    else if (blk.type === 'myth_fact') items = [uiText(value === 'fact' ? 'live.fact' : 'live.myth')];
+    else if (blk.type === 'myth_fact') items = [statementChoices(blk).find(item => item.id === value)?.label];
     else if (blk.type === 'balance_scale') {
       var Balance = window.XpedBalance;
       var sides = Balance.sidesOf(blk.data, value, loc);
@@ -776,10 +778,14 @@
     options[next].click();
   });
 
+  function statementChoices(blk) {
+    return i18n.statementChoices(blk.data, displayLanguage(), state.course.defaultLanguage);
+  }
+
   function choiceControl(blk, existing) {
     var multiple = blk.type !== 'myth_fact' && !!(blk.settings && blk.settings.allowMultiple);
     var choices = blk.type === 'myth_fact'
-      ? [{ id: 'myth', label: uiText('live.myth') }, { id: 'fact', label: uiText('live.fact') }]
+      ? statementChoices(blk)
       : (blk.data.options || []).map(function (option) {
         return { id: option.id, label: loc(option.label), detail: loc(option.detail), art: blk.type === 'image_choice' ? optionPicture(option) : null };
       });
@@ -1201,7 +1207,7 @@
         }
       });
       var label = function (id) {
-        if (blk.type === 'myth_fact') return uiText(id === 'fact' ? 'live.fact' : 'live.myth');
+        if (blk.type === 'myth_fact') return statementChoices(blk).find(item => item.id === id)?.label || '';
         var option = (blk.data.options || []).find(function (item) { return item.id === id; });
         return option ? loc(option.label) : '';
       };
@@ -1417,7 +1423,11 @@
     var content = {
       title: state.course.title || courseTitle(), lang: i18n.language, balance: balance && balance.balance,
       plan: plan && { items: plan.items },
-      answers: kept.filter(function (entry) { return entry !== plan && entry !== balance; }),
+      answers: kept.filter(function (entry) { return entry !== plan && entry !== balance; }).map(function (entry) {
+        if (!entry.ends) return entry;
+        var range = entry.ends.min + '–' + entry.ends.max;
+        return Object.assign({}, entry, { items: [entry.items[0] + ' (' + range + ')'] });
+      }),
     };
     var picked = startPage.heroMedia;
     if (picked && picked.kind === 'xped') content.picture = picked.staticPath;
@@ -1704,7 +1714,7 @@
       state.data.full || '',
     ].join('|');
     // The presenter may switch the language: the same slide is drawn again in it, and whoever was typing stays in place.
-    var key = head + '\n' + displayLanguage() + '\n' + slideContent(state.data.currentSlide);
+    var key = head + '\n' + displayLanguage() + '\n' + slideContent(state.data.currentSlide) + '\n' + JSON.stringify(state.course.categories || []);
     if (key === state.lastRenderedKey) {
       // Only switches changed: the question stays as it is, with its focus and its text.
       closeQuestions();
@@ -1866,6 +1876,7 @@
         state.legacySid = '';
       }
       learnCourse(data);
+      window.XpedBalance.setCategories(state.course.categories);
       remember();
       if (data.participantToken) forgetOld();
       renderLiveView();

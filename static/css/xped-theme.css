@@ -1994,6 +1994,7 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
 /* Fable or fact are two rows like any other choice, side by side where there is room. */
 :is([data-product="academy"], [data-academy-player]) .xped-myth-btn { justify-content: flex-start; padding: 12px 14px 12px 16px; font-size: 1rem; }
 :is([data-product="academy"], [data-academy-player]) .xped-myth-row { gap: 10px; margin-top: 14px; }
+:is([data-product="academy"], [data-academy-player]) :is(.xped-myth-row button, .xped-scale-labels > span) { min-width: 0; overflow-wrap: anywhere; }
 /* Steps for the mini-plan are rows with a box. */
 :is([data-product="academy"], [data-academy-player]) .xped-plan-chip.xped-option-btn { display: flex; width: 100%; }
 
@@ -2040,6 +2041,7 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
 :is([data-product="academy"], [data-academy-player]) .xped-scale-labels > :last-child { text-align: end; }
 @container xped-blocks (max-width: 309px) {
   .xped-number-grid[data-columns="6"] { --xped-number-columns: 4; }
+  .xped-number-grid[data-columns="6"]:has(> :last-child:nth-child(6)) { --xped-number-columns: 3; }
 }
 @media (prefers-reduced-motion: reduce) {
   .xped-number, :is([data-product="academy"], [data-academy-player]) :is(.xped-option-btn, .xped-option-mark, .xped-picture-card, .xped-profile-option) { transition: none; }
@@ -2150,6 +2152,18 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
   font-size: 0.88rem;
 }
 .el-summary-balance-col strong { display: block; margin-bottom: 4px; color: var(--xped-navy); }
+.el-summary-balance-col strong[data-side] {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: var(--xb-side);
+  color: var(--xb-side-ink);
+  font-weight: var(--xped-weight-medium);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
 
 /* Personal Expedition Summary */
 .el-summary-section {
@@ -2473,13 +2487,13 @@ button.xped-profile-option:hover { border-color: var(--xped-blue); }
 /* In the Academy each tab is at least as wide as its name, so a tab that does not fit beside the other goes to a line
    of its own, also with large text; there its name may wrap. */
 :is([data-product="academy"], [data-academy-player]) .xb-tabs { display: flex; flex-wrap: wrap; }
-:is([data-product="academy"], [data-academy-player]) .xb-tab { flex: 1 1 0; box-sizing: border-box; min-width: fit-content; text-align: center; white-space: normal; }
+:is([data-product="academy"], [data-academy-player]) .xb-tab { flex: 1 1 0; box-sizing: border-box; min-width: fit-content; text-align: center; white-space: normal; font-weight: var(--xped-weight-medium, 500); }
 :is([data-product="academy"], [data-academy-player]) .xb-tab-name { min-width: 0; overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 16 7 7; -webkit-hyphenate-limit-before: 7; -webkit-hyphenate-limit-after: 7; }
 .xb-tab[aria-selected="true"] { background: var(--xb-side, var(--xped-navy)); color: var(--xb-side-ink, var(--xped-on-navy)); box-shadow: 0 2px 6px rgba(6, 41, 64, 0.16); }
 /* A chosen tab has the colour of its side, as its dish and its name on the scale; an author's own colours come from
    xped-balance.js, with dark letters on a light colour. */
-:is(.xb-tab, .xb-panel-title)[data-side="load"] { --xb-side: var(--xb-load, var(--xped-balance-load)); --xb-side-ink: var(--xb-load-ink, var(--xped-white)); }
-:is(.xb-tab, .xb-panel-title)[data-side="resource"] { --xb-side: var(--xb-resource, var(--xped-balance-resource)); --xb-side-ink: var(--xb-resource-ink, var(--xped-white)); }
+:is(.xb-tab, .xb-panel-title, .el-summary-balance-col strong)[data-side="load"] { --xb-side: var(--xb-load, var(--xped-balance-load)); --xb-side-ink: var(--xb-load-ink, var(--xped-white)); }
+:is(.xb-tab, .xb-panel-title, .el-summary-balance-col strong)[data-side="resource"] { --xb-side: var(--xb-resource, var(--xped-balance-resource)); --xb-side-ink: var(--xb-resource-ink, var(--xped-white)); }
 /* The side colours stay the same in the learner's dark appearance, so their letters do too (above academy-base.css). */
 .xb-picker .xb-tabs > .xb-tab[data-side][aria-selected="true"] { color: var(--xb-side-ink); }
 .xb-tab:focus-visible { outline: 3px solid var(--xped-blue); outline-offset: 2px; }
@@ -2493,6 +2507,7 @@ button.xped-profile-option:hover { border-color: var(--xped-blue); }
 .xb-group { display: grid; gap: 8px; min-width: 0; }
 .xb-group[hidden] { display: none; }
 .xb-group-title { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--xped-navy); font-size: 0.95rem; font-weight: 700; line-height: 1.3; }
+:is([data-product="academy"], [data-academy-player]) :is(.xb-group-title, .xb-area.is-custom) > span { overflow-wrap: anywhere; }
 .xb-tiles { position: relative; display: flex; flex-wrap: wrap; gap: 8px; }
 /* Two tiles in a row on a phone. A tile is never narrower than its longest word with its dot, so a name that
    does not fit half a row takes the whole row and no word is ever cut, in whatever font. */
@@ -2507,6 +2522,8 @@ button.xb-tile:hover:enabled { border-color: var(--xped-border-strong); }
    so the name keeps its width and no tile moves. */
 .xb-tile .xb-badge { display: grid; place-items: center; justify-self: start; box-sizing: border-box; color: var(--xped-navy-ink); font-size: 0.85rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; transition: width 0.2s var(--xped-spring), height 0.2s var(--xped-spring); }
 .xb-tile[data-score] .xb-badge { width: 26px; height: 26px; margin-inline: -7px; }
+:is([data-product="academy"], [data-academy-player]) .xb-tile[data-score] .xb-badge { color: var(--xb-badge-ink, var(--xped-navy-ink)); }
+.xb-dot[data-group="other"][data-tone^="cat_"] { box-shadow: inset 0 0 0 2px var(--xb-group), inset 0 0 0 3.5px var(--xped-white); }
 .xb-tile[data-score] { border-color: var(--xped-navy); }
 .xb-tile.is-open { border-color: var(--xped-blue); box-shadow: 0 0 0 1.5px var(--xped-blue); }
 .xb-tile.is-add { flex-grow: 0; display: flex; justify-content: center; border-style: dashed; border-color: var(--xped-border-strong); background: transparent; color: var(--xped-link); text-align: center; }
@@ -2569,6 +2586,15 @@ button.xb-tile:hover:enabled { border-color: var(--xped-border-strong); }
 .xb-picker.is-editing .xb-panel { display: grid; gap: 16px; }
 /* The title of a side is a tag in its colour, as in the corners of the scale on the beamer. */
 .xb-picker.is-editing .xb-panel-title { display: block; justify-self: start; padding: 3px 12px; border-radius: 8px; background: var(--xb-side, var(--xped-navy)); color: var(--xb-side-ink, var(--xped-on-navy)); }
+[data-product="academy"] .xb-picker.is-editing .xb-panel-title {
+  justify-self: center;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 5px 16px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  font: var(--xped-weight-medium) 1rem/1.35 var(--xped-font-body);
+}
 @container xb-tiles (min-width: 520px) {
   .xb-tile { flex: 0 1 calc((100% - 16px) / 3); }
   .xb-tile.is-add { flex-basis: calc((100% - 16px) / 3); }
@@ -2662,6 +2688,7 @@ button.xb-chip { cursor: pointer; touch-action: manipulation; -webkit-tap-highli
 .xb-add-form > .xb-field-label { margin: 0 0 -4px; }
 /* The four groups two by two; a long name takes a second line instead of a row of its own. */
 .xb-areas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.xb-area.is-custom { grid-column: 1 / -1; }
 .xb-area { display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-width: 0; min-height: 48px; padding: 6px 12px; border: 1.5px solid var(--xped-border-strong); border-radius: 14px; background: var(--xped-surface); color: var(--xped-navy); font: inherit; font-size: 0.95rem; font-weight: var(--xped-weight-semibold, 600); line-height: 1.25; text-align: start; cursor: pointer; touch-action: manipulation; transition: border-color 0.16s ease, background-color 0.16s ease; }
 .xb-area[aria-pressed="true"] { border-color: var(--xped-navy); background: var(--xped-blue-soft); box-shadow: inset 0 0 0 1px var(--xped-navy); }
 :is([data-product="academy"], [data-academy-player]) .xb-area[aria-pressed="true"] { background: var(--xped-navy); color: var(--xped-on-navy); box-shadow: none; }
@@ -2793,9 +2820,20 @@ button.xb-chip { cursor: pointer; touch-action: manipulation; -webkit-tap-highli
   .xs-print .xs-print-sides { display: flex; gap: 8mm; padding: 4.5mm 6mm 5mm; border-radius: 0 0 4mm 4mm; background: var(--xs-paper-sand); }
   .xs-print .xs-print-lead + .xs-print-sides { box-shadow: 0 -1px 0 var(--xs-paper-sand); }
   .xs-print .xs-print-side { flex: 1 1 0; min-width: 0; }
-  .xs-print .xs-print-side-title { margin-bottom: 1.6mm; font: 700 11.5pt/1.25 var(--xped-font-display, inherit); }
-  .xs-print .xs-print-side[data-side="load"] .xs-print-side-title { color: var(--xs-print-load, var(--xped-navy-ink)); }
-  .xs-print .xs-print-side[data-side="resource"] .xs-print-side-title { color: var(--xs-print-resource, var(--xped-navy-ink)); }
+  .xs-print .xs-print-side-title {
+    width: fit-content;
+    max-width: 100%;
+    box-sizing: border-box;
+    margin: 0 auto 1.6mm;
+    padding: .8mm 3mm;
+    border-radius: 2mm;
+    font: 400 11pt/1.25 var(--xped-font-body);
+    color: var(--xped-white);
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .xs-print .xs-print-side[data-side="load"] .xs-print-side-title { background: var(--xs-print-load, var(--xped-balance-load)); }
+  .xs-print .xs-print-side[data-side="resource"] .xs-print-side-title { background: var(--xs-print-resource, var(--xped-balance-resource)); }
   .xs-print .xs-print-side-list { list-style: none; }
   .xs-print .xs-print-side-list li { display: flex; align-items: baseline; gap: 2.4mm; font-size: 10pt; }
   .xs-print .xs-print-side-list li + li { margin-top: 1mm; }

@@ -522,10 +522,7 @@
 
     function choicePoll(block) {
       var entries = block.type === 'myth_fact'
-        ? [
-          { id: 'myth', label: roomText('presenter.myth'), isCorrect: (block.data.correctAnswer || 'myth') === 'myth' },
-          { id: 'fact', label: roomText('presenter.fact'), isCorrect: block.data.correctAnswer === 'fact' },
-        ]
+        ? root.Xped.i18n.statementChoices(block.data, options.lang(), options.courseLang())
         : (block.data.options || []).map(function (option) {
           return { id: option.id, label: loc(option.label), isCorrect: !!option.isCorrect && block.data.graded !== false };
         });
@@ -929,11 +926,11 @@
       var drawing = el('div', 'xp-balance-drawing');
       var foot = el('div', 'xp-balance-foot');
       var legend = el('div', 'xp-balance-legend');
-      // The four groups in their colours; Overige in the colour the author chose for it.
-      Balance.GROUPS.forEach(function (group) {
+      legend.classList.toggle('is-custom', Balance.categories().length > 0);
+      Balance.groupsFor(block.data).forEach(function (group) {
         var item = el('span', 'xp-balance-legend-item');
         item.dataset.group = group;
-        item.append(Balance.mark(el('span', 'xb-dot'), group, block.data.otherColor), doc.createTextNode(words[group]));
+        item.append(Balance.mark(el('span', 'xb-dot'), group, block.data.otherColor), doc.createTextNode(Balance.groupName(group, words)));
         legend.append(item);
       });
       foot.append(banner, legend);

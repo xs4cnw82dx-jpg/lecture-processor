@@ -504,12 +504,15 @@
      its part and pages; a slide that changed is drawn again, without sliding in. */
   function adoptSlides(data, idx) {
     var shown = currentSlide();
+    var before = state.expedition?.theme?.categories;
     state.slides = data.slides || [];
     state.expedition = Object.assign({}, state.expedition, data.expedition || {});
+    var categories = state.expedition.theme?.categories;
+    window.XpedBalance.setCategories(categories);
     state.courseVersion = data.courseVersion || '';
     var next = idx >= 1 && idx <= state.slides.length ? state.slides[idx - 1] : null;
     var content = function (slide) { return JSON.stringify(slide, function (key, value) { return key === 'presenterNotes' || key === 'slideIndex' ? undefined : value; }); };
-    if (shown && next && data.session.status !== 'ended' && content(shown) === content(next)) {
+    if (shown && next && data.session.status !== 'ended' && content(shown) === content(next) && content(before) === content(categories)) {
       state.stageKey = stageKeyOf(idx, false);
     } else {
       // The lobby has no slide. Its title and joining instructions live on the course itself.
@@ -1279,6 +1282,7 @@
       state.session = data.session;
       state.slides = data.slides || [];
       state.expedition = data.expedition || {};
+      window.XpedBalance.setCategories(state.expedition.theme?.categories);
       state.courseVersion = data.courseVersion || '';
       state.etag = '';
       state.stageKey = '';

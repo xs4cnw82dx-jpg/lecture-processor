@@ -42,6 +42,20 @@
     return text.replace(/#|\{(\w+)\}/g, (field, name) => field === '#' ? number(count) : values[name] ?? field);
   }
   const uiText = t;
+  // The phone doesn't load the course model. Keep the two answer IDs, display order and language fallback
+  // identical here for the editor, both kinds of participation, the room and the report.
+  function statementChoices(data, lang = language, courseLang = 'nl') {
+    const truth = data.answerPair === 'truth';
+    const roomText = tIn.bind(null, has('statement.fact', lang) ? lang : language);
+    const defaults = truth
+      ? [['fact', roomText('statement.true')], ['myth', roomText('statement.false')]]
+      : [['myth', roomText('statement.myth')], ['fact', roomText('statement.fact')]];
+    return defaults.map(([id, fallback]) => {
+      const field = data.answerPair === 'custom' && data[id + 'Label'];
+      const custom = field && [lang, courseLang, 'nl', 'de', 'en'].map(code => field[code]?.trim()).find(Boolean);
+      return { id, label: custom || fallback, isCorrect: id === (data.correctAnswer || 'myth') };
+    });
+  }
   function selectLabels() {
     return { hint:uiText('select.searchHint'), search:uiText('select.searchLabel'), empty:uiText('select.noMatches') };
   }
@@ -242,6 +256,6 @@
   };
   root.Xped.learnerPath = token => '/start/' + encodeURIComponent(token);
   root.Xped.translatorPath = token => '/vertalen/' + encodeURIComponent(token);
-  root.Xped.i18n = Object.freeze({ language, locale, copy, t, tIn, has, courseStatus, number, date, relative, percent, translationPercent, meetingLabels, duration, searchKey, localizeCalendars, selectLabels, validationMessage, theme: () => selectedTheme, setLanguage, setTheme });
+  root.Xped.i18n = Object.freeze({ language, locale, copy, t, tIn, has, statementChoices, courseStatus, number, date, relative, percent, translationPercent, meetingLabels, duration, searchKey, localizeCalendars, selectLabels, validationMessage, theme: () => selectedTheme, setLanguage, setTheme });
   root.Xped.dom = Object.freeze({ el });
 })(window);

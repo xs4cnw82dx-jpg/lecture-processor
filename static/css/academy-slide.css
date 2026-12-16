@@ -1,7 +1,7 @@
 /* Slides on a canvas of 1280 × 720, scaled as a whole (static/js/academy-slide-view.js). On a beamer
    that is wider than 16:9 the canvas is wider too (--canvas-width), up to 1480.
    Sizes below are canvas pixels, so nothing here depends on the size of the screen. */
-:is(.xp-presenter-body, .xp-notes-window-body, .xp-canvas, .xp-room) {
+:is(.xp-presenter-body, .xp-notes-window-body, .xp-canvas, .xp-room, :where(#el-canvas-card) .xp-station-pill) {
   --xp-sand: #faf8f4;
   --xp-surface: #ffffff;
   --xp-soft: #f2eee6;
@@ -138,7 +138,7 @@
   flex: 0 1 auto;
   min-width: 0;
   padding-inline-start: .7em;
-  border-inline-start: 3px solid var(--xp-mint);
+  border-inline-start: 3px solid var(--xp-station-color, var(--xp-mint));
   color: var(--xp-navy);
   font-size: clamp(14px, calc(var(--bar) * 2.1), 26px);
   font-weight: var(--xped-weight-semibold);
@@ -147,10 +147,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.xp-station-pill[data-domain="psycho"] { border-inline-start-color: var(--xp-blue); }
-.xp-station-pill[data-domain="social"] { border-inline-start-color: var(--xp-amber); }
-.xp-station-pill[data-domain="coral"] { border-inline-start-color: var(--xp-coral); }
-.xp-station-pill[data-domain="general"] { border-inline-start-color: var(--xp-navy); }
+.xp-station-pill[data-domain="psycho"] { --xp-station-color: var(--xp-blue); }
+.xp-station-pill[data-domain="social"] { --xp-station-color: var(--xp-amber); }
+.xp-station-pill[data-domain="coral"] { --xp-station-color: var(--xp-coral); }
+.xp-station-pill[data-domain="general"] { --xp-station-color: var(--xp-navy); }
 .xp-stage-meta { display: flex; flex: none; align-items: center; gap: calc(var(--bar) * 2.2); }
 .xp-join-pill {
   display: inline-flex;
@@ -704,9 +704,16 @@ p.xp-anonymous > .el-icon { flex: none; margin-block-start: calc((1.3em - 20px) 
 .xp-balance-drawing { flex: 1 1 0; min-height: 380px; display: grid; }
 .xp-balance-drawing svg { width: 100%; height: 100%; min-height: 0; }
 .xp-balance-foot { display: flex; align-items: center; justify-content: space-between; gap: 24px; height: 58px; }
-.xp-balance-legend { display: flex; flex: none; gap: 18px; margin-inline-start: auto; color: var(--xp-muted); font-size: 18px; }
-.xp-balance-legend-item { display: inline-flex; align-items: center; gap: 7px; }
+.xp-balance-legend { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 18px; min-width: 0; margin-inline-start: auto; color: var(--xp-muted); font-size: 18px; }
+.xp-balance-legend-item { display: inline-flex; align-items: center; gap: 7px; min-width: 0; overflow-wrap: anywhere; }
 .xp-balance-legend .xb-dot { width: 18px; height: 18px; }
+/* Custom names can take several lines. Reserve room for the invitation below the full legend. */
+.xp-live-chart-card:has(.xp-balance-legend.is-custom) { grid-template-rows: auto minmax(0, 1fr) auto; gap: 4px; }
+.xp-live-chart-card:has(.xp-balance-legend.is-custom) .xp-poll-status { position: static; padding-block-end: 8px; }
+.xp-balance-stage:has(.xp-balance-legend.is-custom) .xp-balance-drawing { min-height: 220px; }
+.xp-balance-foot:has(.xp-balance-legend.is-custom) { flex: none; height: auto; padding-block: 8px; }
+.xp-balance-legend.is-custom { font-size: 16px; gap: 5px 16px; line-height: 1.25; }
+.xp-balance-legend.is-custom .xp-balance-legend-item { max-width: 260px; }
 
 @media (prefers-reduced-motion: reduce) {
   .xp-slide, .xp-slide[data-dir="prev"] { animation: none; }

@@ -89,6 +89,7 @@ def export():
         ownedCourses=[{'id': row['_id'], 'title': row.get('title', '')} for row in own],
         collaborations=[{'id': row['_id'], 'title': row.get('title', ''), 'role': row.get('members', {}).get(email)} for row in shared],
         folders=[{'id': row['_id'], 'name': row.get('name', '')} for row in folders],
+        scalePresets=(db.get(f'academy_users/{uid}/meta/scale-presets') or {}).get('presets', []),
         uploads=[{'id': row['_id'], 'courseId': row.get('expedition_id'), 'filename': row.get('filename'), 'bytes': row.get('size')} for row in uploads],
         teamProfile={key: member_profile[key] for key in ('name', 'avatarTone', 'avatarInitials') if key in member_profile}
         if member_profile else None,

@@ -69,12 +69,14 @@ class _Reader:
         self.language = locale or course.get('defaultLanguage', 'nl')
         self.messages = catalog(locale or 'nl')['workbook']
         self.questions = list(_questions(course, self.language, self.t('workbook.question')))
-        self.myth_options = {'myth': self.t('workbook.myth'), 'fact': self.t('workbook.fact')}
+        self.statements = catalog(self.language if self.language in ('de', 'nl') else 'nl')['shared']
         self.kinds = {block['type'] for _, block, _ in self.questions}
         self.graded = [block for _, block, _ in self.questions if _graded(block)]
         self.plan_choices = {block['id']: _plan_choices(block) for _, block, _ in self.questions
                              if block['type'] == 'mini_plan'}
         self.groups = {group['slug']: group['name'] for group in model.normalize_cohort_groups((course.get('share') or {}).get('groups'))}
+        self.categories = {entry['id']: entry['name'] for entry in model.expedition_categories(course.get('theme'))
+                           if entry['id'] not in ('general', 'coral')}
 
     def t(self, key, **values):
         message = self.messages[key]
@@ -88,6 +90,12 @@ class _Reader:
         return self.groups.get(slug) or (self.t('workbook.noGroup') if slug == 'default' else slug)
 
     def options(self, block, field='options'):
+        if block['type'] == 'myth_fact':
+            data = block.get('data') or {}
+            if data.get('answerPair') == 'truth':
+                return {'fact': self.statements['statement.true'], 'myth': self.statements['statement.false']}
+            return {key: self.label(data.get(key + 'Label'), self.statements['statement.' + key])
+                    for key in ('myth', 'fact')}
         return {option['id']: self.label(option.get('label'), option['id']) for option in (block.get('data') or {}).get(field, [])}
 
     def columns(self, *, csv=False):
@@ -113,7 +121,7 @@ class _Reader:
                     for option, name in options.items():
                         yield f'{heading}: {name}', self._picked(bid, option)
             elif kind == 'myth_fact':
-                yield heading, lambda row, bid=bid: self.myth_options.get(_answer(row, bid), '')
+                yield heading, lambda row, bid=bid, options=self.options(block): options.get(_answer(row, bid), '')
             elif kind == 'balance_scale':
                 yield self.t('workbook.loadHeading', heading=heading), self._balance_total(block, 'load', csv=csv)
                 yield self.t('workbook.resourceHeading', heading=heading), self._balance_total(block, 'resource', csv=csv)
@@ -181,11 +189,11 @@ class _Reader:
         """(key, name, side, group, score) for everything this person gave a score on the balance.
 
         Older answers with a level from 0 to 3 have become scores of 1, 3 or 5."""
-        found = balance.scores(answer)
+        found = balance.scores(answer, self.categories)
         for factor in (block.get('data') or {}).get('factors', []):
             if factor['id'] in found['factors']:
                 yield (('factor', factor['id']), self.label(factor.get('label'), factor['id']), balance.side_of(factor.get('category')),
-                       balance.group_of(factor.get('domain')), found['factors'].pop(factor['id']))
+                       balance.group_of(factor.get('domain'), self.categories), found['factors'].pop(factor['id']))
         for score in found['factors'].values():
             yield ('removed',), self.t('workbook.removedFactor'), None, None, score
         for own in found['own']:
@@ -265,7 +273,7 @@ class _Reader:
                     yield [heading, value, people, _share(people, len(numbers)), len(numbers)]
                 continue
             field = {'mini_plan': 'suggestions', 'hotspot': 'pins'}.get(block['type'], 'options')
-            options = self.myth_options if block['type'] == 'myth_fact' else self.options(block, field)
+            options = self.options(block, field)
             counts = Counter()
             for answer in answers:
                 if block['type'] == 'mini_plan':
@@ -328,6 +336,7 @@ class _Reader:
         t = self.t
         sides = {'load': t('workbook.load'), 'resource': t('workbook.resource')}
         groups = {'bio': t('workbook.body'), 'psycho': t('workbook.mind'), 'social': t('workbook.social'), 'other': t('workbook.other')}
+        groups.update(self.categories)
         yield [t('workbook.question'), t('workbook.factor'), t('workbook.side'), t('workbook.group'), t('workbook.peopleCount'),
                t('workbook.percentage'), t('workbook.meanScore'), t('workbook.totalPoints')]
         for number, block, text in self.questions:
@@ -336,7 +345,7 @@ class _Reader:
             # The percentage is of the people who gave this balance at least one score.
             answered = 0
             labels = {('factor', factor['id']): (self.label(factor.get('label'), factor['id']),
-                                                 balance.side_of(factor.get('category')), balance.group_of(factor.get('domain')))
+                                                 balance.side_of(factor.get('category')), balance.group_of(factor.get('domain'), self.categories))
                       for factor in block['data'].get('factors', [])}
             people, ratings, points = Counter(), Counter(), Counter()
             for row in rows:
@@ -406,7 +415,10 @@ class _Reader:
                      for block in step.get('blocks', [])}
         for number, block, text in self.questions:
             answers = [row for row in rows if reporting.answer_present(block, _answer(row, block['id']))]
-            line = [f'{number}. {text}', names[block['type']], *locations[block['id']], len(answers)]
+            kind = names[block['type']]
+            if block['type'] == 'scale':
+                kind += f" ({block['data'].get('min', 0)}–{block['data'].get('max', 10)})"
+            line = [f'{number}. {text}', kind, *locations[block['id']], len(answers)]
             if len(modes) == 2:
                 at_meeting = sum(bool(row.get('meeting')) for row in answers)
                 line.extend([len(answers) - at_meeting, at_meeting])
@@ -416,7 +428,7 @@ class _Reader:
                     line.extend(_grade_totals(grades))
                     data = block.get('data') or {}
                     if block['type'] == 'myth_fact':
-                        line.append(self.myth_options.get(data.get('correctAnswer', 'myth')))
+                        line.append(self.options(block).get(data.get('correctAnswer', 'myth')))
                     else:
                         line.append(', '.join(self.label(o.get('label')) for o in data.get('options', []) if o.get('isCorrect')))
                 else:

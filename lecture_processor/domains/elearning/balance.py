@@ -25,9 +25,9 @@ MAX_OWN = 6
 RESERVED_KEYS = ('_v', '_custom', '_weights')
 
 
-def group_of(domain: object) -> str:
+def group_of(domain: object, categories=()) -> str:
     """The group of an item. Coral, general and anything unknown are Overige."""
-    return domain if domain in BALANCE_GROUPS[:3] else 'other'
+    return domain if isinstance(domain, str) and (domain in BALANCE_GROUPS[:3] or domain in categories) else 'other'
 
 
 def side_of(category: object) -> str:
@@ -58,7 +58,7 @@ def _score(value: object, v2: bool) -> int | None:
     return 2 * number - 1 if 1 <= number <= 3 else None
 
 
-def scores(answer: object) -> dict:
+def scores(answer: object, categories=()) -> dict:
     """{'factors': {factor id: score}, 'own': [{id, label, category, domain, score}]} of one answer.
 
     Every factor id in the answer is listed; `points` and `aggregate` keep only the block's own factors.
@@ -84,7 +84,7 @@ def scores(answer: object) -> dict:
             'id': entry['id'] if isinstance(entry.get('id'), str) else '',
             'label': entry['label'] if isinstance(entry.get('label'), str) else '',
             'category': side_of(entry.get('category')),
-            'domain': group_of(entry.get('domain')),
+            'domain': group_of(entry.get('domain'), categories),
             'score': score,
         })
     return {'factors': factors, 'own': own}

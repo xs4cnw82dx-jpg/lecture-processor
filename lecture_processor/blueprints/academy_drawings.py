@@ -242,7 +242,7 @@ def _svg(data, key, required):
     raw = raw.strip()
     if len(raw) > MAX_SVG:
         raise model.ElearningError(f'A drawing can have at most {MAX_SVG} characters.', 400)
-    clean = model.sanitize_svg_markup(raw)
+    clean = model.sanitize_svg_markup(raw, academy=True)
     if raw and not clean:
         raise model.ElearningError('This code is not a drawing. Paste code that starts with <svg and ends with </svg>.', 400)
     if len(clean) > MAX_SVG:
@@ -250,7 +250,7 @@ def _svg(data, key, required):
         raise model.ElearningError(f'A drawing can have at most {MAX_SVG} characters.', 400)
     if required and not clean:
         raise model.ElearningError('Paste the code of a drawing.', 400)
-    return clean, model.svg_removals(raw) if raw else []
+    return clean, model.svg_removals(raw, academy=True) if raw else []
 
 
 def _language(data):

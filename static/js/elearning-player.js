@@ -1589,6 +1589,7 @@
         return;
       }
       state.exp = data.expedition;
+      if (academyLocale) window.XpedBalance.setCategories(state.exp.theme?.categories);
       restorePosition();
       var options = state.exp.shareOptions || {};
       if (!state.consent || !options.collectResponses || state.consent.version !== options.collectionVersion ||

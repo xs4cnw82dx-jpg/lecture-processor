@@ -488,6 +488,9 @@
       (m.steps || []).forEach(function (s) {
         (s.blocks || []).forEach(function (b) {
           var ans = answers[b.id];
+          if (maker && b.type === 'scale' && Number.isFinite(ans)) {
+            choices.push({ heading: Model.getLocalized(b.data.question, lang, defLang), items: [String(ans) + ' (' + Model.scaleRange(b.data) + ')'] });
+          }
           if (b.type !== 'myth_fact' && b.settings && b.settings.saveToSummary === false) return;
           if (b.type === 'reflection' && typeof ans === 'string' && ans.trim()) {
             reflections.push({ q: Model.getLocalized(b.data.prompt, lang, defLang), a: ans });
@@ -521,6 +524,10 @@
             }).filter(Boolean);
             if (chosen.length) choices.push({ heading: Model.getLocalized(b.data.question, lang, defLang), items: chosen });
           } else if (b.type === 'myth_fact' && ans) {
+            if (maker) {
+              var choice = root.Xped.i18n.statementChoices(b.data, lang, defLang).find(item => item.id === ans);
+              if (choice) choices.push({ heading: Model.getLocalized(b.data.statement, lang, defLang), items: [choice.label] });
+            }
             var expTxt = Model.getLocalized(b.data.explanation, lang, defLang);
             if (expTxt) insights.push(expTxt);
           }
@@ -542,11 +549,13 @@
         bSec.appendChild(bSentence);
         var bGrid = document.createElement('div');
         bGrid.className = 'el-summary-balance-grid';
+        if (isAcademyPage()) root.XpedBalance.sideLabels(bGrid, bal.colors);
         ['load', 'resource'].forEach(function (side) {
           if (!bal.sides[side].length) return;
           var column = document.createElement('div');
           column.className = 'el-summary-balance-col';
           var heading = document.createElement('strong');
+          if (isAcademyPage()) heading.dataset.side = side;
           heading.textContent = bal.titles[side];
           var names = document.createElement('ul');
           root.XpedBalance.byColour(bal.sides[side]).forEach(function (item) {

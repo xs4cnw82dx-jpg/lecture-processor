@@ -194,8 +194,34 @@
 
   var anchoredPanels = new Map();
   function positionAnchoredPanel(panel, anchor) {
-    if (!anchor.isConnected) { anchoredPanels.delete(panel); return; }
+    if (!anchor.isConnected) {
+      anchoredPanels.delete(panel);
+      if (academyBuild) clearLayoutStyles(panel);
+      return;
+    }
     var rect = anchor.getBoundingClientRect();
+    // Both kinds of choice in the editor can be wider than their field. Position the
+    // actual panel, including the minimum width of long lists, inside the viewport.
+    if (academyBuild && (panel.matches('.el-dd-menu') || panel.closest('.el-inspector, .el-items-dialog, #ac-step-dialog, #el-confirm-dialog'))) {
+      var edge = 12;
+      var gap = 7;
+      var right = document.documentElement.clientWidth - edge;
+      var bottom = global.innerHeight - edge;
+      setLayoutStyles(panel, { width: Math.min(Math.max(180, rect.width), right - edge) + 'px' });
+      var panelWidth = panel.offsetWidth;
+      var wanted = Math.min(320, panel.scrollHeight + panel.offsetHeight - panel.clientHeight);
+      var spaceBelow = bottom - rect.bottom - gap;
+      var spaceAbove = rect.top - edge - gap;
+      var flip = spaceBelow < wanted && spaceAbove > spaceBelow;
+      var panelHeight = Math.min(bottom - edge, Math.max(100, flip ? spaceAbove : spaceBelow), wanted);
+      var top = flip ? rect.top - panelHeight - gap : rect.bottom + gap;
+      setLayoutStyles(panel, {
+        left: Math.max(edge, Math.min(rect.left, right - panelWidth)) + 'px',
+        top: Math.max(edge, Math.min(top, bottom - panelHeight)) + 'px',
+        'max-height': panelHeight + 'px',
+      });
+      return;
+    }
     var width = Math.min(panel.classList.contains('app-date-panel') ? 304 : Math.max(panel.classList.contains('app-menu-panel') ? 228 : 180, rect.width), global.innerWidth - 24);
     setLayoutStyles(panel, { width: width + 'px', left: Math.max(12, Math.min(rect.left, global.innerWidth - width - 12)) + 'px' });
     var maximum = academyBuild && panel.classList.contains('app-select-menu') ? 320 : 360;
@@ -220,8 +246,8 @@
     if (typeof panel.hidePopover !== 'function' || !panel.matches(':popover-open') || panel._closeTimer) return;
     panel._closeTimer = global.setTimeout(function () {
       panel._closeTimer = null;
-      if (panel.isConnected && !anchoredPanels.has(panel)) {
-        panel.hidePopover();
+      if (!anchoredPanels.has(panel) && (panel.isConnected || academyBuild)) {
+        if (panel.isConnected) panel.hidePopover();
         clearLayoutStyles(panel);
       }
     }, 200);
@@ -229,7 +255,7 @@
   function repositionPanels() { anchoredPanels.forEach(function (anchor, panel) { positionAnchoredPanel(panel, anchor); }); }
   global.addEventListener('resize', repositionPanels);
   document.addEventListener('scroll', function (event) {
-    if (event.target && event.target.closest && event.target.closest('.app-select-menu, .app-date-panel')) return;
+    if (event.target && event.target.closest && event.target.closest('.app-select-menu, .app-date-panel, .el-dd-menu[popover]')) return;
     repositionPanels();
   }, true);
 
@@ -1623,6 +1649,8 @@
   };
   if (academyBuild) {
     ux.clearToasts = clearAcademyToasts;
+    ux.showAnchoredPanel = showAnchoredPanel;
+    ux.hideAnchoredPanel = hideAnchoredPanel;
     global.Xped.ux = ux;
   } else {
     global.LectureProcessorUx = ux;

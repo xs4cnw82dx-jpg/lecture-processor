@@ -87,6 +87,11 @@ class MemoryStore:
 
     stream = list
 
+    def version_page(self, expedition_id, *, before, limit, fields):
+        prefix = 'elearning_versions/' + expedition_id + '_'
+        paths = sorted((key for key in self.data if prefix < key < prefix + (before or '~')), reverse=True)
+        return [dict(_project(self.data[path], fields), _id=path.split('/')[1]) for path in paths[:limit]]
+
     def dashboard_sessions(self, expedition_id, start, end, fields, *, generation=None):
         return [{k: r[k] for k in fields if k in r}
                 for r in self.list('elearning_responses', 'expedition_id', expedition_id, limit=None)

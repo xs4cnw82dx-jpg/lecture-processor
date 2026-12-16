@@ -660,7 +660,7 @@ def preview_import(runtime):
         for step in module['steps']:
             if not isinstance(step, dict) or not isinstance(step.get('blocks'), list):
                 raise model.ElearningError('Each imported step must contain a list of blocks.', 400)
-    course = model.validate_authored_expedition(raw, unique_ids=True, step_estimates=current_app.config.get('XPED_ACADEMY'))
+    course = model.validate_authored_expedition(raw, unique_ids=True, academy=current_app.config.get('XPED_ACADEMY'))
     if model.media_ids(course):
         raise model.ElearningError('This JSON references uploaded files. Duplicate the original expedition to include its media, or remove these references before importing.', 400)
     return jsonify(title=course['title'], enabledLanguages=course['enabledLanguages'],
@@ -673,7 +673,7 @@ def create_expedition(runtime):
     raw = payload()
     if raw.get('modules') is not None or raw.get('startPage') is not None:
         academy = current_app.config.get('XPED_ACADEMY')
-        normalized = model.validate_authored_expedition(raw, unique_ids=academy, keep_title=academy, step_estimates=academy)
+        normalized = model.validate_authored_expedition(raw, unique_ids=academy, keep_title=academy, academy=academy)
     else:
         title = str(raw.get('title') or 'xPEDitie Pijn — Nieuw ontwerp')
         if len(title.strip()) > 200:
@@ -832,7 +832,7 @@ def save_expedition(runtime, expedition_id: str):
         body = payload()
         academy = current_app.config.get('XPED_ACADEMY')
         normalized = _once(validated, lambda: model.validate_authored_expedition(
-            body, current, unique_ids=academy, keep_title=academy, step_estimates=academy))
+            body, current, unique_ids=academy, keep_title=academy, academy=academy))
         edited_lang = model.normalize_lang(body.get('editedLanguage') or normalized['defaultLanguage'])
         _assert_lease(current, who, body)
         next_exp = deepcopy(current)
@@ -901,7 +901,7 @@ def duplicate_expedition(runtime, expedition_id: str):
     _require_author(runtime, user)
     db, exp, _, _, _ = access(runtime, expedition_id, required='edit')
     academy = current_app.config.get('XPED_ACADEMY')
-    copy_payload = model.normalize_expedition_payload(exp, step_estimates=academy)
+    copy_payload = model.normalize_expedition_payload(exp, academy=academy)
     if academy:
         model.require_unique_structure(copy_payload)
         options = request_json()
@@ -1050,10 +1050,10 @@ def export_course_content(runtime, expedition_id: str):
     raw = {**course, 'title': titles}
     academy = current_app.config.get('XPED_ACADEMY')
     try:
-        content = model.validate_authored_expedition(raw, step_estimates=academy)
+        content = model.validate_authored_expedition(raw, academy=academy)
         exceeds_limits = False
     except model.CourseSizeLimit:
-        content = model.normalize_stored_for_export(raw, step_estimates=academy)
+        content = model.normalize_stored_for_export(raw, academy=academy)
         exceeds_limits = True
     excluded_uploads = len(model.media_ids(content))
     for ref in model.media_refs(content):
@@ -1072,7 +1072,7 @@ def export_course_content(runtime, expedition_id: str):
         # An oversized author note or design brief was removed from this download.
         # Only flag the material if its portable fields still exceed an import limit.
         try:
-            model.validate_authored_expedition(content, step_estimates=academy)
+            model.validate_authored_expedition(content, academy=academy)
             exceeds_limits = False
         except model.CourseSizeLimit:
             pass
@@ -1845,6 +1845,8 @@ def _balance_answer(data, value):
             cleaned[factor['id']] = score
     entries = value.get('_custom')[:balance.MAX_OWN] if isinstance(value.get('_custom'), list) else []
     ids = _OwnIds(entries, lambda entry: entry['id'].strip()[:40] if isinstance(entry.get('id'), str) else '')
+    # Participants can add an item in a category used by an authored factor of this balance.
+    categories = tuple(factor['domain'] for factor in data.get('factors', []) if str(factor.get('domain')).startswith('cat_'))
     own = []
     for entry in entries:
         if not isinstance(entry, dict):
@@ -1854,7 +1856,7 @@ def _balance_answer(data, value):
         if not label or entry.get('category') not in balance.SIDES or type(score) is not int or not 1 <= score <= balance.MAX_SCORE:
             continue
         own.append({'id': ids(entry, len(own) + 1), 'label': label, 'category': entry['category'],
-                    'domain': balance.group_of(entry.get('domain')), 'score': score})
+                    'domain': balance.group_of(entry.get('domain'), categories), 'score': score})
     if own:
         cleaned['_custom'] = own
     return cleaned

@@ -336,7 +336,7 @@ test('an author switches the view, the canvas shows it, and the answers on a pho
 
     // The setting, with its help, in the balance's settings; the canvas shows the chips at once.
     await page.goto(academyOrigin + '/expedities/' + course.id + '/bewerken?module=' + course.modules[0].id + '&step=' + course.modules[0].steps[0].id);
-    await page.locator('.el-canvas-block-wrap').first().locator('.el-block-properties').click();
+    await page.locator('#el-insp-block').click();
     const settings = page.locator('#el-inspector-body');
     const view = settings.getByRole('group', { name: 'Weergave' });
     await expect(view).toHaveAccessibleDescription('Je kunt altijd wisselen: de antwoorden blijven bewaard.');

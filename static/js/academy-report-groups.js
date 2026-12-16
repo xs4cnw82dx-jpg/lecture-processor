@@ -418,13 +418,12 @@
   }
 
   function choiceRows(block, columns) {
-    var labelOf = function (key) {
-      var option = (block.data.options || []).find(function (item) { return item.id === key; });
-      return option ? loc(option.label) : block.type === 'myth_fact' ? Model.ui(i18n.language, key) : key;
-    };
-    var keys = block.type === 'myth_fact' ? ['fact', 'myth'] : (block.data.options || []).map(function (option) { return option.id; });
-    return keys.map(function (key) {
-      return [labelOf(key)].concat(columns.map(function (column) {
+    var choices = block.type === 'myth_fact'
+      ? i18n.statementChoices(block.data, i18n.language, data.expedition.defaultLanguage)
+      : block.data.options || [];
+    return choices.map(function (option) {
+      var key = option.id;
+      return [loc(option.label)].concat(columns.map(function (column) {
         var total = column.stats[block.id];
         return total && total.count ? { share: 100 * ((total.counts || {})[key] || 0) / total.count, count: (total.counts || {})[key] || 0 } : null;
       }));
@@ -433,7 +432,7 @@
   function questionRows(block, columns, question) {
     var each = function (read) { return columns.map(function (column) { return column.stats[block.id] && column.stats[block.id].count ? read(column.stats[block.id]) : null; }); };
     if (['mcq', 'image_choice', 'myth_fact'].includes(block.type)) return choiceRows(block, columns);
-    if (block.type === 'scale') return [[uiText('report.average')].concat(each(function (total) { return total.average === null || total.average === undefined ? null : i18n.number(total.average, { maximumFractionDigits: 1 }); }))];
+    if (block.type === 'scale') return [[uiText('report.average') + ' (' + Model.scaleRange(block.data) + ')'].concat(each(function (total) { return total.average === null || total.average === undefined ? null : i18n.number(total.average, { maximumFractionDigits: 1 }); }))];
     if (block.type === 'balance_scale') {
       var words = [['load', 'avgLoad'], ['resource', 'avgResource']];
       var rows = words.map(function (side) {

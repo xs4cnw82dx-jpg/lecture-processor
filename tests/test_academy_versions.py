@@ -1,4 +1,4 @@
-"""Version history: one kept version per edit day, what changed in it, and a copy of it."""
+"""Version history: one kept version per edited hour, what changed in it, and a copy of it."""
 import csv
 import io
 import json
@@ -37,7 +37,7 @@ def save(client, eid, change, headers=ADMIN):
     saved = client.put(f'{LIBRARY}/{eid}', headers=headers,
                        json={**course, 'lease_token': lease.json['lease_token'], 'base_revision': course['revision']})
     assert saved.status_code == 200, saved.json
-    # The server prunes and counts once the answer is sent, as a server closes a sent response.
+    # The server counts once the answer is sent, as a server closes a sent response.
     saved.close()
     client.post(f'{LIBRARY}/{eid}/lease', headers=headers, json={'action': 'release'})
     return saved.json
@@ -53,48 +53,57 @@ def kept(store, eid):
     return {row['day']: row for row in store.list('elearning_versions', 'expedition_id', eid, limit=None)}
 
 
+def all_versions(client, eid):
+    url = f'/api/academy/courses/{eid}/versions'
+    page = client.get(url, headers=ADMIN).json
+    entries = page['versions']
+    while page.get('before'):
+        page = client.get(url, headers=ADMIN, query_string={'before': page['before']}).json
+        entries.extend(page['versions'])
+    return entries
+
+
 def versions_api(client, eid, headers=ADMIN):
     return client.get(f'/api/academy/courses/{eid}/versions', headers=headers)
 
 
 @retried
-def test_the_first_save_of_a_new_edit_day_keeps_how_the_previous_day_ended(academy, monkeypatch):  # noqa: F811
+def test_hourly_saves_keep_the_last_edit_of_every_changed_hour_and_the_day_end(academy, monkeypatch):  # noqa: F811
     client, store = academy.client, academy.store
     at(monkeypatch, 2026, 12, 8, 10)
     eid = make_course(client)['id']
     save(client, eid, retitle('Ochtend'))
-    at(monkeypatch, 2026, 12, 8, 23, 30)
-    save(client, eid, retitle('Avond'))
-    # Until 02:00 the night still belongs to the evening before.
-    last_edit = at(monkeypatch, 2026, 12, 9, 1, 30)
-    save(client, eid, retitle('Nacht'))
+    morning = at(monkeypatch, 2026, 12, 8, 10, 52)
+    save(client, eid, retitle('Laatste ochtendversie'))
+    # Empty saves and the clock alone do not retire a version.
+    at(monkeypatch, 2026, 12, 8, 11)
+    save(client, eid, lambda _: None)
     assert kept(store, eid) == {}
-
+    evening = at(monkeypatch, 2026, 12, 8, 23, 30)
+    save(client, eid, retitle('Avond'))
+    assert [v['savedAt'] for v in all_versions(client, eid)] == [evening, morning]
+    night = at(monkeypatch, 2026, 12, 9, 1, 30)
+    save(client, eid, retitle('Nacht'))
     at(monkeypatch, 2026, 12, 9, 9)
-    save(client, eid, retitle('Volgende dag'))
-    first = kept(store, eid)
-    assert list(first) == ['2026-12-08']
-    assert first['2026-12-08']['savedAt'] == last_edit
-    assert versions.unpack(first['2026-12-08']['content'])['modules'][0]['steps'][1]['title']['nl'] == 'Nacht'
-    assert store.get('elearning_expeditions/' + eid)['_versionDay'] == '2026-12-08'
-
-    # Later saves that day keep nothing more, and nobody's course shows the bookkeeping.
-    at(monkeypatch, 2026, 12, 9, 16)
-    reply = save(client, eid, retitle('Middag'))
-    assert list(kept(store, eid)) == ['2026-12-08']
+    reply = save(client, eid, retitle('Volgende dag'))
     assert not {'_versionDay', '_editedAt'} & set(reply['expedition'])
-
-    # 10 December has no edits and gets no version; 11 December keeps the end of the 9th.
+    entries = all_versions(client, eid)
+    assert len(entries) == 4 and len({item['id'] for item in entries}) == 4
+    assert entries[0]['today'] is True and entries[0]['summary'] == {'changes': 1, 'steps': 1}
+    assert [entry['day'] for entry in entries[1:]] == ['2026-12-08'] * 3
+    assert [entry['savedAt'] for entry in entries[1:]] == [night, evening, morning]
+    assert [entry['first'] for entry in entries] == [False, False, False, True]
+    assert entries[1]['summary'] == {'changes': 1, 'steps': 1}
+    base = f'/api/academy/courses/{eid}/versions'
+    for entry, title in zip(entries[1:], ('Nacht', 'Avond', 'Laatste ochtendversie'), strict=True):
+        copied = client.post(base + '/' + entry['id'] + '/copy', headers=ADMIN, json={})
+        assert copied.json['expedition']['modules'][0]['steps'][1]['title']['nl'] == title
+    # The existing URL for the end of the day still resolves to its latest version.
+    assert client.get(base + '/2026-12-08', headers=ADMIN).json['version']['id'] == entries[1]['id']
+    assert client.get(base + '/' + entries[1]['id'], headers=ADMIN).json['previous']['id'] == entries[2]['id']
     at(monkeypatch, 2026, 12, 11, 8)
     save(client, eid, retitle('Donderdag'))
-    days = kept(store, eid)
-    assert list(sorted(days)) == ['2026-12-08', '2026-12-09']
-    assert versions.unpack(days['2026-12-09']['content'])['modules'][0]['steps'][1]['title']['nl'] == 'Middag'
-
-    listed = versions_api(client, eid).json['versions']
-    assert [(entry['id'], entry['first']) for entry in listed] == [('current', False), ('2026-12-09', False), ('2026-12-08', True)]
-    assert listed[0]['today'] is True and listed[0]['summary'] == {'changes': 1, 'steps': 1}
-    assert listed[1]['summary'] == {'changes': 1, 'steps': 1}
+    assert [entry['day'] for entry in all_versions(client, eid)] == ['2026-12-11', '2026-12-09', *(['2026-12-08'] * 3)]
 
 
 @retried
@@ -134,11 +143,26 @@ def test_the_two_oclock_boundary_holds_on_the_night_the_clocks_go_forward(academ
     eid = make_course(client)['id']
     at(monkeypatch, 2026, 3, 29, 1, 59)
     save(client, eid, retitle('Laat'))
-    assert kept(store, eid) == {}
+    assert len(kept(store, eid)) == 1
     # 03:00 summer time is one minute after 01:59 winter time, and a new edit day.
     at(monkeypatch, 2026, 3, 29, 3, 0)
     save(client, eid, retitle('Vroeg'))
-    assert list(kept(store, eid)) == ['2026-03-28']
+    assert [entry['day'] for entry in all_versions(client, eid)] == ['2026-03-29', '2026-03-28', '2026-03-28']
+
+
+def test_repeated_amsterdam_hour_has_two_distinct_versions(academy, monkeypatch):  # noqa: F811
+    client = academy.client
+    first = at(monkeypatch, 2026, 10, 25, 2, 30, fold=0)
+    eid = make_course(client)['id']
+    second = at(monkeypatch, 2026, 10, 25, 2, 30, fold=1)
+    save(client, eid, retitle('Wintertijd'))
+    at(monkeypatch, 2026, 10, 25, 3)
+    save(client, eid, retitle('Drie uur'))
+    current, later, earlier = all_versions(client, eid)
+    assert current['current'] and later['id'] != earlier['id']
+    assert (earlier['savedAt'], later['savedAt']) == (first, second)
+    assert academy_versions.copy_stamp(first, 'nl') == '25 okt. 2026, 02:30 CEST'
+    assert academy_versions.copy_stamp(second, 'nl') == '25 okt. 2026, 02:30 CET'
 
 
 def test_a_version_holds_compressed_course_content_and_nothing_private(academy, monkeypatch):  # noqa: F811
@@ -156,10 +180,10 @@ def test_a_version_holds_compressed_course_content_and_nothing_private(academy, 
     assert set(json.loads(text)) <= set(versions.CONTENT_FIELDS)
     for private in ('editor@example.test', 'studio-owner', '"share"', '"lease"', '"members"', course['share']['token']):
         assert private not in text
-    assert set(version) - {'_id'} == {'expedition_id', 'day', 'savedAt', 'keptAt', 'revision', 'title', 'content', 'summary'}
+    assert set(version) - {'_id'} == {'expedition_id', 'day', 'savedAt', 'keptAt', 'revision', 'title', 'content', 'summary', 'comparedTo'}
 
 
-def test_at_most_100_versions_are_kept(academy, monkeypatch):  # noqa: F811
+def test_all_legacy_days_and_hours_remain_browsable_over_more_than_100_versions(academy, monkeypatch):  # noqa: F811
     client, store = academy.client, academy.store
     at(monkeypatch, 2026, 12, 8, 10)
     eid = make_course(client)['id']
@@ -169,9 +193,23 @@ def test_at_most_100_versions_are_kept(academy, monkeypatch):  # noqa: F811
         store.put(f'elearning_versions/{eid}_{day}', {'expedition_id': eid, 'day': day, 'savedAt': 1, 'content': blob})
     at(monkeypatch, 2026, 12, 9, 10)
     save(client, eid, retitle('Nieuw'))
-    days = sorted(kept(store, eid))
-    assert len(days) == 100
-    assert days[0] == old_days[1] and days[-1] == '2026-12-08'
+    at(monkeypatch, 2026, 12, 9, 11)
+    save(client, eid, retitle('Later'))
+    at(monkeypatch, 2027, 1, 5, 15)
+    save(client, eid, retitle('Volgend jaar'))
+    page = versions_api(client, eid).json
+    assert len(page['versions']) < 100 and page['before']
+    entries = all_versions(client, eid)
+    assert len(entries) == len({v['id'] for v in entries}) == 104
+    assert [v['id'] for v in entries[-100:]] == old_days[::-1]
+    assert [v['day'] for v in entries[:4]] == ['2027-01-05', '2026-12-09', '2026-12-09', '2026-12-08']
+    assert [v['id'] for v in entries if v['first']] == old_days[:1]
+    assert entries[0]['week'] == '2027-W01'
+    assert entries[-1]['week'] == '2026-W01'
+    base = f'/api/academy/courses/{eid}/versions'
+    assert client.post(f'{base}/{old_days[0]}/copy', headers=ADMIN, json={}).status_code == 201
+    assert client.get(base, headers=ADMIN, query_string={'before': 'current'}).status_code == 404
+    assert client.get(base + '/' + page['before'], headers=ADMIN).json['previous']['id'] == entries[len(page['versions'])]['id']
 
 
 @retried
@@ -290,6 +328,7 @@ def test_translations_and_course_page_edits_keep_a_version_too(academy, monkeypa
     assert step['changes'] == [{'type': 'translation', 'language': 'de', 'count': 1}]
     current = client.get(f'/api/academy/courses/{eid}/versions/current', headers=ADMIN).json
     assert current['groups'][0]['changes'][0]['field'] == 'title'
+    assert versions_api(client, eid).json['currentDetail'] == current
     oldest = client.get(f'/api/academy/courses/{eid}/versions/2026-12-08', headers=ADMIN).json
     assert oldest['version']['first'] is True and oldest['groups'] == [] and oldest['outline'] == {'stations': 1, 'steps': 2}
 
@@ -357,7 +396,7 @@ def test_a_course_from_before_version_history_keeps_its_state_on_its_first_edit(
     assert version['savedAt'] == (shared_at if known_time else None)
     assert versions.unpack(version['content'])['modules'][0]['steps'][1]['title']['nl'] == 'Uitleg'
     listed = versions_api(client, eid).json['versions']
-    assert [entry['id'] for entry in listed] == ['current', day] and listed[1]['savedAt'] == version['savedAt']
+    assert listed[0]['id'] == 'current' and listed[1]['day'] == day and listed[1]['savedAt'] == version['savedAt']
     copied = client.post(f'/api/academy/courses/{eid}/versions/{day}/copy', headers=ADMIN, json={'interfaceLanguage': 'nl'})
     assert copied.json['expedition']['title'] == ('Pijn begrijpen (5 dec. 2026, 09:00)' if known_time else 'Pijn begrijpen (8 dec. 2026)')
 
@@ -433,8 +472,8 @@ def test_a_save_goes_through_when_its_version_is_too_large_or_counting_it_fails(
     at(monkeypatch, 2026, 12, 10, 10)
     save(client, eid, retitle('Toch bewaard'))
     assert list(kept(store, eid)) == ['2026-12-09'] and 'summary' not in kept(store, eid)['2026-12-09']
-    assert versions_api(client, eid).json['versions'][1] == {'id': '2026-12-09', 'day': '2026-12-09', 'first': True,
-                                                             'savedAt': kept(store, eid)['2026-12-09']['savedAt']}
+    entry = versions_api(client, eid).json['versions'][1]
+    assert entry['first'] and entry['day'] == '2026-12-09' and entry['savedAt'] == kept(store, eid)['2026-12-09']['savedAt']
 
 
 def test_the_list_still_shows_the_kept_days_when_comparing_with_now_fails(academy, monkeypatch):  # noqa: F811
@@ -445,7 +484,7 @@ def test_the_list_still_shows_the_kept_days_when_comparing_with_now_fails(academ
     save(client, eid, retitle('Nieuw'))
     monkeypatch.setattr(academy_versions, '_current_entry', lambda *_args: 1 / 0)
     listed = versions_api(client, eid)
-    assert listed.status_code == 200 and [entry['id'] for entry in listed.json['versions']] == ['2026-12-08']
+    assert listed.status_code == 200 and [entry['day'] for entry in listed.json['versions']] == ['2026-12-08']
 
 
 # The comparison ----------------------------------------------------------------------------------------
@@ -608,3 +647,132 @@ def test_copy_titles_name_the_day_and_time_in_the_interface_language():
     assert academy_versions.copy_title('Titel', moment, 'nl') == 'Titel (9 mrt. 2026, 07:05)'
     assert academy_versions.copy_title('Titel', moment, 'de') == 'Titel (9. März 2026, 07:05)'
     assert len(academy_versions.copy_title('x' * 200, moment, 'nl')) == 200
+
+
+@retried
+def test_only_the_owner_can_remove_one_confirmed_saved_version(academy, monkeypatch):  # noqa: F811
+    client, store = academy.client, academy.store
+    at(monkeypatch, 2026, 12, 9, 8)
+    eid = make_course(client)['id']
+    for email, role in (('editor@example.test', 'edit'), ('translator@example.test', 'translate')):
+        assert client.post(f'{LIBRARY}/{eid}/sharing', headers=ADMIN,
+                           json={'action': 'add_member', 'email': email, 'role': role}).status_code == 200
+    for hour, title in ((9, 'Eerst'), (10, 'Daarna'), (11, 'Nu')):
+        at(monkeypatch, 2026, 12, 9, hour)
+        save(client, eid, retitle(title))
+    current, newer, target, oldest = all_versions(client, eid)
+    before = deepcopy(store.data)
+    base = f'/api/academy/courses/{eid}/versions/'
+    url = base + target['id']
+    body = {'versionId': target['id']}
+    for headers in ({}, OUTSIDER, EDITOR, TRANSLATOR):
+        assert client.delete(url, headers=headers, json=body).status_code in (401, 403)
+    assert client.delete(base + 'current', headers=ADMIN, json={'versionId': 'current'}).status_code == 404
+    assert client.delete(base + target['day'], headers=ADMIN, json={'versionId': target['day']}).status_code == 404
+    for wrong in ({}, {'versionId': newer['id']}):
+        assert client.delete(url, headers=ADMIN, json=wrong).status_code == 409
+    assert before == store.data
+    assert client.delete(url, headers=ADMIN, json=body).status_code == 200
+    assert client.delete(url, headers=ADMIN, json=body).status_code == 404
+    assert client.get(url, headers=ADMIN).status_code == 404
+    assert client.post(url + '/copy', headers=ADMIN, json={}).status_code == 404
+    del before['elearning_versions/' + eid + '_' + target['id']]
+    assert before == store.data
+    remaining = all_versions(client, eid)
+    assert [entry['id'] for entry in remaining] == [v['id'] for v in (current, newer, oldest)]
+    assert 'summary' not in remaining[1]  # The old change count referred to the removed entry.
+    assert client.get(base + newer['id'], headers=ADMIN).json['previous']['id'] == oldest['id']
+    assert client.post(f'/api/academy/courses/{eid}/trash', headers=ADMIN, json={}).status_code == 200
+    assert client.delete(base + oldest['id'], headers=ADMIN, json={'versionId': oldest['id']}).status_code == 404
+    assert len(store.list('elearning_versions', 'expedition_id', eid, limit=None)) == 2
+
+
+def test_history_never_reads_or_removes_another_courses_row(academy, monkeypatch):  # noqa: F811
+    client, store = academy.client, academy.store
+    at(monkeypatch, 2026, 12, 10, 9)
+    eid, other = make_course(client)['id'], make_course(client)['id']
+    key = '2026-12-03'
+    path = f'elearning_versions/{eid}_{key}'
+    store.put(path, {'day': key, 'expedition_id': other, 'content': versions.pack({'title': 'Ander'})})
+    base = f'/api/academy/courses/{eid}/versions/'
+    assert all_versions(client, eid) == []
+    assert client.get(base + key, headers=ADMIN).status_code == 404
+    assert client.post(base + key + '/copy', headers=ADMIN, json={}).status_code == 404
+    assert client.delete(base + key, headers=ADMIN, json={'versionId': key}).status_code == 404
+    assert store.get(path)['expedition_id'] == other
+
+
+def test_review_only_does_not_close_an_edit_hour_or_move_its_time(academy, monkeypatch):  # noqa: F811
+    client, store = academy.client, academy.store
+    edited = at(monkeypatch, 2026, 12, 9, 8)
+    eid = make_course(client)['id']
+    url = f'{LIBRARY}/{eid}/translations'
+    key = 'mod.mod_a.stp.s2.title'
+    assert client.post(url, headers=ADMIN, json={
+        'targetLanguage': 'de', 'textUpdates': {key: 'Erklärung'}}).status_code == 200
+    at(monkeypatch, 2026, 12, 9, 11)
+    review = client.post(url, headers=ADMIN, json={
+        'targetLanguage': 'de', 'textUpdates': {key: 'Erklärung'}, 'reviewUpdates': {key: True},
+        'originals': {'text': {key: {'source': 'Uitleg', 'target': 'Erklärung', 'needsReview': False}}},
+    })
+    assert review.status_code == 200
+    assert review.json['expedition']['modules'][0]['steps'][1]['title']['_review']['de']
+    assert all_versions(client, eid) == []
+    assert store.get(course_path(eid))['_editedAt'] == edited
+    at(monkeypatch, 2026, 12, 9, 13)
+    save(client, eid, retitle('Inleiding'))
+    assert all_versions(client, eid)[1]['savedAt'] == edited
+
+
+def test_a_page_never_splits_a_day_or_compares_against_a_removed_version(academy, monkeypatch):  # noqa: F811
+    client, store = academy.client, academy.store
+    at(monkeypatch, 2026, 12, 15, 11)
+    eid = make_course(client)['id']
+    content = versions.content(store.get(course_path(eid)))
+    blob = versions.pack(content)
+    for date in (8, 9, 10):
+        for hour in range(3, 22):
+            stamp = datetime(2026, 12, date, hour, 1, tzinfo=ZONE).timestamp()
+            store.put(f'elearning_versions/{eid}_{versions.hour_key(stamp)}',
+                      {'day': versions.edit_day(stamp), 'savedAt': stamp, 'expedition_id': eid, 'content': blob})
+    first = versions_api(client, eid).json
+    assert len(first['versions']) == 38
+    assert all(entry['day'] != '2026-12-08' and not entry['first'] for entry in first['versions'])
+    base = f'/api/academy/courses/{eid}/versions'
+    cursor = first['before']
+    assert client.delete(base + '/' + cursor, headers=ADMIN, json={'versionId': cursor}).status_code == 200
+    older = client.get(base, headers=ADMIN, query_string={'before': cursor}).json
+    assert not older['before'] and len(older['versions']) == 19 and older['versions'][-1]['first']
+    assert client.get(base + '/' + first['versions'][-2]['id'], headers=ADMIN).json['previous']['id'] == older['versions'][0]['id']
+
+
+def test_legacy_day_versions_can_be_deleted_without_a_bulk_operation(academy, monkeypatch):  # noqa: F811
+    client, store = academy.client, academy.store
+    at(monkeypatch, 2026, 12, 15, 10)
+    eid = make_course(client)['id']
+    blob = versions.pack(versions.content(store.get(course_path(eid))))
+    dates = ('2025-12-29', '2026-01-03')
+    for day in dates:
+        store.put(f'elearning_versions/{eid}_{day}', {'day': day, 'savedAt': None, 'expedition_id': eid, 'content': blob})
+    versions_url = f'/api/academy/courses/{eid}/versions'
+    entries = all_versions(client, eid)
+    assert all(entry['week'] == '2026-W01' for entry in entries)
+    for day in dates:
+        removed = client.delete(versions_url + '/' + day, headers=ADMIN, json={'versionId': day})
+        assert removed.status_code == 200
+        assert day not in [v['id'] for v in all_versions(client, eid)]
+    assert all_versions(client, eid) == [] and store.get(course_path(eid)) is not None
+
+
+def test_slight_clock_skew_cannot_replace_the_previous_hours_snapshot(academy, monkeypatch):  # noqa: F811
+    client, store = academy.client, academy.store
+    at(monkeypatch, 2026, 12, 9, 8, 59)
+    eid = make_course(client)['id']
+    at(monkeypatch, 2026, 12, 9, 9)
+    save(client, eid, retitle('Eerste tekst'))
+    [first] = store.list('elearning_versions', 'expedition_id', eid)
+    at(monkeypatch, 2026, 12, 9, 8, 59)
+    save(client, eid, retitle('Volgende tekst'))
+    at(monkeypatch, 2026, 12, 9, 9, 1)
+    save(client, eid, retitle('Laatste tekst'))
+    assert store.list('elearning_versions', 'expedition_id', eid) == [first]

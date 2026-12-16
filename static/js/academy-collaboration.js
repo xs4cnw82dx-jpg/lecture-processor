@@ -770,7 +770,7 @@
     card.append(table);
     list.append(card);
   }
-  // Version history: the kept days in a list, what changed on the chosen day beside it.
+  // A day opens on its last edit. Earlier hours are selectable within that day.
   const historyEndpoint = '/api/academy/courses/' + encodeURIComponent(courseId) + '/versions';
   const SVG = 'http://www.w3.org/2000/svg';
   const CHANGE_ICONS = {
@@ -782,6 +782,7 @@
     translation: 'M3 5h12M9 3v2m4 0c-1.3 5.5-4.3 9-9 11m2-8c1 3.1 3.3 5.8 6.3 7.8M14 21l3.5-9 3.5 9m-6-3h5',
   };
   let history = null, historyLoading = null, historyShown = '', historyAsked = 0, historyNames = null;
+  let historyBefore = null;
   const historyCache = new Map();
 
   function capital(text) { return text ? text.charAt(0).toLocaleUpperCase(window.Xped.i18n.locale) + text.slice(1) : text; }
@@ -794,7 +795,14 @@
   // Times are those of the day boundary and of a copy's title: Amsterdam time.
   const AMSTERDAM = 'Europe/Amsterdam';
   const isoParts = new Intl.DateTimeFormat('en', { timeZone: AMSTERDAM, year: 'numeric', month: '2-digit', day: '2-digit' });
-  function clock(seconds) { return formatDate(seconds * 1000, { hour: '2-digit', minute: '2-digit', timeZone: AMSTERDAM }); }
+  const wallTime = new Intl.DateTimeFormat('en', { timeZone: AMSTERDAM, hour: '2-digit', minute: '2-digit' });
+  function clock(seconds) {
+    // At the end of summer time two saved hours can show the same clock reading.
+    const ms = seconds * 1000, time = wallTime.format(ms);
+    const repeated = time === wallTime.format(ms - 3600000) || time === wallTime.format(ms + 3600000);
+    return formatDate(ms, { hour: '2-digit', minute: '2-digit', timeZone: AMSTERDAM,
+      ...(repeated ? { timeZoneName: 'shortOffset' } : {}) });
+  }
   // The calendar date of a moment in Amsterdam, as YYYY-MM-DD.
   function savedOn(seconds) {
     const parts = Object.fromEntries(isoParts.formatToParts(seconds * 1000).map(part => [part.type, part.value]));
@@ -814,13 +822,14 @@
     if (entry.current) return entry.today ? uiText('workspace.history.today') : uiText('workspace.history.currentVersion');
     return capital(dayText(entry.day));
   }
-  function versionMeta(entry) {
+  function versionMeta(entry, count) {
     const parts = [];
     if (knownTime(entry)) {
       const ownDay = savedOn(entry.savedAt) === entry.day && !(entry.current && !entry.today);
       parts.push(ownDay ? clock(entry.savedAt) : shortStamp(entry.savedAt));
     }
-    if (entry.first) parts.push(uiText('workspace.history.oldest'));
+    if (count > 1) parts.push(uiText('workspace.history.count', { count }));
+    else if (entry.first) parts.push(uiText('workspace.history.oldest'));
     else if (entry.summary) parts.push(uiText('workspace.history.changes', { count: entry.summary.changes }));
     return parts.join(' · ');
   }
@@ -1066,21 +1075,46 @@
     }
     return section;
   }
+  function historyHours(entry, hours) {
+    const group = node('div', null, 'xc-history-hours');
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', uiText('workspace.history.hours', { day: dayText(entry.day) }));
+    for (const [index, item] of hours.entries()) {
+      const time = knownTime(item) ? (savedOn(item.savedAt) === item.day ? clock(item.savedAt) : shortStamp(item.savedAt)) : dayText(item.day);
+      const label = item.current ? uiText('workspace.history.currentVersion') : uiText('workspace.history.dayEnd');
+      const button = action(index ? time : label + ' · ' + time, () => showVersion(item.id, { hour: true }), 'xc-history-hour');
+      button.setAttribute('aria-pressed', String(entry.id === item.id));
+      group.append(button);
+    }
+    return group;
+  }
   function versionDetail(entry, data) {
+    const hours = history.filter(item => item.day === entry.day);
     const head = node('header', null, 'xc-history-head');
     const titles = node('div', null, 'xc-history-titles');
-    titles.append(node('h3', entry.current ? versionTitle(entry) : capital(dayText(entry.day, { year: true }))));
+    const heading = capital(dayText(entry.day, { year: true }));
+    titles.append(node('h3', entry.current ? versionTitle(entry) + (entry.today ? '' : ' · ' + heading) : heading));
     const saved = data.version.savedAt, meta = [];
     if (knownTime(data.version)) {
       meta.push(savedOn(saved) === entry.day ? uiText('workspace.history.lastEdit', { time: clock(saved) })
         : uiText('workspace.history.lastEditOn', { date: shortDay(saved), time: clock(saved) }));
     }
-    if (data.previous) meta.push(uiText('workspace.history.comparedWith', { date: dayText(data.previous.day) }));
+    if (data.previous) {
+      const previous = data.previous;
+      const stamp = previous.day.slice(0, 4) === entry.day.slice(0, 4) ? shortStamp : longStamp;
+      const date = knownTime(previous) ? stamp(previous.savedAt) : dayText(previous.day, { year: true });
+      meta.push(uiText('workspace.history.comparedWith', { date }));
+    }
     if (meta.length) titles.append(node('p', meta.join(' · '), 'xc-history-when'));
     head.append(titles);
+    if (hours.length > 1) head.append(historyHours(entry, hours));
     if (!entry.current) {
-      const copy = action(uiText('workspace.history.copy'), () => copyDialog(entry), 'btn');
-      head.append(copy);
+      const actions = node('div', null, 'xc-history-actions');
+      if (workspace.canCreate) actions.append(action(uiText('workspace.history.copy'), () => copyDialog(entry)));
+      if (workspace.course.role === 'owner') {
+        actions.append(action(uiText('workspace.history.delete'), () => deleteVersionDialog(entry), 'btn xc-history-delete'));
+      }
+      if (actions.childElementCount) head.append(actions);
     }
     const parts = [head];
     if (data.version.first) {
@@ -1117,9 +1151,42 @@
         if (historyShown === entry.id) panel?.querySelector('.xc-history-head')?.after(done);
       });
   }
-  function selectHistoryTab(id) {
+  function deleteVersionDialog(entry) {
+    const date = knownTime(entry) ? longStamp(entry.savedAt) : dayText(entry.day, { year: true });
+    const text = node('p', uiText('workspace.history.deleteHelp', { date }), 'xc-dialog-hint');
+    dialog(uiText('workspace.history.deleteTitle'), [text], uiText('workspace.history.delete'), async () => {
+      const version = epoch;
+      await api(historyEndpoint + '/' + encodeURIComponent(entry.id), { versionId: entry.id }, version, 'DELETE');
+      if (!isCurrent(version)) return;
+      ++historyAsked;
+      const index = history.findIndex(item => item.id === entry.id);
+      historyCache.clear();
+      if (index >= 0) history.splice(index, 1);
+      const next = history.find(item => item.day === entry.day) || history[index] || history[index - 1];
+      historyShown = next?.id || '';
+      if (index <= 1) {
+        // The comparison with the current course may have changed, or the history may now be empty.
+        history = null;
+        await loadHistory();
+      } else {
+        const newer = history[index - 1];
+        delete newer.summary;
+        newer.first = index === history.length && !historyBefore;
+        showHistory();
+      }
+      if (!isCurrent(version)) return;
+      notice(uiText('workspace.history.deleted'));
+      $('dialog').addEventListener('close', () => {
+        const host = $('history');
+        const target = host?.querySelector('[aria-pressed=true]') || $('history-panel') || host;
+        target?.focus({ preventScroll: true });
+      }, { once: true });
+    }, { danger: true });
+  }
+  function selectHistoryTab() {
+    const day = history.find(item => item.id === historyShown)?.day;
     for (const tab of $('history').querySelectorAll('[role=tab]')) {
-      const chosen = tab.dataset.version === id;
+      const chosen = tab.dataset.day === day;
       tab.setAttribute('aria-selected', String(chosen));
       tab.tabIndex = chosen ? 0 : -1;
     }
@@ -1128,13 +1195,18 @@
     const entry = history.find(item => item.id === id);
     if (!entry) return;
     historyShown = id;
-    selectHistoryTab(id);
+    selectHistoryTab();
     const asked = ++historyAsked, version = epoch, panel = $('history-panel');
-    panel.setAttribute('aria-labelledby', 'xc-day-' + id);
+    panel.setAttribute('aria-labelledby', 'xc-day-' + entry.day);
     let data = historyCache.get(id);
     if (!data) {
       panel.setAttribute('aria-busy', 'true');
-      panel.replaceChildren(node('p', uiText('workspace.loading'), 'xc-state-loading'));
+      if (options.hour) {
+        // Keep the time buttons in place while the comparison loads. No action may target the prior hour.
+        panel.querySelector('.xc-history-actions')?.setAttribute('inert', '');
+      } else {
+        panel.replaceChildren(node('p', uiText('workspace.loading'), 'xc-state-loading'));
+      }
       try {
         data = await api(historyEndpoint + '/' + encodeURIComponent(id), undefined, version);
       } catch (error) {
@@ -1144,12 +1216,14 @@
         return;
       }
       if (asked !== historyAsked || !isCurrent(version)) return;
+      if (historyCache.size >= 12) historyCache.delete(historyCache.keys().next().value);
       historyCache.set(id, data);
     }
     panel.replaceChildren(...versionDetail(entry, data));
     panel.setAttribute('aria-busy', 'false');
     // In one column the changes stand below the list: bring them into view.
-    if (!options.initial && window.matchMedia('(max-width: 900px)').matches) {
+    if (options.hour) panel.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
+    else if (!options.initial && window.matchMedia('(max-width: 900px)').matches) {
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       panel.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
     }
@@ -1165,39 +1239,83 @@
     for (const tab of tabs) tab.tabIndex = tab === target ? 0 : -1;
     target.focus();
   }
-  function showHistory() {
-    const host = $('history');
-    if (!history.length) {
-      host.replaceChildren(emptyState(uiText('workspace.history.emptyTitle'), uiText('workspace.history.emptyText')));
-      return;
-    }
-    const list = node('div', null, 'xc-history-days');
+  function historyDays() {
+    const rail = node('div', null, 'xc-history-days');
+    const list = node('div');
     list.setAttribute('role', 'tablist');
     list.setAttribute('aria-orientation', 'vertical');
     list.setAttribute('aria-label', uiText('workspace.history.days'));
+    const days = new Map();
     for (const entry of history) {
+      if (!days.has(entry.day)) days.set(entry.day, []);
+      days.get(entry.day).push(entry);
+    }
+    let previousWeek;
+    for (const hours of days.values()) {
+      const entry = hours[0];
+      if (!entry.today && entry.week !== previousWeek) {
+        const [year, week] = entry.week.split('-W');
+        const label = node('div', uiText('workspace.history.week', { week: Number(week), year }), 'xc-history-week');
+        label.id = 'xc-week-' + entry.week;
+        label.setAttribute('role', 'presentation');
+        list.append(label);
+        previousWeek = entry.week;
+      }
       const tab = node('button', null, 'xc-history-day');
       tab.type = 'button';
-      tab.id = 'xc-day-' + entry.id;
-      tab.dataset.version = entry.id;
+      tab.id = 'xc-day-' + entry.day;
+      tab.dataset.day = entry.day;
       tab.setAttribute('role', 'tab');
       tab.setAttribute('aria-controls', 'xc-history-panel');
-      if (entry.current) tab.dataset.current = 'true';
-      tab.append(node('span', versionTitle(entry), 'xc-history-date'), node('span', versionMeta(entry), 'xc-history-meta'));
+      if (!entry.today) tab.setAttribute('aria-describedby', 'xc-week-' + entry.week);
+      tab.append(node('span', versionTitle(entry), 'xc-history-date'), node('span', versionMeta(entry, hours.length), 'xc-history-meta'));
       tab.addEventListener('click', () => showVersion(entry.id));
       list.append(tab);
     }
     list.addEventListener('keydown', moveBetweenDays);
-    // Leaving the list, Tab returns to the day that is shown.
     list.addEventListener('focusout', event => {
-      if (!list.contains(event.relatedTarget)) selectHistoryTab(historyShown);
+      if (!list.contains(event.relatedTarget) && history) selectHistoryTab();
     });
+    rail.append(list);
+    if (historyBefore) rail.append(action(uiText('workspace.history.older'), loadEarlier, 'btn xc-history-older'));
+    return rail;
+  }
+  async function loadEarlier(event) {
+    const button = event.currentTarget, version = epoch, previous = history;
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    try {
+      const result = await api(historyEndpoint + '?before=' + encodeURIComponent(historyBefore), undefined, version);
+      if (!isCurrent(version) || history !== previous || !button.isConnected) return;
+      history.push(...result.versions);
+      historyBefore = result.before;
+      const old = button.closest('.xc-history-days');
+      const rail = historyDays();
+      old.replaceWith(rail);
+      selectHistoryTab();
+      const next = result.versions[0];
+      const focus = next ? $('day-' + next.day) : rail.querySelector('[aria-selected=true]');
+      focus?.focus();
+    } catch (error) {
+      if (isCurrent(version)) notice(error.message, null, 'error');
+    } finally {
+      button.disabled = false;
+      button.removeAttribute('aria-busy');
+    }
+  }
+  function showHistory() {
+    const host = $('history');
+    host.tabIndex = -1;
+    if (!history.length) {
+      host.replaceChildren(emptyState(uiText('workspace.history.emptyTitle'), uiText('workspace.history.emptyText')));
+      return;
+    }
     const panel = node('section', null, 'xc-history-detail');
     panel.id = 'xc-history-panel';
     panel.setAttribute('role', 'tabpanel');
     panel.tabIndex = 0;
     const layout = node('div', null, 'xc-history-layout');
-    layout.append(list, panel);
+    layout.append(historyDays(), panel);
     host.replaceChildren(layout);
     void showVersion(history.some(entry => entry.id === historyShown) ? historyShown : history[0].id, { initial: true });
   }
@@ -1207,13 +1325,16 @@
     const version = epoch, host = $('history');
     if (!history) host.replaceChildren(node('p', uiText('workspace.loading'), 'xc-state-loading'));
     host.setAttribute('aria-busy', 'true');
+    host.inert = true;
     historyLoading = (async () => {
       try {
         const result = await api(historyEndpoint, undefined, version);
         if (!isCurrent(version)) return;
         history = Array.isArray(result.versions) ? result.versions : [];
-        // Kept days do not change; the comparison with now does.
-        historyCache.delete('current');
+        historyBefore = result.before;
+        // A removed version changes the comparison for its neighbour.
+        historyCache.clear();
+        if (result.currentDetail) historyCache.set('current', result.currentDetail);
         showHistory();
       } catch (error) {
         if (!isCurrent(version)) return;
@@ -1223,6 +1344,7 @@
       } finally {
         if (isCurrent(version)) {
           historyLoading = null;
+          host.inert = false;
           host.setAttribute('aria-busy', 'false');
         }
       }
@@ -2091,7 +2213,7 @@
     if (coverURL) { URL.revokeObjectURL(coverURL); coverURL = ''; }
     window.Xped.ux.clearToasts('collaboration');
     identity = user; task = workspace = sharing = loading = liveStatus = null;
-    history = historyLoading = null; historyShown = ''; historyCache.clear();
+    history = historyLoading = historyBefore = null; historyShown = ''; historyCache.clear();
     clearTimeout(liveTimer); liveAsking = false; liveKey = '';
     content.replaceChildren();
     doc.dispatchEvent(new CustomEvent('academy:course-title',{detail:''}));

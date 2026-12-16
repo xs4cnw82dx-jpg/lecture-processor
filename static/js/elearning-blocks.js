@@ -267,7 +267,8 @@
         box.appendChild(row);
       });
     } else if (block.type === 'scale') {
-      box.appendChild(el('p', 'xped-caption', uiText('Average: ') + (agg.average !== null ? agg.average : '—')));
+      var range = learnerControls() ? ' (' + Model.scaleRange(block.data) + ')' : '';
+      box.appendChild(el('p', 'xped-caption', uiText('Average: ') + (agg.average !== null ? agg.average : '—') + range));
     } else if (block.type === 'wordcloud' && Array.isArray(agg.words)) {
       var tags = el('div', 'xped-word-tags');
       agg.words.slice(0, 20).forEach(function (entry) {
@@ -1282,6 +1283,7 @@
       var inlineArt = renderSafeInlineSvg(art.svgMarkup, altText);
       if (inlineArt) {
         cvStage.appendChild(inlineArt);
+        if (editable && ctx.editDrawing) ctx.editDrawing(cvStage, inlineArt);
         // The upright version takes over on a phone. Only the visible one is announced.
         var uprightArt = !editable && art.svgMarkupMobile && renderSafeInlineSvg(art.svgMarkupMobile, altText);
         if (uprightArt) {
@@ -1300,6 +1302,8 @@
         illustration.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(art.svgMarkup);
         cvStage.appendChild(illustration);
       }
+    } else if (editable && ctx.editDrawing) {
+      ctx.editDrawing(cvStage);
     } else {
       cvStage.classList.add('is-blueprint');
       var bpTop = el('div', 'xped-bp-head');
@@ -1620,6 +1624,10 @@
       onAnswer = scope.onAnswer, onEdit = scope.onEdit, labelControl = scope.labelControl, data = scope.data,
       field = scope.field, styledField = scope.styledField, notifyFocus = scope.notifyFocus, wrap = scope.wrap;
     // ZERO redundant "FABEL / FEIT" eyebrow above the statement!
+    var choices = learnerControls()
+      ? root.Xped.i18n.statementChoices(data, lang, defLang)
+      : ['myth', 'fact'].map(function (id) { return { id: id, label: Model.ui(lang, id) }; });
+    function answerLabel(id) { return choices.find(item => item.id === id)?.label || ''; }
     var stEl = styledField('statement', 'h3', 'xped-question-text', Model.getLocalized(data.statement, lang, defLang));
     field(stEl, data.statement);
     makeEditable(stEl, uiText('Click to write a common pain belief statement…'), editable, function (v) { onEdit(block, 'statement', v); }, notifyFocus);
@@ -1634,7 +1642,7 @@
     function applyMythClasses(choice) {
       var rightVal = data.correctAnswer || 'myth';
       Array.prototype.forEach.call(row.children, function (c, i) {
-        var v = i === 0 ? 'myth' : 'fact';
+        var v = choices[i].id;
         var cls = 'xped-option-btn xped-myth-btn';
         var icoSlot = c.querySelector('.xped-myth-status-ico');
         if (icoSlot) icoSlot.textContent = '';
@@ -1662,7 +1670,7 @@
       var box = el('div', 'xped-feedback-box ' + (isRight ? 'is-correct' : 'is-gentle'));
       var leadText = isRight ? Model.ui(lang, 'rightLead') : Model.ui(lang, 'wrongMythLead');
       box.appendChild(el('strong', 'xped-feedback-lead', leadText));
-      var ansLabel = rightVal === 'fact' ? Model.ui(lang, 'fact') : Model.ui(lang, 'myth');
+      var ansLabel = answerLabel(rightVal);
       var expText = Model.getLocalized(data.explanation, lang, defLang) || '';
       var p = el('p', 'xped-feedback-text');
       if (expText && expText.toLowerCase().indexOf(ansLabel.toLowerCase()) !== 0) {
@@ -1679,24 +1687,25 @@
         p.appendChild(a);
       }
       box.appendChild(p);
-      box.appendChild(el('p', 'xped-caption', Model.ui(lang, 'yourAnswer') + ': ' + Model.ui(lang, choice)));
+      box.appendChild(el('p', 'xped-caption', Model.ui(lang, 'yourAnswer') + ': ' + answerLabel(choice)));
       fb.appendChild(box);
     }
 
     // UX-105: Neutral before answering — zero pre-answer X/Check cues!
     var learner = learnerControls() && !editable;
-    ['myth', 'fact'].forEach(function (val) {
+    choices.forEach(function (option) {
+      var val = option.id;
       var btn = el('button', 'xped-option-btn xped-myth-btn');
       btn.type = 'button';
       btn.setAttribute('aria-pressed', picked === val ? 'true' : 'false');
       // A learner sees two rows like any other choice, with the mark at the end.
       if (learner) {
-        btn.append(el('span', 'xped-option-label', Model.ui(lang, val)), choiceMark(false));
+        btn.append(el('span', 'xped-option-label', option.label), choiceMark(false));
       } else {
         var icoSlot = el('span', 'xped-myth-status-ico');
         icoSlot.setAttribute('aria-hidden', 'true');
         btn.appendChild(icoSlot);
-        btn.appendChild(el('span', '', Model.ui(lang, val)));
+        btn.appendChild(el('span', '', option.label));
       }
       if (interactive) {
         btn.addEventListener('click', function () {
@@ -2316,8 +2325,6 @@
     }
     var balanceLoc = function (value) { return Model.getLocalized(value, lang, defLang); };
     var Balance = window.XpedBalance;
-    // The colour dot on a tile in the editor moves the item to the next group.
-    var balanceGroups = Balance.GROUPS;
     var tipWrap = el('div', 'xped-balance-tip-wrap');
     function drawTip(value) {
       var sides = Balance.sidesOf(data, value, balanceLoc);
@@ -2342,6 +2349,12 @@
         field(label, factor.label);
         makeEditable(label, uiText('Factor name'), true, function (v) { onEdit(block, 'factorLabel:' + factor.id, v); });
         slideText(label, 'factorLabel:' + factor.id, uiText('Factor ') + (data.factors.indexOf(factor) + 1));
+        if (scope.ctx.balanceEditor) {
+          chip.dataset.factorId = factor.id;
+          return;
+        }
+        // Lecture Processor retains its own colour shortcut.
+        var balanceGroups = Balance.GROUPS;
         mark.addEventListener('click', function (event) {
           event.stopPropagation();
           onEdit(block, 'factorDomain:' + factor.id, balanceGroups[(balanceGroups.indexOf(Balance.groupOf(factor.domain)) + 1) % balanceGroups.length]);
@@ -2353,6 +2366,7 @@
       field(balance.headings[side], data[key]);
       makeEditable(balance.headings[side], uiText('Column title'), editable, function (v) { onEdit(block, key, v); });
     });
+    if (editable && scope.ctx.balanceEditor) scope.ctx.balanceEditor(balance, block);
     wrap.append(balance, tipWrap);
     drawTip(answers[block.id]);
     return wrap;
@@ -2846,7 +2860,10 @@
         var attr = node.attributes[i];
         var name = attr.name;
         var val = attr.value;
-        if (!allowed[name]) continue;
+        if (name === 'dx' || name === 'dy') {
+          if (!learnerControls() || (tag !== 'text' && tag !== 'tspan')
+              || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:em|px|%)?$/.test(val)) continue;
+        } else if (!allowed[name]) continue;
         if (name === 'font-family' && !SAFE_SVG_FONT_RE.test(val)) continue;
         if ((name === 'fill' || name === 'stroke' || name === 'clip-path' || name === 'mask')
             && (val.indexOf('(') !== -1 || val.indexOf(')') !== -1)

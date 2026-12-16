@@ -361,6 +361,7 @@
     if (data.slides) {
       slides = data.slides;
       expedition = data.expedition || expedition;
+      window.XpedBalance.setCategories(expedition.theme?.categories);
       courseVersion = data.courseVersion || '';
       nowKey = nextKey = '';
     }
@@ -399,6 +400,7 @@
     resetMeeting();
     slides = data.slides || [];
     expedition = data.expedition || {};
+    window.XpedBalance.setCategories(expedition.theme?.categories);
     courseVersion = data.courseVersion || '';
     session = data.session;
     live = {};

@@ -11,8 +11,7 @@
   var TOP = 342;
   var BOTTOM = 1236;
   var INK = '#1e3342', NAVY = '#062940', LINE = '#e5e1d8';
-  // The ground of a picture card, and the sand under the balance on paper (--xs-paper-sand in xped-theme.css).
-  var CARD_GROUND = '#faf8f4', PAPER_SAND = '#f4f0e8';
+  var CARD_GROUND = '#faf8f4';
   var HANDLE = '@xpeditie.pijn';
   // The drawing of a card or the paper page when the start page has none of its own.
   var DRAWING = '/static/images/xped/xped-jan.png';
@@ -154,7 +153,7 @@
     function key(heading, value) { return JSON.stringify([content.lang, date, content.title, heading, value]); }
     return {
       points: key(titleOf(content, 'points'), [content.points, content.picture]),
-      balance: key(titleOf(content, 'balance'), content.balances),
+      balance: key(titleOf(content, 'balance'), [content.balances, root.XpedBalance?.categories?.()]),
       plan: key([titleOf(content, 'plan'), titleOf(content, 'plans')], content.plan),
       help: key(titleOf(content, 'help'), [content.help, content.note]),
       answers: key(titleOf(content, 'answers'), content.answers),
@@ -334,11 +333,26 @@
       var rest = { load: Balance.byColour(sides.load), resource: Balance.byColour(sides.resource) };
       var column = (ROOM - 40) / 2;
       var continued = {};
-      var lineHeight = 42, header = 56, lastBaseline = BOTTOM + 8;
+      // Centre the labels above their lists. Wrap longer titles within their own column on every card.
+      var lineHeight = 42, lastBaseline = BOTTOM + 8;
+      var tint = Balance.sideColours(balance.colors);
+      var firstCard = page(title('balance'), 'balance');
+      var heads = ['load', 'resource'].map(function (side) {
+        var size = 36, lines;
+        do {
+          ctx.font = plain(size);
+          lines = wrap(ctx, titles[side], column - 40);
+          if (lines.length <= 2 || size <= 24) break;
+          size -= 2;
+        } while (size > 0);
+        var width = Math.max.apply(null, lines.map(function (line) { return ctx.measureText(line).width; }));
+        return { side: side, lines: lines, size: size, width: width + 40, height: lines.length * (size + 6) + 10 };
+      });
+      var header = Math.max(heads[0].height, heads[1].height) + 4;
       var capacity = Math.floor((lastBaseline - TOP - header) / lineHeight);
       var start = true;
       while (start || rest.load.length || rest.resource.length) {
-        var current = page(title('balance'), 'balance');
+        var current = start ? firstCard : page(title('balance'), 'balance');
         var y = TOP;
         if (start && drawing) {
           var high = 326;
@@ -348,13 +362,17 @@
           y += high + 12;
         }
         start = false;
-        ['load', 'resource'].forEach(function (side, index) {
+        heads.forEach(function (head, index) {
+          var side = head.side;
           var x = LEFT + index * (column + 40);
           var at = y + header;
           var labels = [];
-          ctx.font = bold(38);
-          ctx.fillStyle = readable(Balance.sideColours(balance.colors)[side + 'Text'], CARD_GROUND);
-          ctx.fillText(titles[side], x, y + 40);
+          panel(ctx, x + (column - head.width) / 2, y, head.width, head.height, readable(tint[side + 'Text']));
+          ctx.font = plain(head.size);
+          ctx.fillStyle = '#ffffff';
+          ctx.textAlign = 'center';
+          head.lines.forEach(function (line, row) { ctx.fillText(line, x + column / 2, y + 5 + (row + .78) * (head.size + 6)); });
+          ctx.textAlign = 'left';
           ctx.font = plain(34);
           while (rest[side].length) {
             var item = rest[side][0];
@@ -522,16 +540,14 @@
   };
   var SVG = 'http://www.w3.org/2000/svg';
 
-  /* Text in a colour of the drawing must be readable on its light ground: a light colour keeps its hue and becomes
-     darker until it has a contrast of at least 4.5 to 1. */
+  /* The white labels on a card or paper need a contrast of 4.5 to 1. Keep the hue of a light tag. */
   function luminance(rgb) {
     return rgb.map(function (c) { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); })
       .reduce(function (sum, c, index) { return sum + c * [0.2126, 0.7152, 0.0722][index]; }, 0);
   }
   function channels(hex) { return [1, 3, 5].map(function (at) { return parseInt(hex.slice(at, at + 2), 16); }); }
-  function readable(hex, ground) {
-    var back = luminance(channels(ground)) + 0.05;
-    var enough = function (rgb) { return back / (luminance(rgb) + 0.05) >= 4.5; };
+  function readable(hex) {
+    var enough = function (rgb) { return 1.05 / (luminance(rgb) + 0.05) >= 4.5; };
     var rgb = channels(hex);
     if (enough(rgb)) return hex;
     var high = Math.max.apply(null, rgb), low = Math.min.apply(null, rgb);
@@ -560,8 +576,8 @@
     }
     paperSheet.replaceSync(balances.map(function (balance, index) {
       var tint = root.XpedBalance.sideColours(balance.colors);
-      return '#' + id + '-balance-' + index + '{--xs-print-load:' + readable(tint.loadText, PAPER_SAND)
-        + ';--xs-print-resource:' + readable(tint.resourceText, PAPER_SAND) + '}';
+      return '#' + id + '-balance-' + index + '{--xs-print-load:' + readable(tint.loadText)
+        + ';--xs-print-resource:' + readable(tint.resourceText) + '}';
     }).join('\n'));
   }
 

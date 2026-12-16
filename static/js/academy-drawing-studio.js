@@ -300,6 +300,11 @@
     if (!openPopover) return;
     var current = openPopover;
     openPopover = null;
+    if (current.place) {
+      root.removeEventListener('resize', current.place);
+      doc.removeEventListener('scroll', current.place, true);
+      xped.ux.clearLayoutStyles(current.node);
+    }
     current.node.remove();
     current.anchor.setAttribute('aria-expanded', 'false');
     doc.removeEventListener('pointerdown', current.outside, true);
@@ -336,6 +341,7 @@
     own.append(field(uiText('drawing.ownColour'), input), use, error);
     own.addEventListener('submit', function (event) {
       event.preventDefault();
+      event.stopPropagation();
       var hex = Colors.normalise(input.value);
       if (!hex) { error.hidden = false; input.focus(); return; }
       closePopover();
@@ -348,6 +354,24 @@
     doc.addEventListener('pointerdown', outside, true);
     openPopover = { node: pop, anchor: anchor, outside: outside };
     anchor.setAttribute('aria-expanded', 'true');
+    // Keep the palette available when the dialog is scrolled or nearly full.
+    if (anchor.closest('.xd-editor') && pop.showPopover) {
+      pop.setAttribute('popover', 'manual');
+      pop.showPopover();
+      openPopover.place = function () {
+        var box = anchor.getBoundingClientRect();
+        var width = Math.min(300, root.innerWidth - 24);
+        var height = Math.min(pop.offsetHeight, root.innerHeight - 24);
+        var top = box.bottom + height + 12 < root.innerHeight ? box.bottom + 5 : box.top - height - 5;
+        xped.ux.setLayoutStyles(pop, {
+          left: Math.max(12, Math.min(box.left, root.innerWidth - width - 12)) + 'px', width: width + 'px',
+          top: Math.max(12, Math.min(top, root.innerHeight - height - 12)) + 'px',
+        });
+      };
+      openPopover.place();
+      root.addEventListener('resize', openPopover.place);
+      doc.addEventListener('scroll', openPopover.place, true);
+    }
     (grid.querySelector('[aria-pressed="true"]') || grid.firstChild).focus();
   }
   /* A button that shows a colour and opens the choice. With a detail it names the colour itself. */
@@ -376,32 +400,20 @@
 
   /* Style attributes are never kept. Taking them out before the code is read keeps the page's style policy quiet. */
   var STYLE = /\sstyle\s*=\s*("[^"]*"|'[^']*')/g;
-  function withoutStyles(text) {
-    var source = String(text || '');
-    var bare = source.replace(STYLE, '');
-    styled[bare] = bare !== source;
-    return bare;
-  }
-  var styled = {};
-
   /* The most characters a drawing keeps, counted as the server stores it after cleaning. */
   function maxLength() { return root.XpedElearningModel.LIMITS.drawing; }
   function tooLong(markup) { return !!markup && blocks().drawingLength(markup) > maxLength(); }
   function number(value) { return xped.i18n ? xped.i18n.number(value) : String(value); }
 
-  /* ---- Notes about the code: not a drawing, too long, parts removed, letters too small ---- */
-  function notes(markup, shape, raw) {
+  // Inspect a pasted answer once. Never keep the surrounding conversation.
+  function notes(markup, shape, raw, styled) {
     var list = [];
     if (!markup) return list;
     var found = blocks().inspectDrawing(raw || markup, SHAPES[shape].width);
     if (!found.valid) return [uiText('drawing.invalid')];
     if (tooLong(markup)) list.push(uiText('drawing.tooLong', { count: number(blocks().drawingLength(markup)), max: number(maxLength()) }));
-    var removed = found.removed.concat(raw && styled[raw] && found.removed.indexOf('style') === -1 ? ['style'] : []);
+    var removed = found.removed.concat(styled && found.removed.indexOf('style') === -1 ? ['style'] : []);
     if (removed.length) list.push(uiText('drawing.codeRemoved', { parts: removed.join(', ') }));
-    if (found.letters !== null && found.letters < SHAPES[shape].needed) {
-      var sizes = { size: found.letters, needed: SHAPES[shape].needed };
-      list.push(shape === 'wide' ? uiText('drawing.smallWide', sizes) : uiText('drawing.smallUpright', sizes));
-    }
     return list;
   }
 
@@ -417,13 +429,134 @@
     return parsed.getElementsByTagName('parsererror').length ? null : parsed;
   }
 
+  // Each editable word group is a real text node. The same order is used in the clean
+  // source and on screen, also for the words on either side of a styled tspan.
+  function textRuns(svg) {
+    var runs = [];
+    function read(part) {
+      if (!part.firstChild) part.append(part.ownerDocument.createTextNode(''));
+      part.childNodes.forEach(function (child) {
+        if (child.nodeType === 3 && (child.data.trim() || part.childNodes.length === 1)) runs.push(child);
+        else if (child.localName === 'tspan') read(child);
+      });
+    }
+    svg.querySelectorAll('text').forEach(function (part) {
+      if (!part.closest('defs, clipPath, mask, animate, animateTransform')) read(part);
+    });
+    return runs;
+  }
+  function wrapRun(run) {
+    var host = run.parentNode;
+    var span = host.ownerDocument.createElementNS(host.namespaceURI, 'tspan');
+    host.insertBefore(span, run);
+    span.append(run);
+    return span;
+  }
+  function textStyle(run, name, value) {
+    var host = run.parentNode;
+    if (name === 'text-anchor') {
+      // Anchoring works on a line, starting at an absolute position.
+      host = host.closest('text, tspan[x], tspan[y]');
+    } else if (host.querySelector('tspan')) {
+      // Styling the parent would also restyle its other words, including relative sizes.
+      host = wrapRun(run);
+    }
+    host.setAttribute(name, value);
+  }
+  function textBox(run) {
+    var range = doc.createRange();
+    range.selectNodeContents(run);
+    return range.getBoundingClientRect();
+  }
+  function clickedRun(runs, event) {
+    var target = event.target;
+    // The text before and after a tspan have the same event target.
+    var index = runs.findIndex(function (run) {
+      if (run.parentNode !== target) return false;
+      var box = textBox(run);
+      return event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
+    });
+    if (index < 0) index = runs.findIndex(function (run) { return target.contains(run); });
+    return index;
+  }
+  // An author can start on the slide itself. The inspector remains available
+  // for keyboard access and for very small words.
+  function editOnCanvas(stage, svg, open) {
+    if (!svg) {
+      stage.classList.add('xd-new-art');
+      var create = button(uiText('drawing.studio.add'), 'primary', function (event) {
+        event.stopPropagation();
+        open({});
+      });
+      create.prepend(root.XpedElearningIcons.icon('image', 20));
+      stage.append(create, el('p', '', uiText('drawing.studio.editorHelp')));
+      return;
+    }
+    svg.classList.add('xd-editable-words');
+    svg.addEventListener('click', function (event) {
+      if (!event.target.closest('text')) return;
+      var index = clickedRun(textRuns(svg), event);
+      if (index < 0) return;
+      event.stopPropagation();
+      open({ textIndex: index });
+    });
+  }
+  function measureText(svg, runs, shape) {
+    // Convert back out of the editor's zoom. A group can be rotated or scaled
+    // independently and each tspan can inherit its font size or use em.
+    var matrix = svg.getScreenCTM();
+    var box = svg.viewBox.baseVal;
+    var width = box.width || parseFloat(svg.getAttribute('width')) || SHAPES[shape].width;
+    var factor = SHAPES[shape].width / width;
+    if (!matrix || !(matrix.a * matrix.d - matrix.b * matrix.c)) return [];
+    var inverse = matrix.inverse();
+    return runs.map(function (run, index) {
+      var host = run.parentNode;
+      var relative = inverse.multiply(host.getScreenCTM());
+      var scale = Math.hypot(relative.c, relative.d) * factor;
+      var size = parseFloat(getComputedStyle(host).fontSize) * scale;
+      return { index: index, run: run, box: textBox(run), size: size, scale: scale };
+    });
+  }
+  function layoutRisks(svg, sizes) {
+    var clipped = new Set(), overlaps = new Set();
+    var frame = svg.getBoundingClientRect();
+    var visible = sizes.filter(function (item) { return item.box.width && item.run.data.trim(); });
+    visible.sort(function (a, b) { return a.box.left - b.box.left; });
+    visible.forEach(function (item, i) {
+      var rect = item.box;
+      if (rect.left < frame.left - 0.5 || rect.right > frame.right + 0.5 ||
+          rect.top < frame.top - 0.5 || rect.bottom > frame.bottom + 0.5) clipped.add(item.run);
+      // Avoid noisy warnings about adjacent letters that share a baseline.
+      for (var j = i + 1; j < visible.length && visible[j].box.left < rect.right - 0.5; j++) {
+        var next = visible[j], other = next.box;
+        if (Math.min(rect.bottom, other.bottom) - Math.max(rect.top, other.top) < 0.12 * Math.min(rect.height, other.height)) continue;
+        if (item.run.parentNode.closest('text') === next.run.parentNode.closest('text')
+            && Math.abs(rect.bottom - other.bottom) < 1 && rect.right - other.left < 2) continue;
+        overlaps.add(item.run);
+        overlaps.add(next.run);
+        if (overlaps.size >= 4) break;
+      }
+    });
+    var warnings = [];
+    function warn(set, format) {
+      if (!set.size) return;
+      var words = Array.from(set).slice(0, 4).map(function (node) { return node.data.trim().slice(0, 32); });
+      warnings.push(format({ text: words.join(' · ') }));
+    }
+    warn(clipped, values => uiText('drawing.studio.clipRisk', values));
+    warn(overlaps, values => uiText('drawing.studio.overlapRisk', values));
+    return warnings;
+  }
+  function serialise(svg) { return new XMLSerializer().serializeToString(svg); }
+
   /* ---- The editor ----
      options: drawing (title, folder, alt, svgMarkup, svgMarkupMobile), folders, mode ('library' or 'block'),
      onSave(fields) returning a promise, onRemove, onCopy, onCancel. */
   function editor(options) {
     var drawing = Object.assign({ title: '', folder: '', alt: '', svgMarkup: '', svgMarkupMobile: '' }, options.drawing || {});
     var block = options.mode === 'block';
-    var state = { wide: drawing.svgMarkup || '', upright: drawing.svgMarkupMobile || '', rawWide: '', rawUpright: '', shape: 'wide', preview: 'wide', picked: null };
+    var state = { wide: drawing.svgMarkup || '', upright: drawing.svgMarkupMobile || '', preview: 'wide' };
     var form = el('form', 'xd-editor');
     form.noValidate = true;
     var columns = el('div', 'xd-columns');
@@ -452,25 +585,69 @@
       left.append(naming);
     }
 
-    // Step 1: the instruction for an AI model.
+    // New artwork starts with the author's choice. The three routes stay available
+    // until the first drawing is in view. An existing drawing opens on its artwork.
+    var lang = options.versionLanguage || options.language || drawing.language || language();
+    var icon = root.XpedElearningIcons.icon;
+    var starting = el('div', 'xd-start');
+    function route(label, symbol, handler) {
+      var entry = button(label, 'small', handler);
+      entry.prepend(icon(symbol, 16));
+      starting.append(entry);
+    }
+    if (options.onPick) route(uiText('drawing.pick'), 'image', async function () {
+      if (await options.onPick()) options.onCancel();
+    });
+    if (!block) route(uiText('drawing.studio.startWithCopy'), 'copy', async function () {
+      var item = await pick({ language: lang });
+      if (!item || !form.isConnected) return;
+      title.value = uiText('drawing.copyName', { title: item.title }).slice(0, 80);
+      alt.value = item.alt || '';
+      raw.wide = raw.upright = problems.wide = problems.upright = '';
+      warnings.wide = warnings.upright = [];
+      drawing.motion = item.motion;
+      state.wide = item.svgMarkup;
+      state.upright = item.svgMarkupMobile || '';
+      step1.open = step2.open = false;
+      setPreview('wide');
+      title.focus();
+    });
+    route(uiText('drawing.studio.createAi'), 'wand', function () { step1.open = true; subject.focus(); });
+    route(uiText('drawing.studio.pasteSvg'), 'code', function () { step1.open = false; step2.open = true; code.focus(); });
+    if (!state.wide) left.prepend(starting);
+
     var step1 = el('details', 'xd-step');
-    step1.open = !state.wide;
+    step1.open = !state.wide && options.start !== 'svg';
     var step1Title = el('summary', '', uiText('drawing.step1'));
     var subject = el('textarea');
     subject.rows = 2;
+    subject.value = options.subject || '';
     subject.placeholder = uiText('drawing.subjectHint');
     var instruction = el('pre', 'xd-prompt');
-    function refreshPrompt() { instruction.textContent = Colors.prompt({ subject: subject.value, upright: state.shape === 'upright', lang: language() }); }
+    var animation = false;
+    function refreshPrompt() {
+      instruction.textContent = Colors.prompt({ subject: subject.value, upright: active() === 'upright', lang: lang, animation: animation });
+    }
     subject.addEventListener('input', refreshPrompt);
-    var shapeChoice = segments(uiText('drawing.shape'), [['wide', uiText('drawing.shapeWide')], ['upright', uiText('drawing.shapeUpright')]], 'wide',
-      function (value) { state.shape = value; refreshPrompt(); });
+    var kind = segments(uiText('drawing.studio.whatToMake'), [['drawing', uiText('drawing.studio.image')],
+      ['animation', uiText('drawing.studio.animation')]], 'drawing', function (value) {
+      animation = value === 'animation';
+      refreshPrompt();
+      measure();
+    });
+    var copied = el('p', 'xd-help');
+    copied.setAttribute('role', 'status');
     var copyPrompt = button(uiText('drawing.copyPrompt'), 'primary', async function () {
       refreshPrompt();
       try {
         await navigator.clipboard.writeText(instruction.textContent);
         copyPrompt.textContent = uiText('drawing.copied');
+        step2.open = true;
+        copied.textContent = uiText('drawing.studio.nextStep');
+        code.focus();
       } catch (_) {
         promptBox.open = true;
+        copied.textContent = uiText('drawing.studio.copyByHand');
         var range = doc.createRange();
         range.selectNodeContents(instruction);
         root.getSelection().removeAllRanges();
@@ -480,42 +657,56 @@
     });
     var promptBox = el('details', 'xd-prompt-box');
     promptBox.append(el('summary', '', uiText('drawing.showPrompt')), instruction);
-    refreshPrompt();
-    step1.append(step1Title, el('p', 'xd-help', uiText('drawing.step1Help')), field(uiText('drawing.subject'), subject), shapeChoice,
-      el('div', 'xd-row', null), promptBox);
-    step1.querySelector('.xd-row').append(copyPrompt);
+    var promptBody = el('div', 'xd-step-body');
+    var format = el('span', 'xd-help');
+    format.setAttribute('aria-label', uiText('drawing.shape'));
+    var promptType = el('div', 'xd-row');
+    promptType.append(kind, format);
+    var promptActions = el('div', 'xd-row');
+    promptActions.append(copyPrompt, promptBox);
+    promptBody.append(promptType, field(uiText('drawing.subject'), subject), el('p', 'xd-help', uiText('drawing.step1Help')), promptActions, copied);
+    step1.append(step1Title, promptBody);
 
-    // Step 2: the code, for the slide and for the phone. A drawing that has code opens with its look, not its code.
     var step2 = el('details', 'xd-step');
     step2.open = !state.wide;
     var step2Title = el('summary', '', uiText('drawing.step2'));
-    step2.append(step2Title, el('p', 'xd-help', uiText('drawing.step2Help')));
-    var codeShape = 'wide';
+    var pasteBody = el('div', 'xd-step-body');
     var code = el('textarea', 'xd-code');
-    code.rows = 7;
+    code.rows = 4;
+    code.placeholder = uiText('drawing.studio.pasteHint');
     code.spellcheck = false;
     code.setAttribute('autocomplete', 'off');
     var codeStatus = el('p', 'xd-code-status');
     codeStatus.setAttribute('role', 'status');
-    var codeTabs = segments(uiText('drawing.codeLabel'), [['wide', uiText('drawing.codeWide')], ['upright', uiText('drawing.codeUpright')]], 'wide', function (value) {
-      codeShape = value;
-      code.value = state[value];
-      showStatus();
-      setPreview(value);
+    var check = button(uiText('drawing.studio.checkPaste'), 'small', function () {
+      step1.open = step2.open = false;
+      stage.focus();
+      stage.scrollIntoView({ block: 'center' });
     });
+    var statusRow = el('div', 'xd-row');
+    statusRow.append(codeStatus, check);
+    var codeField = field(uiText('drawing.codeLabel'), code);
+    pasteBody.append(el('p', 'xd-help', uiText('drawing.step2Help')), codeField, statusRow);
+    step2.append(step2Title, pasteBody);
+    left.append(step1, step2, field(uiText('drawing.fieldAlt'), alt, uiText('drawing.fieldAltHelp')));
+
+    // Keep an invalid draft on its own tab until corrected, including a phone version.
     var problems = { wide: '', upright: '' };
+    var raw = { wide: '', upright: '' };
+    var warnings = { wide: [], upright: [] };
     function showStatus() {
-      var raw = codeShape === 'wide' ? state.rawWide : state.rawUpright;
-      var current = state[codeShape];
-      var problem = problems[codeShape];
-      codeStatus.dataset.state = current ? 'ok' : (raw ? 'bad' : '');
+      var current = state[active()];
+      var problem = problems[active()];
+      check.hidden = !current || tooLong(current);
+      codeStatus.dataset.state = current ? 'ok' : (problem ? 'bad' : '');
+      code.setAttribute('aria-invalid', String(!!problem));
       if (current) codeStatus.textContent = uiText('drawing.codeFound');
-      else if (!raw) codeStatus.textContent = '';
+      else if (!problem) codeStatus.textContent = '';
+      else if (problem === 'empty') codeStatus.textContent = uiText('drawing.studio.nothingVisible');
       else if (problem === 'cut') codeStatus.textContent = uiText('drawing.codeCut');
       else if (typeof problem === 'number') codeStatus.textContent = uiText('drawing.codeBroken', { line: problem });
       else codeStatus.textContent = uiText('drawing.codeMissing');
     }
-    /* The line of the first mistake in code that looks like a drawing but cannot be read, or 0. */
     function brokenLine(markup) {
       var parsed = new DOMParser().parseFromString(markup, 'image/svg+xml');
       var error = parsed.getElementsByTagName('parsererror')[0];
@@ -523,87 +714,234 @@
       return line ? Number(line[1]) : 0;
     }
     function readCode(tidy) {
+      error.hidden = true;
       var pasted = code.value;
-      var extracted = withoutStyles(Colors.extractSvg(pasted));
+      var answer = Colors.extractSvg(pasted);
+      var extracted = answer.replace(STYLE, '');
       var clean = extracted ? blocks().cleanDrawing(extracted) : '';
-      state[codeShape === 'wide' ? 'rawWide' : 'rawUpright'] = pasted.trim() ? (extracted || pasted) : '';
-      state[codeShape] = clean;
-      problems[codeShape] = clean ? '' : extracted ? (brokenLine(extracted) || 'missing') : Colors.pasteProblem(pasted);
-      // After pasting, the field shows the drawing as it will be kept: what someone sees is what is saved.
-      if (tidy && clean && clean !== pasted) code.value = clean;
-      if (codeShape === 'wide' && clean && !title.value.trim()) {
-        var named = parse(clean);
-        var heading = named && named.querySelector('title');
-        if (heading && heading.textContent.trim()) title.value = heading.textContent.trim().slice(0, 80);
-        var described = named && named.querySelector('desc');
+      var parsed = clean && parse(clean);
+      var empty = parsed && !shapesOf(parsed.documentElement).some(function (node) { return !/^(g|svg)$/.test(node.localName); });
+      state[active()] = empty ? '' : clean;
+      raw[active()] = !state[active()] && pasted.trim() ? pasted : '';
+      problems[active()] = !raw[active()] ? '' : empty ? 'empty' : extracted ? (brokenLine(extracted) || 'missing') : Colors.pasteProblem(pasted);
+      warnings[active()] = notes(state[active()], active(), extracted, answer !== extracted);
+      if (tidy && state[active()]) code.value = clean;
+      if (active() === 'wide' && parsed) {
+        var heading = parsed.querySelector('title');
+        if (heading && !title.value.trim()) title.value = heading.textContent.trim().slice(0, 80);
+        var described = parsed.querySelector('desc');
         if (described && !alt.value.trim()) alt.value = described.textContent.trim().slice(0, 400);
       }
-      showStatus();
-      setPreview(codeShape);
+      undo[active()] = null;
+      draw();
     }
     code.addEventListener('input', function (event) { readCode(/^insertFrom(Paste|Drop)$/.test(event.inputType || '')); });
-    code.addEventListener('change', function () { readCode(true); });
-    code.value = state.wide;
-    step2.append(codeTabs, field(uiText('drawing.codeLabel'), code), codeStatus);
-    left.append(step1, step2, field(uiText('drawing.fieldAlt'), alt, uiText('drawing.fieldAltHelp')));
+    // Do not replace the preview on blur. The author may be clicking a word in it.
+    code.addEventListener('change', function () { if (state[active()]) code.value = state[active()]; });
 
-    // Step 3: look, colours and texts.
-    right.append(el('h3', '', uiText('drawing.step3')));
-    var previewTabs = segments(uiText('drawing.preview'), [['wide', uiText('drawing.previewWide')], ['upright', uiText('drawing.previewUpright')]], 'wide',
-      function (value) { setPreview(value, true); });
+    // One output switch controls the prompt, paste field, preview and minimum together.
+    var previewTabs = segments(uiText('drawing.preview'), [['wide', uiText('drawing.previewWide')], ['upright', uiText('drawing.previewUpright')]], 'wide', setPreview);
+    previewTabs.querySelector('[data-value=wide]').prepend(icon('monitor', 16));
+    previewTabs.querySelector('[data-value=upright]').prepend(icon('phone', 16));
+    var previewHead = el('div', 'xd-preview-head');
+    previewHead.append(el('h3', '', state.wide ? uiText('drawing.studio.viewDrawing') : uiText('drawing.step3')), previewTabs);
     var stage = el('div', 'xd-stage');
+    stage.tabIndex = -1;
+    stage.setAttribute('aria-label', uiText('drawing.preview'));
     var pickBox = el('div', 'xd-pick-box');
-    pickBox.hidden = true;
+    var inline = el('input', 'xd-inline-text');
+    inline.type = 'text';
+    inline.setAttribute('aria-label', uiText('drawing.studio.editWord'));
     var noteList = el('ul', 'xd-notes');
     noteList.setAttribute('role', 'status');
     var palette = el('section', 'xd-palette-panel');
     var picked = el('section', 'xd-picked');
-    picked.hidden = true;
+    picked.setAttribute('aria-label', uiText('drawing.picked'));
     var texts = el('details', 'xd-texts');
-    // A new version in another language opens with its words, which are what changes.
     texts.open = !!options.openTexts;
-    right.append(previewTabs, stage, noteList, palette, picked, texts);
+    var help = el('p', 'xd-help');
+    var guide = el('p', 'xd-help xd-ready', uiText('drawing.studio.checkHelp', { action: block ? uiText('drawing.apply') : uiText('drawing.save') }));
+    var ownPhone = button(uiText('drawing.studio.ownPhone'), 'small', function () {
+      change(state.wide);
+      help.textContent = uiText('drawing.studio.phoneCopy');
+      stage.focus();
+    });
+    var playback;
+    var replay = button(uiText('drawing.studio.playAgain'), 'small', function () {
+      if (playback) playback.replay();
+      else if (svg) svg.setCurrentTime(0);
+    });
+    replay.prepend(icon('play', 16));
+    var hints = el('div', 'xd-row');
+    hints.append(help, replay, ownPhone);
+    var minimums = { wide: SHAPES.wide.needed, upright: SHAPES.upright.needed };
+    var undo = { wide: null, upright: null };
+    var pending = null;
+    var source, svg, runs, rendered, inputs, edges;
+    var readability = el('section', 'xd-readability');
+    var min = el('input');
+    min.type = 'number';
+    min.min = '1';
+    min.step = '1';
+    min.required = true;
+    min.addEventListener('input', function () {
+      if (min.validity.valid) minimums[active()] = min.valueAsNumber;
+      measure();
+    });
+    min.addEventListener('change', function () {
+      if (!min.validity.valid) { min.value = minimums[active()]; measure(); }
+    });
+    var minField = field('', min, ' ');
+    var smallest = el('div', 'xd-smallest');
+    smallest.setAttribute('role', 'status');
+    var enlarge = button(uiText('drawing.studio.enlarge'), 'small', function () {
+      var draft = source.cloneNode(true);
+      var draftRuns = textRuns(draft);
+      var targetSize = minimums[active()];
+      measureText(svg, rendered, active()).forEach(function (item) {
+        if (item.scale > 0 && item.size < targetSize - 0.001 && item.run.data.trim()) {
+          textStyle(draftRuns[item.index], 'font-size', Number((targetSize / item.scale).toFixed(4)));
+        }
+      });
+      pending = serialise(draft);
+      draw();
+      (apply.disabled ? cancelResize : apply).focus();
+    });
+    var apply = button(uiText('drawing.studio.resizeApply'), 'primary small xd-resize-apply', function () {
+      undo[active()] = state[active()];
+      var resized = pending;
+      pending = null;
+      change(resized, true);
+      revert.focus();
+    });
+    var cancelResize = button(uiText('drawing.studio.resizeCancel'), 'small xd-resize-cancel', function () {
+      pending = null;
+      draw();
+      enlarge.focus();
+    });
+    var revert = button(uiText('drawing.studio.resizeUndo'), 'small xd-resize-undo', function () {
+      change(undo[active()]);
+      min.focus();
+    });
+    revert.prepend(icon('undo', 16));
+    enlarge.classList.add('xd-enlarge');
+    var resizing = el('div', 'xd-row');
+    resizing.append(enlarge, apply, cancelResize, revert);
+    readability.append(minField, smallest, resizing);
+    right.append(previewHead, stage, hints, picked, readability, noteList, texts, palette, guide);
     columns.append(left, right);
 
-    function active() { return state.preview === 'upright' ? 'upright' : 'wide'; }
-    function setPreview(shape, fromTabs) {
+    function active() { return state.preview; }
+    function output(shape) { return shape === 'upright' ? uiText('drawing.studio.outputUpright') : uiText('drawing.studio.outputWide'); }
+    function setPreview(shape) {
       state.preview = shape;
-      if (!fromTabs) previewTabs.querySelectorAll('button').forEach(function (choice) { choice.setAttribute('aria-pressed', String(choice.dataset.value === shape)); });
-      state.picked = null;
+      previewTabs.querySelectorAll('button').forEach(function (choice) { choice.setAttribute('aria-pressed', String(choice.dataset.value === shape)); });
+      pending = null;
+      code.value = state[shape] || raw[shape];
+      format.textContent = (shape === 'wide' ? uiText('drawing.shapeWide') : uiText('drawing.shapeUpright')) + ' · ' + SECTION_NAMES[lang];
+      codeField.querySelector('label').textContent = uiText('drawing.codeLabel') + ' · ' +
+        (shape === 'wide' ? uiText('drawing.codeWide') : uiText('drawing.codeUpright'));
+      minField.querySelector('label').textContent = shape === 'wide' ? uiText('drawing.studio.minimumWide') : uiText('drawing.studio.minimumUpright');
+      minField.querySelector('.xd-help').textContent = uiText('drawing.studio.minimumHelp', { width: number(SHAPES[shape].width) });
+      min.value = minimums[shape];
+      refreshPrompt();
       draw();
     }
-    function change(markup) {
-      state[active()] = markup;
-      if (codeShape === active()) code.value = markup;
+    function change(markup, resizing) {
+      if (!resizing) undo[active()] = null;
+      state[active()] = code.value = markup;
+      raw[active()] = problems[active()] = '';
+      warnings[active()] = [];
       draw();
     }
-    function shown() {
-      // Without an upright version the phone shows the wide drawing.
-      return state[active()] || (active() === 'upright' ? state.wide : '');
+    function update() {
+      state[active()] = code.value = serialise(source);
+      undo[active()] = null;
+      showLength();
+      measure();
     }
     function draw() {
-      var markup = shown();
+      closePopover();
+      clearSelection();
+      var fallback = active() === 'upright' && !state.upright && !problems.upright && !!state.wide;
+      var markup = pending || (fallback ? state.wide : state[active()]);
+      svg = render(markup, alt.value);
+      var editable = !!svg && !pending && !fallback;
+      form.classList.toggle('is-resizing', !!pending);
       stage.replaceChildren();
       stage.dataset.shape = active();
-      var svg = render(markup, alt.value);
+      stage.classList.toggle('is-editable', editable);
+      code.readOnly = !!pending;
+      starting.hidden = !!state.wide || !!state.upright || !!pending;
+      guide.hidden = !!drawing.svgMarkup || !state.wide || !!pending;
+      source = svg && parse(markup).documentElement;
+      runs = source ? textRuns(source) : [];
+      rendered = svg ? textRuns(svg) : [];
+      edges = runs.map(function (run) { return [run.data.match(/^\s*/)[0], run.data.match(/\s*$/)[0]]; });
+      var animated = !!source && !!source.querySelector('animate, animateTransform');
       if (svg) {
-        stage.append(svg, pickBox);
-        svg.addEventListener('click', function (event) { pick(svg, event.target); });
-      } else stage.append(el('p', 'xd-empty', uiText('drawing.previewEmpty')));
-      if (active() === 'upright' && !state.upright && state.wide) stage.append(el('p', 'xd-help', uiText('drawing.noUpright')));
-      noteList.replaceChildren.apply(noteList, notes(state[active()], active(), active() === 'wide' ? state.rawWide : state.rawUpright).map(function (line) { return el('li', '', line); }));
-      showLength();
+        stage.append(svg, pickBox, inline);
+        if (editable) svg.addEventListener('click', selectPart);
+      } else {
+        var empty = el('div', 'xd-empty');
+        empty.append(icon('image', 32), el('p', '', step1.open ? uiText('drawing.studio.emptyHelp') : uiText('drawing.previewEmpty')));
+        stage.append(empty);
+      }
+      playback = animated && blocks().drawingMotion ? blocks().drawingMotion(svg) : null;
+      replay.hidden = !animated || !svg.querySelector('animate, animateTransform');
+      ownPhone.hidden = !fallback;
+      help.textContent = !svg || pending ? '' : fallback ? uiText('drawing.noUpright')
+        : runs.length ? uiText('drawing.studio.tapText') : uiText('drawing.studio.noEditable');
+      if (animated && replay.hidden && !pending) help.textContent += ' ' + uiText('drawing.studio.stillPreview');
+      hints.hidden = !help.textContent && ownPhone.hidden && replay.hidden;
+      palette.hidden = texts.hidden = !editable;
       drawPalette();
-      drawPicked(svg);
       drawTexts();
+      showStatus();
+      showLength();
+      measure();
+    }
+    function measure() {
+      var actual = state[active()];
+      var messages = warnings[active()].slice();
+      if (animation && actual && source && !source.querySelector('animate, animateTransform')) messages.push(uiText('drawing.studio.missingMotion'));
+      readability.hidden = !actual || !runs.length;
+      if (!readability.hidden && svg && svg.isConnected) {
+        var sizes = measureText(svg, rendered, active());
+        var values = sizes.filter(function (item) { return item.run.data.trim() && item.scale > 0; }).map(function (item) { return item.size; });
+        var size = Math.min.apply(null, values);
+        readability.hidden = !Number.isFinite(size);
+        var target = minimums[active()];
+        var needs = size < target - 0.001;
+        smallest.replaceChildren();
+        if (pending) smallest.append(el('strong', '', uiText('drawing.studio.resizePreview', { size: target })));
+        else {
+          var shown = xped.i18n.number(size, { maximumFractionDigits: 1 }) + (needs ? ' → ' + target : '') + ' px';
+          smallest.append(el('span', 'xd-help', uiText('drawing.studio.smallest')), el('strong', '', shown));
+          if (needs) {
+            var sizesText = { size: xped.i18n.number(size, { maximumFractionDigits: 1 }), needed: target };
+            enlarge.title = active() === 'wide' ? uiText('drawing.smallWide', sizesText) : uiText('drawing.smallUpright', sizesText);
+          } else smallest.append(el('span', 'xd-help', uiText('drawing.studio.enough')));
+        }
+        min.disabled = !!pending;
+        enlarge.hidden = !!pending || !needs;
+        enlarge.disabled = !min.validity.valid;
+        apply.hidden = cancelResize.hidden = !pending;
+        apply.disabled = tooLong(pending);
+        revert.hidden = !!pending || undo[active()] === null;
+        messages = messages.concat(layoutRisks(svg, sizes));
+      }
+      noteList.replaceChildren.apply(noteList, messages.map(function (line) { return el('li', '', line); }));
+      placePickBox();
     }
     function drawPalette() {
       var markup = state[active()];
       palette.replaceChildren();
-      if (!markup) return;
+      if (!markup || palette.hidden) return;
       palette.append(el('h4', '', uiText('drawing.colours')), el('p', 'xd-help', uiText('drawing.coloursHelp')));
       var row = el('div', 'xd-colour-row');
       var found = Colors.colours(markup);
+      if (!found.length) { palette.replaceChildren(); return; }
       // A detailed drawing has many shades: the most used come first, the rest on request.
       var shown = state.allColours ? found : found.slice(0, 8);
       shown.forEach(function (entry) {
@@ -619,91 +957,180 @@
         }));
       }
     }
-    /* One part of the drawing: clicked in the preview, coloured on its own. */
-    function pick(svg, target) {
-      if (!state[active()]) return;
-      var list = shapesOf(svg);
-      var index = list.indexOf(target);
-      if (index === -1) return;
-      state.picked = index;
-      drawPicked(svg);
-    }
-    function drawPicked(svg) {
+    // Selection always refers to a part in the current output. Input edits update
+    // both text nodes in place so the cursor and the remaining runs stay put.
+    var selected, original, label;
+    function clearSelection() {
+      selected = null;
+      picked.hidden = inline.hidden = pickBox.hidden = true;
       picked.replaceChildren();
-      pickBox.hidden = true;
-      if (state.picked === null || !svg) { picked.hidden = true; return; }
-      var target = shapesOf(svg)[state.picked];
-      var source = parse(state[active()]);
-      var node = source && shapesOf(source.documentElement)[state.picked];
-      if (!target || !node) { picked.hidden = true; return; }
-      var box = target.getBoundingClientRect();
-      var frame = stage.getBoundingClientRect();
-      pickBox.hidden = false;
-      pickBox.dataset.box = [box.left - frame.left, box.top - frame.top, box.width, box.height].map(Math.round).join(' ');
-      placePickBox();
-      var isText = /^(text|tspan)$/.test(node.localName);
-      var label = isText ? uiText('drawing.pickedText', { text: (node.textContent || '').trim().slice(0, 40) }) : uiText('drawing.pickedShape');
-      picked.hidden = false;
-      picked.append(el('h4', '', uiText('drawing.picked')), el('p', 'xd-picked-name', label));
-      var row = el('div', 'xd-colour-row');
-      var paint = function (attribute) {
-        var current = Colors.normalise(getComputedStyle(target).getPropertyValue(attribute)) || '#062940';
-        var name = isText ? uiText('drawing.textColour') : attribute === 'fill' ? uiText('drawing.fill') : uiText('drawing.stroke');
-        row.append(swatchButton(name, current, function (value) {
-          var again = parse(state[active()]);
-          var part = again && shapesOf(again.documentElement)[state.picked];
-          if (!part) return;
-          part.setAttribute(attribute, value);
-          var keep = state.picked;
-          change(new XMLSerializer().serializeToString(again.documentElement));
-          state.picked = keep;
-          drawPicked(stage.querySelector('svg'));
-        }));
-      };
-      paint('fill');
-      if (!isText && target.getAttribute('stroke') && target.getAttribute('stroke') !== 'none') paint('stroke');
-      var done = button(uiText('drawing.donePicking'), 'small', function () { state.picked = null; drawPicked(svg); });
-      picked.append(row, done);
     }
-    // The frame around the chosen part, without inline styles.
+    function selectPart(event) {
+      var target = event.target;
+      if (target.closest('text')) {
+        var index = clickedRun(rendered, event);
+        if (index >= 0) selectText(index, true);
+        return;
+      }
+      clearSelection();
+      var node = shapesOf(source)[shapesOf(svg).indexOf(target)];
+      if (!node) return;
+      selected = { target: target };
+      picked.append(el('h4', '', uiText('drawing.pickedShape')));
+      var row = el('div', 'xd-colour-row');
+      function paint(attribute, name) {
+        var current = Colors.normalise(getComputedStyle(target).getPropertyValue(attribute)) || '#062940';
+        row.append(swatchButton(name, current, function (value) {
+          node.setAttribute(attribute, value);
+          target.setAttribute(attribute, value);
+          update();
+          drawPalette();
+        }));
+      }
+      paint('fill', uiText('drawing.fill'));
+      if (target.getAttribute('stroke') && target.getAttribute('stroke') !== 'none') paint('stroke', uiText('drawing.stroke'));
+      row.append(doneButton());
+      picked.append(row);
+      picked.hidden = false;
+      placePickBox();
+    }
+    function doneButton() {
+      return button(uiText('drawing.donePicking'), 'small', function () { clearSelection(); stage.focus(); });
+    }
+    function openText() {
+      original = runs[selected.index].data.trim();
+      inline.value = original;
+      inline.hidden = false;
+      placePickBox();
+      inline.focus();
+      inline.select();
+    }
+    function selectText(index, startTyping) {
+      clearSelection();
+      selected = { index: index };
+      var target = rendered[index].parentNode;
+      var style = getComputedStyle(target);
+      function set(name, value) {
+        textStyle(runs[index], name, value);
+        textStyle(rendered[index], name, value);
+        update();
+      }
+      label = el('h4', 'xd-picked-name', uiText('drawing.pickedText', { text: targetText(index) }));
+      var head = el('div', 'xd-preview-head');
+      var edit = button(uiText('drawing.studio.editWord'), 'small', openText);
+      head.append(label, edit);
+      var family = el('select');
+      var initial = style.fontFamily.split(',')[0].replace(/['"]/g, '').trim();
+      var fonts = { 'General Sans': 'General Sans, Arial, sans-serif', Arial: 'Arial, sans-serif',
+        Georgia: 'Georgia, serif', Verdana: 'Verdana, sans-serif', 'Courier New': 'Courier New, monospace' };
+      if (!Object.hasOwn(fonts, initial)) fonts[initial] = style.fontFamily;
+      Object.keys(fonts).forEach(function (name) { family.append(new Option(name, fonts[name], false, name === initial)); });
+      family.addEventListener('change', function () { set('font-family', family.value); });
+      var size = el('input');
+      size.type = 'number';
+      size.min = '0.1';
+      size.step = 'any';
+      size.value = parseFloat(style.fontSize);
+      size.addEventListener('input', function () { if (size.value && size.validity.valid) set('font-size', size.value); });
+      size.addEventListener('change', function () { size.value = parseFloat(getComputedStyle(rendered[index].parentNode).fontSize); });
+      var bold = button(uiText('drawing.studio.fontWeight'), 'small xd-bold', function () {
+        var on = bold.getAttribute('aria-pressed') !== 'true';
+        set('font-weight', on ? '700' : '400');
+        bold.setAttribute('aria-pressed', String(on));
+      });
+      bold.setAttribute('aria-pressed', String(parseFloat(style.fontWeight) >= 600));
+      var formatting = el('div', 'xd-format');
+      formatting.append(field(uiText('drawing.studio.font'), family), field(uiText('drawing.studio.fontSize'), size), bold);
+      var align = segments(uiText('drawing.studio.alignment'), [['start', uiText('drawing.studio.start')],
+        ['middle', uiText('drawing.studio.middle')], ['end', uiText('drawing.studio.end')]], style.textAnchor,
+      function (value) { set('text-anchor', value); });
+      var fill = swatchButton(uiText('drawing.textColour'), Colors.normalise(style.fill) || '#062940', function (value) {
+        set('fill', value);
+        drawPalette();
+      });
+      var row = el('div', 'xd-row');
+      row.append(align, fill, doneButton());
+      picked.append(head, formatting, row);
+      picked.hidden = false;
+      placePickBox();
+      if (startTyping) openText();
+      else edit.focus();
+    }
+    function targetText(index) { return runs[index].data.trim().slice(0, 40); }
+    function write(index, value) {
+      var run = runs[index];
+      // An emptied text node between two differently styled words must keep
+      // its place in subsequent redraws, including enlargement previews.
+      if (!value.trim() && run.parentNode.querySelector('tspan')) {
+        [run, rendered[index]].forEach(wrapRun);
+      }
+      // Keep boundary spaces between differently styled words.
+      run.data = rendered[index].data = edges[index][0] + value + edges[index][1];
+      if (selected && selected.index === index) label.textContent = uiText('drawing.pickedText', { text: targetText(index) });
+      update();
+    }
+    inline.addEventListener('input', function () {
+      inputs[selected.index].value = inline.value;
+      write(selected.index, inline.value);
+    });
+    inline.addEventListener('keydown', function (event) {
+      if (event.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return;
+      event.stopPropagation();
+      event.preventDefault();
+      if (event.key === 'Escape') {
+        inputs[selected.index].value = original;
+        write(selected.index, original);
+      }
+      picked.querySelector('button').focus();
+    });
+    inline.addEventListener('blur', function () { inline.hidden = true; });
+
+    // A single stylesheet positions the frame and input without inline styles.
     var boxSheet = frameSheet();
     var boxId = 'xd' + Math.random().toString(36).slice(2, 8);
-    pickBox.dataset.frame = boxId;
+    stage.dataset.frame = boxId;
     function placePickBox() {
-      var parts = (pickBox.dataset.box || '0 0 0 0').split(' ');
-      boxSheet.replaceSync('.xd-pick-box[data-frame="' + boxId + '"]{left:' + (parts[0] - 4) + 'px;top:' + (parts[1] - 4) + 'px;width:' + (+parts[2] + 8) + 'px;height:' + (+parts[3] + 8) + 'px}');
-    }
-    // Every line of text in the drawing, in the order of the code. A line that was emptied keeps its place,
-    // so the next change still lands in the right line.
-    function textLines(source) {
-      return Array.prototype.filter.call(source.querySelectorAll('text, tspan'), function (node) { return !node.querySelector('tspan'); });
+      if (!selected || !svg || !svg.isConnected) return;
+      var box = selected.target ? selected.target.getBoundingClientRect() : textBox(rendered[selected.index]);
+      var frame = stage.getBoundingClientRect();
+      if (!box.width && !inline.hidden && !pickBox.hidden) return;
+      var left = Math.max(0, Math.round(box.left - frame.left - 4));
+      var top = Math.max(0, Math.round(box.top - frame.top - 4));
+      var width = Math.min(Math.round(box.width + 8), stage.clientWidth - left);
+      var height = Math.min(Math.round(box.height + 8), stage.clientHeight - top);
+      pickBox.hidden = !box.width || width < 0 || height < 0;
+      var controlWidth = Math.min(stage.clientWidth - 16, Math.max(190, width + 40));
+      var x = Math.max(8, Math.min(left, stage.clientWidth - controlWidth - 8));
+      var y = Math.max(8, Math.min(top + height + 6 < stage.clientHeight - 52 ? top + height + 6 : top - 52, stage.clientHeight - 52));
+      var selector = '[data-frame="' + boxId + '"]';
+      boxSheet.replaceSync(selector + ' .xd-pick-box{left:' + left + 'px;top:' + top + 'px;width:' + width + 'px;height:' + height + 'px}' +
+        selector + ' .xd-inline-text{left:' + x + 'px;top:' + y + 'px;width:' + controlWidth + 'px}');
     }
     function drawTexts() {
       texts.replaceChildren();
-      var source = state[active()] && parse(state[active()]);
-      var lines = source ? textLines(source) : [];
-      if (!lines.some(function (node) { return (node.textContent || '').trim(); })) lines = [];
-      texts.hidden = !lines.length;
-      if (!lines.length) return;
-      texts.append(el('summary', '', uiText('drawing.texts') + ' (' + lines.length + ')'));
-      lines.forEach(function (node, index) {
+      inputs = [];
+      if (texts.hidden || !runs.length) { texts.hidden = true; return; }
+      texts.append(el('summary', '', uiText('drawing.texts') + ' (' + runs.length + ')'));
+      runs.forEach(function (node, index) {
         var input = el('input');
         input.type = 'text';
-        input.value = node.textContent.trim();
-        input.addEventListener('change', function () {
-          var again = parse(state[active()]);
-          var all = again ? textLines(again) : [];
-          if (!all[index]) return;
-          all[index].textContent = input.value;
-          var open = texts.open;
-          change(new XMLSerializer().serializeToString(again.documentElement));
-          texts.open = open;
-        });
-        texts.append(field(uiText('drawing.textLine', { number: index + 1 }), input));
+        input.value = node.data.trim();
+        input.addEventListener('input', function () { write(index, input.value); });
+        inputs.push(input);
+        var row = el('div', 'xd-text-line');
+        var style = button('', 'small', function () { selectText(index, false); });
+        style.append(icon('type', 18));
+        style.setAttribute('aria-label', uiText('drawing.studio.editItem', { number: index + 1 }));
+        style.title = style.getAttribute('aria-label');
+        row.append(field(uiText('drawing.textLine', { number: index + 1 }), input), style);
+        texts.append(row);
       });
     }
-    function onResize() { if (state.picked !== null) drawPicked(stage.querySelector('svg')); }
-    root.addEventListener('resize', onResize);
+    var movement = root.matchMedia('(prefers-reduced-motion: reduce)');
+    movement.addEventListener('change', draw);
+    var resize = new ResizeObserver(measure);
+    resize.observe(stage);
+    doc.fonts.ready.then(function () { if (stage.isConnected) measure(); });
 
     // Buttons.
     var error = el('p', 'ac-notice ac-notice-inline xd-error');
@@ -737,7 +1164,7 @@
     var save = button(block ? uiText('drawing.apply') : uiText('drawing.save'), 'primary');
     save.type = 'submit';
     if (options.onRemove) actions.append(button(uiText('drawing.remove'), 'danger xd-remove', options.onRemove));
-    if (options.onCopy) actions.append(button(uiText('drawing.copy'), '', function () { options.onCopy(fields()); }));
+    if (options.onCopy) actions.append(button(uiText('drawing.copy'), 'xd-copy', function () { options.onCopy(fields()); }));
     if (options.onVersion) {
       actions.append(button(options.version.label, 'xd-version', function () { options.onVersion(fields(), JSON.stringify(fields()) !== opened); }));
     }
@@ -746,28 +1173,32 @@
 
     // A drawing that is too long cannot be kept: saving stays off, with the reason next to it, until it is shorter.
     function showLength() {
-      var over = tooLong(state.wide) || tooLong(state.upright);
+      var over = tooLong(state.wide) || tooLong(state.upright) || tooLong(pending);
       var reason = uiText('drawing.tooLongApply', { max: number(maxLength()) });
-      save.disabled = over;
+      save.disabled = over || !!pending;
+      actions.querySelectorAll('.xd-version, .xd-copy').forEach(function (node) { node.disabled = over || !!pending || !!problems.wide || !!problems.upright; });
       if (over) {
         error.textContent = reason;
         error.hidden = false;
       } else if (error.textContent === reason) error.hidden = true;
     }
     function fields() {
-      return { title: title.value.trim(), folder: folder.value, alt: alt.value.trim(), svgMarkup: state.wide, svgMarkupMobile: state.upright };
+      return { title: title.value.trim(), folder: folder.value, alt: alt.value.trim(), svgMarkup: state.wide, svgMarkupMobile: state.upright,
+        ...(drawing.motion && { motion: drawing.motion }) };
     }
     form.addEventListener('submit', async function (event) {
       event.preventDefault();
       error.hidden = true;
-      var problem = !block && !title.value.trim() ? [uiText('drawing.needTitle'), title] : !state.wide ? [uiText('drawing.needCode'), code]
+      if (pending) { apply.focus(); return; }
+      var invalid = problems.wide ? 'wide' : problems.upright ? 'upright' : '';
+      var problem = invalid ? [uiText('drawing.studio.invalidDraft', { output: output(invalid) }), code] : !block && !title.value.trim() ? [uiText('drawing.needTitle'), title] : !state.wide ? [uiText('drawing.needCode'), code]
         : tooLong(state.wide) || tooLong(state.upright) ? [uiText('drawing.tooLongApply', { max: number(maxLength()) }), code] : null;
       if (problem) {
         error.textContent = problem[0];
         error.hidden = false;
         if (problem[1] === code) {
           step2.open = true;
-          if (codeShape !== 'wide') codeTabs.querySelector('[data-value="wide"]').click();
+          setPreview(invalid || 'wide');
         }
         problem[1].focus();
         return;
@@ -796,15 +1227,16 @@
         showLength();
       }
     });
-    draw();
-    showStatus();
+    setPreview('wide');
     // The drawing as it opened: a change since then is not saved yet.
     var opened = JSON.stringify(fields());
     return {
       node: form,
-      // A new drawing starts with its code; one that exists starts with its name, or with the step that holds its code.
-      focus: function () { (!state.wide ? (block || title.value ? code : title) : block ? step2Title : title).focus(); },
-      destroy: function () { root.removeEventListener('resize', onResize); },
+      focus: function () {
+        if (rendered[options.textIndex]) selectText(options.textIndex, true);
+        else (!state.wide ? (options.start === 'svg' ? code : subject) : block ? stage : title).focus({ preventScroll: true });
+      },
+      destroy: function () { resize.disconnect(); movement.removeEventListener('change', draw); },
     };
   }
   var sharedFrameSheet = null;
@@ -1113,7 +1545,7 @@
       var counterpart = source.folder ? source.folder + '-' + lang : '';
       return openEditor({
         heading: heading, openTexts: true, folders: folders, versionLanguage: lang, onExisting: true,
-        drawing: { title: source.title, alt: source.alt, svgMarkup: source.svgMarkup, svgMarkupMobile: source.svgMarkupMobile || '',
+        drawing: { title: source.title, alt: source.alt, motion: source.motion, svgMarkup: source.svgMarkup, svgMarkupMobile: source.svgMarkupMobile || '',
           folder: folders.some(function (item) { return item.id === counterpart; }) ? counterpart : '' },
         onSave: function (fields) { return library.makeVersion(id, lang, fields).then(function (made) { return made.drawing; }); },
       }).then(function (saved) {
@@ -1129,14 +1561,14 @@
     var language = LANGUAGES.indexOf(lang) !== -1 ? lang : 'nl';
     return library.list().then(function (result) {
       var folders = result.folders.filter(function (item) { return languageOf(item) === language; });
-      return openEditor({ heading: uiText('drawing.keepTitle'), drawing: drawing, folders: folders, onSave: function (fields) {
+      return openEditor({ heading: uiText('drawing.keepTitle'), language: language, drawing: drawing, folders: folders, onSave: function (fields) {
         var sent = Object.assign({}, fields, { language: language }, origin ? { fromSlide: origin } : {});
         return library.create(sent).then(function (saved) { return saved.drawing; });
       } });
     });
   }
 
-  root.XpedDrawingStudio = { editor: editor, openEditor: openEditor, pick: pick, keep: keep, card: card, swatchButton: swatchButton,
+  root.XpedDrawingStudio = { editor: editor, editOnCanvas: editOnCanvas, openEditor: openEditor, pick: pick, keep: keep, card: card, swatchButton: swatchButton,
     closePopover: closePopover, library: library, full: full, colourName: colourName, render: render,
     LANGUAGES: LANGUAGES, SECTION_NAMES: SECTION_NAMES, languageOf: languageOf, sections: sections, watchVersions: watchVersions,
     versionPending: versionPending, makeLinkedVersion: makeLinkedVersion, compareTranslations: compareTranslations };

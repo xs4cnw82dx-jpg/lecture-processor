@@ -1765,6 +1765,7 @@ def public_get_live_state(runtime, raw_code: str):
         defaultLanguage=audience.get('defaultLanguage', 'nl'),
         enabledLanguages=audience.get('enabledLanguages') or [audience.get('defaultLanguage', 'nl')],
         startPage=audience.get('startPage') or {},
+        **({'categories': course['exp']['theme']['categories']} if (course['exp'].get('theme') or {}).get('categories') else {}),
         slideIndex=int(session_doc.get('currentSlideIndex') or 0),
         totalSlides=len(course['slides']),
         currentSlide=current_slide if not current_slide or reveal else _without_answer_key(current_slide),
