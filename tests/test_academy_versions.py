@@ -171,6 +171,25 @@ def test_feedback_history_names_each_edit_and_ignores_blank_fields_on_an_older_c
     assert versions_api(client, eid).json['currentDetail'] is None
 
 
+def test_feedback_history_preserves_literal_questions_and_ignores_blank_languages(academy, monkeypatch):  # noqa: F811
+    client = academy.client
+    at(monkeypatch, 2026, 12, 8, 10)
+    eid = make_course(client)['id']
+    save(client, eid, lambda course: course['startPage'].update(feedback={'intro': {'nl': 'Welkom'}}))
+    at(monkeypatch, 2026, 12, 8, 11)
+    save(client, eid, lambda course: course['startPage']['feedback'].update(
+        intro={'nl': 'Welkom', 'de': ' '}, title={'nl': '\n\u00a0'}))
+    assert not all_versions(client, eid)
+    question = 'Wat bedoel je met <code> &amp; tags?'
+    save(client, eid, lambda course: course['startPage']['feedback'].update(comment={'nl': question, 'de': '<A>'}))
+    assert versions_api(client, eid).json['currentDetail']['groups'] == [
+        {'kind': 'feedback', 'changes': [
+            {'type': 'text', 'group': 'feedback', 'field': 'comment', 'words': [['+', question]]},
+            {'type': 'translation', 'language': 'de', 'count': 1},
+        ]}
+    ]
+
+
 def test_repeated_amsterdam_hour_has_two_distinct_versions(academy, monkeypatch):  # noqa: F811
     client = academy.client
     first = at(monkeypatch, 2026, 10, 25, 2, 30, fold=0)

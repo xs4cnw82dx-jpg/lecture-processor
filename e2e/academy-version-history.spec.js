@@ -51,14 +51,14 @@ for (const [language, added] of [['nl', 'Open vraag toegevoegd'], ['de', 'Offene
     const id = await createCourse(request, academyOrigin, 'Onderweg');
     await daysBack(request, academyOrigin, id, 2);
     await save(request, academyOrigin, id, course => {
-      course.startPage.feedback = { comment: { nl: 'Welk voorbeeld hielp je?' } };
+      course.startPage.feedback = { comment: { nl: 'Welk voorbeeld hielp je, <A> of <B>?' } };
     });
     await page.context().addCookies([{ name: 'xped-language', value: language, url: academyOrigin }]);
     await page.goto(academyOrigin + '/expedities/' + id + '#versies');
     const panel = page.getByRole('tabpanel');
     await expect(panel.getByRole('heading', { name: 'Feedback', exact: true })).toBeVisible();
     await expect(panel.getByText(added, { exact: true })).toBeVisible();
-    await expect(panel.locator('ins')).toHaveText('Welk voorbeeld hielp je?');
+    await expect(panel.locator('ins')).toHaveText('Welk voorbeeld hielp je, <A> of <B>?');
   });
 }
 

@@ -68,15 +68,27 @@ def content(course: dict) -> dict:
     return {key: course[key] for key in CONTENT_FIELDS if key in course}
 
 
+def _feedback_texts(feedback):
+    """Feedback is plain text. A blank entry in any language falls back to the form's defaults."""
+    written = {}
+    if isinstance(feedback, dict):
+        for field in FEEDBACK_FIELDS:
+            value = feedback.get(field)
+            if isinstance(value, dict):
+                texts = {lang: value[lang].strip() for lang in _ALL_LANGUAGES
+                         if isinstance(value.get(lang), str) and value[lang].strip()}
+                if texts:
+                    written[field] = texts
+    return written
+
+
 def _edited_content(course):
     """Empty feedback fields display the defaults, just like courses saved before the form existed."""
     data = content(course)
     start = data.get('startPage') or {}
     if isinstance(start.get('feedback'), dict):
         data['startPage'] = start.copy()
-        feedback = data['startPage'].pop('feedback')
-        written = {field: value for field, value in feedback.items()
-                   if not isinstance(value, dict) or any(value.get(lang) for lang in _ALL_LANGUAGES)}
+        written = _feedback_texts(data['startPage'].pop('feedback'))
         if written:
             data['startPage']['feedback'] = written
     return data
@@ -369,11 +381,16 @@ class _Comparison:
         return rows + _translation_rows(counter)
 
     def feedback(self, before, after):
-        before = before if isinstance(before, dict) else {}
-        after = after if isinstance(after, dict) else {}
+        before, after = _feedback_texts(before), _feedback_texts(after)
         counter, rows = Counter(), []
         for field in FEEDBACK_FIELDS:
-            rows += self.text_change(before.get(field), after.get(field), {'group': 'feedback', 'field': field}, counter)
+            old, new = before.get(field, {}), after.get(field, {})
+            for lang in self.others:
+                if old.get(lang) != new.get(lang):
+                    counter[lang] += 1
+            left, right = old.get(self.source, ''), new.get(self.source, '')
+            if left != right:
+                rows.append({'type': 'text', 'group': 'feedback', 'field': field, 'words': words(left, right)})
         return rows + _translation_rows(counter)
 
     # Stations, steps and blocks -------------------------------------------------------------------------
