@@ -126,3 +126,40 @@ test('picking a stored animation also restores its playback choices on the step'
   expect(await list()).toHaveLength(0);
   await expect(page.locator('#el-notice-drawings')).toBeHidden();
 });
+
+for (const [type, action] of [['image_cards', 'step'], ['image_choice', 'picture'], ['image_cards', 'picture']]) {
+  test(type + ' keeps a pasted animation before immediately removing its ' + action, async ({ academyPage: page, academyOrigin, request }) => {
+    const Model = require('../static/js/elearning-model');
+    const label = type + '-' + action + Date.now();
+    const draft = Model.createExpeditionPreset('blank', label, 'nl');
+    const blocks = [Model.createBlock(type)];
+    draft.modules[0].steps = [
+      { id: 'keep', title: { nl: 'Start' }, blocks: [] },
+      { id: 'remove', title: { nl: label }, blocks },
+    ];
+    const { expedition } = await (await request.post(academyOrigin + path, { headers, data: draft })).json();
+    const url = academyOrigin + path + '/' + expedition.id;
+    const steps = async () => (await (await request.get(url, { headers })).json()).expedition.modules[0].steps;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken?module=' + expedition.modules[0].id + '&step=remove');
+    const input = page.getByLabel('Of plak een tekening (SVG)').first();
+    const remove = action === 'step' ? page.locator('#ac-step-tools').getByRole('button', { name: 'Stap verwijderen' })
+      : page.locator('#el-inspector-body .el-list-tool.is-danger').first();
+    const reject = type === 'image_cards' && action === 'picture';
+    if (reject) await page.route('**/drawings/keep', route => route.abort(), { times: 1 });
+    await input.fill(svg(label));
+    await remove.click();
+    if (reject) {
+      await expect(page.locator('#el-notice-drawings[data-tone=warning]')).toBeVisible();
+      await expect(input).toHaveValue(svg(label));
+      await remove.click();
+    }
+    await expect.poll(async () => action === 'step' ? (await steps()).length : (await steps())[1].blocks[0].data.options.length)
+      .toBe(action === 'step' ? 1 : 2);
+    const { drawings } = await (await request.get(academyOrigin + '/api/academy/drawings', { headers })).json();
+    const own = drawings.filter(d => d.fromCourse?.id === expedition.id);
+    expect(own).toHaveLength(1);
+    expect(own[0].svgMarkup).toContain(label);
+    expect(own[0].svgMarkup).toContain('<animate ');
+  });
+}

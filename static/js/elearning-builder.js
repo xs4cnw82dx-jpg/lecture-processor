@@ -950,14 +950,14 @@
     actions.prepend(link);
   }
 
-  // Before discarding a step, station or block, flush any pending insertion (even one still
+  // Before discarding a picture, block, step or station, flush any pending insertion (even one still
   // behind a slow save). Check that revision on the server, never sending a second copy of the SVG.
   async function checkDrawings(blocks) {
     if (!academyUi) return true;
     var ids = blocks?.filter(function (block) {
       var d = block.data || {};
       return (block.type === 'custom_visual' && d.preset === 'custom-svg' && d.svgMarkup)
-        || (block.type === 'image_choice' && d.options?.some(function (option) { return option.svgMarkup; }));
+        || (Array.isArray(d.options) && d.options.some(function (option) { return option.svgMarkup; }));
     }).map(function (block) { return block.id; });
     if (ids && !ids.length) return true;
     if (checkingDrawings || !canChange() || leavingAccount) return false;
@@ -1560,7 +1560,10 @@
     var own = forLanguage && d.drawingOverrides && d.drawingOverrides[lang];
     function chooseDrawing() {
       return Studio.pick({ language: lang, linkedTo: forLanguage ? d.libraryId : '', withVersions: !forLanguage })
-        .then(function (drawing) { return drawing && place(drawing, true); });
+        .then(async function (drawing) {
+          if (!drawing || !await checkDrawings([findLiveBlock(blockId)].filter(Boolean))) return false;
+          return place(drawing, true);
+        });
     }
     var hasArt = d.preset === 'custom-svg' && !!d.svgMarkup;
     function openStudio(start) {
@@ -1873,11 +1876,15 @@
       var title = uiText('builder.pictureNumber', { n: index + 1 });
       var card = inspectorCard(title, listRow(index, d.options.length, function (delta) {
         mutate(function () { moveEntry(d.options, option, delta); }, { label: uiText('builder.movePicture') });
-      }, d.options.length > 2 ? function () {
+      }, d.options.length > 2 ? async function () {
+        if (academyUi && option.svgMarkup && !await checkDrawings([blk])) return;
+        if (academyUi && (findLiveBlock(blk.id) !== blk || d.options[index] !== option || d.options.length <= 2)) return;
         mutate(function () { d.options.splice(index, 1); }, { label: uiText('builder.removePicture') });
       } : null, title));
       card.appendChild(optionContext(option.label, lang));
-      card.appendChild(buildVisualPicker(option.media, { id: blk.id, optionId: option.id }, function (ref, asset) {
+      card.appendChild(buildVisualPicker(option.media, { id: blk.id, optionId: option.id }, async function (ref, asset) {
+        if (academyUi && option.svgMarkup && !await checkDrawings([blk])) return;
+        if (academyUi && (findLiveBlock(blk.id) !== blk || !d.options.includes(option))) return;
         mutate(function () {
           option.media = ref;
           option.svgMarkup = '';
@@ -2123,6 +2130,10 @@
       var picture = target && blk.optionId && (target.data.options || []).find(function (option) { return option.id === blk.optionId; });
       if (blk.optionId && !picture) return;
       if (!target) return;
+      if (academyUi && picture?.svgMarkup && !await checkDrawings([target])) {
+        renderInspector();
+        return;
+      }
       var placed = mutate(function () {
         if (blk === 'startPage') {
           state.exp.startPage.heroMedia = { kind: 'asset', assetId: res.asset.id, staticPath: '' };

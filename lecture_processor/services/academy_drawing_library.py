@@ -232,6 +232,10 @@ class Drawing:
                 and (not self.upright or prints['mobileHash'] == self.prints['mobileHash'])
                 and (erased or self.motion == (row.get('motion') or {})))
 
+    def owns(self, row):
+        """Switching a course's source language reuses its slide key, but not the other language's library card."""
+        return row.get('autoKey') == self.key and language_of(row) == self.language
+
     def unchanged(self, row):
         return hashes_of(row) == self.prints and self.motion == (row.get('motion') or {})
 
@@ -410,7 +414,7 @@ def _plan(view, drawing, adding=0):
     target = own = None
     for drawing_id in slide_ids:
         row = view.entry(drawing_id)
-        if row is not None and row.get('autoKey') == drawing.key:
+        if row is not None and drawing.owns(row):
             target, own = drawing_id, row
             break
         if row is None and not view.erased(drawing_id):
@@ -419,7 +423,7 @@ def _plan(view, drawing, adding=0):
         # Taken over by an author, or removed for good: this slide never uses that entry again.
     if target is None:
         own = view.entry(version_id)
-        if view.erased(version_id) or (own is not None and own.get('autoKey') != drawing.key):
+        if view.erased(version_id) or (own is not None and not drawing.owns(own)):
             return None, 'taken'
         target = version_id
         logger.info('A drawing on slide %s is kept in an entry for this version: its earlier entries were taken over.',
@@ -476,7 +480,7 @@ def _write(db, view, plans, course):
                               'alt': drawing.alt[:400], **code, 'autoKey': drawing.key, 'createdAt': stamp,
                               **({'language': drawing.language} if drawing.language != SOURCE else {})}
                 outcomes[drawing_id] = 'added'
-            elif row.get('autoKey') != drawing.key:
+            elif not drawing.owns(row):
                 outcomes[drawing_id] = 'taken'
             elif int(row.get('courseRevision') or 0) > revision:
                 # A later save of the course already wrote a newer version.
@@ -504,8 +508,8 @@ def keep(db, course, before=None, *, strict=False, view=None, block_ids=None, st
 
     With `strict`, a storage failure is raised, so the caller does not go on without the drawings.
     """
-    previous = {d.key: (d.wide, d.upright, d.motion) for d in course_drawings(before, block_ids)} if before else {}
-    changed = [d for d in course_drawings(course, block_ids) if previous.get(d.key) != (d.wide, d.upright, d.motion)]
+    previous = {d.key: (d.wide, d.upright, d.motion, d.language) for d in course_drawings(before, block_ids)} if before else {}
+    changed = [d for d in course_drawings(course, block_ids) if previous.get(d.key) != (d.wide, d.upright, d.motion, d.language)]
     tally = Counter()
     if not changed:
         return tally

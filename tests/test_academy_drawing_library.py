@@ -645,3 +645,21 @@ def test_a_course_that_keeps_failing_waits_behind_the_others(academy, monkeypatc
     # One course per visit: the failing one first, then it waits behind the others.
     assert kept == [[], ['Eerste'], ['Eerste', 'Tweede']]
     assert list(store.get(library.MARKER)['pending']) == [stuck['id']]
+
+
+@twice
+def test_changing_the_course_language_never_replaces_the_other_languages_art(academy):  # noqa: F811
+    client, store = academy.client, academy.store
+    german = {'svgMarkup': WIDE.replace('Zon', 'Sonne'), 'svgMarkupMobile': UPRIGHT.replace('Zon', 'Sonne')}
+    course = create(client, [drawing_block(svgMarkupMobile=UPRIGHT, drawingOverrides={'de': german})])
+    original = library.auto_id(f"{course['id']}:blk_zon")
+    edit(client, course['id'], lambda draft: draft.update(defaultLanguage='de'))
+    wide = WIDE.replace('Zon', 'Abendsonne')
+    mobile = UPRIGHT.replace('Zon', 'Abendsonne')
+    edit(client, course['id'], set_markup('blk_zon', wide, svgMarkupMobile=mobile))
+    entries = from_courses(store)
+    assert entries[original]['svgMarkup'] == model.sanitize_svg_markup(WIDE)
+    assert entries[original]['svgMarkupMobile'] == model.sanitize_svg_markup(UPRIGHT)
+    updated = [row for row in entries.values() if 'Abendsonne' in row['svgMarkup']]
+    assert len(updated) == 1 and updated[0].get('language') == 'de'
+    assert updated[0]['svgMarkupMobile'] == model.sanitize_svg_markup(mobile)
