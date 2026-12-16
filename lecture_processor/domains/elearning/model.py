@@ -115,6 +115,8 @@ BLOCK_LOCATION_LABELS = {
 # with {address} where the address to join goes (academy-slide-view.js).
 START_PAGE_OWN_TEXTS = {'routeTitle': 120, 'routeCount': 120, 'highlightsTitle': 120,
                         'scanToJoin': 80, 'anonymousNotice': 120, 'joinLine': 300}
+FEEDBACK_FIELDS = ('title', 'intro', 'clarity', 'engagement', 'comment', 'thanks')
+
 START_PAGE_TEXT_LOCATIONS = {
     'routeTitle': 'Start Page · Route heading', 'routeCount': 'Start Page · Route length',
     'highlightsTitle': 'Start Page · Highlights heading', 'scanToJoin': 'Waiting Screen · QR code heading',
@@ -1465,6 +1467,12 @@ def normalize_expedition_payload(raw: object, step_estimates=False) -> dict:
     for key, limit in START_PAGE_OWN_TEXTS.items():
         if key in raw_start:
             start_page[key] = normalize_localized(raw_start[key], limit, default_lang)
+    if step_estimates and isinstance(raw_start.get('feedback'), dict):
+        feedback = raw_start['feedback']
+        start_page['feedback'] = {
+            key: normalize_localized(feedback[key], 300, default_lang)
+            for key in FEEDBACK_FIELDS if key in feedback
+        }
     if isinstance(raw_start.get('takeaway'), dict):
         start_page['takeaway'] = _normalize_takeaway(raw_start['takeaway'], default_lang)
 
@@ -1621,6 +1629,10 @@ def _walk_localized_fields(expedition: dict, *, notes: bool = True, include_repe
     for key in ('summaryTitle', 'summaryIntro', 'summaryPlanHeading', 'summaryClosing'):
         if key in expedition['startPage']:
             yield (f'startPage.{key}', f'Completion · {FIELD_LOCATION_LABELS.get(key, key)}', expedition['startPage'][key])
+    feedback = expedition['startPage'].get('feedback') or {}
+    for key in FEEDBACK_FIELDS:
+        if key in feedback:
+            yield (f'startPage.feedback.{key}', f'Completion · Feedback {key}', feedback[key])
     takeaway = expedition['startPage'].get('takeaway') or {}
     for group, label in (('points', 'Point to remember'), ('help', 'Help')):
         for idx, entry in enumerate(takeaway.get(group, [])):

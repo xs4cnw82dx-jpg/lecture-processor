@@ -23,7 +23,7 @@ CONTENT_FIELDS = ('schemaVersion', 'title', 'localizedTitle', 'defaultLanguage',
                   'theme', 'startPage', 'modules', 'glossary')
 LANGUAGES = ('nl', 'de')
 _ALL_LANGUAGES = ('nl', 'en', 'de')
-COMPLETION_FIELDS = ('summaryTitle', 'summaryIntro', 'summaryPlanHeading', 'summaryClosing', 'takeaway')
+COMPLETION_FIELDS = ('summaryTitle', 'summaryIntro', 'summaryPlanHeading', 'summaryClosing', 'takeaway', 'feedback')
 PREVIEW_CHARACTERS = 140
 # Unchanged text around a change keeps this many words on each side; the rest becomes an ellipsis.
 CONTEXT_WORDS = 12
