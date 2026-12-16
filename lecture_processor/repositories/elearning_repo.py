@@ -179,12 +179,15 @@ class ElearningStore:
         return list(self.stream(collection, field, value, operator, limit, fields))
 
     def version_page(self, expedition_id, *, before, limit, fields):
-        """Read newest first within one course's document name range, using the built-in name index."""
+        """Page newest first using the descending single-field index on expedition_id."""
         collection = self.db.collection('elearning_versions')
         prefix = expedition_id + '_'
-        query = collection.order_by('__name__', direction=firestore.Query.DESCENDING)
-        query = query.start_after({'__name__': collection.document(prefix + (before or '~'))})
-        query = query.end_before({'__name__': collection.document(prefix)})
+        # A descending name-only query needs an unavailable index. The course index
+        # already orders ties by name in that direction. Bound both ends to this course.
+        query = collection.order_by('expedition_id', direction=firestore.Query.DESCENDING)
+        query = query.order_by('__name__', direction=firestore.Query.DESCENDING)
+        query = query.start_after((expedition_id, collection.document(prefix + (before or '~'))))
+        query = query.end_before((expedition_id, collection.document(prefix)))
         rows = [dict(decode(doc.to_dict()), _id=doc.id) for doc in query.select(fields).limit(limit).stream()]
         record('reads', max(1, len(rows)))
         return rows
