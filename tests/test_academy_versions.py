@@ -150,6 +150,27 @@ def test_the_two_oclock_boundary_holds_on_the_night_the_clocks_go_forward(academ
     assert [entry['day'] for entry in all_versions(client, eid)] == ['2026-03-29', '2026-03-28', '2026-03-28']
 
 
+def test_feedback_history_names_each_edit_and_ignores_blank_fields_on_an_older_course(academy, monkeypatch):  # noqa: F811
+    client = academy.client
+    at(monkeypatch, 2026, 12, 8, 10)
+    eid = make_course(client)['id']
+    at(monkeypatch, 2026, 12, 8, 11)
+    blank = {'title': {'nl': '', 'de': ''}}
+    save(client, eid, lambda course: course['startPage'].update(feedback=blank))
+    assert not all_versions(client, eid)
+    feedback = {'title': {'nl': 'Jouw ervaring'}, 'thanks': {'nl': 'Bedankt!'}, 'comment': {'de': 'Wie war es?'}}
+    save(client, eid, lambda course: course['startPage'].update(feedback=feedback))
+    detail = versions_api(client, eid).json['currentDetail']
+    assert [group['kind'] for group in detail['groups']] == ['feedback']
+    rows = detail['groups'][0]['changes']
+    assert [(row['field'], row['words']) for row in rows if row['type'] == 'text'] == [
+        ('title', [['+', 'Jouw ervaring']]), ('thanks', [['+', 'Bedankt!']]),
+    ]
+    assert {'type': 'translation', 'language': 'de', 'count': 1} in rows
+    save(client, eid, lambda course: course['startPage'].update(feedback=blank))
+    assert versions_api(client, eid).json['currentDetail'] is None
+
+
 def test_repeated_amsterdam_hour_has_two_distinct_versions(academy, monkeypatch):  # noqa: F811
     client = academy.client
     first = at(monkeypatch, 2026, 10, 25, 2, 30, fold=0)

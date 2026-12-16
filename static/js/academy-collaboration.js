@@ -914,6 +914,7 @@
     if (row.list) parts.push((all.items[row.list] || all.item) + (row.item ? ' ' + number(row.item) : ''));
     if (row.type === 'media') parts.push(mediaName(row));
     else if (row.group === 'titles') parts.push(all.cardTitle);
+    else if (row.group === 'feedback') parts.push(uiText('feedbackEditor.field.' + row.field));
     else if (row.field && !(row.list && ['label', 'text'].includes(row.field))) parts.push(all.fields[row.field] || all.text);
     return parts.join(' · ') || all.text;
   }
@@ -1061,7 +1062,7 @@
       heading.prepend(badge);
     } else {
       const label = { course: uiText('workspace.course'), start: uiText('workspace.history.start'),
-        completion: uiText('workspace.history.completion') }[group.kind];
+        completion: uiText('workspace.history.completion'), feedback: uiText('feedbackEditor.title') }[group.kind];
       heading = placeHeading('h4', label, '', 'xc-change-place');
     }
     section.append(heading);
