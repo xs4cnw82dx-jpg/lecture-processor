@@ -1268,3 +1268,13 @@
 .el-picker-preview-pane[hidden] { display: none; }
 .el-picker-empty { display: grid; justify-items: start; gap: 10px; padding: 16px; }
 .el-picker-empty p { margin: 0; }
+
+/* The closing form and its trial run share the same canvas as the take-home cards. */
+[data-product="academy"] .ec-feedback-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+[data-product="academy"] .ec-feedback-heading .ec-intro { flex: 1 1 260px; }
+[data-product="academy"] .ec-feedback-fields:not([hidden]) { display: grid; gap: 16px; }
+[data-product="academy"] .ec-feedback .ec-course { padding: clamp(14px, 3%, 24px); gap: 14px; }
+[data-product="academy"] .ec-feedback .ec-course h3 { margin: 0; color: var(--theme-ink); font: 650 18px/1.35 var(--ac-font); }
+[data-product="academy"] .ec-feedback .el-field,
+[data-product="academy"] .ec-feedback-fields > p { margin: 0; }
+[data-product="academy"] .ec-feedback-preview { width: min(100%, 460px); margin-inline: auto; overflow-wrap: anywhere; }

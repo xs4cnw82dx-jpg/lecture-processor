@@ -473,3 +473,28 @@ test('a drawing changed while a colleague saved lands in the course, and one tha
   await expect.poll(async () => (await stored(request, academyOrigin, course.id)).modules[0].steps[0].blocks[0].data.svgMarkup).toContain('#76F6CF');
   expect((await stored(request, academyOrigin, course.id)).startPage.title.de).toBe('Zeichnungen');
 });
+
+test('authors can edit and try the feedback page without activating collection or sending a response', async ({ academyPage: page, academyOrigin, request }) => {
+  const course = await createCourse(request, academyOrigin, 'Einde');
+  await openStep(page, academyOrigin, course);
+  const writes = [];
+  page.on('request', req => {
+    if (req.method() === 'POST' && /\/(sharing|feedback)(\?|$)/.test(req.url())) writes.push(req.url());
+  });
+  const button = page.locator('#el-nav-end-cards + #el-nav-feedback');
+  await button.click();
+  const heading = page.getByLabel('Titel', { exact: true }).and(page.locator('.ec-feedback input'));
+  await heading.fill('Wat neem je mee?');
+  await page.getByLabel('Bedankje', { exact: true }).fill('Dank voor je tijd!');
+  await page.getByRole('button', { name: 'Formulier bekijken' }).click();
+  const form = page.locator('.ec-feedback-preview .ac-feedback');
+  await expect(form.getByRole('heading')).toHaveText('Wat neem je mee?');
+  await form.locator('textarea').fill('Voorbeeld');
+  await form.getByRole('button', { name: 'Verstuur feedback' }).click();
+  await expect(form).toContainText('Dank voor je tijd!');
+  await expect.poll(async () => (await stored(request, academyOrigin, course.id)).startPage.feedback?.thanks?.nl).toBe('Dank voor je tijd!');
+  expect(writes).toEqual([]);
+  await page.reload();
+  await button.click();
+  await expect(heading).toHaveValue('Wat neem je mee?');
+});

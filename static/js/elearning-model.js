@@ -1947,6 +1947,11 @@
       ['summaryTitle', 'summaryIntro', 'summaryPlanHeading', 'summaryClosing'].forEach(function (key) {
         pushField('startPage.' + key, 'Completion · ' + FIELD_LABELS[key], exp.startPage[key], '');
       });
+      if (root.Xped && exp.startPage.feedback) {
+        ['title', 'intro', 'clarity', 'engagement', 'comment', 'thanks'].forEach(function (key) {
+          pushField('startPage.feedback.' + key, 'Completion · Feedback ' + key, exp.startPage.feedback[key], '');
+        });
+      }
       var takeaway = exp.startPage.takeaway || {};
       [['points', 'Point to remember'], ['help', 'Help']].forEach(function (group) {
         (takeaway[group[0]] || []).forEach(function (entry, idx) {

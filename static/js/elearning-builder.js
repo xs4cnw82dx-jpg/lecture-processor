@@ -959,7 +959,7 @@
 
   /* The place of a value in the course that was sent: its station, step and block, and the value itself. */
   function locateField(course, path) {
-    var place = { area: path[0] === 'startPage' ? (path[1] === 'takeaway' ? 'takeaway' : 'startPage') : 'course', value: null, lang: '' };
+    var place = { area: path[0] === 'startPage' ? (['takeaway', 'feedback'].includes(path[1]) ? path[1] : 'startPage') : 'course', value: null, lang: '' };
     var node = course;
     path.forEach(function (key, index) {
       if (node === null || node === undefined) return;
@@ -981,7 +981,8 @@
       state.editLang = place.lang;
       refreshEditLanguages();
     }
-    if (place.area === 'takeaway') state.selectedTarget = { type: 'endCards' };
+    if (place.area === 'feedback') { state.selectedTarget = { type: 'feedback' }; state.inspectorTab = 'block'; }
+    else if (place.area === 'takeaway') state.selectedTarget = { type: 'endCards' };
     else if (place.area === 'startPage') state.selectedTarget = { type: 'startPage' };
     else if (place.moduleId) {
       var mod = state.exp.modules.find(function (m) { return m.id === place.moduleId; });
@@ -2661,6 +2662,7 @@
     outlineNames = {};
     var startBtn = document.getElementById('el-nav-start-page');
     startBtn.classList.toggle('is-active', state.selectedTarget.type === 'startPage');
+    if (feedbackBtn) feedbackBtn.classList.toggle('is-active', state.selectedTarget.type === 'feedback');
     if (endCardsBtn) endCardsBtn.classList.toggle('is-active', state.selectedTarget.type === 'endCards');
     outlineModulesEl.textContent = '';
 
@@ -3833,6 +3835,15 @@
       return;
     }
 
+    if (academyUi && state.selectedTarget.type === 'feedback') {
+      canvasCrumbEl.textContent = uiText('feedbackEditor.title') + ' · ' + lang.toUpperCase();
+      stageFooterEl.hidden = true;
+      window.XpedEndCards.renderFeedback(canvasCardEl, {
+        exp: state.exp, lang: lang, uiText: uiText, textField: fieldText, editable: canChange(),
+        change: function (edit) { mutate(edit, { recordUndo: false, rerender: false }); },
+      });
+      return;
+    }
     if (state.selectedTarget.type === 'endCards') {
       canvasCrumbEl.textContent = uiText('endCards.title') + ' · ' + lang.toUpperCase();
       stageFooterEl.hidden = true;
@@ -4513,6 +4524,18 @@
 
     if (state.inspectorTab === 'theme') return buildThemePanel();
     if (state.inspectorTab === 'languages') return buildLanguagesPanel(defLang);
+    if (academyUi && state.selectedTarget.type === 'feedback') {
+      var share = state.exp.share || {};
+      var toggle = fieldCheck(uiText('builder.collectPilotFeedback'), share.collectResponses && share.collectPilotFeedback, async function (enabled) {
+        toggle.querySelector('input').disabled = true;
+        await updateBuilderShareFlags({ collectPilotFeedback: enabled });
+      }, !canChange() || state.role !== 'owner' || !share.collectResponses);
+      var help = document.createElement('p');
+      help.className = 'xped-caption';
+      help.textContent = uiText(!share.collectResponses ? 'feedbackEditor.collection' : 'feedbackEditor.privacy');
+      inspectorBodyEl.append(toggle, help);
+      return;
+    }
     if (state.selectedTarget.type === 'endCards') return buildEndCardsPanel();
     if (state.selectedTarget.type === 'startPage') return buildStartPagePanel(lang);
 
@@ -7651,6 +7674,7 @@
     return location.split(' · ').map(function (part) {
       var number = part.match(/^(.*?) (#[0-9]+|[0-9]+)$/);
       if (number) return (known[number[1]] || i18n.t(number[1])) + ' ' + number[2];
+      if (academyUi && part.startsWith('Feedback ')) return uiText('feedbackEditor.field.' + part.slice(9));
       return known[part] || i18n.t(part);
     }).join(' · ');
   }
@@ -9782,6 +9806,7 @@
     if (item.preset === '__pilot_feedback') {
       await Icons.closeDialogAnimated(blockPickerDialog);
       await updateBuilderShareFlags({ collectResponses: true, collectPilotFeedback: true }, uiText('End-of-course feedback enabled.'));
+      if (academyUi) openFeedback();
       return;
     }
     if (item.preset === '__step_comments') {
@@ -10257,7 +10282,7 @@
     if (button) selectPane(button.dataset.pane);
   });
   workspace.querySelector('.el-outline-rail').addEventListener('click', function (event) {
-    if (event.target.closest('.el-step-row, .el-module-title-btn, #el-nav-start-page, #el-nav-end-cards, .el-quiet-add-step')) selectPane('canvas');
+    if (event.target.closest('.el-step-row, .el-module-title-btn, #el-nav-start-page, #el-nav-end-cards, #el-nav-feedback, .el-quiet-add-step')) selectPane('canvas');
   });
   var utilitiesButton = document.getElementById('el-utilities-toggle');
   utilitiesButton.appendChild(Icons.icon('sliders', 17));
@@ -10380,6 +10405,7 @@
         ? uiText('builder.notesSource', { language: box.lang.toUpperCase() }) : uiText('builder.notesNotTranslated');
     });
   }
+  var feedbackBtn = document.getElementById('el-nav-feedback');
   var endCardsBtn = document.getElementById('el-nav-end-cards');
   /* The tip about a laptop shows once per session on a phone, after the expedition opened. When the notice about
      the editing turn shows too, the tip becomes part of it: one notice instead of two. */
@@ -10413,6 +10439,16 @@
     document.getElementById('ac-small-go').addEventListener('click', closeSmallTip);
     document.getElementById('el-lease-preview')?.addEventListener('click', function () { closeSmallTip(); setMode('preview'); });
   }
+  function openFeedback() {
+    state.selectedTarget = { type: 'feedback' };
+    state.selectedBlockId = '';
+    state.inspectorTab = 'block';
+    renderAll();
+    selectPane('canvas');
+    if (feedbackBtn.closest('[data-pane="outline"]')) window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+  if (feedbackBtn) feedbackBtn.addEventListener('click', openFeedback);
+
   function openEndCards() {
     state.selectedTarget = { type: 'endCards' };
     state.selectedBlockId = '';
@@ -10468,7 +10504,8 @@
   function followTranslation() {
     var ctx = state.trActiveContext;
     selectFieldPlace({
-      area: state.trLastActiveKey.startsWith('startPage.takeaway.') ? 'takeaway' : ctx.type,
+      area: state.trLastActiveKey.startsWith('startPage.feedback.') ? 'feedback'
+        : state.trLastActiveKey.startsWith('startPage.takeaway.') ? 'takeaway' : ctx.type,
       moduleId: ctx.moduleId, stepId: ctx.stepId, blockId: ctx.blockId,
     });
   }
@@ -10476,7 +10513,8 @@
   function followEditor() {
     var target = state.selectedTarget;
     var prefix = target.type === 'step' ? 'mod.' + target.moduleId + '.stp.' + target.stepId + '.'
-      : target.type === 'endCards' ? 'startPage.takeaway.' : 'startPage.';
+      : target.type === 'feedback' ? 'startPage.feedback.'
+        : target.type === 'endCards' ? 'startPage.takeaway.' : 'startPage.';
     var previous = state.trLastActiveKey;
     var shown = Array.from(translateRowsEl.querySelectorAll('.el-tr-row')).filter(function (row) {
       return row.dataset.fieldKey.startsWith(prefix);
@@ -10629,7 +10667,7 @@
       } else {
         target = state.selectedTarget.type === 'step'
           ? outlineModulesEl.querySelector('.el-step-row[data-step-id="' + CSS.escape(state.selectedTarget.stepId || '') + '"]')
-          : document.getElementById(state.selectedTarget.type === 'endCards' ? 'el-nav-end-cards' : 'el-nav-start-page');
+          : document.getElementById(state.selectedTarget.type === 'feedback' ? 'el-nav-feedback' : state.selectedTarget.type === 'endCards' ? 'el-nav-end-cards' : 'el-nav-start-page');
       }
     }
     if (!target) return;
