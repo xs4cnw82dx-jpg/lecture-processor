@@ -445,6 +445,16 @@
 
     function loc(value) { return Model.getLocalized(value, options.lang(), options.courseLang()); }
 
+    function motionControl(button, action) {
+      button.hidden = !action;
+      if (!action || action === button.dataset.action) return;
+      button.dataset.action = action;
+      var label = action === 'play' ? uiText('motion.play') : action === 'stop' ? uiText('motion.stop') : uiText('motion.replay');
+      button.title = button.dataset.key ? label + ' (' + button.dataset.key + ')' : label;
+      button.replaceChildren(root.XpedElearningIcons.icon(action === 'play' ? 'play' : action === 'stop' ? 'pause' : 'refresh', 18),
+        el('span', 'xp-dock-label', label));
+    }
+
     /* The heading above the QR code and the promise of anonymity, in the course's own words when it has them (stored on
        its start page), else in the room's. The beamer says them so wherever it shows them: on the start screen, above a
        question about someone's background and in the presenter's QR dialog. `start` is the start page to read, by
@@ -1025,10 +1035,7 @@
       var data = block.data || {};
       var card = el('div', 'xp-stat-card');
       card.dataset.tone = data.tone || 'bio';
-      var bar = el('progress', 'xp-stat-bar');
-      bar.max = 100;
-      bar.value = Number(data.percent) || 0;
-      bar.setAttribute('aria-hidden', 'true');
+      var bar = Blocks.barGraphic('xp-stat-bar', Blocks.percentageOf(data.value) ?? data.percent);
       card.append(el('div', 'xp-stat-value', data.value || ''), bar);
       if (loc(data.headline)) card.append(el('h2', 'xp-stat-headline', loc(data.headline)));
       if (loc(data.caption)) card.append(el('p', 'xp-stat-caption', loc(data.caption)));
@@ -1167,6 +1174,7 @@
        `read`, when given, says what the field holds after typing in `node`. `how.labels` names the fields that are
        part of a line: the promise, and the words before and after the address (joinBefore, joinAfter, joinAddress). */
     function renderLobby(expedition, session, participantCount, how) {
+      previousStation = null;
       var edit = how && how.edit;
       var start = expedition.startPage || {};
       var wrap = el('section', 'xp-lobby');
@@ -1264,6 +1272,7 @@
     /* The closing screen: the room is thanked; the presenter starts the next session or, when the course keeps the
        answers, opens what this one gave. The editor's beamer preview shows the same screen. */
     function renderEnded(how) {
+      previousStation = null;
       var wrap = el('section', 'xp-ended');
       wrap.append(el('h1', 'xp-ended-title', roomText('presenter.sessionEndedTitle')));
       wrap.append(el('p', 'xp-ended-sub', roomText('presenter.sessionEndedHelp')));
@@ -1323,6 +1332,27 @@
       });
     }
 
+    // Measure the position among the steps the audience sees. Pages, parts and revealed answers are
+    // still the same step. Off-screen measurements never change the previous visible position.
+    var previousStation = null;
+    function stationLine(slide, header) {
+      var bar = Blocks.barGraphic('xp-station-line', 100);
+      header.append(bar);
+      var fill = bar.firstElementChild;
+      return function (animate) {
+        var size = slide.stationSize || options.slides?.().filter(function (other) { return other.moduleId === slide.moduleId; }).length || 1;
+        var fraction = Math.min(1, ((slide.stepIndex || 0) + 1) / size);
+        fill.setAttribute('width', 100 * fraction + '%');
+        if (!animate) return;
+        var from = previousStation?.id === slide.moduleId ? previousStation.fraction : 0;
+        previousStation = { id: slide.moduleId, fraction: fraction };
+        if (from !== fraction && fill.animate && !root.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          fill.animate([{ transform: 'scaleX(' + from / fraction + ')' }, { transform: 'scaleX(1)' }],
+            { duration: 540, easing: 'cubic-bezier(.22,.7,.25,1)' });
+        }
+      };
+    }
+
     /* Returns the slide with: parts (how many screens it needs), showPart(i), update(view). */
     function renderSlide(slide, view) {
       var frame = el('article', 'xp-slide');
@@ -1343,6 +1373,8 @@
       var partLabel = el('span', 'xp-slide-part');
       partLabel.hidden = true;
       header.append(partLabel);
+      var updateLine = stationLine(slide, header);
+      updateLine(false);
       frame.append(header);
 
       var content = el('div', 'xp-slide-content');
@@ -1367,6 +1399,7 @@
           node = poll.node;
         } else node = block.type === 'stat_highlight' ? statCard(block) : contentBlock(block);
         if (!node) return;
+        Blocks.visualMotion(node, block);
         readyPictures(node);
         node.dataset.kind = POLLS.includes(block.type) ? 'poll' : MEDIA.includes(block.type) ? 'media' : 'text';
         if (node.classList.contains('is-freeform-image')) node.dataset.kind = 'free';
@@ -1465,6 +1498,31 @@
 
       var parts = [];
       var part = 0;
+      // Start only once the visible part is known. Fitting the slide or opening the results must
+      // neither spend a click nor rewind an animation that is already playing.
+      var playing = null;
+      function enterPart() {
+        var visible = parts[part].items.map(function (item) { return item.node.playback; }).filter(Boolean);
+        if (playing && playing.length === visible.length && visible.every(function (item, i) { return item === playing[i]; })) return;
+        if (playing) playing.forEach(function (item) { item.stop(); });
+        playing = visible;
+        playing.forEach(function (item) { item.enter(); });
+      }
+      frame.enterSlide = function () {
+        updateLine(true);
+        enterPart();
+      };
+      frame.updateLine = updateLine;
+      frame.motionAction = function () {
+        if (!playing?.length || root.matchMedia('(prefers-reduced-motion: reduce)').matches) return '';
+        if (playing.some(function (item) { return item.pending; })) return 'play';
+        return playing.some(function (item) { return item.settings.loop && item.running; }) ? 'stop' : 'replay';
+      };
+      frame.playMotion = function () {
+        var action = frame.motionAction();
+        if (action === 'play') playing.find(function (item) { return item.pending; }).play();
+        else if (action) playing.forEach(function (item) { if (action === 'stop') item.stop(); else item.play(); });
+      };
       function showPart(index) {
         part = Math.max(0, Math.min(parts.length - 1, index));
         var current = parts[part];
@@ -1473,6 +1531,7 @@
         frame.dataset.parts = String(parts.length);
         refit();
         showLabel();
+        if (playing) enterPart();
       }
       /* The largest text with which this part fits the canvas as wide as it is now. The written answers then
          take as many pages of whole cards as they need, so more answers never make the text smaller. */
@@ -1655,7 +1714,8 @@
       return frame;
     }
 
-    return { renderSlide: renderSlide, renderLobby: renderLobby, renderEnded: renderEnded, joinParts: joinParts, scanHeading: scanHeading, loc: loc, picturesOf: picturesOf, roomText: roomText };
+    return { renderSlide: renderSlide, renderLobby: renderLobby, renderEnded: renderEnded, motionControl: motionControl,
+      joinParts: joinParts, scanHeading: scanHeading, loc: loc, picturesOf: picturesOf, roomText: roomText };
   }
 
   /* The average place of a ranked item. Every person gives an item n points on the first place, n - 1 on the

@@ -36,7 +36,6 @@
   var comfortTrigger = document.getElementById('el-comfort-trigger');
 
   var MAX_STEP_COMMENTS = 60;
-  var MAX_FEEDBACK_CHARACTERS = 2000;
   var storageKey = 'xped_el_progress_' + shareToken;
   var groupKeyPrefix = storageKey + ':group:';
   var groupProgressKey = groupKeyPrefix + cohort;
@@ -920,7 +919,21 @@
     mainEl.appendChild(card);
     if (academyPlayer) updateAnswerNotice();
 
-    if (isSharing() && exp.shareOptions.allowStepComments) {
+    if (academyPlayer && isSharing() && exp.shareOptions.allowStepComments) {
+      card.insertBefore(window.XpedParticipantFeedback.comment({
+        lang: lang,
+        submit: phonePreview.open ? null : async function (text) {
+          var grant = state.consent;
+          var response = await sendResponse(false, undefined, false, {
+            stepId: step.id, comment: text, createdAt: Math.floor(Date.now() / 1000),
+          });
+          if (!grantIsCurrent(grant) || !response.ok) {
+            var detail = response.status === 422 ? await response.json().catch(() => ({})) : {};
+            throw new Error(detail.error_code === 'step_comment_limit' ? 'stepCommentLimit' : 'feedbackFailed');
+          }
+        },
+      }), nav);
+    } else if (isSharing() && exp.shareOptions.allowStepComments) {
       var revWrap = document.createElement('div');
       revWrap.className = 'el-review-wrap el-no-print';
       var revBtn = document.createElement('button');
@@ -949,17 +962,6 @@
       var revStat = document.createElement('span');
       revStat.className = 'xped-caption';
       revStat.setAttribute('role', 'status');
-      if (academyPlayer) {
-        revStat.className = 'ac-notice ac-notice-inline';
-        revStat.hidden = true;
-      }
-      var showCommentStatus = function (tone, text) {
-        revStat.textContent = text;
-        if (!academyPlayer) return;
-        revStat.dataset.tone = tone;
-        revStat.setAttribute('role', tone === 'error' ? 'alert' : 'status');
-        revStat.hidden = false;
-      };
       revRow.appendChild(revSend);
       revRow.appendChild(revStat);
       revPanel.appendChild(revTitle);
@@ -976,7 +978,7 @@
         if (!txt) return;
         refreshProgress();
         if (state.stepComments.length >= MAX_STEP_COMMENTS) {
-          showCommentStatus('error', Model.ui(lang, 'stepCommentLimit'));
+          revStat.textContent = Model.ui(lang, 'stepCommentLimit');
           revTa.focus();
           return;
         }
@@ -990,23 +992,23 @@
           createdAt: Math.floor(Date.now() / 1000),
         };
         var commentGrant = state.consent;
-        if (!academyPlayer) state.stepComments.push(comment);
+        state.stepComments.push(comment);
         revSend.disabled = true;
         revTa.readOnly = true;
         try {
-          var result = await sendResponse(false, undefined, false, academyPlayer ? comment : undefined);
+          var result = await sendResponse(false);
           if (!grantIsCurrent(commentGrant)) return;
           if (!result.ok) {
             var reason = result.status === 422 ? await result.json().catch(() => ({})) : {};
             throw new Error(reason.error_code === 'step_comment_limit' ? 'stepCommentLimit' : 'feedbackFailed');
           }
-          if (!academyPlayer) saveLocalProgress();
+          saveLocalProgress();
           revTa.value = '';
-          showCommentStatus('success', Model.ui(lang, 'stepCommentSent'));
+          revStat.textContent = Model.ui(lang, 'stepCommentSent');
         } catch (_err) {
           if (!grantIsCurrent(commentGrant)) return;
-          if (!academyPlayer) state.stepComments = state.stepComments.filter(function (item) { return item !== comment; });
-          showCommentStatus('error', Model.ui(lang, _err.message === 'stepCommentLimit' ? 'stepCommentLimit' : 'feedbackFailed'));
+          state.stepComments = state.stepComments.filter(function (item) { return item !== comment; });
+          revStat.textContent = Model.ui(lang, _err.message === 'stepCommentLimit' ? 'stepCommentLimit' : 'feedbackFailed');
         } finally {
           revSend.disabled = false;
           revTa.readOnly = false;
@@ -1199,6 +1201,22 @@
     mainEl.appendChild(card);
 
     if (isSharing() && exp.shareOptions.collectPilotFeedback) {
+      if (academyPlayer) {
+        window.XpedParticipantFeedback.attach(card, actions, {
+          lang: lang, startPage: exp.startPage, sent: state.pilotSent,
+          limitText: uiText('learnerProgress.feedbackLimit'),
+          loc: function (field) { return Model.getLocalized(field, lang, exp.defaultLanguage); },
+          submit: phonePreview.open ? null : async function (feedback) {
+            var grant = state.consent;
+            clearTimeout(state.syncTimer);
+            var response = await sendResponse(true, feedback);
+            if (!grantIsCurrent(grant) || !response.ok) throw new Error('feedbackFailed');
+            state.pilotSent = true;
+            saveLocalProgress();
+          },
+        });
+        return;
+      }
       var pilot = document.createElement('section');
       pilot.className = 'el-pilot-card';
       var ph2 = document.createElement('h2');
@@ -1247,32 +1265,6 @@
         ta.placeholder = Model.ui(lang, 'pilotComment');
         ta.setAttribute('aria-label', ta.placeholder);
         pilot.appendChild(ta);
-        if (academyPlayer) {
-          var hint = document.createElement('p');
-          hint.id = 'el-pilot-limit';
-          hint.className = 'xped-caption';
-          hint.textContent = uiText('learnerProgress.feedbackLimit');
-          ta.setAttribute('aria-describedby', hint.id);
-          pilot.appendChild(hint);
-          var validateFeedback = function () {
-            // Count code points like the report. Each uses at most two UTF-16
-            // units, so a very large paste can skip the array allocation.
-            var invalid = ta.value.length > 2 * MAX_FEEDBACK_CHARACTERS ||
-              Array.from(ta.value).length > MAX_FEEDBACK_CHARACTERS;
-            ta.setAttribute('aria-invalid', String(invalid));
-            hint.className = invalid ? 'ac-notice ac-notice-inline' : 'xped-caption';
-            if (invalid) {
-              hint.dataset.tone = 'error';
-              hint.setAttribute('role', 'alert');
-            } else {
-              hint.removeAttribute('role');
-              delete hint.dataset.tone;
-            }
-            submitError.hidden = true;
-            return !invalid;
-          };
-          ta.addEventListener('input', validateFeedback);
-        }
 
         var subBtn = document.createElement('button');
         subBtn.type = 'button';
@@ -1281,16 +1273,8 @@
         subBtn.textContent = Model.ui(lang, 'pilotSubmit');
         var submitError = document.createElement('p');
         submitError.setAttribute('role', 'alert');
-        if (academyPlayer) {
-          submitError.className = 'ac-notice ac-notice-inline';
-          submitError.dataset.tone = 'error';
-        }
         submitError.hidden = true;
         subBtn.addEventListener('click', async function () {
-          if (academyPlayer && !validateFeedback()) {
-            ta.focus();
-            return;
-          }
           if (!scores.clarity && !scores.engagement && !ta.value.trim()) {
             submitError.textContent = Model.ui(lang, 'feedbackRequired');
             submitError.hidden = false;

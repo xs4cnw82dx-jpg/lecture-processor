@@ -67,6 +67,7 @@
         <select data-app-select id="xp-group-select"></select>
       </div>
       <div class="xp-dock-group xp-dock-live">
+        <button type="button" class="xp-dock-btn" id="xp-btn-motion" data-key="P" hidden><span class="xp-dock-label">{{ xped_t('motion.play') }}</span></button>
         <button type="button" class="xp-dock-btn" id="xp-btn-results" data-icon="chart" data-key="R" aria-pressed="false" hidden><span class="xp-dock-label">{{ xped_t('presenter.showResults') }}</span></button>
         <button type="button" class="xp-dock-btn" id="xp-btn-reveal" data-icon="checkCircle" data-key="A" aria-pressed="false" hidden><span class="xp-dock-label">{{ xped_t('presenter.revealAnswer') }}</span></button>
         <div class="xp-dock-switch" id="xp-balance-switch" role="group" aria-label="{{ xped_t('presenter.balanceShows') }}" hidden>
@@ -147,7 +148,7 @@
         {% for keys, label in [
           ('← →', xped_t('presenter.keysNav')), (xped_t('presenter.keysPageKeys'), xped_t('presenter.keysClicker')), (xped_t('presenter.keysSpaceKey'), xped_t('presenter.keysNext')),
           (xped_t('presenter.keysEndKeys'), xped_t('presenter.keysEnds')),
-          ('R', xped_t('presenter.showResults')), ('A', xped_t('presenter.revealAnswer')),
+          ('P', xped_t('motion.play')), ('R', xped_t('presenter.showResults')), ('A', xped_t('presenter.revealAnswer')),
           ('G', xped_t('presenter.balanceGroup')), ('S', xped_t('presenter.spotlightActive')), ('W', xped_t('presenter.another')), ('L', xped_t('presenter.lockVoting')), ('B', xped_t('presenter.keysSources')),
           ('Q', xped_t('presenter.showQR')), ('N', xped_t('presenter.notesTitle')), ('F', xped_t('presenter.fullscreen'))] %}
         <dt><kbd>{{ keys }}</kbd></dt><dd>{{ label }}</dd>

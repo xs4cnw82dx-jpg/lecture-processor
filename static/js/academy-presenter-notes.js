@@ -45,6 +45,7 @@
   let offlineToast = false;
 
   const view = View.create({
+    slides: () => slides,
     uiText,
     lang: slideLanguage,
     courseLang: courseLanguage,
@@ -144,7 +145,7 @@
     // Next come the following written answers of this slide, the rest of the slide, or the next slide.
     const page = nowNode ? nowNode.currentPage() : 0;
     const nextStep = View.step(session, slides.length, nowNode, 1, true);
-    $('xpn-next').disabled = !nextStep;
+    $('xpn-next').disabled = !nextStep && live.motion !== 'play';
     const morePages = nextStep && 'cardPage' in nextStep;
     const more = nextStep && !('currentSlideIndex' in nextStep);
     const upcoming = more ? slideAt(index) : slideAt(index + 1);
@@ -190,6 +191,7 @@
     const people = live.participantCount || 0;
     const can = View.controls(slide, session, people);
     $('xpn-prev').disabled = index <= 0;
+    view.motionControl($('xpn-motion'), beamerAt && live.motion);
     $('xpn-results').hidden = !can.results;
     press($('xpn-results'), !!session.resultsVisible);
     // The same words and count as on the beamer.
@@ -574,6 +576,7 @@
   const actions = {
     'xpn-prev': () => step(-1),
     'xpn-next': () => step(1),
+    'xpn-motion': () => askBeamer({ motion: true }),
     'xpn-results': () => change({ resultsVisible: !session.resultsVisible }),
     'xpn-reveal': () => change({ revealCorrect: !session.revealCorrect }),
     'xpn-lock': () => change(View.lockChange(slideAt(Number(session.currentSlideIndex) || 0), session)),

@@ -176,20 +176,21 @@
 #xp-dock.is-start .xp-dock-live, #xp-dock:not(.is-start) .xp-dock-field { display: none; }
 #xp-btn-prev,
 #xp-dock:is([data-fit="1"], [data-fit="2"], [data-fit="3"], [data-fit="4"], [data-fit="5"], [data-fit="6"]) .is-compact,
-#xp-dock:is([data-fit="2"], [data-fit="3"], [data-fit="4"], [data-fit="5"], [data-fit="6"]) #xp-btn-lock,
+#xp-dock:is([data-fit="2"], [data-fit="3"], [data-fit="4"], [data-fit="5"], [data-fit="6"]) :is(#xp-btn-lock, #xp-btn-motion),
 #xp-dock:is([data-fit="3"], [data-fit="4"], [data-fit="5"], [data-fit="6"]) #xp-btn-exit,
 #xp-dock:is([data-fit="5"], [data-fit="6"]) #xp-btn-end,
 #xp-dock[data-fit="6"] .xp-dock-switch .xp-dock-btn { width: 44px; padding: 0; }
 #xp-btn-prev .xp-dock-label,
 #xp-dock:is([data-fit="1"], [data-fit="2"], [data-fit="3"], [data-fit="4"], [data-fit="5"], [data-fit="6"]) .is-compact .xp-dock-label,
-#xp-dock:is([data-fit="2"], [data-fit="3"], [data-fit="4"], [data-fit="5"], [data-fit="6"]) #xp-btn-lock .xp-dock-label,
+#xp-dock:is([data-fit="2"], [data-fit="3"], [data-fit="4"], [data-fit="5"], [data-fit="6"]) :is(#xp-btn-lock, #xp-btn-motion) .xp-dock-label,
 #xp-dock:is([data-fit="3"], [data-fit="4"], [data-fit="5"], [data-fit="6"]) #xp-btn-exit .xp-dock-label,
 #xp-dock:is([data-fit="5"], [data-fit="6"]) #xp-btn-end .xp-dock-label,
 #xp-dock[data-fit="6"] .xp-dock-switch .xp-dock-btn .xp-dock-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #xp-dock:is([data-fit="4"], [data-fit="5"], [data-fit="6"]) { gap: 8px; padding-inline: 16px; }
 #xp-dock:is([data-fit="4"], [data-fit="5"], [data-fit="6"]) .xp-dock-group { gap: 6px; }
 #xp-dock:is([data-fit="4"], [data-fit="5"], [data-fit="6"]) .xp-dock-live .xp-dock-btn { gap: 6px; padding-inline: 10px; font-size: 14px; }
-#xp-dock:is([data-fit="4"], [data-fit="5"], [data-fit="6"]) #xp-btn-lock { padding: 0; }
+#xp-dock:is([data-fit="4"], [data-fit="5"], [data-fit="6"]) :is(#xp-btn-lock, #xp-btn-motion) { padding: 0; }
+@media (prefers-reduced-motion: reduce) { #xp-btn-motion, #xpn-motion { display: none; } }
 #xp-dock[data-fit="6"] .xp-dock-live .xp-dock-switch .xp-dock-btn { padding: 0; }
 @media (max-width: 900px) {
   /* A tablet or phone has no room for one row. */

@@ -328,20 +328,17 @@ p.xp-anonymous > .el-icon { flex: none; margin-block-start: calc((1.3em - 20px) 
   padding-bottom: 14px;
   border-bottom: 2px solid var(--xp-line);
 }
-.xp-slide-header::after {
-  content: "";
+.xp-station-line {
   position: absolute;
-  inset: auto auto -2px 0;
-  width: 84px;
+  inset: auto 0 -2px;
   height: 4px;
-  background: var(--xp-mint);
+  color: var(--xp-station-color, var(--xp-mint));
 }
-.xp-slide[data-domain="psycho"] .xp-slide-header::after { background: var(--xp-blue); }
-.xp-slide[data-domain="social"] .xp-slide-header::after { background: var(--xp-amber); }
-.xp-slide[data-domain="coral"] .xp-slide-header::after { background: var(--xp-coral); }
+.xp-slide[data-domain="psycho"] { --xp-station-color: var(--xp-blue); }
+.xp-slide[data-domain="social"] { --xp-station-color: var(--xp-amber); }
+.xp-slide[data-domain="coral"] { --xp-station-color: var(--xp-coral); }
 .xp-slide-title { flex: 1; min-width: 0; font-size: 44px; line-height: 1.14; letter-spacing: var(--ac-display-tracking); text-wrap: balance; overflow-wrap: anywhere; }
 .xp-slide[data-align="center"] .xp-slide-title { text-align: center; }
-.xp-slide[data-align="center"] .xp-slide-header::after { inset-inline: 0; margin-inline: auto; }
 .xp-slide-part { flex: none; color: var(--xp-muted); font-size: 18px; font-weight: var(--xped-weight-semibold); }
 /* When even the smaller text steps are needed, the title gets smaller with the text, so a long title leaves the
    room to the question and its choices. */
@@ -528,15 +525,17 @@ p.xp-anonymous > .el-icon { flex: none; margin-block-start: calc((1.3em - 20px) 
   border: 2px solid var(--xp-line);
   border-radius: var(--ac-radius-surface);
 }
-.xp-stat-value { color: var(--xp-mint); font: 700 84px/1 var(--ac-font-display, var(--xped-font-display, sans-serif)); font-variant-numeric: tabular-nums; }
-.xp-stat-card[data-tone="psycho"] .xp-stat-value { color: var(--xp-blue); }
-.xp-stat-card[data-tone="social"] .xp-stat-value { color: var(--xp-amber); }
-.xp-stat-card[data-tone="coral"] .xp-stat-value { color: var(--xp-coral); }
+.xp-stat-value { font: 700 84px/1 var(--ac-font-display, var(--xped-font-display, sans-serif)); font-variant-numeric: tabular-nums; }
+.xp-stat-card[data-tone="psycho"] { --xp-figure: var(--xp-blue); }
+.xp-stat-card[data-tone="social"] { --xp-figure: var(--xp-amber); }
+.xp-stat-card[data-tone="coral"] { --xp-figure: var(--xp-coral); }
+.xp-canvas :is(.xp-stat-value, .xp-stat-bar, .xped-chart-number, .xped-chart .xped-summary-bar) { color: var(--xp-figure, var(--xp-mint)); }
 .xp-canvas :is(.xp-stat-bar, .xp-bar-progress, .xp-scale-progress) { appearance: none; display: block; width: 100%; border: 0; border-radius: var(--ac-radius-round); overflow: hidden; background: var(--xp-soft); }
 .xp-stat-bar { height: 18px; }
-.xp-canvas :is(.xp-stat-bar, .xp-bar-progress, .xp-scale-progress)::-webkit-progress-bar { background: var(--xp-soft); border-radius: var(--ac-radius-round); }
-.xp-canvas :is(.xp-stat-bar, .xp-bar-progress, .xp-scale-progress)::-webkit-progress-value { background: var(--xp-mint-bright); border-radius: var(--ac-radius-round); transition: inline-size 320ms var(--ac-ease); }
-.xp-canvas :is(.xp-stat-bar, .xp-bar-progress, .xp-scale-progress)::-moz-progress-bar { background: var(--xp-mint-bright); border-radius: var(--ac-radius-round); }
+.xp-stat-bar > rect { rx: 9px; }
+.xp-canvas :is(.xp-bar-progress, .xp-scale-progress)::-webkit-progress-bar { background: var(--xp-soft); border-radius: var(--ac-radius-round); }
+.xp-canvas :is(.xp-bar-progress, .xp-scale-progress)::-webkit-progress-value { background: var(--xp-mint-bright); border-radius: var(--ac-radius-round); transition: inline-size 320ms var(--ac-ease); }
+.xp-canvas :is(.xp-bar-progress, .xp-scale-progress)::-moz-progress-bar { background: var(--xp-mint-bright); border-radius: var(--ac-radius-round); }
 .xp-stat-headline { font-size: 28px; line-height: 1.25; }
 .xp-stat-caption { font-size: 22px; line-height: 1.45; }
 
@@ -717,7 +716,7 @@ p.xp-anonymous > .el-icon { flex: none; margin-block-start: calc((1.3em - 20px) 
 
 @media (prefers-reduced-motion: reduce) {
   .xp-slide, .xp-slide[data-dir="prev"] { animation: none; }
-  .xp-canvas :is(.xp-stat-bar, .xp-bar-progress, .xp-scale-progress)::-webkit-progress-value { transition: none; }
+  .xp-canvas :is(.xp-bar-progress, .xp-scale-progress)::-webkit-progress-value { transition: none; }
 }
 
 /* Pictures side by side */

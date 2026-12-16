@@ -95,7 +95,8 @@
       even: uiText('balance.even'), lighter: uiText('balance.lighter'), empty: uiText('balance.empty'),
       groupEmpty: uiText('balance.groupEmpty'), bio: uiText('balance.bio'), psycho: uiText('balance.psycho'),
       social: uiText('balance.social'), other: uiText('balance.other'), people: uiText('balance.people'),
-      intro: uiText('balance.intro'), tileScore: uiText('balance.tileScore'), tileEmpty: uiText('balance.tileEmpty'),
+      intro: uiText('balance.intro'), chooseScore: uiText('balance.chooseScore'),
+      tileScore: uiText('balance.tileScore'), tileEmpty: uiText('balance.tileEmpty'),
       remove: uiText('balance.removeItem'), done: uiText('balance.done'),
       loadQuestion: uiText('balance.loadQuestion'), loadLow: uiText('balance.loadLow'), loadHigh: uiText('balance.loadHigh'),
       resourceQuestion: uiText('balance.resourceQuestion'), resourceLow: uiText('balance.resourceLow'), resourceHigh: uiText('balance.resourceHigh'),
@@ -756,8 +757,27 @@
     var tabs = el('div', 'xb-tabs');
     tabs.setAttribute('role', 'tablist');
     head.append(scale, tabs);
+    // Both Academy players use the same balance. Keep the guidance beside the scale while the items scroll.
+    var advice;
+    var hint = el('p', 'xb-intro', intro);
+    if (!editing && academyWords()) {
+      advice = el('div', 'xb-advice xped-feedback-box');
+      box.advice = advice;
+      advice.setAttribute('role', 'status');
+      advice.setAttribute('aria-atomic', 'true');
+      advice.hidden = true;
+      head.append(advice);
+      if (root.ResizeObserver) new root.ResizeObserver(function () {
+        if (advice.scrollHeight > advice.clientHeight) advice.tabIndex = 0;
+        else advice.removeAttribute('tabindex');
+      }).observe(advice);
+      if (styleOf(data) === 'scores') {
+        hint.textContent = text.chooseScore;
+        hint.classList.add('xb-tap-hint');
+      }
+    }
     var panels = el('div', 'xb-panels');
-    box.append(edge, head, el('p', 'xb-intro', intro), panels);
+    box.append(edge, head, hint, panels);
     // The scale and the tabs stay at the top while the items scroll; a shadow shows that they stick.
     if (root.IntersectionObserver) {
       new root.IntersectionObserver(function (entries) {
@@ -776,8 +796,11 @@
       try { return node.matches(':focus-visible'); } catch (_) { return true; }
     }
     function clearOfHead(node) {
-      if (editing || getComputedStyle(head).position !== 'sticky') return;
-      var cover = head.getBoundingClientRect().bottom + 12;
+      if (editing) return;
+      // On a phone held sideways only the advice stays at the top.
+      var pinned = getComputedStyle(head).display === 'contents' ? advice : head;
+      if (!pinned || pinned.hidden || getComputedStyle(pinned).position !== 'sticky') return;
+      var cover = pinned.getBoundingClientRect().bottom + (advice && !advice.hidden ? 8 : 12);
       var top = node.getBoundingClientRect().top;
       if (top < cover) root.scrollBy(0, top - cover);
     }
@@ -834,6 +857,22 @@
       drawing.replaceChildren(picture);
       angle = next;
       status.textContent = sentence(sides, options.lang);
+      if (advice) {
+        var heavier = sides.loadPoints > sides.resourcePoints;
+        var tip = sides.loadPoints + sides.resourcePoints ? options.loc(heavier ? data.overloadTip : data.balancedTip) : '';
+        if (tip !== advice.textContent) {
+          advice.hidden = !tip;
+          advice.textContent = tip;
+          advice.scrollTop = 0;
+          // A taller header must leave the selected tile and its score buttons in view, including on iOS.
+          root.requestAnimationFrame(function () {
+            var target = panels.querySelector('.xb-tile.is-open, .xb-chip:focus, .xb-tile:focus');
+            if (target && target.isConnected) clearOfHead(target);
+          });
+        }
+        advice.classList.toggle('is-gentle', !!tip && heavier);
+        advice.classList.toggle('is-correct', !!tip && !heavier);
+      }
       view.parts.load.count.textContent = String(sides.load.length);
       view.parts.resource.count.textContent = String(sides.resource.length);
     };
@@ -1114,6 +1153,8 @@
         radio.disabled = editing || !!options.disabled;
         radio.addEventListener('change', function (event) {
           var score = Number(event.target.value);
+          // WebKit can leave the focus on the first score after a tap. Continue from the chosen one.
+          if (academyWords()) event.target.focus({ preventScroll: true });
           if (adder) { chosen = score; problem(scoreError, scores, ''); return; }
           if (entry.kind === 'factor') value[entry.factor.id] = score;
           else entry.item.score = score;

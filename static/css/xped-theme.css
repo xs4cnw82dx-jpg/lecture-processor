@@ -2278,6 +2278,26 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
 .xped-stat-headline { margin: 0; font-size: 1.1rem; line-height: 1.35; color: var(--xped-navy); }
 .xped-stat-caption { margin: 0; font-size: .95rem; line-height: 1.5; color: var(--xped-ink-muted); }
 .xped-stat-source { font-size: .82rem; color: var(--xped-ink-muted); }
+/* Academy figures use the same legible ink for the number and its SVG bar. */
+:is([data-product="academy"], [data-academy-player]) :is(.xped-stat-highlight, .xped-chart) { --xped-figure-ink: #0f765e; }
+:is([data-product="academy"], [data-academy-player]) [data-learner-appearance="dark"] :is(.xped-stat-highlight, .xped-chart) { --xped-figure-ink: var(--xped-mint-ink); }
+:is([data-product="academy"], [data-academy-player]) .xped-stat-highlight.tone-psycho { --xped-figure-ink: var(--xped-blue); }
+:is([data-product="academy"], [data-academy-player]) .xped-stat-highlight.tone-social { --xped-figure-ink: var(--xped-amber-ink); }
+:is([data-product="academy"], [data-academy-player]) .xped-stat-highlight.tone-coral { --xped-figure-ink: var(--xped-coral); }
+:is([data-product="academy"], [data-academy-player]) :is(.xped-stat-highlight, .xped-chart) :is(.xped-stat-value, .xped-chart-number, .xped-stat-bar, .xped-summary-bar) {
+  color: var(--xped-figure-ink); font-variant-numeric: tabular-nums;
+}
+.xped-chart svg.xped-summary-bar { background: var(--xped-surface-soft); border-radius: 999px; }
+.xped-stat-bar > rect, .xped-summary-bar > rect { rx: 6px; }
+[data-xp-motion] :is(.xped-alarm-needle, .xped-breath-outer, .xped-breath-inner) { animation: none; }
+.xped-motion-play {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; justify-self: start;
+  min-height: 38px; padding: 6px 12px; border: 1px solid var(--xped-border-strong); border-radius: var(--xped-radius-md);
+  color: var(--xped-navy); background: var(--xped-surface); font: 600 14px/1.3 var(--xped-font-body); cursor: pointer;
+}
+.xped-motion-play:is(:hover, :focus-visible) { border-color: var(--xped-blue); background: var(--xped-blue-soft); }
+@media (pointer: coarse) { .xped-motion-play { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .xped-motion-play { display: none; } }
 .xped-visual-stage.height-compact:has(.xped-custom-svg-art) { min-height: 0; padding: .5rem; }
 .el-canvas-card, .xped-step-card, .xp-slide-card { position: relative; }
 .xped-block-image.is-freeform-image {

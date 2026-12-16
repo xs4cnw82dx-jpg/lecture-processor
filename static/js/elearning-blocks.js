@@ -512,7 +512,16 @@
   function renderBlock(block, ctx) {
     var scope = blockScope(block, ctx);
     var renderer = Object.prototype.hasOwnProperty.call(RENDERERS, block.type) ? RENDERERS[block.type] : null;
-    return renderer ? renderer(scope) : scope.wrap;
+    var node = renderer ? renderer(scope) : scope.wrap;
+    if (scope.interactive && learnerControls()) {
+      var playback = visualMotion(node, block);
+      if (playback) {
+        node.append(motionButton(playback));
+        // The learner can start a clicker's animation with the same button on a phone.
+        requestAnimationFrame(function () { if (node.isConnected) playback.enter(); });
+      }
+    }
+    return node;
   }
 
   /* What the renderers of all block types share: the context and language, the editing helpers, and the
@@ -1172,6 +1181,202 @@
   }
 
   /* A figure card: the number, its bar, the headline, the explanation and the source. */
+  // Percentages are linked. Other labels (for instance "7 van 10") keep their independent bar.
+  function percentageOf(label) {
+    var match = /^\s*(\d+(?:[.,]\d+)?)\s*%\s*$/.exec(label);
+    if (!match) return null;
+    var value = Number(match[1].replace(',', '.'));
+    return value <= 100 ? value : null;
+  }
+
+  function barGraphic(name, value) {
+    var bar = document.createElementNS(svgNs, 'svg');
+    bar.setAttribute('class', name);
+    bar.setAttribute('width', '100%');
+    bar.setAttribute('aria-hidden', 'true');
+    var fill = document.createElementNS(svgNs, 'rect');
+    fill.setAttribute('width', Math.min(100, Math.max(0, value || 0)) + '%');
+    fill.setAttribute('height', '100%');
+    fill.setAttribute('fill', 'currentColor');
+    bar.append(fill);
+    return bar;
+  }
+
+  var motionPreference = learnerControls() && root.matchMedia?.('(prefers-reduced-motion: reduce)');
+  function reducedMotion() { return motionPreference?.matches; }
+
+  // The drawing editor can rewind the same, already cleaned SVG without rebuilding it or its text.
+  function drawingMotion(svg) {
+    if (!svg?.pauseAnimations || !svg.querySelector('animate, animateTransform') || reducedMotion()) return null;
+    function pause() { svg.pauseAnimations(); }
+    function stop() { pause(); svg.setCurrentTime(0); }
+    return {
+      pause: pause,
+      stop: stop,
+      replay: function () { stop(); if (!reducedMotion()) svg.unpauseAnimations(); },
+    };
+  }
+
+  function seconds(track) {
+    // SMIL clock values include "1.5s", "1500ms" and "00:01.5".
+    var clock = (track.getAttribute('dur') || '').trim();
+    var unit = /ms$/.test(clock) ? .001 : /min$/.test(clock) ? 60 : /h$/.test(clock) ? 3600 : 1;
+    var value = clock.split(':').reduce(function (sum, chunk) { return sum * 60 + parseFloat(chunk); }, 0) * unit;
+    return Number.isFinite(value) && value > 0 ? value : 0;
+  }
+
+  function motionOptions(node, block) {
+    var data = block.data || {};
+    if (block.type !== 'stat_highlight' && (block.type !== 'custom_visual' || !data.preset || data.preset === 'placeholder')) return null;
+    var drawing = data.preset === 'custom-svg';
+    // The accessible still has no tracks. Read their original timing off-screen for the author.
+    if (drawing && reducedMotion() && node.querySelector('[contenteditable]')) {
+      node = renderSafeInlineSvg(data.svgMarkup, '', { motion: true }) || node;
+    }
+    var tracks = drawing ? Array.from(node.querySelectorAll('animate, animateTransform')) : [];
+    var nativeDuration = Math.max(0, ...tracks.map(seconds));
+    var preset = { 'alarm-dial': 5.5, 'breathing-circle': 8 }[data.preset];
+    var original = nativeDuration || preset || 1.6;
+    var authored = data.motion || {};
+    return {
+      duration: authored.duration ?? original,
+      delay: authored.delay || 0,
+      loop: authored.loop ?? (!!preset || tracks.some(function (track) { return track.getAttribute('repeatCount') === 'indefinite'; })),
+      trigger: authored.trigger || (drawing && !tracks.length ? 'off' : 'entry'),
+      original: original,
+    };
+  }
+
+  // Timing belongs to this copy on the slide. The library's code, including every track's own timing,
+  // is never edited. An explicit duration stretches the tracks together, preserving their proportions.
+  function visualMotion(node, block) {
+    var settings = motionOptions(node, block);
+    if (!settings || !node.classList) return null;
+    node.motionOptions = settings;
+    var data = block.data;
+    var drawings = Array.from(node.querySelectorAll('svg.xped-custom-svg-art'));
+    var animations = drawings.map(drawingMotion).filter(Boolean);
+    var presets = Array.from(node.querySelectorAll('.xped-alarm-needle, .xped-breath-outer, .xped-breath-inner'));
+    var label = node.querySelector('.xped-stat-value, .xp-stat-value, .xped-chart-number');
+    var fill = node.querySelector('svg:is(.xped-stat-bar, .xp-stat-bar, .xped-summary-bar) rect');
+    if (!animations.length && !presets.length && !drawings.length && !fill) return null;
+    node.dataset.xpMotion = settings.trigger;
+    node.querySelectorAll('animate, animateTransform').forEach(function (track) {
+      if (settings.trigger === 'off') return track.remove();
+      if (data.motion?.duration && seconds(track)) track.setAttribute('dur', seconds(track) * settings.duration / settings.original + 's');
+      if (data.motion?.loop !== undefined) {
+        track.setAttribute('repeatCount', settings.loop ? 'indefinite' : '1');
+        track.setAttribute('fill', 'freeze');
+      }
+    });
+    if (settings.trigger === 'off' || reducedMotion()) return null;
+    var frame = 0;
+    var delay = 0;
+    var effects = [];
+    var text;
+    var total;
+    var target;
+    var playback = { enter: enter, play: play, stop: stop, pending: false, settings: settings, running: false };
+    function paint(fraction) {
+      var current = total * fraction;
+      fill.setAttribute('width', current + '%');
+      if (target !== null) {
+        var digits = text.match(/[.,](\d+)/)?.[1].length || 0;
+        var shown = (Math.floor(current * 10 ** digits) / 10 ** digits).toFixed(digits);
+        label.textContent = fraction === 1 ? text : text.replace(/\d+(?:[.,]\d+)?/, text.includes(',') ? shown.replace('.', ',') : shown);
+      }
+    }
+    function stop() {
+      clearTimeout(delay);
+      cancelAnimationFrame(frame);
+      playback.pending = false;
+      animations.forEach(function (animation) { animation.stop(); });
+      effects.forEach(function (effect) { effect.cancel(); });
+      effects = [];
+      if (fill && text !== undefined) { paint(1); text = undefined; }
+      playback.running = false;
+      playback.onChange?.();
+    }
+    function prepare() {
+      stop();
+      if (fill) {
+        text = label.textContent;
+        target = percentageOf(text);
+        total = target ?? Math.min(100, Math.max(0, Number(data.percent) || 0));
+        paint(0);
+      }
+    }
+    function run() {
+      if (!node.isConnected || reducedMotion()) return stop();
+      var ms = settings.duration * 1000;
+      var timing = { duration: ms, iterations: settings.loop ? Infinity : 1, easing: 'ease-in-out' };
+      animations.forEach(function (animation) { animation.replay(); });
+      if (!animations.length) drawings.forEach(function (drawing) {
+        effects.push(drawing.animate([{ opacity: 0 }, { opacity: 1 }], timing));
+      });
+      presets.forEach(function (part) {
+        var calm = { transform: 'scale(.84)', opacity: .75 };
+        var low = { transform: 'rotate(-42deg)' };
+        var frames = part.classList.contains('xped-alarm-needle') ? [low, { transform: 'rotate(36deg)' }, low]
+          : [calm, { transform: 'scale(1.16)', opacity: 1 }, calm];
+        effects.push(part.animate(frames, timing));
+      });
+      if (!fill) return;
+      var started = performance.now();
+      function tick(now) {
+        if (!node.isConnected || reducedMotion()) return stop();
+        var time = Math.max(0, (now - started) / ms);
+        var fraction = Math.min(1, time);
+        paint(1 - (1 - fraction) ** 2);
+        if (time >= 1 && !settings.loop) return stop();
+        // Leave the result readable for a moment before counting up again.
+        if (time >= 1 && now - started >= ms + 1000) started = now;
+        frame = requestAnimationFrame(tick);
+      }
+      frame = requestAnimationFrame(tick);
+    }
+    function play() {
+      if (reducedMotion()) return stop();
+      prepare();
+      playback.started = playback.running = true;
+      playback.onChange?.();
+      if (settings.delay) delay = setTimeout(run, settings.delay * 1000);
+      else run();
+    }
+    function enter() {
+      if (settings.trigger === 'click' && !reducedMotion()) {
+        prepare();
+        playback.pending = true;
+      } else play();
+    }
+    // Editing a percentage always starts at its final value, even in the middle of a replay.
+    if (label?.isContentEditable || label?.hasAttribute('contenteditable')) label.addEventListener('focus', stop);
+    animations.forEach(function (animation) { animation.stop(); });
+    node.playback = playback;
+    return playback;
+  }
+
+  function motionButton(playback) {
+    var button = el('button', 'xped-motion-play');
+    button.type = 'button';
+    function update() {
+      var looping = playback.settings.loop && playback.running;
+      var name = looping ? uiText('motion.stop') : playback.started ? uiText('motion.replay') : uiText('motion.play');
+      button.replaceChildren(root.XpedElearningIcons.icon(looping ? 'pause' : playback.started ? 'refresh' : 'play', 16), name);
+    }
+    button.addEventListener('click', function () {
+      if (playback.settings.loop && playback.running) playback.stop();
+      else playback.play();
+    });
+    playback.onChange = update;
+    update();
+    return button;
+  }
+
+  motionPreference?.addEventListener?.('change', function (event) {
+    if (event.matches) document.querySelectorAll('[data-xp-motion]').forEach(function (node) { node.playback?.stop(); });
+  });
+
   function renderStatBlock(scope) {
     var block = scope.block, ctx = scope.ctx, Model = scope.Model, lang = scope.lang, defLang = scope.defLang,
       editable = scope.editable, onEdit = scope.onEdit, data = scope.data, field = scope.field,
@@ -1184,10 +1389,15 @@
     if (editable) {
       makeEditable(statVal, '37%', true, function (v) { onEdit(block, 'value', v); });
     }
-    var statBar = el('progress', 'xped-stat-bar');
-    statBar.max = 100;
-    statBar.value = Math.max(0, Math.min(100, Number(data.percent) || 0));
-    statBar.setAttribute('aria-hidden', 'true');
+    var statBar;
+    if (learnerControls()) {
+      statBar = barGraphic('xped-stat-bar', percentageOf(statText) ?? data.percent);
+    } else {
+      statBar = el('progress', 'xped-stat-bar');
+      statBar.max = 100;
+      statBar.value = Math.max(0, Math.min(100, Number(data.percent) || 0));
+      statBar.setAttribute('aria-hidden', 'true');
+    }
     var statHead = styledField('headline', 'h3', 'xped-stat-headline', Model.getLocalized(data.headline, lang, defLang));
     field(statHead, data.headline);
     makeEditable(statHead, uiText('Kernboodschap bij dit cijfer…'), editable, function (v) { onEdit(block, 'headline', v); });
@@ -1240,9 +1450,17 @@
       var value = Math.min(100, Math.max(0, Number(data.percentage ?? 50)));
       cvStage.className = 'xped-chart';
       var label = el('strong', 'xped-chart-number', new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 2 }).format(value / 100));
-      var bar = el('progress', 'xped-summary-bar');
-      bar.max = 100;
-      bar.value = value;
+      var bar;
+      if (learnerControls()) {
+        bar = barGraphic('xped-summary-bar', value);
+        bar.removeAttribute('aria-hidden');
+        bar.setAttribute('role', 'progressbar');
+        bar.setAttribute('aria-valuenow', value);
+      } else {
+        bar = el('progress', 'xped-summary-bar');
+        bar.max = 100;
+        bar.value = value;
+      }
       bar.setAttribute('aria-label', Model.getLocalized(data.alt, lang, defLang) || cvt);
       cvStage.append(label, bar);
     } else if (preset === 'alarm-dial') {
@@ -2327,6 +2545,8 @@
     var Balance = window.XpedBalance;
     var tipWrap = el('div', 'xped-balance-tip-wrap');
     function drawTip(value) {
+      // The Academy picker shows this beside the scale, including in the live meeting.
+      if (balance.advice) return;
       var sides = Balance.sidesOf(data, value, balanceLoc);
       var heavier = sides.loadPoints > sides.resourcePoints;
       var tipKey = heavier ? 'overloadTip' : 'balancedTip';
@@ -2975,6 +3195,11 @@
   }
 
   root.XpedElearningBlocks = {
+    drawingMotion: drawingMotion,
+    visualMotion: visualMotion,
+    motionButton: motionButton,
+    barGraphic: barGraphic,
+    percentageOf: percentageOf,
     renderBlock: renderBlock,
     setMediaSource: defaultMediaSource,
     cleanDrawing: cleanDrawing,

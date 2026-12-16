@@ -2093,8 +2093,10 @@
   function setMode(nextMode) {
     if (!canEditStructure() && nextMode === 'edit') nextMode = 'translate';
     if (state.mode !== nextMode) {
-      if (academyUi) ux.clearToasts('editor');
-      else toastEl.hidden = true;
+      if (academyUi) {
+        ux.clearToasts('editor');
+        document.querySelectorAll('[data-xp-motion]').forEach(function (node) { node.playback?.stop(); });
+      } else toastEl.hidden = true;
     }
     if (state.mode === 'preview' && nextMode !== 'preview' && phoneView) phoneView.hide();
     state.mode = nextMode;
@@ -3383,6 +3385,7 @@
 
   function beamerSlide(mod, step) {
     return Object.assign({}, step, {
+      moduleId: mod.id, stepIndex: mod.steps.indexOf(step), stationSize: mod.steps.length,
       domain: Model.effectiveStepDomain(mod, step),
       // A visual that is still a brief does not exist for an audience.
       blocks: (step.blocks || []).filter(function (block) {
@@ -3767,6 +3770,9 @@
     if (!target) return;
     mutate(function () {
       Blocks.writeInlineText(target, val, state.editLang);
+      if (academyUi && blk.type === 'stat_highlight' && field === 'value') {
+        syncFigure(blk, val);
+      }
       var pair = target.own && currentModuleAndStep();
       if (pair && pair.step && pair.step.status === 'empty' && String(val || '').trim()) {
         pair.step.status = 'draft';
@@ -4009,7 +4015,7 @@
   }
 
   function renderAuthorBlock(blk, pair) {
-    return Blocks.renderBlock(blk, {
+    var node = Blocks.renderBlock(blk, {
       lang: state.editLang,
       defaultLang: state.exp.defaultLanguage,
       stepTitle: Model.getLocalized(pair.step.title, state.editLang, state.exp.defaultLanguage),
@@ -4031,6 +4037,29 @@
       assetUrl: assetUrl,
       setMediaSource: setMediaSource,
     });
+    if (academyUi) {
+      var playback = Blocks.visualMotion(node, blk);
+      if (playback) {
+        var tools = document.createElement('div');
+        tools.className = 'el-motion-tools';
+        var info = document.createElement('span');
+        var settings = playback.settings;
+        var details = [settings.trigger === 'click' ? uiText('motion.click') : uiText('motion.entry'),
+          academyUi.number(settings.duration) + ' s'];
+        if (settings.delay) details.push(uiText('motion.after', { time: academyUi.number(settings.delay) }));
+        if (settings.loop) details.push(uiText('motion.loop'));
+        info.textContent = details.join(' · ');
+        tools.append(Blocks.motionButton(playback), info);
+        var value = node.querySelector('.xped-stat-value, .xped-chart-number');
+        if (value) {
+          var heading = document.createElement('div');
+          heading.className = 'el-motion-figure';
+          value.before(heading);
+          heading.append(value, tools);
+        } else node.append(tools);
+      }
+    }
+    return node;
   }
 
   /* A presentation's start page is its waiting screen, as the beamer shows it (renderWaitingScreen). A course for both
@@ -4908,6 +4937,7 @@
       hotspot: uiText('Click the image on the canvas to place pins, drag pins to reposition, and edit titles, colors & explanations below.'),
       balance_scale: academyUi ? uiText('balanceItems.help') : uiText('Edit heading on the canvas; configure Load vs. Resources factors and guidance tips below.'),
       bps_triad: uiText('Edit the Bio, Psycho, and Social tab explanations below.'),
+      stat_highlight: academyUi ? uiText('motion.figureHelp') : '',
       custom_visual: academyUi && d.preset !== 'percentage' ? uiText('drawing.studio.editorHelp')
         : uiText('Pick a built-in pain animation or keep a Coding Agent Blueprint slot with a brief.'),
     };
@@ -6678,18 +6708,128 @@
     inspectorBodyEl.appendChild(fieldSelect(uiText('Accent Color'), d.tone || 'tip', [['tip', uiText('Navy')]].concat(domainChoices(['bio', 'psycho', 'social'])), function (v) { mutate(function () { d.tone = v; }, { label: uiText('change callout color') }); }));
   }
 
+  // The number and the width are two ways to edit the same percentage. A label such as "1 op 3"
+  // still leaves the author free to set the bar separately.
+  function syncFigure(block, text) {
+    var value = Blocks.percentageOf(text);
+    if (value !== null) block.data.percent = value;
+    var card = canvasCardEl.querySelector('[data-block-id="' + CSS.escape(block.id) + '"]');
+    card?.querySelector('.xped-stat-bar rect')?.setAttribute('width', (block.data.percent || 0) + '%');
+    var input = inspectorBodyEl.querySelector('[data-field-key="value"]');
+    var width = inspectorBodyEl.querySelector('[data-field-key="percent"]');
+    if (input && input !== document.activeElement) input.value = text;
+    if (width && width !== document.activeElement) width.value = block.data.percent;
+  }
+
+  function motionInspector(blk) {
+    if (!academyUi) return;
+    var drawn = canvasCardEl.querySelector('[data-block-id="' + CSS.escape(blk.id) + '"]');
+    if (!drawn) return;
+    var settings = drawn.motionOptions;
+    if (!settings) return;
+    var panel = document.createElement('section');
+    panel.className = 'el-motion-panel';
+    var header = document.createElement('div');
+    header.className = 'el-motion-heading';
+    var title = document.createElement('strong');
+    title.textContent = uiText('motion.title');
+    header.append(title);
+    panel.append(header);
+    function change(key, value, typing) {
+      mutate(function () {
+        blk.data.motion = Object.assign({}, blk.data.motion, { [key]: value });
+      }, typing ? { recordUndo: false } : { label: uiText('motion.title') });
+    }
+    var enabled = settings.trigger !== 'off';
+    var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (enabled && !reduced) {
+      var play = document.createElement('button');
+      play.type = 'button';
+      play.className = 'el-btn el-motion-button';
+      play.dataset.reading = '';
+      play.append(Icons.icon('play', 16), uiText('motion.test'));
+      play.addEventListener('click', function () {
+        var node = canvasCardEl.querySelector('[data-block-id="' + CSS.escape(blk.id) + '"]');
+        if (!node?.playback) return;
+        selectPane('canvas');
+        if (!play.getClientRects().length) node.querySelector('.xped-motion-play')?.focus();
+        node.scrollIntoView({ block: 'nearest' });
+        node.playback.play();
+      });
+      header.append(play);
+    }
+    var trigger = choiceRow(uiText('motion.trigger'), settings.trigger, [
+      ['entry', uiText('motion.entry')], ['click', uiText('motion.click')], ['off', uiText('motion.off')],
+    ], function (value) { change('trigger', value); });
+    trigger.classList.add('el-motion-start');
+    panel.append(trigger);
+    if (enabled) {
+      var times = document.createElement('div');
+      times.className = 'el-motion-fields';
+      var speeds = [.5, 1, 2];
+      function secondsAt(rate) { return Math.min(60, Math.max(.2, Math.round(100 * settings.original / rate) / 100)); }
+      var speed = choiceRow(uiText('motion.speed'), settings.duration, speeds.map(function (rate) {
+        return [secondsAt(rate), academyUi.number(rate) + '×'];
+      }), function (value) { change('duration', value); });
+      function timing(key, label, min) {
+        var field = fieldText(label, String(settings[key]), function () {
+          if (!input.value || !input.validity.valid) return;
+          settings[key] = input.valueAsNumber;
+          change(key, settings[key], true);
+          if (key === 'duration') speed.querySelectorAll('button').forEach(function (button, index) {
+            button.setAttribute('aria-pressed', String(secondsAt(speeds[index]) === settings.duration));
+          });
+        });
+        var input = field.querySelector('input');
+        input.type = 'number';
+        input.min = String(min);
+        input.max = '60';
+        input.step = '0.01';
+        input.required = true;
+        input.addEventListener('blur', function () { input.value = settings[key]; });
+        times.append(field);
+      }
+      timing('delay', uiText('motion.delay'), 0);
+      timing('duration', uiText('motion.duration'), .2);
+      panel.append(times, speed, fieldCheck(uiText('motion.loop'), settings.loop, function (value) { change('loop', value); }));
+      if (reduced || settings.trigger === 'click') {
+        var hint = document.createElement('p');
+        hint.textContent = reduced ? uiText('motion.reduced') : uiText('motion.clickHelp');
+        panel.append(hint);
+      }
+    }
+    inspectorBodyEl.append(panel);
+  }
+
   /* A figure card: the number, the bar, the colour, the texts and the source. */
   function buildStatInspector(ctx) {
     var d = ctx.d, lang = ctx.lang, defLang = ctx.defLang, locField = ctx.locField, sourceHint = ctx.sourceHint;
-    inspectorBodyEl.appendChild(fieldText(uiText('Stat value'), typeof d.value === 'string' ? d.value : Model.getLocalized(d.value, lang, defLang), function (v) {
-      mutate(function () { d.value = v; }, { recordUndo: false });
+    var fields = inspectorBodyEl;
+    if (academyUi) {
+      fields = document.createElement('div');
+      fields.className = 'el-motion-fields';
+      inspectorBodyEl.appendChild(fields);
+    }
+    fields.appendChild(fieldText(uiText('Stat value'), typeof d.value === 'string' ? d.value : Model.getLocalized(d.value, lang, defLang), function (v) {
+      mutate(function () {
+        d.value = v;
+        if (academyUi) syncFigure(ctx.blk, v);
+      }, { recordUndo: false });
     }, false, 'value', Model.LIMITS.blocks.stat_highlight.value));
-    inspectorBodyEl.appendChild(fieldText(uiText('Bar percentage (0-100)'), d.percent == null ? '' : String(d.percent), function (v) {
+    var percent = academyUi ? Blocks.percentageOf(d.value) ?? d.percent : d.percent;
+    fields.appendChild(fieldText(uiText('Bar percentage (0-100)'), percent == null ? '' : String(percent), function (v) {
       var trimmed = v.trim();
-      var n = trimmed === '' ? null : Math.max(0, Math.min(100, Number(trimmed)));
-      mutate(function () { d.percent = Number.isFinite(n) ? n : null; }, { recordUndo: false });
-    }, false));
+      var n = trimmed === '' ? null : Math.max(0, Math.min(100, Number(academyUi ? trimmed.replace(',', '.') : trimmed)));
+      mutate(function () {
+        d.percent = Number.isFinite(n) ? n : null;
+        if (academyUi && d.percent !== null && Blocks.percentageOf(d.value) !== null) {
+          d.value = d.value.replace(/\d+(?:[.,]\d+)?/, academyUi.number(d.percent));
+          syncFigure(ctx.blk, d.value);
+        }
+      }, { recordUndo: false });
+    }, false, academyUi ? 'percent' : ''));
     inspectorBodyEl.appendChild(fieldSelect(uiText('Accent Color'), d.tone || 'bio', domainChoices(['bio', 'psycho', 'social', 'coral']), function (v) { mutate(function () { d.tone = v; }, { label: uiText('edit stat card') }); }));
+    motionInspector(ctx.blk);
     locField(uiText('Headline'), 'headline', false);
     locField(uiText('Explanation'), 'caption', true);
     locField(uiText('Source label'), 'sourceLabel', false);
@@ -7059,6 +7199,7 @@
     visualModes.push(['custom-svg', uiText('Pasted Custom SVG Artwork')]);
     inspectorBodyEl.appendChild(fieldSelect(uiText('Visual Mode'), d.preset || 'placeholder', visualModes,
       function (v) { mutate(function () { d.preset = v; }, { label: uiText('change visual preset') }); }));
+    motionInspector(blk);
     if (d.preset !== 'percentage') drawingTools(d, lang, defLang, blk.id);
     if (d.preset === 'percentage') {
       var percent = fieldText(uiText('Percentage (0–100)'), String(d.percentage ?? 50), function () {
@@ -9709,6 +9850,7 @@
 
   function renderPreviewMode() {
     if (!state.exp) return;
+    previewStageBar?.querySelector('.el-motion-button')?.remove();
     var course = academyUi ? window.XpedTranslation.preview(state.exp) : state.exp;
     var pLang = state.previewLang || state.editLang;
     var defLang = course.defaultLanguage || 'nl';
@@ -9839,6 +9981,14 @@
       previewContainerEl.appendChild(sumCard);
 
       if (share.collectResponses && share.collectPilotFeedback && previewConsentChoice() !== 'private') {
+        if (academyUi) {
+          window.XpedParticipantFeedback.attach(sumCard, sNav, {
+            lang: pLang, startPage: course.startPage, sent: state.previewPos.pilotSent,
+            loc: function (field) { return Model.getLocalized(field, pLang, defLang); },
+            onSent: function () { state.previewPos.pilotSent = true; },
+          });
+          return;
+        }
         var pilot = document.createElement('section');
         pilot.className = 'el-pilot-card';
         var ph2 = document.createElement('h2');
@@ -10065,6 +10215,10 @@
     previewContainerEl.appendChild(card);
 
     if (share.collectResponses && share.allowStepComments && previewConsentChoice() !== 'private') {
+      if (academyUi) {
+        card.insertBefore(window.XpedParticipantFeedback.comment({ lang: pLang }), nav);
+        return;
+      }
       var revWrap = document.createElement('div');
       revWrap.className = 'el-review-wrap el-no-print';
       var revBtn = document.createElement('button');
@@ -11856,6 +12010,15 @@
     var aggregates = Object.fromEntries((step.blocks || []).map(function (block) { return [block.id, sampleResults(block)]; }));
     var node = beamerSlides.renderSlide(beamerSlide(mod, step), beamerView(false));
     state.beamerMount.show(node);
+    node.enterSlide();
+    var play = document.createElement('button');
+    play.type = 'button';
+    play.className = 'el-btn el-motion-button';
+    function syncBar() {
+      beamerSlides.motionControl(play, node.motionAction());
+      results.hidden = !node.querySelector('.xp-live-chart-card');
+    }
+    play.addEventListener('click', function () { node.playMotion(); syncBar(); });
     // With the example results shown, written answers and background questions can take pages, as on the beamer.
     var shown = false;
     var cardPage = 0;
@@ -11873,6 +12036,11 @@
     // "Vorige" and "Volgende" first turn the pages of this part, then go through the parts, then to another step.
     function throughParts(button, delta) {
       button.addEventListener('click', function (event) {
+        if (delta > 0 && node.motionAction() === 'play') {
+          event.stopImmediatePropagation();
+          play.click();
+          return;
+        }
         var page = node.currentPage() + delta;
         if (page >= 0 && page < node.pageCount()) {
           event.stopImmediatePropagation();
@@ -11886,12 +12054,14 @@
         cardPage = 0;
         node.showPart(target);
         show();
+        syncBar();
       }, true);
     }
     throughParts(prevBtn, -1);
     throughParts(nextBtn, 1);
     bar.append(prevBtn, results, nextBtn);
-    results.hidden = !node.querySelector('.xp-live-chart-card');
+    previewStageBar.querySelector('.el-preview-controls').append(play);
+    syncBar();
     // The pictures of the step before and the two after are fetched and decoded before the author goes there.
     beamerPictures.keep([at - 1, at, at + 1, at + 2].reduce(function (urls, i) {
       return i >= 0 && i < route.length ? urls.concat(beamerSlides.picturesOf(beamerSlide(route[i].mod, route[i].step))) : urls;

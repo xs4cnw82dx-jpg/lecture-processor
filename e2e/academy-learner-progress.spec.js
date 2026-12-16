@@ -293,7 +293,7 @@ test('an edit after an interrupted finish still counts as a completion', async (
   const failed = submit(page, body => body.completed);
   await advance(page);
   expect((await failed).status()).toBe(503);
-  await page.locator('.el-summary-finish button').click();
+  await page.locator('.el-summary-finish').getByRole('button', { name: 'Terug naar startpagina' }).click();
   await resume(page);
   await saveColour(page, course, 'Blauw');
   expect((await course.report()).summary).toMatchObject({ totalSessions: 1, completedSessions: 1 });

@@ -979,6 +979,22 @@ def sync_checkups(modules: list[dict], *, choices_only=False) -> None:
                     earlier[block_id] = block
 
 
+def normalize_motion(raw: object) -> dict:
+    """Keep only explicit playback choices. A drawing can supply its own timing and repetition."""
+    if not isinstance(raw, dict):
+        return {}
+    motion = {}
+    if raw.get('trigger') in ('entry', 'click', 'off'):
+        motion['trigger'] = raw['trigger']
+    if isinstance(raw.get('loop'), bool):
+        motion['loop'] = raw['loop']
+    for key, minimum in (('duration', 0.2), ('delay', 0)):
+        value = raw.get(key)
+        if type(value) is int or (type(value) is float and math.isfinite(value)):
+            motion[key] = round(min(60, max(minimum, value)), 2)
+    return motion
+
+
 def normalize_block(raw: object, default_lang: str = 'nl', academy=False) -> dict:
     if not isinstance(raw, dict):
         raise ElearningError('Each block must be an object.', 400)
@@ -1318,6 +1334,9 @@ def normalize_block(raw: object, default_lang: str = 'nl', academy=False) -> dic
             norm_data['citation'] = normalize_localized(data.get('citation'), 600, default_lang)
             norm_data['sourceUrl'] = safe_external_url(data.get('sourceUrl', ''))
 
+    if academy and btype in ('stat_highlight', 'custom_visual'):
+        if motion := normalize_motion(data.get('motion')):
+            norm_data['motion'] = motion
     return {'id': bid, 'type': btype, 'data': norm_data, 'settings': norm_settings}
 
 
