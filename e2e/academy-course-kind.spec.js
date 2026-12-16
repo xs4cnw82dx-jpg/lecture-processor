@@ -105,16 +105,18 @@ test('up to three folders are pinned in the bar and open with one click', async 
   await expect(dialog.getByRole('checkbox', { name: 'Pin Paddepoel' })).toBeDisabled();
   await dialog.getByRole('button', { name: 'Opslaan' }).click();
   const pins = page.getByRole('group', { name: 'Vastgepinde mappen' });
-  await expect(pins.getByRole('button')).toHaveText(['Pin Beijum', 'Pin Lewenborg', 'Pin Selwerd']);
-  await pins.getByRole('button', { name: 'Pin Selwerd' }).click();
+  await expect(pins.getByRole('button', { name: /^Pin / })).toHaveText(['Pin Beijum', 'Pin Lewenborg', 'Pin Selwerd']);
+  const shortcut = pins.getByRole('button', { name: 'Pin Selwerd', exact: true });
+  await shortcut.click();
   await expect(page.getByRole('row').filter({ hasText: 'In de map' })).toBeVisible();
   await expect(page.locator('#el-dash-grid tbody tr')).toHaveCount(1);
   expect((await page.locator('#academy-folder-bar').boundingBox()).height).toBeLessThan(70);
   // Pressing the pinned folder again shows everything, and the pins survive a reload.
-  await pins.getByRole('button', { name: 'Pin Selwerd' }).click();
-  await expect(pins.getByRole('button', { name: 'Pin Selwerd' })).toHaveAttribute('aria-pressed', 'false');
+  await shortcut.click();
+  await expect(shortcut).toHaveAttribute('aria-pressed', 'false');
   await page.reload();
-  await expect(pins.getByRole('button')).toHaveCount(3);
+  await expect(pins.getByRole('button', { name: /^Pin / })).toHaveCount(3);
+  await expect(pins.getByRole('button', { name: /^Opties voor map/ })).toHaveCount(3);
 });
 
 /* How a type label looks where it stands: its picture, the colours of the picture and the name, and whatever would

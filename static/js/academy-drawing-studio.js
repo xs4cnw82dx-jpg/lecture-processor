@@ -1391,7 +1391,9 @@
     if (typeof drawing.svgMarkup === 'string') paintCard(art, drawing);
     else if (drawing.id) showWhenSeen(art, drawing);
     var text = el('span', 'xd-card-text');
-    text.append(el('strong', '', drawing.title), el('small', '', folderName || uiText('drawing.noFolder')));
+    var folder = el('small', 'xd-card-folder', folderName || uiText('drawing.noFolder'));
+    folder.prepend(root.Xped.dom.folderIcon(folderName ? drawing.folder : ''));
+    text.append(el('strong', '', drawing.title), folder);
     // A drawing that came from a course by itself names that course.
     if (drawing.fromCourse && drawing.fromCourse.title) {
       var source = el('small', 'xd-card-source', uiText('drawing.fromCourse', { title: drawing.fromCourse.title }));

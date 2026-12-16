@@ -75,6 +75,106 @@ def listing(client, **cookies):
 
 
 @twice
+def test_stored_animation_and_language_variants_survive_removing_the_block(academy):  # noqa: F811
+    client, store = academy.client, academy.store
+    motion = {'trigger': 'click', 'delay': 1.5, 'duration': 4, 'loop': True}
+    track = '<animate attributeName="opacity" from="0" to="1" dur="4s"/>'
+    animated = WIDE.replace('</svg>', track + '</svg>')
+    german = {'svgMarkup': animated.replace('Zon', 'Sonne'), 'svgMarkupMobile': UPRIGHT.replace('Zon', 'Sonne')}
+    course = create(client, [])
+    url = f"{LIBRARY}/{course['id']}"
+    token = client.post(url + '/lease', headers=ADMIN, json={'action': 'acquire'}).json['lease_token']
+    course['modules'][0]['steps'][0]['blocks'] = [
+        drawing_block(markup=animated, svgMarkupMobile=UPRIGHT, drawingOverrides={'de': german}, motion=motion)]
+    saved = client.put(url, headers=ADMIN, json={**course, 'lease_token': token, 'base_revision': course['revision']})
+    assert saved.status_code == 200
+    drawing_id = library.auto_id(f"{course['id']}:blk_zon")
+    assert saved.json['drawingRetention'] == {'state': 'saved', 'id': drawing_id}
+    entry = client.get(f'{DRAWINGS}/{drawing_id}', headers=ADMIN).json['drawing']
+    assert entry['motion'] == motion
+    assert entry['svgMarkup'] == model.sanitize_svg_markup(animated) and '<animate ' in entry['svgMarkup']
+    assert entry['svgMarkupMobile'] == model.sanitize_svg_markup(UPRIGHT)
+    next_course = saved.json['expedition']
+    next_course['modules'][0]['steps'][0]['blocks'].clear()
+    removed = client.put(url, headers=ADMIN, json={**next_course, 'lease_token': token, 'base_revision': next_course['revision']})
+    assert removed.status_code == 200 and not blocks_of(removed.json['expedition'])
+    entries = from_courses(store)
+    assert len(entries) == 2 and entries[drawing_id]['motion'] == motion
+    translated = entries[library.auto_id(f"{course['id']}:blk_zon@de")]
+    assert translated['language'] == 'de' and translated['motion'] == motion
+    assert translated['svgMarkup'] == model.sanitize_svg_markup(german['svgMarkup'])
+    assert translated['svgMarkupMobile'] == model.sanitize_svg_markup(german['svgMarkupMobile'])
+
+
+@twice
+def test_copy_check_is_scoped_to_the_saved_revision_and_editing_turn(academy, monkeypatch):  # noqa: F811
+    client, store = academy.client, academy.store
+    course = made_before(client, monkeypatch, [drawing_block(), drawing_block('blk_next', GREEN)])
+    url = f"{LIBRARY}/{course['id']}"
+    endpoint = f"/api/academy/expeditions/{course['id']}/drawings/keep"
+    token = client.post(url + '/lease', headers=ADMIN, json={'action': 'acquire'}).json['lease_token']
+    course = client.get(url, headers=ADMIN).json['expedition']
+    data = {'lease_token': token, 'base_revision': course['revision'], 'blocks': ['blk_next'], 'svgMarkup': UPRIGHT}
+    assert client.post(endpoint, headers=who('other'), json=data).status_code == 403
+    assert client.post(endpoint, headers=ADMIN, json={**data, 'lease_token': 'wrong'}).status_code == 409
+    assert client.post(endpoint, headers=ADMIN, json={**data, 'base_revision': course['revision'] + 1}).status_code == 409
+    assert client.post(endpoint, headers=ADMIN, json={**data, 'blocks': 'blk_next'}).status_code == 400
+    assert not from_courses(store)
+    copied = client.post(endpoint, headers=ADMIN, json=data)
+    assert copied.json['drawingRetention'] == {'state': 'saved', 'id': library.auto_id(f"{course['id']}:blk_next")}
+    assert client.post(endpoint, headers=ADMIN, json=data).json['drawingRetention'] == {'state': 'unchanged'}
+    [stored] = from_courses(store).values()
+    assert stored['svgMarkup'] == model.sanitize_svg_markup(GREEN)
+    assert client.get(url, headers=ADMIN).json['expedition'] == course
+
+
+@twice
+def test_failed_copy_reports_no_success_and_can_be_retried_without_changing_course(academy, monkeypatch):  # noqa: F811
+    client, store = academy.client, academy.store
+    with monkeypatch.context() as patch:
+        patch.setattr(library, 'MAX_DRAWINGS', 0)
+        made = client.post(LIBRARY, headers=ADMIN, json=payload([drawing_block()]))
+    assert made.status_code == 201 and made.json['drawingRetention'] == {'state': 'full'}
+    course = made.json['expedition']
+    url = f"{LIBRARY}/{course['id']}"
+    endpoint = f"/api/academy/expeditions/{course['id']}/drawings/keep"
+    token = client.post(url + '/lease', headers=ADMIN, json={'action': 'acquire'}).json['lease_token']
+    course = client.get(url, headers=ADMIN).json['expedition']
+    data = {'lease_token': token, 'base_revision': course['revision']}
+
+    def offline(*_args, **_kwargs):
+        raise ServiceUnavailable('temporarily offline')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(library, '_write', offline)
+        assert client.post(endpoint, headers=ADMIN, json=data).json['drawingRetention'] == {'state': 'failed'}
+    assert not from_courses(store)
+    copied = client.post(endpoint, headers=ADMIN, json=data).json['drawingRetention']
+    assert copied['state'] == 'saved' and copied['id'] in from_courses(store)
+    assert client.get(url, headers=ADMIN).json['expedition'] == course
+    # An author who put the entry in the trash should never see a link to it as a new drawing.
+    client.delete(f"{DRAWINGS}/{copied['id']}", headers=ADMIN)
+    set_markup('blk_zon', GREEN)(course)
+    changed = client.put(url, headers=ADMIN, json={**course, **data, 'compactReply': True})
+    assert changed.status_code == 200 and changed.json['drawingRetention'] == {'state': 'unchanged'}
+    assert from_courses(store)[copied['id']]['deletedAt']
+
+
+@twice
+def test_playback_choices_are_saved_with_an_animation_without_overwriting_its_original(academy):  # noqa: F811
+    client, store = academy.client, academy.store
+    made = client.post(DRAWINGS, headers=ADMIN, json={'title': 'Zon', 'svgMarkup': WIDE,
+                        'motion': {'trigger': 'entry', 'loop': False, 'delay': 0, 'duration': 100, 'other': True}}).json['drawing']
+    assert made['motion'] == {'trigger': 'entry', 'loop': False, 'delay': 0, 'duration': 60}
+    course = create(client, [drawing_block(libraryId=made['id'], motion=made['motion'])])
+    assert not from_courses(store)
+    edit(client, course['id'], set_markup('blk_zon', WIDE, motion={'trigger': 'off'}))
+    [entry] = from_courses(store).values()
+    assert entry['motion'] == {'trigger': 'off'}
+    assert client.get(f"{DRAWINGS}/{made['id']}", headers=ADMIN).json['drawing']['motion'] == made['motion']
+
+
+@twice
 def test_course_saving_during_folder_removal_keeps_its_new_drawing_without_that_folder(academy):  # noqa: F811
     store = academy.store
     store.put('academy_drawing_folders/' + library.FOLDER, {'name': 'Uit cursussen', 'deleting': True})

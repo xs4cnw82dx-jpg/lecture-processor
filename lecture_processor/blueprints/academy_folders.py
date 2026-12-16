@@ -99,8 +99,13 @@ def pin_folders():
     """The folders that stand as buttons in the bar of the library, at most three."""
     runtime = get_runtime()
     user = studio.identity(runtime, required=True)
-    chosen = studio.payload().get('folders')
-    if not isinstance(chosen, list) or len(chosen) > MAX_PINNED or not all(isinstance(item, str) for item in chosen):
+    data = studio.payload()
+    chosen = data.get('folders')
+    single = 'folderId' in data
+    if single:
+        if 'folders' in data or not isinstance(data['folderId'], str) or not isinstance(data.get('pinned'), bool):
+            raise model.ElearningError('Choose a valid setting.', 400)
+    elif not isinstance(chosen, list) or len(chosen) > MAX_PINNED or not all(isinstance(item, str) for item in chosen):
         raise model.ElearningError('Choose a valid setting.', 400)
     db = studio._store(runtime)
     base = f"academy_users/{user['uid']}/folders/"
@@ -108,16 +113,29 @@ def pin_folders():
     def save(unit):
         _author(unit, runtime, user)
         # Read the current selection once, in the same transaction as the changes.
-        folders = unit.list(base[:-1], limit=None, fields=['pinned'])
-        if set(chosen) - {folder['_id'] for folder in folders}:
+        folders = unit.list(base[:-1], limit=None, fields=['pinned', 'deleting'])
+        available = {folder['_id'] for folder in folders if not folder.get('deleting')}
+        if single:
+            # A shortcut changes only its own folder, preserving other tabs' choices on transaction retries.
+            target = data['folderId']
+            if target not in available:
+                raise model.ElearningError('This folder is unavailable.', 404)
+            selected = [f['_id'] for f in folders if f.get('pinned') and f['_id'] in available and f['_id'] != target]
+            if data['pinned']:
+                selected.append(target)
+            if len(selected) > MAX_PINNED:
+                raise model.ElearningError('Choose a valid setting.', 400)
+        else:
+            selected = chosen
+        if set(selected) - available:
             raise model.ElearningError('This folder is unavailable.', 404)
         for folder in folders:
-            pinned = folder['_id'] in chosen
+            pinned = folder['_id'] in selected
             if pinned != bool(folder.get('pinned')):
                 unit.update_fields(base + folder['_id'], {'pinned': pinned})
+        return selected
 
-    db.atomic(save)
-    return jsonify(pinned=chosen)
+    return jsonify(pinned=db.atomic(save))
 
 
 @academy_folders_bp.route('/folders/<folder_id>', methods=['PATCH', 'DELETE'])

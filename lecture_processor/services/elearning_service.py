@@ -713,15 +713,18 @@ def create_expedition(runtime):
     }
     db = _store(runtime)
     _insert_expedition(runtime, user, db, doc)
-    _keep_drawings(db, doc, None)
-    return jsonify(expedition=_public_studio_view(doc, 'owner')), 201
+    drawings = _keep_drawings(db, doc, None)
+    return jsonify(expedition=_public_studio_view(doc, 'owner'), **drawings), 201
 
 
 def _keep_drawings(db, course, before):
     """An Academy course's new and changed drawings also go to the shared library. Never fails the request."""
     if current_app.config.get('XPED_ACADEMY'):
         from lecture_processor.services import academy_drawing_library
-        academy_drawing_library.keep_saved(db, course, before)
+        result = academy_drawing_library.keep_saved(db, course, before)
+        if result:
+            return {'drawingRetention': result}
+    return {}
 
 
 def _keep_version(unit, expedition_id, before, after):
@@ -859,9 +862,9 @@ def save_expedition(runtime, expedition_id: str):
         return jsonify(error=str(error), error_code=error.code, field=error.field or [], kind=error.kind,
                        limit=error.limit, length=error.length), error.status
     # Only drawings that differ from the stored version are looked up, so an autosave costs nothing extra.
-    _keep_drawings(db, saved, before)
+    drawings = _keep_drawings(db, saved, before)
     # How full the stored document is, so the editor can say so before saving stops.
-    size = {'documentBytes': document_size(saved), 'documentLimit': DOCUMENT_LIMIT}
+    size = {'documentBytes': document_size(saved), 'documentLimit': DOCUMENT_LIMIT, **drawings}
     if unchanged:
         return jsonify(unchanged=True, revision=saved['revision'], updatedAt=saved['updated_at'], **size)
     return jsonify(expedition=_public_studio_view(saved, role), **size)
@@ -1369,10 +1372,11 @@ def save_translations(runtime, expedition_id: str):
         return patched, role, grant_lang, None, False
 
     saved, role, grant_lang, conflicts, unchanged = _store(runtime).atomic(txn)
+    drawings = {}
     if not conflicts and not unchanged and not grant_lang and media_updates_of(payload()):
         # A drawing an author chose for a language also goes to the shared library. Someone with a translator link
         # is no author: the authors keep such a drawing themselves.
-        _keep_drawings(_store(runtime), {**saved, 'id': expedition_id}, before[-1])
+        drawings = _keep_drawings(_store(runtime), {**saved, 'id': expedition_id}, before[-1])
     if conflicts:
         # Tabs without drawing baselines cannot compare drawings. Let them show the reload warning and keep their draft.
         legacy_drawing = 'legacyDrawing' in conflicts
@@ -1381,7 +1385,7 @@ def save_translations(runtime, expedition_id: str):
             from lecture_processor.blueprints.academy_language import translate as academy_translate
             return jsonify(error=academy_translate('builder.legacyTranslationReload'), **details), 409
         return jsonify(error='Another editor changed this translation. Compare both versions before saving.', **details), 409
-    return jsonify(expedition=_public_studio_view(saved, role, grant_lang), **({'unchanged': True} if unchanged else {}))
+    return jsonify(expedition=_public_studio_view(saved, role, grant_lang), **({'unchanged': True} if unchanged else {}), **drawings)
 
 
 def media_updates_of(body):

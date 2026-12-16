@@ -1514,7 +1514,10 @@
     "library.inFolder": "Map: {folder}",
     "library.pinTitle": "Mappen vastpinnen",
     "library.pinHelp": "Kies hooguit 3 mappen. Ze staan dan als knop in de balk.",
-    "library.pinnedFolders": "Vastgepinde mappen"
+    "library.pinnedFolders": "Vastgepinde mappen",
+    "library.folderMenuFor": "Opties voor map {folder}",
+    "library.pinFolder": "Map vastpinnen",
+    "library.unpinFolder": "Map losmaken"
   },
   "model": {
     "Action chip selector compiled into printable summary.": "Deelnemers kiezen een actie. Die komt in hun afdrukbare samenvatting.",
@@ -3410,7 +3413,11 @@
     "drawing.studio.clipRisk": "Mogelijk valt deze tekst buiten de tekening — {text}.",
     "drawing.studio.overlapRisk": "Deze teksten kunnen overlappen — {text}.",
     "drawing.studio.playAgain": "Opnieuw afspelen",
-    "drawing.studio.stillPreview": "Beweging staat uit in je apparaatinstellingen."
+    "drawing.studio.stillPreview": "Beweging staat uit in je apparaatinstellingen.",
+    "drawing.retained": "Ook bewaard in Tekeningen. Je kunt deze tekening of animatie opnieuw gebruiken, ook als je de stap verwijdert.",
+    "drawing.openLibrary": "Tekeningen openen",
+    "drawing.retentionFailed": "De kopie in Tekeningen is nog niet bevestigd. Probeer het opnieuw voordat je de stap of het blok verwijdert.",
+    "drawing.retentionFull": "Tekeningen is vol. Maak ruimte en probeer het opnieuw. De tekening staat nog in de expeditie."
   },
   "workbook": {
     "workbook.overview": "Grafieken & Overzicht",

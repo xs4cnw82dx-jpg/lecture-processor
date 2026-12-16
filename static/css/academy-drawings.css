@@ -1,5 +1,11 @@
 /* The Drawings page, the drawing editor and the colour choices. The slide editor uses the same parts. */
 
+/* Keep the confirmation alongside its actions on wider editors, leaving the slide in place. */
+#el-notice-drawings { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding-block: 8px; }
+#el-notice-drawings .ac-notice-text { flex: 1 1 32rem; }
+#el-notice-drawings .ac-notice-actions { align-items: center; gap: 14px; margin-top: 0; }
+#el-notice-drawings::before { inset-block-start: 14px; }
+
 /* ---- Page ---- */
 .ac-drawings {
   width: min(100%, 1240px); min-width: 0; margin: 0 auto; padding: var(--ac-section-gap) var(--ac-page-gutter);
@@ -24,6 +30,8 @@
 }
 .xd-folder:hover { background: var(--theme-surface-soft); }
 .xd-folder[aria-current="true"] { background: var(--ac-selected); color: var(--ac-selected-ink); font-weight: 600; }
+.xd-folder-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.xd-folder > .el-icon { flex: none; width: 21px; }
 .xd-folder.is-removed { margin-top: var(--ac-space-3); color: var(--theme-muted-strong); }
 .xd-folder-count { flex: none; min-width: 24px; color: var(--theme-muted); font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; }
 .xd-folder[aria-current="true"] .xd-folder-count { color: inherit; }
@@ -64,9 +72,12 @@ button[aria-pressed="true"] > .xd-tab-count { color: inherit; }
 .xd-card-text { display: grid; gap: 2px; padding: 12px 14px 14px; }
 .xd-card-text strong { overflow: hidden; color: var(--theme-ink); font: 600 15px/1.35 var(--ac-font); text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .xd-card-text small { color: var(--theme-muted); font-size: 13px; }
+.xd-card-folder { display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.xd-card-folder .ac-folder-mark { width: 17px; }
 .xd-card-text .xd-card-source { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .xd-card-open:not(:disabled):hover .xd-card-text strong { color: var(--theme-accent-ink); }
 .xd-card:has(.xd-card-open:not(:disabled):hover) { border-color: var(--theme-accent-ink); }
+.xd-card:has(.xd-card-open:focus) { border-color: var(--theme-accent-ink); box-shadow: var(--ac-ring); }
 .xd-card-actions { display: flex; flex-wrap: wrap; gap: var(--ac-space-2); padding: 0 14px 14px; }
 /* The version of a drawing in the other language. */
 .xd-card-text .xd-card-note { color: var(--theme-accent-ink); font-weight: 600; }

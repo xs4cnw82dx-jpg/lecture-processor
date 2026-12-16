@@ -396,7 +396,7 @@
       if (folderName) {
         var inFolder = document.createElement('p');
         inFolder.className = 'el-exp-meta ac-row-folder';
-        inFolder.textContent = uiText('library.inFolder', { folder: folderName });
+        inFolder.append(window.Xped.dom.folderIcon(exp.folderId), uiText('library.inFolder', { folder: folderName }));
         inFolder.translate = false;
         detail.appendChild(inFolder);
       }

@@ -153,6 +153,22 @@
     if (text !== undefined && text !== null) node.textContent = String(text);
     return node;
   }
+  // Match the layered folder in the study library. A folder keeps its tint across filters and renames.
+  function folderIcon(id) {
+    const shape = tag => document.createElementNS('http://www.w3.org/2000/svg', tag);
+    const icon = shape('svg');
+    icon.setAttribute('viewBox', '0 0 32 28');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.classList.add('ac-folder-mark');
+    if (id) {
+      const tint = Array.from(id).reduce((sum, ch) => (sum * 31 + ch.codePointAt(0)) >>> 0, 0);
+      icon.dataset.tint = ['pine', 'sea', 'sun', 'coral'][tint % 4];
+    }
+    const outline = shape('path');
+    outline.setAttribute('d', 'M3 7a3 3 0 0 1 3-3h7l3 3h10a3 3 0 0 1 3 3v13a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3Z M3 11h26');
+    icon.append(outline);
+    return icon;
+  }
   function localizeCalendars(scope = document) {
     const inputs = scope.querySelectorAll('input[type=date]');
     if (!inputs.length || !root.Xped?.ux?.enhanceDateInput) return;
@@ -257,5 +273,5 @@
   root.Xped.learnerPath = token => '/start/' + encodeURIComponent(token);
   root.Xped.translatorPath = token => '/vertalen/' + encodeURIComponent(token);
   root.Xped.i18n = Object.freeze({ language, locale, copy, t, tIn, has, statementChoices, courseStatus, number, date, relative, percent, translationPercent, meetingLabels, duration, searchKey, localizeCalendars, selectLabels, validationMessage, theme: () => selectedTheme, setLanguage, setTheme });
-  root.Xped.dom = Object.freeze({ el });
+  root.Xped.dom = Object.freeze({ el, folderIcon });
 })(window);

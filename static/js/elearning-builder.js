@@ -859,6 +859,7 @@
         node.removeAttribute('data-save-problem');
       });
       showCourseSize(res);
+      if (academyUi) drawingReceipt(res.drawingRetention);
     } catch (err) {
       // What did not save may still go out when the page goes away.
       sentOnHide = -1;
@@ -879,8 +880,8 @@
     }
   }
 
-  /* ---- Notices above the workspace: why saving stopped, and how full the course is ---- */
-  // kind: 'save' or 'size'. An empty tone removes the notice. Returns false where the page has no place for it.
+  /* ---- Notices above the workspace: course saves, drawings and document size ---- */
+  // An empty tone removes the notice. Returns false where the page has no place for it.
   function setNotice(kind, tone, text, action) {
     var host = document.getElementById('el-save-notices');
     if (!host) return false;
@@ -915,6 +916,73 @@
     }
     notice.replaceChildren.apply(notice, parts);
     return true;
+  }
+
+  // Course saving and library storage can succeed independently. Offer the actual card only after
+  // the server reports its committed id. A retry or warning must never replace the course save status.
+  var drawingHintShown = false;
+  var checkingDrawings = false;
+  function drawingReceipt(result, retry) {
+    if (!result || !canEditStructure() || leavingAccount) return;
+    var failed = result.state === 'failed' || result.state === 'full';
+    if (failed) {
+      var message = result.state === 'full' ? uiText('drawing.retentionFull') : uiText('drawing.retentionFailed');
+      setNotice('drawings', 'warning', message, [uiText('drawing.retry'), function () { checkDrawings(); }]);
+    } else {
+      var warning = document.querySelector('#el-notice-drawings[data-tone="warning"]');
+      if (retry && warning) setNotice('drawings', '');
+      if (result.state !== 'saved' || !result.id || (!retry && warning)) return;
+      var marker = 'xped.drawings.kept.' + activeUser?.uid;
+      try { drawingHintShown ||= localStorage.getItem(marker) === '1'; } catch (_) { /* This page only. */ }
+      if (drawingHintShown && !retry) return;
+      if (!setNotice('drawings', 'success', uiText('drawing.retained'), [uiText('drawing.close'), function () {
+        setNotice('drawings', '');
+      }])) return;
+      drawingHintShown = true;
+      try { localStorage.setItem(marker, '1'); } catch (_) { /* This page only. */ }
+    }
+    var actions = document.querySelector('#el-notice-drawings .ac-notice-actions');
+    if (!actions) return;
+    var link = window.Xped.dom.el('a', 'ac-inline-link', uiText('drawing.openLibrary'));
+    link.href = '/tekeningen' + (failed ? '' : '#' + encodeURIComponent(result.id));
+    link.target = '_blank';
+    link.rel = 'noopener';
+    actions.prepend(link);
+  }
+
+  // Before discarding a step, station or block, flush any pending insertion (even one still
+  // behind a slow save). Check that revision on the server, never sending a second copy of the SVG.
+  async function checkDrawings(blocks) {
+    if (!academyUi) return true;
+    var ids = blocks?.filter(function (block) {
+      var d = block.data || {};
+      return (block.type === 'custom_visual' && d.preset === 'custom-svg' && d.svgMarkup)
+        || (block.type === 'image_choice' && d.options?.some(function (option) { return option.svgMarkup; }));
+    }).map(function (block) { return block.id; });
+    if (ids && !ids.length) return true;
+    if (checkingDrawings || !canChange() || leavingAccount) return false;
+    checkingDrawings = true;
+    var version = saveVersion;
+    var course = state.exp;
+    try {
+      clearTimeout(state.saveTimer);
+      await queueStructureSave();
+      if (version !== saveVersion || savedVersion !== version || course !== state.exp || !state.leaseToken) return false;
+      var revision = course.revision;
+      // A previous warning can cover more than this block. Only clear it after rechecking the whole course.
+      var retry = !ids || !!document.querySelector('#el-notice-drawings[data-tone="warning"]');
+      var res = await api('/api/academy/expeditions/' + encodeURIComponent(expeditionId) + '/drawings/keep', {
+        method: 'POST', body: JSON.stringify({ blocks: retry ? undefined : ids, lease_token: state.leaseToken, base_revision: revision }),
+      });
+      if (course !== state.exp || revision !== course.revision || version !== saveVersion || !canChange() || leavingAccount) return false;
+      var result = res.drawingRetention;
+      if (!result || !['saved', 'unchanged', 'failed', 'full'].includes(result.state)) throw new Error();
+      drawingReceipt(result, retry);
+      return result.state === 'saved' || result.state === 'unchanged';
+    } catch (_) {
+      drawingReceipt({ state: 'failed' });
+      return false;
+    } finally { checkingDrawings = false; }
   }
 
   // A course document holds at most about 1 MB. From 80% the author hears it while there is still room.
@@ -1465,6 +1533,8 @@
         } else {
           d.svgMarkup = drawing.svgMarkup || '';
           d.svgMarkupMobile = drawing.svgMarkupMobile || '';
+          if (drawing.motion) d.motion = clone(drawing.motion);
+          else if (replace) delete d.motion;
           if (drawing.id) d.libraryId = drawing.id;
           var own = Object.assign({}, d.drawingOverrides);
           delete own[lang];
@@ -1484,7 +1554,7 @@
         }
         var described = forLanguage ? String((d.alt || {})[lang] || '').trim() : Model.getLocalized(d.alt, lang, defLang);
         if (drawing.alt && !described || drawing.altEdited) d.alt = Model.setLocalized(d.alt || Model.loc('', '', ''), lang, drawing.alt);
-      }, { label: uiText('drawing.pick') });
+      }, { label: uiText('drawing.pick'), saveDrawing: true });
     }
     var shown = Model.drawingFor(d, lang);
     var own = forLanguage && d.drawingOverrides && d.drawingOverrides[lang];
@@ -1497,11 +1567,11 @@
       var alt = Model.getLocalized(d.alt, lang, defLang);
       Studio.openEditor({ mode: 'block', heading: uiText(hasArt ? 'drawing.adjust' : 'drawing.new'), language: lang, start: start,
         textIndex: canvas && canvas.textIndex, subject: d.agentBrief, onPick: !hasArt && chooseDrawing,
-        drawing: { svgMarkup: shown.svgMarkup, svgMarkupMobile: shown.svgMarkupMobile, alt: alt },
+        drawing: { svgMarkup: shown.svgMarkup, svgMarkupMobile: shown.svgMarkupMobile, motion: d.motion, alt: alt },
         onSave: function (fields) {
           var kept = own || !forLanguage ? (own || d).libraryId : '';
           return Promise.resolve(place({ id: kept, svgMarkup: fields.svgMarkup, svgMarkupMobile: fields.svgMarkupMobile,
-            alt: fields.alt, altEdited: fields.alt !== alt }));
+            motion: fields.motion, alt: fields.alt, altEdited: fields.alt !== alt }));
         } });
     }
     if (canvas) return openStudio(hasArt ? 'edit' : 'ai');
@@ -1512,7 +1582,7 @@
       tool(uiText('drawing.studio.createAi'), false, function () { openStudio('ai'); });
     }
     if (hasArt) tool(uiText('drawing.keep'), false, function () {
-      Studio.keep({ svgMarkup: shown.svgMarkup, svgMarkupMobile: shown.svgMarkupMobile, alt: Model.getLocalized(d.alt, lang, defLang) },
+      Studio.keep({ svgMarkup: shown.svgMarkup, svgMarkupMobile: shown.svgMarkupMobile, motion: d.motion, alt: Model.getLocalized(d.alt, lang, defLang) },
         expeditionId ? Object.assign({ course: expeditionId, block: blockId }, own ? { language: lang } : {}) : null,
         own ? lang : defLang).then(function (saved) {
         if (!saved) return;
@@ -1531,7 +1601,8 @@
       });
     }
     if (own) {
-      tool(uiText('drawing.useSource'), false, function () {
+      tool(uiText('drawing.useSource'), false, async function () {
+        if (!await checkDrawings([findLiveBlock(blockId)].filter(Boolean))) return;
         var live = liveData();
         if (live) mutate(function () {
           if (live.drawingOverrides) delete live.drawingOverrides[lang];
@@ -2005,6 +2076,10 @@
     } else if (!opts || opts.rerender !== false) renderAll();
     else afterTyping(updateReadabilityCue);
     scheduleSave();
+    if (academyUi && opts?.saveDrawing) {
+      clearTimeout(state.saveTimer);
+      queueStructureSave();
+    }
     return true;
   }
 
@@ -2192,9 +2267,13 @@
   async function answersMayGo(blocks, kind) {
     var count = await answeredCount(blocks);
     if (count === null) return false;
-    if (!count) return true;
-    if (kind === 'step') return showConfirmDialog(uiText('builder.deleteStepAnsweredTitle'), uiText('builder.deleteStepAnswered', { count: count }), uiText('Delete Step'), null, true);
-    return showConfirmDialog(uiText('builder.deleteAnsweredTitle'), uiText('builder.deleteAnswered', { count: count }), uiText('Delete block'), null, true);
+    if (count) {
+      var confirmed = kind === 'step'
+        ? await showConfirmDialog(uiText('builder.deleteStepAnsweredTitle'), uiText('builder.deleteStepAnswered', { count: count }), uiText('Delete Step'), null, true)
+        : await showConfirmDialog(uiText('builder.deleteAnsweredTitle'), uiText('builder.deleteAnswered', { count: count }), uiText('Delete block'), null, true);
+      if (!confirmed) return false;
+    }
+    return checkDrawings(blocks);
   }
 
   // After a step is deleted the keyboard continues at the step that is now chosen in the outline.
@@ -8011,6 +8090,7 @@
       moveStepsAndDeleteStation(liveMod, choice.targetId);
       return;
     }
+    if (academyUi && !await checkDrawings(liveMod.steps.flatMap(function (step) { return step.blocks || []; }))) return;
     var removedModIdx = state.exp.modules.indexOf(liveMod);
     var removedMod = clone(liveMod);
     var links = checkupLinks();
@@ -8862,6 +8942,7 @@
         method: 'POST', body: body, keepalive: keepalive,
       }).finally(function () { translationSaving = false; });
       acceptedCourse = clone(res.expedition);
+      if (academyUi) drawingReceipt(res.drawingRetention);
       var receivedOtherEdits = res.expedition.revision !== previousRevision + (res.unchanged ? 0 : 1);
       if (receivedOtherEdits) {
         // Whole-course undo snapshots cannot be replayed over another contributor's structural changes.
@@ -9118,6 +9199,10 @@
     state.trOriginals.media[blockId] ||= original;
     state.trPendingMedia[blockId] = version || null;
     scheduleTranslateAutosave();
+    if (academyUi && version && canEditStructure()) {
+      clearTimeout(state.trSaveTimer);
+      saveTranslationsNow();
+    }
     renderTranslateMode();
     var again = document.querySelector('.el-tr-drawing[data-block-id="' + CSS.escape(blockId) + '"] button');
     if (again) again.focus();

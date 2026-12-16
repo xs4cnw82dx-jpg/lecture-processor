@@ -1514,7 +1514,10 @@
     "library.inFolder": "Ordner: {folder}",
     "library.pinTitle": "Ordner anheften",
     "library.pinHelp": "Wählen Sie höchstens 3 Ordner. Sie stehen dann als Schaltfläche in der Leiste.",
-    "library.pinnedFolders": "Angeheftete Ordner"
+    "library.pinnedFolders": "Angeheftete Ordner",
+    "library.folderMenuFor": "Optionen für Ordner {folder}",
+    "library.pinFolder": "Ordner anheften",
+    "library.unpinFolder": "Ordner lösen"
   },
   "model": {
     "Action chip selector compiled into printable summary.": "Teilnehmende wählen eine Handlung aus, die in ihrer druckbaren Zusammenfassung erscheint.",
@@ -3410,7 +3413,11 @@
     "drawing.studio.clipRisk": "Dieser Text liegt möglicherweise außerhalb der Zeichnung — {text}.",
     "drawing.studio.overlapRisk": "Diese Texte könnten sich überlappen — {text}.",
     "drawing.studio.playAgain": "Erneut abspielen",
-    "drawing.studio.stillPreview": "In Ihren Geräteeinstellungen ist Bewegung reduziert."
+    "drawing.studio.stillPreview": "In Ihren Geräteeinstellungen ist Bewegung reduziert.",
+    "drawing.retained": "Auch unter Zeichnungen gespeichert. Sie können diese Zeichnung oder Animation wiederverwenden, selbst wenn Sie den Schritt löschen.",
+    "drawing.openLibrary": "Zeichnungen öffnen",
+    "drawing.retentionFailed": "Die Kopie unter Zeichnungen ist noch nicht bestätigt. Versuchen Sie es erneut, bevor Sie den Schritt oder Block löschen.",
+    "drawing.retentionFull": "Zeichnungen ist voll. Schaffen Sie Platz und versuchen Sie es erneut. Die Zeichnung bleibt in der Expedition."
   },
   "workbook": {
     "workbook.overview": "Diagramme & Übersicht",
