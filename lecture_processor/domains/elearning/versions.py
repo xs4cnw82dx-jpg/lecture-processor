@@ -389,7 +389,11 @@ class _Comparison:
                 if old.get(lang) != new.get(lang):
                     counter[lang] += 1
             left, right = old.get(self.source, ''), new.get(self.source, '')
-            if left != right:
+            if left == right:
+                continue
+            if left.split() == right.split():
+                rows.append({'type': 'format', 'group': 'feedback', 'field': field})
+            else:
                 rows.append({'type': 'text', 'group': 'feedback', 'field': field, 'words': words(left, right)})
         return rows + _translation_rows(counter)
 

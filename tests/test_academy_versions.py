@@ -190,6 +190,18 @@ def test_feedback_history_preserves_literal_questions_and_ignores_blank_language
     ]
 
 
+def test_feedback_line_breaks_are_a_layout_change_instead_of_two_identical_texts(academy, monkeypatch):  # noqa: F811
+    client = academy.client
+    at(monkeypatch, 2026, 12, 8, 10)
+    eid = make_course(client)['id']
+    save(client, eid, lambda course: course['startPage'].update(feedback={'intro': {'nl': 'Welkom hier'}}))
+    at(monkeypatch, 2026, 12, 8, 11)
+    save(client, eid, lambda course: course['startPage']['feedback']['intro'].update(nl='Welkom\nhier'))
+    assert versions_api(client, eid).json['currentDetail']['groups'] == [
+        {'kind': 'feedback', 'changes': [{'type': 'format', 'group': 'feedback', 'field': 'intro'}]}
+    ]
+
+
 def test_repeated_amsterdam_hour_has_two_distinct_versions(academy, monkeypatch):  # noqa: F811
     client = academy.client
     first = at(monkeypatch, 2026, 10, 25, 2, 30, fold=0)
