@@ -153,3 +153,21 @@ def test_an_author_pins_at_most_three_of_their_own_folders(library):
     assert client.patch(API + '/' + ids[0], json={'name': 'Nieuwe naam'}, headers=headers()).status_code == 200
     assert client.put(API + '/pinned', json={'folders': ids[:1]}, headers=headers()).status_code == 200
     assert pinned() == ids[:1]
+
+
+def test_folder_shortcut_preserves_other_pins_and_cannot_change_another_authors_folders(library):
+    client, _ = library
+    ids = [client.post(API, json={'name': f'Map {n}'}, headers=headers()).json['id'] for n in range(4)]
+    url = API + '/pinned'
+
+    def shortcut(index, pinned, who='author'):
+        return client.put(url, json={'folderId': ids[index], 'pinned': pinned}, headers=headers(who))
+
+    assert shortcut(1, True, who='other').status_code == 404
+    assert shortcut(1, 'true').status_code == 400
+    assert shortcut(0, True).json['pinned'] == ids[:1]
+    assert client.put(url, json={'folders': ids[:2]}, headers=headers()).status_code == 200
+    assert set(shortcut(2, True).json['pinned']) == set(ids[:3])
+    assert shortcut(3, True).status_code == 400
+    assert set(shortcut(0, False).json['pinned']) == set(ids[1:3])
+    assert set(shortcut(0, False).json['pinned']) == set(ids[1:3])

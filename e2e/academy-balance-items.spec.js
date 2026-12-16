@@ -36,7 +36,8 @@ async function openItems(page, origin, course, posts = POSTS) {
   await page.route(url => url.pathname.endsWith('/static/data/xped-instagram-posts.json'), route => (
     posts ? route.fulfill({ json: posts }) : route.fulfill({ status: 500, body: 'unavailable' })));
   await page.goto(origin + '/expedities/' + course.id + '/bewerken?module=' + course.modules[0].id + '&step=' + course.modules[0].steps[0].id);
-  await page.locator('.el-canvas-block-wrap').first().locator('.el-block-properties').click();
+  const toggle = page.locator('.el-canvas-block-wrap').first().locator('.el-block-properties');
+  if (await toggle.getAttribute('aria-pressed') === 'false') await toggle.click();
   const open = page.locator('#el-inspector-body').getByRole('button', { name: 'Items bewerken' });
   await open.click();
   const dialog = page.getByRole('dialog', { name: 'Items van de weegschaal' });

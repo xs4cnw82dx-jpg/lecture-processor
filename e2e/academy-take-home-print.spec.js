@@ -142,8 +142,18 @@ test('a standard session fits one A4 sheet upright and two sideways', async ({ a
   expect(sheets(await page.pdf({ format: 'A4' }))).toBe(1);
   expect(sheets(await page.pdf({ format: 'A4', landscape: true }))).toBe(2);
   expect(await paperProblems(page)).toEqual([]);
-  // The side titles have the colours of the sides of the scale.
-  expect(await page.locator('.xs-print-side-title').evaluateAll(titles => titles.map(title => getComputedStyle(title).color))).toEqual(['rgb(176, 69, 60)', 'rgb(15, 122, 92)']);
+  // The white side titles sit in the middle of their columns, on the colours of the sides.
+  const headings = page.locator('.xs-print-side-title');
+  expect(await headings.evaluateAll(titles => titles.map(title => getComputedStyle(title).backgroundColor))).toEqual(['rgb(176, 69, 60)', 'rgb(15, 122, 92)']);
+  for (const heading of await headings.all()) {
+    await expect(heading).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await expect(heading).toHaveCSS('font-weight', '400');
+    expect(await heading.evaluate(title => {
+      const box = title.getBoundingClientRect();
+      const column = title.parentElement.getBoundingClientRect();
+      return Math.abs(box.left + box.width / 2 - column.left - column.width / 2);
+    })).toBeLessThan(1);
+  }
 });
 
 test('the browser\'s own print command prints the page of the cards on the screen, and nothing once they are gone', async ({ academyPage: page, academyOrigin, request }) => {
@@ -169,7 +179,7 @@ test('without the code maker every post shows its address on paper', async ({ ac
   await expect(page.locator('.xs-print-footnote')).toHaveCount(0);
 });
 
-test('light colours an author picks for the sides are darkened until they read well on the sand', async ({ academyPage: page, academyOrigin, request }) => {
+test('light colours an author picks for the sides are darkened until the white text reads well', async ({ academyPage: page, academyOrigin, request }) => {
   await standardPage(page, request, academyOrigin, { colors: { loadText: '#f27874', resourceText: '#7fe3c4' } });
   const titles = await contrasts(page, '.xs-print-side-title');
   expect(titles).toHaveLength(2);

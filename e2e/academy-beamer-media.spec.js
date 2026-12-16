@@ -115,7 +115,7 @@ function measure(page) {
     }
     const chart = block.querySelector('.xped-chart');
     return { kind: 'percentage', scale, room: sized(inner(block)), media: box(chart), inside: sized(inner(chart)),
-      number: box(chart.querySelector('.xped-chart-number')), bar: box(chart.querySelector('progress')) };
+      number: box(chart.querySelector('.xped-chart-number')), bar: box(chart.querySelector('[role="progressbar"]')) };
   });
 }
 

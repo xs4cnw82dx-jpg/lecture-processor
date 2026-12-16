@@ -13,7 +13,8 @@ function academyPage(lang = 'nl') {
     addEventListener() {},
     createElement: tag => ({ tagName: tag.toUpperCase(), className: '', textContent: '' }),
   };
-  const context = { document };
+  const context = { document, XpedMessages: require('../lecture_processor/locales/academy/' + lang + '.json').shared,
+    XpedMessagesIn: { de: require('../lecture_processor/locales/academy/de.json').shared } };
   context.window = context;
   vm.runInNewContext(readFileSync(path.join(__dirname, '../static/js/academy-locale.js'), 'utf8'), context);
   return context.Xped;
@@ -34,6 +35,16 @@ test('numbers and other values become text, including zero', () => {
   assert.equal(el('strong', '', 12).textContent, '12');
   assert.equal(el('span', '', false).textContent, 'false');
   assert.equal(el('span', '', '').textContent, '');
+});
+
+test('a statement keeps its answer key when the language or displayed order changes', () => {
+  const { statementChoices } = academyPage().i18n;
+  const displayed = (data, language) => Array.from(statementChoices(data, language), item => [item.id, item.label, item.isCorrect]);
+  assert.deepEqual(displayed({}, 'nl'), [['myth', 'Fabel', true], ['fact', 'Feit', false]]);
+  assert.deepEqual(displayed({ answerPair: 'truth' }, 'nl'), [['fact', 'Waar', false], ['myth', 'Niet waar', true]]);
+  assert.deepEqual(displayed({ answerPair: 'truth', correctAnswer: 'fact' }, 'de'), [['fact', 'Wahr', true], ['myth', 'Falsch', false]]);
+  const own = { answerPair: 'custom', mythLabel: { nl: 'Soms', de: 'Manchmal' }, factLabel: { nl: 'Vaak', de: '' } };
+  assert.deepEqual(displayed(own, 'de'), [['myth', 'Manchmal', true], ['fact', 'Vaak', false]]);
 });
 
 test('search ignores case, accents and surrounding spaces in both languages', () => {

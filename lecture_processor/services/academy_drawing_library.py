@@ -11,7 +11,7 @@ Lecture Processor courses never reach this code.
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cached_property, lru_cache
 import hashlib
 import json
@@ -53,6 +53,7 @@ CLAIM_SECONDS = 300
 PENDING_MAX = 200
 _ROOT = Path(__file__).resolve().parents[2]
 _HASHES = ['markupHash', 'mobileHash']
+_ENTRY_FIELDS = [*_HASHES, 'autoKey', 'language', 'motion', 'deletedAt']
 _STORAGE_ERRORS = (GoogleAPICallError, RuntimeError)
 # Firestore compares one field with at most 30 values in one query.
 _IN_LIMIT = 30
@@ -70,7 +71,7 @@ def starters(root):
 
 @lru_cache(maxsize=256)
 def starter_markup(folder, name):
-    return model.sanitize_svg_markup((folder / name).read_text(encoding='utf-8')) if name else ''
+    return model.sanitize_svg_markup((folder / name).read_text(encoding='utf-8'), academy=True) if name else ''
 
 
 def language_of(row):
@@ -218,16 +219,25 @@ class Drawing:
     title: str
     alt: str
     language: str = SOURCE
+    motion: dict = field(default_factory=dict)
 
     @cached_property
     def prints(self):
         return hashes(self.wide, self.upright)
 
-    def held_by(self, row):
+    def held_by(self, row, *, erased=False):
         """True when an entry holds this drawing: the same wide code, and the same upright code if this one has it."""
         prints = hashes_of(row)
-        return prints['markupHash'] == self.prints['markupHash'] and (
-            not self.upright or prints['mobileHash'] == self.prints['mobileHash'])
+        return (prints['markupHash'] == self.prints['markupHash']
+                and (not self.upright or prints['mobileHash'] == self.prints['mobileHash'])
+                and (erased or self.motion == (row.get('motion') or {})))
+
+    def owns(self, row):
+        """Switching a course's source language reuses its slide key, but not the other language's library card."""
+        return row.get('autoKey') == self.key and language_of(row) == self.language
+
+    def unchanged(self, row):
+        return hashes_of(row) == self.prints and self.motion == (row.get('motion') or {})
 
 
 def _entries(node, key):
@@ -260,7 +270,7 @@ def _library_id(value):
         return ''
 
 
-def course_drawings(course):
+def course_drawings(course, block_ids=None):
     """Every drawing a course holds, with the title and description its entry starts with."""
     if not isinstance(course, dict):
         return []
@@ -275,13 +285,14 @@ def course_drawings(course):
             for block in _entries(step, 'blocks'):
                 data = block.get('data') if isinstance(block.get('data'), dict) else {}
                 block_id = str(block.get('id') or '')
-                if not block_id:
+                if not block_id or (block_ids is not None and block_id not in block_ids):
                     continue
                 if block.get('type') == 'custom_visual' and data.get('preset') == 'custom-svg' and _code(data.get('svgMarkup')):
                     alt = _text(data.get('alt'), lang)
                     title = _text(data.get('title'), lang) or step_title or alt or course_title
+                    motion = model.normalize_motion(data.get('motion'))
                     found.append(Drawing(f'{course_id}:{block_id}', data['svgMarkup'], _code(data.get('svgMarkupMobile')),
-                                         _library_id(data.get('libraryId')), title, alt, course_language))
+                                         _library_id(data.get('libraryId')), title, alt, course_language, motion))
                     # The slide's own drawing for another language goes to that language's section.
                     own = data.get('drawingOverrides') if isinstance(data.get('drawingOverrides'), dict) else {}
                     for other in LANGUAGES:
@@ -289,7 +300,8 @@ def course_drawings(course):
                         if _code(version.get('svgMarkup')):
                             found.append(Drawing(f'{course_id}:{block_id}@{other}', version['svgMarkup'],
                                                  _code(version.get('svgMarkupMobile')), _library_id(version.get('libraryId')),
-                                                 _text(data.get('title'), other) or title, _text(data.get('alt'), other) or alt, other))
+                                                 _text(data.get('title'), other) or title, _text(data.get('alt'), other) or alt,
+                                                 other, motion))
                 # The pictures of a picture question can be drawings too.
                 for option in _entries(data, 'options'):
                     media = option.get('media') if isinstance(option.get('media'), dict) else {}
@@ -297,7 +309,8 @@ def course_drawings(course):
                         continue
                     alt = _text(option.get('alt'), lang)
                     title = _text(option.get('label'), lang) or step_title or alt or course_title
-                    found.append(Drawing(f"{course_id}:{block_id}:{option['id']}", option['svgMarkup'], '', '', title, alt))
+                    found.append(Drawing(f"{course_id}:{block_id}:{option['id']}", option['svgMarkup'], '', '', title, alt,
+                                         course_language))
     return found
 
 
@@ -319,7 +332,7 @@ class _View:
         """The entries that may hold these drawings: by id, and by the fingerprint of their code."""
         ids = sorted({*(drawing.library_id for drawing in drawings if drawing.library_id),
                       *(drawing_id for drawing in drawings for drawing_id in _candidates(drawing))})
-        found = db.get_many([f'{DRAWINGS}/{drawing_id}' for drawing_id in ids], fields=[*_HASHES, 'autoKey'])
+        found = db.get_many([f'{DRAWINGS}/{drawing_id}' for drawing_id in ids], fields=_ENTRY_FIELDS)
         rows = {path.rpartition('/')[2]: row for path, row in found.items() if row is not None}
         older = [drawing_id for drawing_id, row in rows.items() if 'markupHash' not in row]
         if older:
@@ -332,7 +345,7 @@ class _View:
         prints = sorted({drawing.prints['markupHash'] for drawing in drawings})
         for start in range(0, len(prints), _IN_LIMIT):
             chunk = prints[start:start + _IN_LIMIT]
-            for row in db.list(DRAWINGS, 'markupHash', chunk, 'in', limit=None, fields=[*_HASHES, 'autoKey']):
+            for row in db.list(DRAWINGS, 'markupHash', chunk, 'in', limit=None, fields=_ENTRY_FIELDS):
                 rows[row.pop('_id')] = row
             for row in db.list(ERASED, 'markupHash', chunk, 'in', limit=None, fields=_HASHES):
                 gone[row.pop('_id')] = row
@@ -341,7 +354,7 @@ class _View:
     @classmethod
     def everything(cls, db, deadline):
         """The whole library, for the pass over every course. Entries kept before entries had fingerprints get them."""
-        rows = {row.pop('_id'): row for row in db.list(DRAWINGS, limit=None, fields=[*_HASHES, 'autoKey'])}
+        rows = {row.pop('_id'): row for row in db.list(DRAWINGS, limit=None, fields=_ENTRY_FIELDS)}
         older = [drawing_id for drawing_id, row in rows.items() if 'markupHash' not in row]
         for start in range(0, len(older), _FILL_BATCH):
             if start and time.monotonic() > deadline:
@@ -359,8 +372,9 @@ class _View:
 
     def elsewhere(self, drawing, own_id):
         """True when another entry, or a drawing removed for good, holds this drawing."""
-        return any(drawing.held_by(row) for drawing_id, row in self.rows.items() if drawing_id != own_id) or any(
-            drawing.held_by(row) for row in self.gone.values())
+        return any(drawing.held_by(row) for drawing_id, row in self.rows.items()
+                   if drawing_id != own_id and language_of(row) == drawing.language) or any(
+            drawing.held_by(row, erased=True) for row in self.gone.values())
 
     def count(self):
         if self._count is None:
@@ -390,7 +404,7 @@ def _fill(db, drawing_ids):
 def _plan(view, drawing, adding=0):
     """Which entry should hold this drawing, or why none should change. `adding` new entries are planned already."""
     built_in = _built_in().get(drawing.prints['markupHash'])
-    if built_in is not None and (not drawing.upright or drawing.prints['mobileHash'] in built_in):
+    if not drawing.motion and built_in is not None and (not drawing.upright or drawing.prints['mobileHash'] in built_in):
         return None, 'built_in'
     if drawing.library_id:
         picked = view.entry(drawing.library_id)
@@ -400,7 +414,7 @@ def _plan(view, drawing, adding=0):
     target = own = None
     for drawing_id in slide_ids:
         row = view.entry(drawing_id)
-        if row is not None and row.get('autoKey') == drawing.key:
+        if row is not None and drawing.owns(row):
             target, own = drawing_id, row
             break
         if row is None and not view.erased(drawing_id):
@@ -409,12 +423,12 @@ def _plan(view, drawing, adding=0):
         # Taken over by an author, or removed for good: this slide never uses that entry again.
     if target is None:
         own = view.entry(version_id)
-        if view.erased(version_id) or (own is not None and own.get('autoKey') != drawing.key):
+        if view.erased(version_id) or (own is not None and not drawing.owns(own)):
             return None, 'taken'
         target = version_id
         logger.info('A drawing on slide %s is kept in an entry for this version: its earlier entries were taken over.',
                     drawing.key)
-    if own is not None and hashes_of(own) == drawing.prints:
+    if own is not None and drawing.unchanged(own):
         return None, 'same'
     if view.elsewhere(drawing, target):
         return None, 'elsewhere'
@@ -456,6 +470,8 @@ def _write(db, view, plans, course):
             row = current[path]
             code = {'svgMarkup': drawing.wide, 'svgMarkupMobile': drawing.upright, **drawing.prints,
                     'fromCourse': source, 'courseRevision': revision, 'updatedAt': stamp, 'updatedBy': AUTHOR}
+            if drawing.motion:
+                code['motion'] = drawing.motion
             if row is None:
                 if gone[erased] is not None:
                     outcomes[drawing_id] = 'removed'
@@ -464,17 +480,17 @@ def _write(db, view, plans, course):
                               'alt': drawing.alt[:400], **code, 'autoKey': drawing.key, 'createdAt': stamp,
                               **({'language': drawing.language} if drawing.language != SOURCE else {})}
                 outcomes[drawing_id] = 'added'
-            elif row.get('autoKey') != drawing.key:
+            elif not drawing.owns(row):
                 outcomes[drawing_id] = 'taken'
             elif int(row.get('courseRevision') or 0) > revision:
                 # A later save of the course already wrote a newer version.
                 outcomes[drawing_id] = 'older'
-            elif hashes_of(row) == drawing.prints:
+            elif drawing.unchanged(row):
                 outcomes[drawing_id] = 'same'
             else:
                 # The newest version of the slide's drawing. Its name, folder and description stay as authors set them,
                 # and a removed entry stays removed: putting it back brings this version.
-                docs[path] = {**{key: value for key, value in row.items() if key != '_id'}, **code}
+                docs[path] = {**{key: value for key, value in row.items() if key not in ('_id', 'motion')}, **code}
                 outcomes[drawing_id] = 'updated'
         for path, doc in docs.items():
             unit.put(path, doc)
@@ -487,13 +503,13 @@ def _write(db, view, plans, course):
     return outcomes
 
 
-def keep(db, course, before=None, *, strict=False, view=None):
+def keep(db, course, before=None, *, strict=False, view=None, block_ids=None, stored=None):
     """Keeps every drawing of `course` that is new or changed since `before` in the library. Returns how each went.
 
     With `strict`, a storage failure is raised, so the caller does not go on without the drawings.
     """
-    previous = {drawing.key: (drawing.wide, drawing.upright) for drawing in course_drawings(before)} if before else {}
-    changed = [drawing for drawing in course_drawings(course) if previous.get(drawing.key) != (drawing.wide, drawing.upright)]
+    previous = {d.key: (d.wide, d.upright, d.motion, d.language) for d in course_drawings(before, block_ids)} if before else {}
+    changed = [d for d in course_drawings(course, block_ids) if previous.get(d.key) != (d.wide, d.upright, d.motion, d.language)]
     tally = Counter()
     if not changed:
         return tally
@@ -509,7 +525,12 @@ def keep(db, course, before=None, *, strict=False, view=None):
             else:
                 tally[outcome] += 1
         for start in range(0, len(plans), _WRITE_BATCH):
-            tally.update(_write(db, view, plans[start:start + _WRITE_BATCH], course).values())
+            outcomes = _write(db, view, plans[start:start + _WRITE_BATCH], course)
+            tally.update(outcomes.values())
+            # Only committed entries still visible in the library can be offered as a link.
+            if stored is not None:
+                stored.extend(key for key, outcome in outcomes.items()
+                              if outcome in ('added', 'updated') and not view.entry(key).get('deletedAt'))
     except _STORAGE_ERRORS:
         if strict:
             raise
@@ -528,22 +549,28 @@ def keep(db, course, before=None, *, strict=False, view=None):
 
 
 def _incomplete(tally):
-    return bool(tally['failed'] or tally['full'])
+    return bool(tally['failed'] or tally['full'] or tally['taken'])
 
 
-def keep_saved(db, course, before=None):
+def keep_saved(db, course, before=None, *, block_ids=None):
     """After a course was saved: the save has succeeded, whatever happens here.
 
     A course whose drawings could not all be kept is noted, and a later visit to the drawings tries it again.
     """
+    stored = []
     try:
-        tally = keep(db, course, before)
+        tally = keep(db, course, before, block_ids=block_ids, stored=stored)
     except Exception:
         logger.warning('Keeping the drawings of course %s in the library did not finish.', _course_id(course), exc_info=True)
         tally = Counter(failed=1)
     if _incomplete(tally):
         _remember(db, _course_id(course))
-    return tally
+        return {'state': 'full' if tally['full'] else 'failed'}
+    if stored:
+        return {'state': 'saved', 'id': stored[0]}
+    # Unchanged entries, built-ins and intentional removals need no write. In particular,
+    # never report a successful library insertion for a drawing that was removed for good.
+    return {'state': 'unchanged'} if tally else None
 
 
 def keep_before_erase(db, course):

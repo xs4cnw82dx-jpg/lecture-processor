@@ -108,6 +108,7 @@ test('the dishes and the names of the sides have one pair of colours on the phon
     const load = phone.getByRole('tab', { name: /^Belasting/ });
     await expect(load).toHaveCSS('background-color', rgb(LOAD));
     await expect(load).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await expect(load).toHaveCSS('font-weight', '400');
     await phone.getByRole('tab', { name: /^Belastbaarheid/ }).click();
     await expect(phone.getByRole('tab', { name: /^Belastbaarheid/ })).toHaveCSS('background-color', rgb(RESOURCE));
     await expect(load).not.toHaveCSS('background-color', rgb(LOAD));
@@ -124,11 +125,13 @@ test('the dishes and the names of the sides have one pair of colours on the phon
     await expect(tag.locator('text')).toHaveText(name);
     await expect(tag.locator('rect')).toHaveAttribute('fill', colour);
     await expect(tag.locator('text')).toHaveAttribute('fill', '#ffffff');
+    await expect(tag.locator('text')).toHaveAttribute('font-weight', '500');
     // Measure both in SVG coordinates. WebKit's screen box for a <text> can span the whole drawing.
     await expect.poll(() => tag.evaluate(group => {
       const box = group.querySelector('rect').getBBox();
       const word = group.querySelector('text').getBBox();
-      return word.width > 0 && word.x > box.x && word.x + word.width < box.x + box.width;
+      return word.width > 0 && word.x > box.x && word.x + word.width < box.x + box.width
+        && Math.abs(word.x + word.width / 2 - box.x - box.width / 2) < 1;
     })).toBe(true);
   }
 });

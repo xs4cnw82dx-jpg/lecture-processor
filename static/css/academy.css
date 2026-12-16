@@ -86,17 +86,19 @@
 }
 .academy-folder-bar label { color: var(--theme-ink); font-size: 13px; font-weight: var(--xped-weight-semibold); }
 .academy-folder-bar select { width: min(100%, 16rem); min-width: 0; }
-/* Up to three pinned folders, each with a pin of its own colour */
+/* Course folders and drawing folders share the same two-tone tab and front panel. */
+.ac-folder-mark { width: 21px; height: auto; flex: none; color: var(--theme-muted); stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; fill: currentColor; fill-opacity: .19; }
+.ac-folder-mark[data-tint="pine"] { color: var(--theme-success-ink); }
+.ac-folder-mark[data-tint="sea"] { color: var(--theme-accent-ink); }
+.ac-folder-mark[data-tint="sun"] { color: var(--theme-warning-ink); }
+.ac-folder-mark[data-tint="coral"] { color: var(--theme-danger-ink); }
+/* Up to three pinned folders. */
 .ac-folder-pins { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .ac-folder-pins:empty { display: none; }
 .ac-pin { display: inline-flex; align-items: center; gap: 7px; max-width: 190px; min-height: var(--ac-control-h-lg); padding: 0 12px 0 9px; border: 1px solid var(--theme-control-border); border-radius: var(--ac-radius-control); background: var(--theme-surface); color: var(--theme-ink); font: var(--xped-weight-medium) 14px/1.2 var(--ac-font); cursor: pointer; }
 .ac-pin span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ac-pin svg { flex: none; stroke: var(--pin-line); fill: var(--pin-fill); }
 :where([data-product="academy"]) .ac-pin:hover { border-color: var(--btn-hover-border); background: var(--theme-surface-soft); }
 :where([data-product="academy"]) .ac-pin[aria-pressed="true"] { border-color: var(--ac-pine); background: var(--ac-selected); color: var(--ac-selected-ink); }
-[data-pin="0"] { --pin-line: #0070b8; --pin-fill: #7cc8f8; }
-[data-pin="1"] { --pin-line: #9a6a00; --pin-fill: #ffd617; }
-[data-pin="2"] { --pin-line: #0f765e; --pin-fill: #1fe4a9; }
 /* Once folders are pinned, the button needs only its pin. */
 .ac-folder-actions .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--ac-control-h-lg); min-height: var(--ac-control-h-lg); padding-block: 0; }
 .ac-folder-actions .ac-icon-btn, .ac-folder-pins:not(:empty) ~ .ac-folder-actions .ac-pin-btn { width: 40px; padding: 0; }

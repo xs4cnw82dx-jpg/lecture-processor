@@ -108,9 +108,10 @@ _RESULT_COURSE_FIELDS = ['id', 'deleted', 'copying', 'trashedAt', 'share', '_sta
 _LIVE_SAVE_FIELDS = (
     'id', 'deleted', 'copying', 'trashedAt', '_statisticsReset.version', 'share.collectResponses', 'share.groups',
     'share.collectionVersion', 'share.showPeerResults', 'share.collectPilotFeedback', 'share.allowStepComments',
-    'answers', 'language', 'visitedStepIds', 'consented_at', 'started_at',
+    'answers', 'language', 'visitedStepIds', 'consented_at', 'started_at', 'pilotFeedback', 'stepComments',
     'answersErasedAt', 'expedition_id', 'createdAt', 'stateVersion', 'cohort',
 )
+_FEEDBACK_FIELDS = ('status', 'updatedAt', 'currentStepId', 'currentStepAt', 'currentSlideIndex')
 # What the right answer gives away before the presenter shows it.
 _ANSWER_KEYS = ('correctAnswer', 'explanation')
 
@@ -158,6 +159,11 @@ def participant_key(code: str, sid: str) -> str:
 
 def _phone_signer():
     return URLSafeTimedSerializer(current_app.secret_key, salt='academy-live-phone-v1')
+
+
+def _feedback_signer():
+    # A phone may still send its closing feedback after the room closes and its participant list is gone.
+    return URLSafeTimedSerializer(current_app.secret_key, salt='academy-live-feedback-v1')
 
 
 def _phone_key(code: str, credential: str) -> str:
@@ -476,6 +482,8 @@ def _build_course(db, entry: dict, exp: dict, now_ts: float) -> dict:
         'mediaIds': frozenset(model.media_ids(audience)),
         'presenter_slides': _flatten_slides(audience, _presenter_notes(exp, audience.get('enabledLanguages') or ())),
         'stores': options['collectResponses'],
+        'allowStepComments': options['allowStepComments'],
+        'collectPilotFeedback': options['collectPilotFeedback'],
         'collectionVersion': options['collectionVersion'],
         'stamp': stamp,
         'version': 1 if not previous else previous['version'] + (previous['stamp'] != stamp),
@@ -1758,6 +1766,11 @@ def public_get_live_state(runtime, raw_code: str):
                     my_answers[bid] = entry['answers'][bid][key]
 
     audience = course['audience']
+    feedback = {}
+    if current_app.config.get('XPED_ACADEMY') and not session_doc.get('answersErasedAt'):
+        feedback = {option: course[option] for option in ('allowStepComments', 'collectPilotFeedback')}
+        if participant_meta and status != 'ended' and any(feedback.values()):
+            feedback['feedbackToken'] = _feedback_signer().dumps([key, session_doc['createdAt'], course['collectionVersion']])
     resp = make_response(jsonify(
         code=code,
         status=status,
@@ -1765,6 +1778,7 @@ def public_get_live_state(runtime, raw_code: str):
         defaultLanguage=audience.get('defaultLanguage', 'nl'),
         enabledLanguages=audience.get('enabledLanguages') or [audience.get('defaultLanguage', 'nl')],
         startPage=audience.get('startPage') or {},
+        **({'categories': course['exp']['theme']['categories']} if (course['exp'].get('theme') or {}).get('categories') else {}),
         slideIndex=int(session_doc.get('currentSlideIndex') or 0),
         totalSlides=len(course['slides']),
         currentSlide=current_slide if not current_slide or reveal else _without_answer_key(current_slide),
@@ -1781,6 +1795,7 @@ def public_get_live_state(runtime, raw_code: str):
         myAnswers=my_answers,
         storesAnswers=stores,
         collectionVersion=course['collectionVersion'] if stores else '',
+        **feedback,
         **({'participantToken': 'v1.' + _phone_signer().dumps(key)} if renew else {}),
     ))
     return _phone_headers(resp, etag, entry)
@@ -1851,7 +1866,7 @@ def _results_check(db, entry: dict, course: dict) -> dict:
 
 
 def _save_to_results(db, entry: dict, course: dict, code: str, key: str, session: dict, step_id: str,
-                     block_id: str, value, consent_version: str, language) -> bool:
+                     block_id: str, value, consent_version: str, language, *, feedback=None) -> bool:
     """Add one answer to the course results if the course still collects under the version the phone saw.
 
     Each consent version gets its own row, so answers given under earlier settings keep their own consent.
@@ -1863,7 +1878,8 @@ def _save_to_results(db, entry: dict, course: dict, code: str, key: str, session
             return False
         entry['saving'] += 1
     try:
-        return _save_answer(db, entry, course, code, key, session, step_id, block_id, value, consent_version, language)
+        return _save_answer(db, entry, course, code, key, session, step_id, block_id, value, consent_version, language,
+                            feedback=feedback)
     finally:
         with _SAVED:
             entry['saving'] -= 1
@@ -1890,7 +1906,7 @@ def _remember_result_group(entry, change):
 
 
 def _save_answer(db, entry: dict, course: dict, code: str, key: str, session: dict, step_id: str,
-                 block_id: str, value, consent_version: str, language) -> bool:
+                 block_id: str, value, consent_version: str, language, *, feedback=None) -> bool:
     exp_id = course['exp']['id']
     academy = current_app.config.get('XPED_ACADEMY')
     if academy:
@@ -1915,7 +1931,8 @@ def _save_answer(db, entry: dict, course: dict, code: str, key: str, session: di
             # Check both in the same request as the answer row, even on a transaction retry.
             course_path = studio._exp_path(exp_id)
             room_path = f'{LIVE_COLLECTION}/{code}'
-            docs = tx.get_many([course_path, room_path, path], fields=_LIVE_SAVE_FIELDS)
+            fields = _LIVE_SAVE_FIELDS + _FEEDBACK_FIELDS if feedback else _LIVE_SAVE_FIELDS
+            docs = tx.get_many([course_path, room_path, path], fields=fields)
             room = docs[room_path]
             if (not room or room.get('answersErasedAt') or room.get('expedition_id') != exp_id
                     or room.get('createdAt') != session.get('createdAt')):
@@ -1933,25 +1950,46 @@ def _save_answer(db, entry: dict, course: dict, code: str, key: str, session: di
             old = tx.get(path) or {}
         cohort = _result_group(current, room) if academy else room.get('cohort') or 'default'
         shown_language = language if language is not None else old.get('language')
+        shown_language = shown_language if shown_language in available else audience.get('defaultLanguage', 'nl')
         answers = dict(old.get('answers') or {})
         visited = list(old.get('visitedStepIds') or [])
-        if value is None:
-            # Taken back: the answer leaves the results, and so does a row that has no answer left.
+        comments = list(old.get('stepComments') or [])
+        pilot = old.get('pilotFeedback')
+        if feedback and step_id:
+            slide = _current_slide(_anchored(room, course['slides']), course['slides'])
+            if (not options['allowStepComments'] or _status(room) != 'active'
+                    or not slide or slide['stepId'] != step_id):
+                return None
+            # A retry after a lost reply must not send the same note twice.
+            if not any(note['stepId'] == step_id and note['comment'] == feedback for note in comments):
+                if len(comments) >= studio.MAX_STEP_COMMENTS:
+                    raise model.ElearningError('You can send up to 60 step comments.', 422, code='step_comment_limit')
+                comments.append({'moduleId': slide['moduleId'], 'stepId': step_id, 'comment': feedback,
+                                 'reviewer': cohort, 'moduleTitle': slide['moduleTitle'].get(shown_language, ''),
+                                 'stepTitle': slide['title'].get(shown_language, ''), 'createdAt': ts})
+        elif feedback:
+            if not options['collectPilotFeedback'] or _status(room) != 'ended':
+                return None
+            if reporting.pilot_comment(pilot) and reporting.pilot_comment(pilot) != reporting.pilot_comment(feedback):
+                studio._invalidate_overview(tx, exp_id)
+            pilot = feedback
+        elif value is None:
+            # Withdrawing a vote never withdraws a comment sent separately.
             if answers.pop(block_id, _UNREAD) is _UNREAD:
                 return False
-            if not answers:
+            if not answers and not comments and not pilot:
                 tx.delete(path)
                 return True
         else:
             answers[block_id] = value
-            if step_id not in visited:
-                visited.append(step_id)
+        if step_id and (feedback or value is not None) and step_id not in visited:
+            visited.append(step_id)
         tx.put(path, {'id': doc_id, 'expedition_id': exp_id, field: scope, 'session_id': session_id,
                       'liveParticipant': key, 'cohort': cohort, 'meeting': meeting,
-                      'language': shown_language if shown_language in available else audience.get('defaultLanguage', 'nl'),
+                      'language': shown_language,
                       'answers': answers, 'peerAnswers': {}, 'consentVersion': consent_version,
                       'consented_at': old.get('consented_at', ts), 'visitedStepIds': visited,
-                      'completed': False, 'pilotFeedback': None, 'stepComments': [],
+                      'completed': False, 'pilotFeedback': pilot, 'stepComments': comments,
                       'liveSessionCode': code, 'started_at': old.get('started_at', ts), 'updated_at': ts})
         if academy and cohort != (room.get('cohort') or 'default'):
             # A removed group stays unassigned even if its name is reused between votes.
@@ -1976,6 +2014,44 @@ def _save_answer(db, entry: dict, course: dict, code: str, key: str, session: di
     return bool(stored)
 
 
+def _submit_feedback(db, entry, course, code, key, session, body):
+    """Keep feedback private to the results. It must never enter the room's votes or beamer."""
+    if ('stepComment' in body) == ('pilotFeedback' in body) or 'blockId' in body:
+        raise model.ElearningError('Choose or enter a valid answer.', 400)
+    if body.get('consent') is not True:
+        raise model.ElearningError('Sharing requires the learner’s permission on an active pilot.', 403)
+    version = course['collectionVersion']
+    changed = model.ElearningError('The response collection settings have changed.', 409)
+    if not course['stores'] or body.get('collectionVersion') != version or session.get('answersErasedAt'):
+        raise changed
+    try:
+        token = str(body.get('feedbackToken') or '')
+        joined = len(token) <= 512 and _feedback_signer().loads(token, max_age=7 * 86400)
+    except BadData:
+        joined = None
+    if joined != [key, session['createdAt'], version]:
+        raise model.ElearningError('Sharing requires the learner’s permission on an active pilot.', 403)
+    step_id = ''
+    if 'stepComment' in body:
+        note = body['stepComment']
+        slide = _current_slide(session, course['slides'])
+        if (not course['allowStepComments'] or _status(session) != 'active' or not slide
+                or not isinstance(note, dict) or note.get('stepId') != slide['stepId']):
+            raise changed
+        step_id = slide['stepId']
+        feedback = model.safe_text(note.get('comment'), 1200).strip() if isinstance(note.get('comment'), str) else ''
+    else:
+        if not course['collectPilotFeedback'] or _status(session) != 'ended':
+            raise changed
+        feedback = studio._pilot_feedback(body['pilotFeedback'])
+    if not feedback:
+        raise model.ElearningError('Choose a rating or write a comment.', 422, code='feedback_empty')
+    if not _save_to_results(db, entry, course, code, key, session, step_id, '', None, version,
+                            body.get('language'), feedback=feedback):
+        raise changed
+    return jsonify(ok=True, stored=True)
+
+
 def public_submit_live_answer(runtime, raw_code: str):
     """POST /api/elearning/public/live/<code>/answer: one participant's answer to the current slide."""
     code = _normalize_code(raw_code)
@@ -1983,10 +2059,11 @@ def public_submit_live_answer(runtime, raw_code: str):
     _, entry = _load_session(db, code)
     with _LIVE_LOCK:
         session_doc = entry['session']
-    if _status(session_doc) != 'active':
+    body = studio.payload()
+    feedback = current_app.config.get('XPED_ACADEMY') and ('stepComment' in body or 'pilotFeedback' in body)
+    if not feedback and _status(session_doc) != 'active':
         raise model.ElearningError('Voting is not open right now.', 409)
 
-    body = studio.payload()
     sid = str(request.headers.get('X-Xped-Participant') or body.get('sessionId') or '').strip()
     key = _phone_key(code, sid)
     if not key:
@@ -2000,6 +2077,8 @@ def public_submit_live_answer(runtime, raw_code: str):
 
     course = _course(db, entry)
     session_doc = _anchored(session_doc, course['slides'])
+    if feedback:
+        return _submit_feedback(db, entry, course, code, key, session_doc, body)
     if session_doc.get('votingLocked'):
         raise model.ElearningError('Voting is locked for this slide.', 409)
     spotlight_key = str(session_doc.get('spotlightSessionId') or '')

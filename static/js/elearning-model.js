@@ -38,7 +38,7 @@
       sources: { title: 200 },
       stat_highlight: { value: 24, headline: 300, caption: 1000, sourceLabel: 200, sourceUrl: 600 },
       mcq: { question: 600, subtitle: 600, explanation: 2000 },
-      myth_fact: { statement: 600, explanation: 2500, sourceLabel: 200, sourceUrl: 600 },
+      myth_fact: { statement: 600, mythLabel: 80, factLabel: 80, explanation: 2500, sourceLabel: 200, sourceUrl: 600 },
       scale: { question: 600, minLabel: 200, maxLabel: 200, feedback: 1500 },
       reflection: { prompt: 800, placeholder: 300, helperNote: 600 },
       wordcloud: { question: 600, placeholder: 200 },
@@ -940,6 +940,8 @@
     question: uiText('Question'),
     explanation: uiText('Explanation'),
     statement: uiText('Statement'),
+    mythLabel: uiText('First answer'),
+    factLabel: uiText('Second answer'),
     sourceLabel: uiText('Source label'),
     minLabel: uiText('Low end label'),
     maxLabel: uiText('High end label'),
@@ -1037,6 +1039,10 @@
     }).find(Boolean) || '';
     if (own && !/^(bron(nen)?|sources?|quellen?)$/i.test(own)) return own;
     return count > 1 ? ui(lang, 'sourcesBarMany', { n: count }) : ui(lang, 'sourcesBar');
+  }
+
+  function scaleRange(data) {
+    return (data.min ?? 0) + '–' + (data.max ?? 10);
   }
 
   // Authors often type the number themselves ("0 = nog niet"), so it is added only when it is missing.
@@ -1947,6 +1953,11 @@
       ['summaryTitle', 'summaryIntro', 'summaryPlanHeading', 'summaryClosing'].forEach(function (key) {
         pushField('startPage.' + key, 'Completion · ' + FIELD_LABELS[key], exp.startPage[key], '');
       });
+      if (root.Xped && exp.startPage.feedback) {
+        ['title', 'intro', 'clarity', 'engagement', 'comment', 'thanks'].forEach(function (key) {
+          pushField('startPage.feedback.' + key, 'Completion · Feedback ' + key, exp.startPage.feedback[key], '');
+        });
+      }
       var takeaway = exp.startPage.takeaway || {};
       [['points', 'Point to remember'], ['help', 'Help']].forEach(function (group) {
         (takeaway[group[0]] || []).forEach(function (entry, idx) {
@@ -2364,6 +2375,7 @@
     normalizeCitationLink: normalizeCitationLink,
     collectStepSources: collectStepSources,
     scaleEndLabel: scaleEndLabel,
+    scaleRange: scaleRange,
     profileOptions: profileOptions,
     syncCheckups: syncCheckups,
     sourcesTitle: sourcesTitle,

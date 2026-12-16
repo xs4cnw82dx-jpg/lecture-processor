@@ -11,6 +11,14 @@
 .el-picker-preview-pane > .el-btn { justify-self: start; }
 #el-picker-preview { overflow: auto; max-height: min(46vh, 420px); }
 #el-picker-preview .xped-question-text { font-size: 1.1rem; }
+/* The picker previews the three columns side by side, even on a phone. */
+[data-product="academy"] #el-picker-preview .xped-picture-grid { gap: 6px; margin-block-start: 0; }
+[data-product="academy"] #el-picker-preview .xped-picture-card { gap: 6px; padding: 6px 3px 9px; text-align: center; }
+[data-product="academy"] #el-picker-preview .xped-picture-art { aspect-ratio: 1.4; border-radius: var(--xped-radius-sm); color: var(--xped-ink-muted); background: var(--xped-canvas); }
+[data-product="academy"] #el-picker-preview .xped-picture-art .el-icon { width: 22px; height: 22px; }
+[data-product="academy"] #el-picker-preview .xped-picture-copy { grid-template-columns: minmax(0, 1fr); }
+[data-product="academy"] #el-picker-preview .xped-picture-label { font-size: 13px; overflow-wrap: anywhere; }
+[data-product="academy"] #el-picker-preview .xped-picture-mark { width: 13px; height: 13px; top: 4px; right: 3px; border-width: 1px; border-radius: 3px; }
 .el-palette-specimen-card { display: flex; flex-wrap: wrap; gap: 8px; }
 .el-palette-specimen-card > strong, .el-palette-specimen-card > span:first-of-type { flex-basis: 100%; }
 .el-palette-specimen-card .el-specimen-action, .el-palette-specimen-card .el-specimen-feedback {
@@ -39,6 +47,14 @@
 .el-block-toolbar .el-block-delete { margin-inline-start: 4px; background: var(--theme-danger-soft); color: var(--theme-danger-ink); }
 .el-block-toolbar .el-block-delete:hover:not([disabled]) { background: var(--theme-danger-line); color: var(--theme-danger-ink); }
 .el-block-toolbar .el-block-delete:active:not([disabled]) { background: var(--theme-danger-line); box-shadow: inset 0 0 0 1px var(--theme-danger-ink); }
+[data-product="academy"] .el-block-toolbar .el-block-properties[aria-pressed="true"] { background: var(--ac-selected); color: var(--ac-selected-ink); box-shadow: inset 0 0 0 1px var(--ac-pine); }
+[data-product="academy"] .el-add-block-row { flex-wrap: wrap; gap: 8px; }
+[data-product="academy"] .el-insert-slot { gap: 6px; }
+[data-product="academy"] .el-add-block-row .el-paste-block { padding-inline: 14px; }
+@media (min-width: 921px) {
+  [data-product="academy"] .el-workspace.is-inspector-collapsed #el-stage { grid-column: 2 / -1; }
+  [data-product="academy"] .el-workspace.is-inspector-collapsed .el-inspector { display: none; }
+}
 #el-back-link { width: auto; gap: 5px; padding-inline: 8px; font-size: .82rem; font-weight: 700; }
 .el-insp-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
 .el-insp-tab { min-width: 0; padding-inline: 5px; }
@@ -92,6 +108,11 @@
   .el-insert-slot { height: 44px; }
   .el-insert-slot button { min-height: 44px; }
 }
+@media (pointer: coarse) and (max-width: 430px) {
+  [data-product="academy"] .el-block-toolbar { display: grid; grid-template-columns: repeat(6, minmax(0, 44px)); }
+  [data-product="academy"] .el-block-toolbar .el-block-drag-handle { display: none; }
+  [data-product="academy"] .el-block-toolbar button { width: auto; margin: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
   .el-mode-entering { animation: none; }
 }
@@ -109,6 +130,7 @@
 #el-notes-drawer { overflow: hidden; border: 1px solid var(--xped-border); border-radius: var(--xped-radius-md); background: var(--xped-surface); }
 #el-notes-drawer > summary { padding: 13px 16px; border: 0; border-radius: 0; background: color-mix(in srgb, var(--xped-yellow) 9%, var(--xped-surface)); color: var(--xped-navy); gap: 10px; }
 #el-notes-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--xped-navy); background: var(--xped-yellow); }
+[data-product="academy"] #el-notes-icon { color: var(--xped-navy-ink); }
 #el-notes-drawer .el-notes-drawer-body { display: grid; gap: 8px; padding: 15px 16px; }
 #el-notes-drawer label { color: var(--xped-ink-muted); font-size: .85rem; }
 /* Speaker notes not written in the language being edited: the notes the presenter sees until then. */
@@ -116,6 +138,26 @@
 [data-product="academy"] .el-notes-source[hidden] { display: none; }
 [data-product="academy"] .el-notes-source-label { margin: 0; color: var(--xped-ink-muted); font-size: .85rem; font-weight: 600; }
 [data-product="academy"] .el-notes-source-text { margin: 0; color: var(--xped-ink); font-size: .9rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+[data-product="academy"] .el-notes-drawer textarea {
+  display: block; min-height: calc(3lh + 26px); resize: none; field-sizing: content;
+}
+
+/* The editable version keeps a long station name on the canvas, including while typing. */
+[data-product="academy"] #el-canvas-card .xped-step-kicker-row:has(> .xp-station-pill) {
+  border: 0; padding: 0; margin-bottom: 12px;
+}
+[data-product="academy"] #el-canvas-card .xp-station-pill {
+  display: inline-flex; gap: 6px; font-size: 16px; white-space: normal; overflow: visible;
+}
+[data-product="academy"] #el-canvas-card .xp-station-pill .el-dot-trigger {
+  color: var(--xped-ink-muted); width: 26px; height: 26px; border-radius: var(--xped-radius-sm);
+}
+[data-product="academy"] #el-canvas-card .xp-station-pill .el-dot-trigger:is(:hover, [aria-expanded="true"]) {
+  transform: none; background: var(--xped-blue-soft); color: var(--xped-navy); border-color: transparent;
+}
+@media (pointer: coarse) {
+  [data-product="academy"] #el-canvas-card .xp-station-pill .el-dot-trigger { width: 44px; height: 44px; margin-block: -9px; }
+}
 .el-asset-library .el-asset-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 118px), 1fr)); }
 .el-asset-library .el-asset-thumb { padding: 10px; text-align: start; justify-content: start; align-items: stretch; gap: 6px; font-size: .82rem; }
 .el-asset-thumb img { height: 86px; }
@@ -221,6 +263,35 @@
 .el-beamer-host { display: grid; place-items: center; min-width: 0; min-height: 0; overflow: hidden; }
 .el-beamer-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
 .el-beamer-bar [aria-pressed="true"] { border-color: var(--theme-accent-ink); background: var(--theme-accent-soft); color: var(--theme-accent-ink); }
+
+/* The author can try the animation directly on the drawing or figure, without leaving the editor. */
+.el-motion-tools { display: flex; gap: 6px 14px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.el-motion-tools > span { color: var(--xped-ink-muted); font: 500 14px/1.4 var(--ac-font); }
+.el-motion-figure { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.el-motion-figure .el-motion-tools { margin-top: 0; }
+.el-motion-figure .el-motion-tools > span { order: -1; }
+.el-motion-figure .xped-stat-value { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.el-motion-figure .xped-motion-play { color: var(--xped-blue-hover); }
+.el-motion-panel {
+  display: grid; gap: 12px; padding: 12px; margin: 0 0 18px; border-radius: var(--ac-radius-surface);
+  background: var(--theme-surface-soft); border: 1px solid var(--theme-line);
+}
+.el-motion-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.el-motion-heading strong { font: 700 16px/1.3 var(--ac-font); }
+.el-motion-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 10px; }
+[data-product="academy"] .el-motion-panel .el-field { min-width: 0; margin: 0; }
+[data-product="academy"] .el-inspector .el-motion-panel .el-field-check { margin: 0; min-height: 32px; }
+.el-motion-panel .el-field-check span { flex: 1; }
+.el-motion-fields .el-field label { text-wrap: balance; }
+.el-motion-start .el-choice-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.el-motion-panel .el-choice { min-width: 0; padding-inline: 3px; font-size: 14px; }
+.el-motion-start .el-choice-row { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, .8fr); }
+.el-motion-panel p { margin: 0; color: var(--theme-muted-strong); font-size: 14px; line-height: 1.45; }
+.el-motion-panel input:invalid { border-color: var(--theme-danger-ink); }
+@media (pointer: coarse) { .el-motion-panel .el-choice { min-height: 44px; } }
+.el-preview-controls .el-motion-button { margin-inline-start: auto; }
+@media (max-width: 600px) { .el-preview-controls .el-motion-button { flex-basis: 100%; } }
+@media (prefers-reduced-motion: reduce) { .el-motion-tools, .el-motion-button { display: none; } }
 
 /* Rows of choices in the settings */
 .el-option-row { display: flex; align-items: flex-end; gap: 4px; margin-bottom: 8px; }
@@ -502,6 +573,55 @@
 /* A phone has no room for this button next to the title; the course page has it too. */
 @media (max-width: 480px) { #el-present-btn { display: none; } }
 [data-product="academy"] .el-inspector .el-insp-card :is(.el-field, .el-coord-row) { margin: 0; }
+
+/* Numeric ranges stay in one row. Native radio buttons keep arrow-key navigation. */
+[data-product="academy"] .el-scale-range {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  margin: 0 0 16px;
+  border: 0;
+}
+[data-product="academy"] .el-scale-range legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font: var(--xped-weight-semibold) 14px/1.35 var(--ac-font);
+}
+[data-product="academy"] .el-scale-range label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 42px;
+  border: 1px solid var(--theme-line);
+  border-radius: var(--ac-radius-control);
+  background: var(--theme-surface);
+  font: var(--xped-weight-semibold) 14px/1 var(--ac-font);
+  cursor: pointer;
+}
+[data-product="academy"] .el-scale-range input { margin: 0; accent-color: var(--theme-accent-ink); }
+[data-product="academy"] .el-scale-range label:has(:checked) {
+  background: var(--theme-surface-soft);
+  color: var(--theme-accent-ink);
+  border-color: currentColor;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+[data-product="academy"] .el-scale-range label:focus-within { outline: 2px solid var(--theme-accent-ink); outline-offset: 2px; }
+[data-product="academy"] .el-scale-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+[data-product="academy"] .el-inspector .el-scale-actions { margin-bottom: 16px; }
+[data-product="academy"] .el-scale-actions .el-btn { flex: 1 1 auto; min-height: 44px; }
+[data-product="academy"] .el-scales-dialog .xped-caption { margin: 0 0 14px; overflow-wrap: anywhere; }
+[data-product="academy"] .el-scale-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+[data-product="academy"] .el-scale-item { padding: 16px 0; border-top: 1px solid var(--theme-line-soft); }
+[data-product="academy"] .el-scale-item h3 { margin: 0 0 4px; font-size: 15px; overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  [data-product="academy"] .el-scales-dialog .el-field { min-width: 0; margin-bottom: 10px; }
+  [data-product="academy"] .el-scales-dialog .el-field input { width: 100%; min-width: 0; font-size: 16px; }
+  [data-product="academy"] .el-scales-dialog .el-dialog-header { padding: 14px 16px; }
+  [data-product="academy"] .el-scales-dialog .el-dialog-body { padding: 0 16px 16px; }
+}
 [data-product="academy"] .ec-fields > .el-btn { justify-self: start; min-height: 38px; padding-inline: 14px; font-size: 14px; }
 /* Notices about saving sit between the top bar and the workspace; they take no room while there are none. */
 .el-save-notices { display: grid; gap: 8px; padding: 10px 18px 0; }
@@ -578,18 +698,20 @@
     box-shadow: -10px 0 8px -2px var(--rail-move-bg);
     opacity: 0;
   }
-  /* The end of a step's row: the status dot (6px), and a note (13px) or a missing jump (14px), 8px apart. */
-  [data-product="academy"] .el-outline-rail .el-step-line { --trail-note: 0px; --trail-jump: 0px; }
-  [data-product="academy"] .el-outline-rail .el-step-line:has(> .el-step-row > .el-note-icon) { --trail-note: 21px; }
-  [data-product="academy"] .el-outline-rail .el-step-line:has(> .el-step-row > svg[role="img"]) { --trail-jump: 22px; }
+  /* Keep the move buttons clear of each trailing icon and its 8px gap. */
+  [data-product="academy"] .el-outline-rail .el-step-line { --trail-status: 0px; --trail-note: 0px; --trail-jump: 0px; }
+  [data-product="academy"] .el-outline-rail .el-step-line:has(> .el-step-row > .el-status-dot) { --trail-status: 14px; }
+  [data-product="academy"] .el-outline-rail .el-step-line:has(> .el-step-row > .el-note-icon) { --trail-note: 25px; }
+  [data-product="academy"] .el-outline-rail .el-step-line:has(> .el-step-row > svg[role="img"]:not(.el-note-icon)) { --trail-jump: 22px; }
   [data-product="academy"] .el-outline-rail .el-step-line > .el-rail-move {
-    inset-inline-end: calc(22px + var(--trail-note) + var(--trail-jump)); top: 50%; translate: 0 -50%;
+    inset-inline-end: calc(8px + var(--trail-status) + var(--trail-note) + var(--trail-jump)); top: 50%; translate: 0 -50%;
   }
   [data-product="academy"] .el-outline-rail .el-step-line.is-active > .el-rail-move { --rail-move-bg: var(--ac-selected); }
   [data-product="academy"] .el-outline-rail :is(.el-step-line, .el-module-head):hover > .el-rail-move,
   [data-product="academy"] .el-outline-rail .el-rail-move:focus-within { opacity: 1; }
   [data-product="academy"] .el-outline-rail .el-step-line:not(.is-active):hover > .el-step-row { background: var(--theme-surface-soft); }
 }
+[data-product="academy"] .el-step-row .el-note-icon { flex: none; opacity: 1; color: var(--theme-accent-ink); stroke-width: 2; }
 /* In the narrow outline only the chosen step shows its move buttons: they are its Tab stops (elearning-builder.js). */
 @media (max-width: 920px) {
   [data-product="academy"] .el-outline-rail .el-step-line:not(.is-active) .el-rail-move { display: none; }
@@ -628,6 +750,17 @@
 /* A choice in the settings reads from the left, on one line. */
 [data-product="academy"] .el-inspector .el-dd-trigger.is-full { justify-content: space-between; text-align: start; }
 [data-product="academy"] .el-inspector .el-dd-trigger.is-full .el-dd-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
+/* The editor's scrolling panels use the same anchored menu for short and searchable lists. */
+[data-product="academy"] .el-dd.is-full .el-dd-menu[popover] {
+  position: fixed; inset: auto; margin: 0; min-width: min(240px, calc(100vw - 24px));
+}
+[data-product="academy"] :is(.el-inspector, .el-items-dialog, #ac-step-dialog, #el-confirm-dialog) :is(.el-dd-menu, .app-select-menu) {
+  box-sizing: border-box; overscroll-behavior: contain; overflow-wrap: anywhere;
+}
+[data-product="academy"] :is(.el-inspector, .el-items-dialog, #ac-step-dialog, #el-confirm-dialog) [role="option"] {
+  white-space: normal; overflow-wrap: anywhere;
+}
+[data-product="academy"] :is(.el-inspector, .el-items-dialog) .app-select-menu[role="dialog"] { scroll-padding-block-start: 50px; }
 
 /* Buttons in the editor have the standard height of a control. */
 [data-product="academy"] body.el-studio-body :is(.el-inspector, .el-stage, #ac-step-dialog) .el-btn { min-height: var(--ac-control-h-md, 36px); }
@@ -762,6 +895,7 @@
 }
 
 /* The undo message stands above the canvas, never over the settings on the right. */
+[data-product="academy"] body.el-studio-body > .ac-toast-stack:has(> .el-above-paste:only-child) { inset-block: max(72px, env(safe-area-inset-top)) auto; }
 @media (min-width: 921px) {
   [data-product="academy"] body.el-studio-body:has(#el-mode-edit:not([hidden])) > .ac-toast-stack { inset-inline-end: calc(clamp(244px, 21vw, 310px) + 24px); }
 }
@@ -912,6 +1046,62 @@
     color: var(--theme-muted-strong); font: var(--xped-weight-medium) 12px/1.4 var(--ac-font);
   }
   [data-product="academy"] .ac-terms-table .el-icon-btn { width: 44px; height: 44px; }
+}
+
+/* Keep the label editable while its grip and colour button move a balance item. */
+[data-product="academy"] .xb-picker.is-editing :is(.xb-group, .xb-panel) { align-content: start; }
+[data-product="academy"] .xb-picker.is-editing [data-factor-id] {
+  min-width: 0;
+  flex: 1 1 175px;
+  grid-template-columns: 19px 32px minmax(0, 1fr);
+  gap: 2px;
+  padding-inline: 5px 9px;
+}
+[data-product="academy"] :is(.el-factor-grip, .el-factor-category) {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  min-height: 34px;
+  border: 0;
+  border-radius: var(--ac-radius-control);
+  background: transparent;
+  color: var(--theme-muted-strong);
+  cursor: pointer;
+}
+[data-product="academy"] .el-factor-grip { color: var(--xped-ink-muted); cursor: grab; user-select: none; }
+[data-product="academy"] .el-factor-grip svg { pointer-events: none; }
+[data-product="academy"] :is(.el-factor-grip, .el-factor-category):is(:hover, :focus-visible) {
+  background: var(--xped-surface-soft);
+  color: var(--xped-link);
+}
+[data-product="academy"] .el-factor-category .xb-dot {
+  justify-self: center;
+  border: 1px solid color-mix(in srgb, var(--xped-navy) 15%, transparent);
+}
+[data-product="academy"] .el-factor-drop { display: none; }
+[data-product="academy"] .is-moving-item .el-factor-drop {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  border: 1px dashed var(--theme-control-border);
+  border-radius: var(--ac-radius-surface);
+  padding: 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+[data-product="academy"] .el-factor-drop span:last-child { color: var(--theme-muted-strong); font-size: 13px; }
+[data-product="academy"] .is-factor-moving { opacity: .5; }
+[data-product="academy"] .is-factor-target {
+  outline: 2px solid var(--theme-accent-ink);
+  outline-offset: 3px;
+  border-radius: var(--ac-radius-surface);
+}
+@media (pointer: coarse) {
+  [data-product="academy"] .xb-picker.is-editing [data-factor-id] {
+    grid-template-columns: 18px var(--ac-touch-target) minmax(0, 1fr);
+  }
+  [data-product="academy"] .el-factor-category { min-height: var(--ac-touch-target); }
 }
 
 /* The dialog covers the whole window. From 1280 px the items are a table that fits the width; narrower they are cards. */
@@ -1268,3 +1458,13 @@
 .el-picker-preview-pane[hidden] { display: none; }
 .el-picker-empty { display: grid; justify-items: start; gap: 10px; padding: 16px; }
 .el-picker-empty p { margin: 0; }
+
+/* The closing form and its trial run share the same canvas as the take-home cards. */
+[data-product="academy"] .ec-feedback-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+[data-product="academy"] .ec-feedback-heading .ec-intro { flex: 1 1 260px; }
+[data-product="academy"] .ec-feedback-fields:not([hidden]) { display: grid; gap: 16px; }
+[data-product="academy"] .ec-feedback .ec-course { padding: clamp(14px, 3%, 24px); gap: 14px; }
+[data-product="academy"] .ec-feedback .ec-course h3 { margin: 0; color: var(--theme-ink); font: 650 18px/1.35 var(--ac-font); }
+[data-product="academy"] .ec-feedback .el-field,
+[data-product="academy"] .ec-feedback-fields > p { margin: 0; }
+[data-product="academy"] .ec-feedback-preview { width: min(100%, 460px); margin-inline: auto; overflow-wrap: anywhere; }

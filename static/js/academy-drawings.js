@@ -7,7 +7,7 @@
   if (!main) return;
   const xped = window.Xped;
   const uiText = xped.i18n.t;
-  const { el } = xped.dom;
+  const { el, folderIcon } = xped.dom;
   const Studio = window.XpedDrawingStudio;
   const status = document.getElementById('xd-status');
   const notice = document.getElementById('xd-library-notice');
@@ -30,6 +30,8 @@
   const LOOSE = '';
   const REMOVED = '-';
   let data = null;
+  // The editor links directly to the entry it has just stored, including the other language.
+  let linkedDrawing = window.location.hash.slice(1);
   let view = ALL;
   // The section of the interface's language opens first.
   let section = Studio.sections(xped.i18n.language)[0];
@@ -180,6 +182,8 @@
       choice.type = 'button';
       choice.dataset.folder = id;
       if (view === id) choice.setAttribute('aria-current', 'true');
+      if (id === REMOVED) choice.append(window.XpedElearningIcons.icon('trash', 18));
+      else choice.append(folderIcon(id === ALL ? '' : id));
       choice.append(el('span', 'xd-folder-name', name), el('span', 'xd-folder-count', count));
       choice.addEventListener('click', () => selectFolder(id));
       row.append(choice);
@@ -306,7 +310,7 @@
     const counterpart = item.folder ? item.folder + '-' + lang : '';
     const saved = await Studio.openEditor({
       heading: versionLabel(lang, false), openTexts: true, folders, versionLanguage: lang, onExisting: true,
-      drawing: { title: source.title || item.title, alt: source.alt || '', svgMarkup: source.svgMarkup, svgMarkupMobile: source.svgMarkupMobile || '',
+      drawing: { title: source.title || item.title, alt: source.alt || '', svgMarkup: source.svgMarkup, svgMarkupMobile: source.svgMarkupMobile || '', motion: source.motion,
         folder: folders.some(folder => folder.id === counterpart) ? counterpart : '' },
       onSave: made => Studio.library.makeVersion(item.id, lang, made).then(result => result.drawing),
     });
@@ -359,7 +363,7 @@
     const other = Studio.LANGUAGES.find(code => code !== lang);
     const version = item && liveVersions(item).find(entry => Studio.languageOf(entry) === other);
     const saved = await Studio.openEditor({
-      heading: item ? uiText('drawing.edit') : uiText('drawing.new'),
+      heading: item ? uiText('drawing.edit') : uiText('drawing.new'), language: lang,
       drawing: drawing || { folder: view !== ALL && view !== LOOSE && view !== REMOVED ? view : '' },
       folders: data.folders.filter(folder => Studio.languageOf(folder) === lang),
       openTexts: !!(extra && extra.texts),
@@ -469,6 +473,12 @@
     }
     newDrawing.hidden = newFolder.hidden = false;
     newDrawing.disabled = newFolder.disabled = false;
+    const linked = linkedDrawing && data.drawings.find(item => item.id === linkedDrawing);
+    linkedDrawing = '';
+    if (linked) {
+      section = Studio.languageOf(linked);
+      view = ownFolder(linked) ? linked.folder : LOOSE;
+    }
     if (view === LOOSE && !sectionDrawings().some(item => !ownFolder(item))) view = ALL;
     else if (view !== ALL && view !== LOOSE && view !== REMOVED && !sectionFolders().some(folder => folder.id === view)) view = ALL;
     showFolderRecovery(data.closingFolders || []);
@@ -476,6 +486,13 @@
     drawSections();
     drawFolders();
     drawShelf();
+    if (linked) {
+      const card = grid.querySelector('[data-drawing-id="' + CSS.escape(linked.id) + '"] .xd-card-open');
+      if (card) {
+        card.focus({ preventScroll: true });
+        card.scrollIntoView({ block: 'center' });
+      }
+    }
   }
 
   newDrawing.addEventListener('click', () => {

@@ -33,6 +33,8 @@
     redo: ['M21 7v6h-6', 'M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13'],
     grip: ['M9 6h.01', 'M9 12h.01', 'M9 18h.01', 'M15 6h.01', 'M15 12h.01', 'M15 18h.01'],
     copy: ['M8 8h12v12H8z', 'M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3'],
+    duplicate: ['M8 8h13v13H8z', 'M4 16H3V3h13v1', 'M11 14.5h7', 'M14.5 11v7'],
+    paste: ['M8 5H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-3', 'M8 3h8v4H8z', 'M8 12h8', 'M8 16h6'],
     trash: ['M3 6h18', 'M8 6V4h8v2', 'M19 6l-1 14H6L5 6'],
     share: ['M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8', 'M16 6l-4-4-4 4', 'M12 2v13'],
     more: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'],
@@ -115,6 +117,7 @@
     var menu = document.createElement('div');
     menu.className = 'el-dd-menu' + (options.align === 'right' ? ' is-right' : '');
     menu.setAttribute('role', asSelect ? 'listbox' : 'menu');
+    var positioner = options.anchored && root.Xped?.ux;
 
     var isOpen = false;
     function close() { setOpen(false); }
@@ -145,10 +148,12 @@
       menu.inert = !isOpen;
       trigger.setAttribute('aria-expanded', String(isOpen));
       if (isOpen) {
+        if (positioner) positioner.showAnchoredPanel(menu, trigger);
         closeActiveMenu = close;
         document.addEventListener('pointerdown', outside);
         document.addEventListener('focusin', outside);
       } else {
+        if (positioner) positioner.hideAnchoredPanel(menu);
         closeActiveMenu = null;
         document.removeEventListener('pointerdown', outside);
         document.removeEventListener('focusin', outside);

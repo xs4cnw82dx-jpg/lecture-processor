@@ -1,4 +1,4 @@
-const { test, expect } = require('./helpers/academy-service');
+const { test, expect, signIn } = require('./helpers/academy-service');
 
 const AUTH = { Authorization: 'Bearer academy-preview-token' };
 const EDITING = { ...AUTH, 'X-Elearning-Session': 'version-history' };
@@ -65,7 +65,7 @@ test('adding and clearing a step target never suggests a zero-minute target in h
   await expect(panel).toContainText('Geschatte tijd: — → 3 min.');
 });
 
-test('the course page keeps a version per edited day, shows what changed per step and copies a version', async ({ academyPage: page, academyOrigin, request }) => {
+test('the course page opens each edited day on its last version, shows what changed per step and copies a version', async ({ academyPage: page, academyOrigin, request }) => {
   const id = await courseWithHistory(request, academyOrigin, 'Pijn in de wijk');
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(academyOrigin + '/expedities/' + id);
@@ -132,7 +132,7 @@ test('a course without kept versions says when they appear, also on a phone and 
   await page.goto(academyOrigin + '/expedities/' + id + '#versies');
   await expect(page.locator('#xc-versies')).toBeVisible();
   await expect(page.locator('#xc-history .ac-empty')).toContainText('Nog geen versies');
-  await expect(page.locator('#xc-history .ac-empty')).toContainText('zodra de expeditie op een volgende dag wordt bewerkt');
+  await expect(page.locator('#xc-history .ac-empty')).toContainText('in een volgend uur bewerkt');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
   await page.context().addCookies([{ name: 'xped-language', value: 'de', url: academyOrigin }]);
@@ -191,4 +191,144 @@ test('an edit after midnight counts for the evening before and shows its own dat
   await page.getByRole('dialog').getByRole('button', { name: 'Kopie maken' }).click();
   const dayNumber = await page.evaluate(seconds => new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', day: 'numeric' }).format(seconds * 1000), moment);
   await expect(page.locator('.xc-history-copied')).toContainText(new RegExp('Nachtwerk \\(' + dayNumber + ' [a-z]{3}\\.? \\d{4}, 01:30\\)'));
+});
+
+async function placeLastSave(request, origin, id, at) {
+  const response = await request.post(origin + '/api/preview/courses/' + id + '/edited-at', { data: { at } });
+  expect(response.ok()).toBe(true);
+}
+
+test('editor autosaves survive as selectable hours, and only the confirmed version is removed', async ({ academyPage: page, academyOrigin: origin, request }) => {
+  const id = await createCourse(request, origin, 'Onderweg');
+  const courseUrl = origin + '/api/elearning/expeditions/' + id;
+  const versionsUrl = origin + '/api/academy/courses/' + id + '/versions';
+  const fetchVersions = async () => (await (await request.get(versionsUrl, { headers: AUTH })).json()).versions;
+  const saved = async () => (await (await request.get(courseUrl, { headers: AUTH })).json()).expedition;
+  const station = (await saved()).modules[0];
+  const stepId = station.steps[0].id;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(origin + '/expedities/' + id + '/bewerken?module=' + station.id + '&step=' + stepId);
+  const title = page.locator('#el-canvas-card .xped-step-title[contenteditable]');
+  await expect(title).toBeVisible();
+  await expect(page.locator('#el-exp-title')).toBeEnabled();
+  async function typeAndWait(value) {
+    const stored = page.waitForResponse(r => r.url() === courseUrl && r.request().method() === 'PUT');
+    await title.fill(value);
+    expect((await stored).ok()).toBe(true);
+    await expect(page.locator('#el-save-state')).toHaveText('Opgeslagen');
+    expect(step(await saved(), stepId).title.nl).toBe(value);
+  }
+  // The preview moves only the stored edit time. The editor itself performs every autosave.
+  await placeLastSave(request, origin, id, await amsterdamMoment(page, 40, 8, 15));
+  await typeAndWait('Ochtend');
+  await typeAndWait('Middag');
+  await placeLastSave(request, origin, id, await amsterdamMoment(page, 40, 11, 15));
+  await typeAndWait('Avond');
+  await placeLastSave(request, origin, id, await amsterdamMoment(page, 40, 16, 15));
+  await typeAndWait('Nu');
+  const before = await fetchVersions();
+  await page.goto(origin + '/expedities/' + id + '#versies');
+  const days = page.getByRole('tablist', { name: 'Bewaarde dagen' });
+  const panel = page.getByRole('tabpanel');
+  await expect(panel.locator('h3')).toHaveText('Vandaag');
+  await expect(panel.getByRole('button', { name: 'Versie verwijderen' })).toHaveCount(0);
+  const day = days.getByRole('tab', { name: /3 versies/ });
+  await expect(day).toHaveAccessibleDescription(/Week \d+ · \d{4}/);
+  await day.click();
+  const hours = panel.getByRole('group', { name: /Versies van/ });
+  await expect(hours.getByRole('button')).toHaveText(['Laatste stand · 16:15', '11:15', '08:15']);
+  await expect(panel.locator('ins')).toHaveText('Avond');
+  await expect(panel.locator('del')).toHaveText('Middag');
+  const midday = hours.getByRole('button', { name: '11:15' });
+  await midday.press('Enter');
+  await expect(midday).toHaveAttribute('aria-pressed', 'true');
+  await expect(midday).toBeFocused();
+  await expect(panel.locator('ins')).toHaveText('Middag');
+  await panel.getByRole('button', { name: 'Kopie maken van deze versie' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('11:15');
+  const copy = page.waitForResponse(r => r.url().endsWith('/copy') && r.request().method() === 'POST');
+  await dialog.getByRole('button', { name: 'Kopie maken' }).click();
+  expect(step((await (await copy).json()).expedition, stepId).title.nl).toBe('Middag');
+  await expect(dialog).toBeHidden();
+
+  const remove = panel.getByRole('button', { name: 'Versie verwijderen' });
+  await remove.click();
+  await expect(dialog).toContainText('11:15');
+  await expect(dialog.getByRole('button', { name: 'Annuleren' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  expect((await fetchVersions()).map(v => v.id)).toEqual(before.map(v => v.id));
+  await remove.click();
+  await dialog.getByRole('button', { name: 'Versie verwijderen' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(hours.getByRole('button')).toHaveText(['Laatste stand · 16:15', '08:15']);
+  await expect(panel).toContainText('08:15');
+  await expect(panel.locator('del')).not.toHaveText('Middag');
+  expect(step(await saved(), stepId).title.nl).toBe('Nu');
+  const after = await fetchVersions();
+  expect(after.map(v => v.id)).toEqual(before.filter(v => v.id !== before.at(-2).id).map(v => v.id));
+  await page.reload();
+  await days.getByRole('tab', { name: /2 versies/ }).click();
+  await expect(hours.getByRole('button')).toHaveCount(2);
+  await expect(midday).toHaveCount(0);
+
+  // The current draft can itself be weeks old. Its earlier hours remain on the same calendar day.
+  await placeLastSave(request, origin, id, await amsterdamMoment(page, 40, 18, 30));
+  await page.reload();
+  await expect(days.getByRole('tab', { name: /Huidige versie/ })).toHaveAccessibleDescription(/Week \d+ · \d{4}/);
+  await expect(hours.getByRole('button')).toHaveText(['Huidige versie · 18:30', '16:15', '08:15']);
+  await expect(remove).toHaveCount(0);
+});
+
+test.describe('a phone with a long course history', () => {
+  test.use({ viewport: { width: 375, height: 815 }, reducedMotion: 'reduce', colorScheme: 'dark', hasTouch: true });
+
+  test('a German editor can browse earlier weeks by touch without owner controls', async ({ page, academyOrigin: origin, request }) => {
+    const headers = AUTH;
+    const made = await request.post(origin + '/api/elearning/expeditions', {
+      headers, data: { title: 'Unterwegs', modules: [{ id: 'm1', title: 'Beginn', steps: [{ id: 's1', title: 'Frage' }] }] },
+    });
+    const { expedition: { id } } = await made.json();
+    const sharing = await request.post(origin + '/api/elearning/expeditions/' + id + '/sharing', {
+      headers, data: { action: 'add_member', email: 'editor@example.test', role: 'edit' },
+    });
+    expect(sharing.ok()).toBe(true);
+    const last = await amsterdamMoment(page, 55, 9, 20);
+    const dates = [last, last + 7200, ...Array.from({ length: 48 }, (_, index) => last + (index + 1) * 86400)];
+    for (const [i, date] of dates.entries()) {
+      await placeLastSave(request, origin, id, date);
+      const change = await request.post(origin + '/api/academy/courses/' + id + '/title', { headers, data: { title: 'Abschnitt ' + (i + 1) } });
+      expect(change.ok()).toBe(true);
+    }
+    await signIn(page, origin, { uid: 'preview-editor', email: 'editor@example.test', token: 'academy-preview-editor' });
+    await page.context().addCookies([{ name: 'xped-language', value: 'de', url: origin }]);
+    await page.goto(origin + '/expedities/' + id + '#versies');
+    const more = page.getByRole('button', { name: 'Ältere Versionen laden' });
+    await more.tap();
+    await expect(more).toHaveCount(0);
+    const day = page.getByRole('tab', { name: /2 Versionen/ });
+    await expect(day).toHaveAccessibleDescription(/KW \d+ · \d{4}/);
+    await day.tap();
+    const panel = page.getByRole('tabpanel');
+    await expect(panel).toContainText('Letzter Stand · 11:20');
+    await expect(panel.getByRole('button', { name: /Version löschen|Kopie dieser Version erstellen/ })).toHaveCount(0);
+    await panel.getByRole('button', { name: '09:20' }).tap();
+    await expect(panel).toContainText('älteste gespeicherte Version');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  });
+});
+
+test('removing the only saved day leaves the live draft intact and the history empty', async ({ academyPage: page, academyOrigin: origin, request }) => {
+  const id = await createCourse(request, origin, 'Onderweg');
+  await daysBack(request, origin, id, 3);
+  await save(request, origin, id, course => { step(course, 'stp_3').title.nl = 'Laatste stap'; });
+  await page.goto(origin + '/expedities/' + id + '#versies');
+  await page.getByRole('tab', { name: /Oudste bewaarde versie/ }).click();
+  await page.getByRole('tabpanel').getByRole('button', { name: 'Versie verwijderen' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Versie verwijderen' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.locator('#xc-history')).toContainText('Nog geen versies');
+  const current = await (await request.get(origin + '/api/elearning/expeditions/' + id, { headers: AUTH })).json();
+  expect(step(current.expedition, 'stp_3').title.nl).toBe('Laatste stap');
 });

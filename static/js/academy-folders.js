@@ -13,33 +13,51 @@
     var error = byId('error');
     var folders = [];
     var editing = null;
+    var icons = window.XpedElearningIcons;
+    var folderIcon = window.Xped.dom.folderIcon;
 
     /* Pinned folders stand as buttons in the bar; pressing one again shows all expeditions. */
     var pins = byId('pins');
     var pinDialog = byId('pin-dialog');
     var MAX_PINS = 3;
-    function pinIcon(index) {
-      var icon = window.XpedElearningIcons.icon('pin', 15);
-      icon.dataset.pin = String(index % MAX_PINS);
-      return icon;
+    function pinned() {
+      return folders.filter(function (folder) { return folder.pinned && !folder.deleting; });
+    }
+    var changingPins = false;
+    async function togglePin(folder) {
+      if (changingPins || current(folder.id) !== folder) return;
+      if (!folder.pinned && pinned().length >= MAX_PINS) { openPins(); return; }
+      changingPins = true;
+      try {
+        await api('/api/academy/folders/pinned', { method: 'PUT', body: JSON.stringify({ folderId: folder.id, pinned: !folder.pinned }) });
+        await reload();
+        if (document.activeElement === document.body) focusSelect(filter);
+      } catch (err) {
+        if (err.code !== 'auth/session-changed') window.Xped.ux.toast(err.message, { type: 'error' });
+      } finally { changingPins = false; }
     }
     function drawPins() {
-      pins.replaceChildren.apply(pins, folders.filter(function (folder) { return folder.pinned && !folder.deleting; }).slice(0, MAX_PINS).map(function (folder, index) {
-        // The full name shows on the pin itself (up to two lines), so no tooltip covers the bar on a phone.
+      pins.replaceChildren.apply(pins, pinned().slice(0, MAX_PINS).map(function (folder) {
+        var group = document.createElement('div');
+        group.className = 'ac-folder-shortcut';
+        var label = folderName(folder.id);
         var button = document.createElement('button');
         button.type = 'button';
         button.className = 'ac-pin';
+        button.dataset.folder = folder.id;
         var name = document.createElement('span');
         name.translate = false;
-        name.textContent = folder.name;
-        button.append(pinIcon(index), name);
+        name.textContent = label;
+        button.append(folderIcon(folder.id), name);
         button.setAttribute('aria-pressed', String(filter.value === folder.id));
         button.addEventListener('click', function () {
           filter.value = filter.value === folder.id ? '*' : folder.id;
-          window.Xped.ux.refreshEnhancedSelect(filter);
           filter.dispatchEvent(new Event('change', { bubbles: true }));
         });
-        return button;
+        var more = folderMenu(uiText('library.folderMenuFor', { folder: label }), folderItems(folder));
+        group.append(button, more.el);
+        contextMenu(group, function (event) { event.preventDefault(); showMenu(more); });
+        return group;
       }));
     }
     function openPins() {
@@ -53,7 +71,7 @@
         var name = document.createElement('span');
         name.textContent = folderOption(folder).textContent;
         name.translate = folder.id === 'account-review';
-        label.append(box, name);
+        label.append(box, folderIcon(folder.id), name);
         return label;
       }));
       limitPins();
@@ -95,22 +113,86 @@
       return option(label, folder.id, folder.id !== 'account-review');
     }
 
-    // All folder actions sit in one menu at the end of the folder controls.
-    var menu = window.XpedElearningIcons.createDropdown({
-      className: 'ac-folder-menu', leadingIcon: 'more', fixedLabel: '', showChevron: false, ariaLabel: uiText('library.folderActions'), align: 'right', items: [],
-    });
-    byId('menu').append(menu.el);
-    function actions() {
-      var selected = current(filter.value);
-      var custom = selected && selected.id !== 'account-review';
-      var items = [{ label: uiText('New folder'), onClick: function () { open('create'); } }];
-      if (folders.some(function (folder) { return !folder.deleting; })) items.push({ label: uiText('library.pinAction'), onClick: openPins });
-      if (custom && !selected.deleting) items.push({ label: uiText('Rename folder'), onClick: function () { open('rename'); } });
-      if (custom) items.push({ divider: true }, { label: uiText('Delete folder'), danger: true, onClick: function () { open('delete'); } });
-      menu.setItems(items);
-      drawPins();
+    function folderMenu(label, items) {
+      var dropdown = icons.createDropdown({
+        className: 'ac-folder-menu', leadingIcon: 'more', fixedLabel: '', showChevron: false, ariaLabel: label, align: 'right', items: items,
+      });
+      var list = dropdown.el.querySelector('.el-dd-menu');
+      list.setAttribute('aria-label', label);
+      // The first pin can be close to the left edge. Open inwards on either side of the screen.
+      function place() {
+        if (dropdown === menu && menu.trigger.getAttribute('aria-expanded') === 'false') actions(contextFolder || current(filter.value));
+        var rect = dropdown.trigger.getBoundingClientRect();
+        list.classList.toggle('is-right', rect.right >= list.offsetWidth + 12);
+        list.classList.toggle('is-up', innerHeight - rect.bottom < list.offsetHeight + 12 && rect.top > innerHeight - rect.bottom);
+      }
+      dropdown.trigger.addEventListener('click', place, true);
+      dropdown.trigger.addEventListener('keydown', place, true);
+      return dropdown;
     }
-    function refresh(select) { window.Xped.ux.refreshEnhancedSelect(select); }
+    function folderItems(folder) {
+      var items = [];
+      if (!folder.deleting) items.push({
+        label: folder.pinned ? uiText('library.unpinFolder') : uiText('library.pinFolder'),
+        icon: 'pin', onClick: function () { togglePin(folder); },
+      });
+      if (folder.id !== 'account-review') {
+        if (!folder.deleting) items.push({ label: uiText('Rename folder'), icon: 'pencil', onClick: function () { open('rename', null, folder); } });
+        if (items.length) items.push({ divider: true });
+        items.push({ label: uiText('Delete folder'), icon: 'trash', danger: true, onClick: function () { open('delete', null, folder); } });
+      }
+      return items;
+    }
+    function contextMenu(node, show) {
+      node.addEventListener('contextmenu', show);
+      node.addEventListener('keydown', function (event) {
+        if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) show(event);
+      });
+    }
+    function showMenu(dropdown) {
+      dropdown.setOpen(false);
+      dropdown.trigger.click();
+    }
+    var menu = folderMenu(uiText('library.folderActions'), []);
+    byId('menu').append(menu.el);
+    function actions(selected) {
+      var items = selected ? folderItems(selected) : [];
+      if (items.length) items.push({ divider: true });
+      items.push({ label: uiText('New folder'), icon: 'folder', onClick: function () { open('create'); } });
+      if (folders.some(function (folder) { return !folder.deleting; })) items.push({ label: uiText('library.pinAction'), icon: 'pin', onClick: openPins });
+      menu.setItems(items);
+      if (selected) {
+        var title = window.Xped.dom.el('div', 'ac-folder-menu-name', folderName(selected.id));
+        title.prepend(folderIcon(selected.id));
+        menu.el.querySelector('.el-dd-menu').prepend(title);
+      }
+    }
+    // Right-clicking an option acts on that folder, without changing the course filter.
+    var contextFolder;
+    contextMenu(bar, function (event) {
+      var trigger = event.target.closest('#academy-folder-filter-button, #academy-folder-filter-menu .app-select-item');
+      if (!trigger) return;
+      var folder = current(trigger.dataset.value ?? filter.value);
+      if (!folder) return;
+      event.preventDefault();
+      filter._appSelectInstance.setOpen(false);
+      contextFolder = folder;
+      showMenu(menu);
+      contextFolder = null;
+    });
+    function showSelection() {
+      actions(current(filter.value));
+      pins.querySelectorAll('.ac-pin').forEach(function (button) {
+        button.setAttribute('aria-pressed', String(filter.value === button.dataset.folder));
+      });
+    }
+    function refresh(select) {
+      var control = window.Xped.ux.refreshEnhancedSelect(select);
+      if (!control) return;
+      control.menu.querySelectorAll('.app-select-item').forEach(function (item) {
+        if (current(item.dataset.value)) item.prepend(folderIcon(item.dataset.value));
+      });
+    }
     function focusSelect(select) { (select._appSelectInstance ? select._appSelectInstance.button : select).focus(); }
 
     function update(rows, show, selection) {
@@ -121,7 +203,8 @@
       filter.value = previous === '' || current(previous) ? previous : '*';
       refresh(filter);
       bar.hidden = !show;
-      actions();
+      drawPins();
+      showSelection();
     }
 
     function close() {
@@ -133,8 +216,7 @@
       error.hidden = true;
     }
 
-    function open(action, course) {
-      var selected = current(filter.value);
+    function open(action, course, selected) {
       var naming = action === 'create' || action === 'rename';
       editing = { action: action, course: course, folder: selected };
       confirm.disabled = false;
@@ -143,6 +225,7 @@
       byId('name-field').hidden = !naming;
       byId('destination-field').hidden = action !== 'move';
       byId('delete-note').hidden = action !== 'delete';
+      if (action === 'delete') byId('removing').replaceChildren(folderIcon(selected.id), selected.name);
       name.required = naming;
       name.value = action === 'rename' ? selected.name : '';
       var titles = { create: uiText('New folder'), rename: uiText('Rename folder'), delete: uiText('Delete folder'), move: uiText('Move expedition') };
@@ -162,7 +245,7 @@
       else (naming ? name : byId('cancel')).focus();
     }
 
-    filter.addEventListener('change', function () { actions(); render(); });
+    filter.addEventListener('change', function () { showSelection(); render(); });
     byId('cancel').addEventListener('click', close);
     dialog.addEventListener('cancel', function (event) {
       if (confirm.disabled) {
@@ -195,6 +278,7 @@
         if (editing !== operation) return;
         close();
         await reload(action === 'create' ? data.id : undefined);
+        if (action === 'delete') focusSelect(filter);
         if (action === 'move' && target !== previousFolder) moved(operation.course, target, previousFolder);
       } catch (err) {
         if (editing === operation && err.code !== 'auth/session-changed') {
@@ -241,7 +325,7 @@
       reveal: function (course) {
         if (this.matches(course)) return;
         filter.value = '*';
-        actions();
+        showSelection();
       },
       move: function (course) { open('move', course); },
       showAll: function () {

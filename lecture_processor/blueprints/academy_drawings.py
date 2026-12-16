@@ -173,7 +173,8 @@ def _source(course):
 
 
 def _public(row):
-    return {**_summary(row), 'svgMarkup': row.get('svgMarkup', ''), 'svgMarkupMobile': row.get('svgMarkupMobile', '')}
+    return {**_summary(row), 'svgMarkup': row.get('svgMarkup', ''), 'svgMarkupMobile': row.get('svgMarkupMobile', ''),
+            **({'motion': row['motion']} if row.get('motion') else {})}
 
 
 SUMMARY_FIELDS = ['title', 'folder', 'alt', 'updatedAt', 'builtIn', 'deletedAt', 'trashId', 'fromCourse', 'language', 'linked',
@@ -235,6 +236,22 @@ def get_drawing(drawing_id):
     return jsonify(drawing=_public({**row, '_id': drawing_id}))
 
 
+@academy_drawings_bp.post('/expeditions/<expedition_id>/drawings/keep')
+def keep_course_drawings(expedition_id):
+    """Retry a copy or verify it before removal. Only the stored course at this revision supplies artwork."""
+    runtime = get_runtime()
+    db, course, _, who, _ = studio.access(runtime, expedition_id, 'edit')
+    data = studio.payload()
+    studio._assert_lease(course, who, data)
+    blocks = data.get('blocks')
+    if blocks is not None:
+        if not isinstance(blocks, list) or not blocks:
+            raise model.ElearningError('Choose a block.', 400)
+        blocks = {model.identifier(value, 'block') for value in blocks}
+    result = library.keep_saved(db, {**course, 'id': expedition_id}, block_ids=blocks)
+    return jsonify(drawingRetention=result or {'state': 'unchanged'})
+
+
 def _svg(data, key, required):
     raw = data.get(key, '')
     if not isinstance(raw, str):
@@ -242,7 +259,7 @@ def _svg(data, key, required):
     raw = raw.strip()
     if len(raw) > MAX_SVG:
         raise model.ElearningError(f'A drawing can have at most {MAX_SVG} characters.', 400)
-    clean = model.sanitize_svg_markup(raw)
+    clean = model.sanitize_svg_markup(raw, academy=True)
     if raw and not clean:
         raise model.ElearningError('This code is not a drawing. Paste code that starts with <svg and ends with </svg>.', 400)
     if len(clean) > MAX_SVG:
@@ -250,7 +267,7 @@ def _svg(data, key, required):
         raise model.ElearningError(f'A drawing can have at most {MAX_SVG} characters.', 400)
     if required and not clean:
         raise model.ElearningError('Paste the code of a drawing.', 400)
-    return clean, model.svg_removals(raw) if raw else []
+    return clean, model.svg_removals(raw, academy=True) if raw else []
 
 
 def _language(data):
@@ -276,8 +293,9 @@ def _fields(unit, data, lang):
         raise model.ElearningError('A description can have at most 400 characters.', 400)
     wide, removed = _svg(data, 'svgMarkup', True)
     upright, removed_upright = _svg(data, 'svgMarkupMobile', False)
+    motion = model.normalize_motion(data.get('motion'))
     return {'title': title.strip(), 'folder': folder, 'alt': alt.strip(), 'svgMarkup': wide,
-            'svgMarkupMobile': upright, **hashes(wide, upright)}, sorted(set(removed) | set(removed_upright))
+            'svgMarkupMobile': upright, **({'motion': motion} if motion else {}), **hashes(wide, upright)}, sorted(set(removed) | set(removed_upright))
 
 
 def _slide_entry(unit, data, fields):
@@ -369,7 +387,7 @@ def change_drawing(drawing_id):
         fields, removed = _fields(unit, data, language_of(current))
         doc = {**current, **fields, 'updatedAt': studio.now(), 'updatedBy': studio._verified_member_email(user)}
         doc.pop('_id', None)
-        if hashes_of(current) != hashes_of(fields):
+        if hashes_of(current) != hashes_of(fields) or current.get('motion') != doc.get('motion'):
             # A drawing from a course that an author changes here is the library's own from now on.
             doc.pop('autoKey', None)
         unit.put(path, doc)
@@ -490,7 +508,7 @@ def make_version(drawing_id):
             folder = doc['folder'] or ('' if 'folder' in data else folder)
             result['removed'] = removed
         else:
-            doc = {key: source[key] for key in ('title', 'alt', 'svgMarkup', 'svgMarkupMobile') if key in source}
+            doc = {key: source[key] for key in ('title', 'alt', 'svgMarkup', 'svgMarkupMobile', 'motion') if key in source}
         doc.update({**hashes(doc.get('svgMarkup', ''), doc.get('svgMarkupMobile', '')), 'folder': folder,
                     **_language_field(target), 'linked': {own: drawing_id}, 'createdAt': stamp, 'updatedAt': stamp,
                     'updatedBy': studio._verified_member_email(user)})

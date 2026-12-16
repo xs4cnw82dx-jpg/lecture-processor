@@ -23,7 +23,10 @@
       <label for="academy-folder-destination">{{ tr("Destination folder") }}</label>
       <select id="academy-folder-destination" data-app-select></select>
     </div>
-    <p id="academy-folder-delete-note" class="ac-notice" data-tone="info" hidden>{{ tr("Expeditions in this folder will move to Unfiled. Learner links and responses stay available.") }}</p>
+    <div id="academy-folder-delete-note" hidden>
+      <p class="ac-removing-folder" id="academy-folder-removing" translate="no"></p>
+      <p class="ac-notice" data-tone="info">{{ tr("Expeditions in this folder will move to Unfiled. Learner links and responses stay available.") }}</p>
+    </div>
     <p id="academy-folder-error" class="ac-notice ac-notice-inline" data-tone="error" role="alert" hidden></p>
     <div class="el-dash-actions">
       <button type="button" class="btn" id="academy-folder-cancel">{{ tr("Cancel") }}</button>

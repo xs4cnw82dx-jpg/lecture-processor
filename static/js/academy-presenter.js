@@ -25,6 +25,7 @@
 
   var btnPrev = doc.getElementById('xp-btn-prev');
   var btnNext = doc.getElementById('xp-btn-next');
+  var btnMotion = doc.getElementById('xp-btn-motion');
   var btnResults = doc.getElementById('xp-btn-results');
   var btnReveal = doc.getElementById('xp-btn-reveal');
   var btnSpotlight = doc.getElementById('xp-btn-spotlight');
@@ -105,6 +106,7 @@
   var canvas = View.mount(stageEl, { wide: true, onRefit: stageRefitted });
   var setMediaSource = View.mediaSource(function () { return state.client; });
   var slides = View.create({
+    slides: function () { return state.slides; },
     uiText: uiText,
     lang: presentedLanguage,
     courseLang: courseLang,
@@ -187,6 +189,7 @@
     channel.postMessage({
       type: 'state',
       session: state.session,
+      motion: state.slideNode?.motionAction(),
       participantCount: state.participantCount,
       answeredCount: state.answeredCount,
       aggregates: state.aggregates,
@@ -216,6 +219,7 @@
         else openQrModal();
       }
       else if (msg.restart) startAgain();
+      else if (msg.motion) playMotion();
       // This screen knows how its slide is divided, so it takes the step itself.
       else if (msg.step) navigateSlide(msg.step);
       else {
@@ -504,13 +508,17 @@
      its part and pages; a slide that changed is drawn again, without sliding in. */
   function adoptSlides(data, idx) {
     var shown = currentSlide();
+    var before = state.expedition?.theme?.categories;
     state.slides = data.slides || [];
     state.expedition = Object.assign({}, state.expedition, data.expedition || {});
+    var categories = state.expedition.theme?.categories;
+    window.XpedBalance.setCategories(categories);
     state.courseVersion = data.courseVersion || '';
     var next = idx >= 1 && idx <= state.slides.length ? state.slides[idx - 1] : null;
     var content = function (slide) { return JSON.stringify(slide, function (key, value) { return key === 'presenterNotes' || key === 'slideIndex' ? undefined : value; }); };
-    if (shown && next && data.session.status !== 'ended' && content(shown) === content(next)) {
+    if (shown && next && data.session.status !== 'ended' && content(shown) === content(next) && content(before) === content(categories)) {
       state.stageKey = stageKeyOf(idx, false);
+      state.slideNode?.updateLine(true);
     } else {
       // The lobby has no slide. Its title and joining instructions live on the course itself.
       state.stageKey = '';
@@ -674,6 +682,7 @@
 
   function navigateSlide(delta) {
     if (!state.session || state.session.status === 'ended') return;
+    if (delta > 0 && state.slideNode?.motionAction() === 'play') return playMotion();
     var patch = View.step(state.session, state.slides.length, state.slideNode, delta, !leader);
     if (!patch) return;
     if ('currentSlideIndex' in patch) state.slideDir = delta < 0 ? 'prev' : 'next';
@@ -764,6 +773,7 @@
     node.dataset.dir = state.slideDir || 'next';
     canvas.show(node);
     node.showPart(Number(state.session.slidePart) || 0);
+    node.enterSlide();
     state.slideNode = node;
   }
 
@@ -858,15 +868,17 @@
     }
 
     renderGroupChoice(idx === 0 && !isEnded);
-    fitDock();
     renderStage(slide, idx, isEnded);
     updateSlideControls();
+    fitDock();
     sayCounts();
   }
 
   function updateSlideControls() {
     // The final slide can have another part or page of answers. Only the rendered slide knows.
-    btnNext.disabled = state.session.status === 'ended' || !View.step(state.session, state.slides.length, state.slideNode, 1, !leader);
+    var action = state.slideNode?.motionAction();
+    slides.motionControl(btnMotion, action);
+    btnNext.disabled = state.session.status === 'ended' || (action !== 'play' && !View.step(state.session, state.slides.length, state.slideNode, 1, !leader));
     // The answer can be hidden, withdrawn or moved off screen while its dialog is open.
     if (expandedCard && (!state.session.resultsVisible || (state.session.hiddenReflections || []).includes(expandedCard.id)
       || !expandedCard.stillShown())) clearCard();
@@ -1065,6 +1077,14 @@
     if (!qrDialog.open) qrDialog.showModal();
   }
 
+  function playMotion() {
+    if (!state.slideNode?.motionAction()) return;
+    state.slideNode.playMotion();
+    updateSlideControls();
+    fitDock();
+    broadcastNotes();
+  }
+  btnMotion.addEventListener('click', playMotion);
   btnPrev.addEventListener('click', function () { navigateSlide(-1); });
   btnNext.addEventListener('click', function () { navigateSlide(1); });
   btnResults.addEventListener('click', function () {
@@ -1195,6 +1215,7 @@
     else if (event.key === 'ArrowLeft' || event.key === 'PageUp') { event.preventDefault(); navigateSlide(-1); }
     else if (event.key === 'Home') { event.preventDefault(); jumpTo(1); }
     else if (event.key === 'End') { event.preventDefault(); jumpTo(state.slides.length); }
+    else if (event.key === 'p' || event.key === 'P') playMotion();
     else if (event.key === 'r' || event.key === 'R') {
       if (!btnResults.hidden) patchSession({ resultsVisible: !state.session.resultsVisible });
     } else if (event.key === 'a' || event.key === 'A') {
@@ -1279,6 +1300,7 @@
       state.session = data.session;
       state.slides = data.slides || [];
       state.expedition = data.expedition || {};
+      window.XpedBalance.setCategories(state.expedition.theme?.categories);
       state.courseVersion = data.courseVersion || '';
       state.etag = '';
       state.stageKey = '';

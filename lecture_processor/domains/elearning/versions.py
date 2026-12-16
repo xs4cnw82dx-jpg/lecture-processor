@@ -1,6 +1,6 @@
-"""Daily versions of an Academy course, and what changed from one version to the next.
+"""Hourly versions of an Academy course, and what changed from one version to the next.
 
-A version is the course as it stood at the end of a day on which it was edited. The comparison is
+A version is the course as it stood at the end of an hour in which it was edited. The comparison is
 written for authors: it names stations, steps and blocks, shows changed text word by word, and leaves
 out what nobody sees, such as revision numbers, review marks, summaries and identifiers.
 """
@@ -23,7 +23,7 @@ CONTENT_FIELDS = ('schemaVersion', 'title', 'localizedTitle', 'defaultLanguage',
                   'theme', 'startPage', 'modules', 'glossary')
 LANGUAGES = ('nl', 'de')
 _ALL_LANGUAGES = ('nl', 'en', 'de')
-COMPLETION_FIELDS = ('summaryTitle', 'summaryIntro', 'summaryPlanHeading', 'summaryClosing', 'takeaway')
+COMPLETION_FIELDS = ('summaryTitle', 'summaryIntro', 'summaryPlanHeading', 'summaryClosing', 'takeaway', 'feedback')
 PREVIEW_CHARACTERS = 140
 # Unchanged text around a change keeps this many words on each side; the rest becomes an ellipsis.
 CONTEXT_WORDS = 12
@@ -49,12 +49,37 @@ def edit_day(ts: float) -> str:
     return day.isoformat()
 
 
+def hour_key(ts: float) -> str:
+    """Sort within each edit day by elapsed hours, even when Amsterdam repeats 02:00 in October."""
+    return f'{edit_day(ts)}T{int(ts // 3600):08d}'
+
+
+def edit_week(day: str) -> str:
+    year, week, _ = date.fromisoformat(day).isocalendar()
+    return f'{year}-W{week:02d}'
+
+
 def previous_day(day: str) -> str:
     return (date.fromisoformat(day) - timedelta(days=1)).isoformat()
 
 
 def content(course: dict) -> dict:
     return {key: course[key] for key in CONTENT_FIELDS if key in course}
+
+
+def content_changed(before, after):
+    """Review flags and readiness alone do not retire an hour. Skip equal subtrees on each autosave."""
+    def changed(left, right):
+        if left == right:
+            return False
+        if isinstance(left, dict) and isinstance(right, dict):
+            keys = (left.keys() | right.keys()) - {'_review', 'status', 'schemaVersion'}
+            return any(key not in left or key not in right or changed(left[key], right[key]) for key in keys)
+        if isinstance(left, list) and isinstance(right, list) and len(left) == len(right):
+            return any(changed(a, b) for a, b in zip(left, right))
+        return True
+
+    return changed(content(before), content(after))
 
 
 def pack(value: dict) -> bytes:

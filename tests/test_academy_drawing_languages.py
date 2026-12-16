@@ -30,7 +30,7 @@ def entry(key):
 def test_every_drawing_that_comes_with_the_academy_has_a_german_version_linked_to_it():
     dutch = [item for item in MANIFEST['drawings'] if item.get('language', 'nl') == 'nl']
     german = {item['original']: item for item in MANIFEST['drawings'] if item.get('language') == 'de'}
-    assert len(dutch) == len(german) == 20
+    assert len(dutch) == len(german) == 24
     folders = {folder['key']: folder for folder in MANIFEST['folders']}
     for item in dutch:
         version = german[item['key']]
@@ -56,7 +56,7 @@ def test_a_new_library_has_a_german_section_whose_drawings_link_to_the_dutch_one
     data = listing(client)
     by_id = {drawing['id']: drawing for drawing in data['drawings']}
     german = [drawing for drawing in data['drawings'] if drawing['language'] == 'de']
-    assert len(german) == 20 and len(data['drawings']) == 40
+    assert len(german) == 24 and len(data['drawings']) == 48
     assert {folder['name'] for folder in data['folders'] if folder['language'] == 'de'} == {
         'Situation und Kontext', 'Das Alarmsystem', 'Körper und Bewegung', 'Das ganze Bild', 'Bilderfrage', 'Frühere Zeichnungen'}
     for drawing in german:
@@ -94,7 +94,7 @@ def test_a_library_from_before_gets_the_german_drawings_once_linked_to_its_dutch
 
     data = listing(client)
     by_id = {drawing['id']: drawing for drawing in data['drawings']}
-    assert len([drawing for drawing in data['drawings'] if drawing['language'] == 'de']) == 20
+    assert len([drawing for drawing in data['drawings'] if drawing['language'] == 'de']) == 24
     assert by_id['tek_klap-in-de-ring']['linked'] == {'de': 'tek_klap-in-de-ring-de'}
     assert by_id['tek_klap-in-de-ring']['title'] == 'Mijn ring'
     assert by_id['tek_klap-in-de-ring-de']['linked'] == {'nl': 'tek_klap-in-de-ring'}

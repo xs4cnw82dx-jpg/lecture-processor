@@ -1,9 +1,7 @@
-"""Version history of Academy courses: one kept version per course per edit day.
+"""On the next content change, archive the last autosave of the previous edited hour.
 
-The first content save of a new edit day stores the course as it was before that save, which is how the
-previous edit day ended. The course remembers when its content last changed (`_editedAt`) and which day was
-kept last (`_versionDay`), so an ordinary autosave reads nothing extra. A day without edits saves nothing,
-so it gets no version. Erasing a course erases its versions; the trash keeps them.
+No timer, extra read during ordinary autosaves, or expiry. A day's last saved hour is also its
+day-end version. Older day-only snapshots keep their original keys and content.
 """
 from __future__ import annotations
 
@@ -23,12 +21,12 @@ from lecture_processor.services import elearning_storage
 logger = logging.getLogger(__name__)
 
 COLLECTION = 'elearning_versions'
-MAX_VERSIONS = 100
+PAGE_SIZE = 48
 CURRENT = 'current'
 # A course document stays below 1 MiB, so its compressed content fits a version document with room to spare.
-# Should it ever not fit, the save still goes through and only that day's version is skipped.
+# Should it ever not fit, the save still goes through and only that hour's version is skipped.
 _MAX_CONTENT_BYTES = DOCUMENT_LIMIT - 64 * 1024
-_DAY = re.compile(r'^\d{4}-\d{2}-\d{2}$')
+_KEY = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}(?:T[0-9]{8})?')
 _MONTHS = {
     'nl': ('jan.', 'feb.', 'mrt.', 'apr.', 'mei', 'jun.', 'jul.', 'aug.', 'sep.', 'okt.', 'nov.', 'dec.'),
     'de': ('Jan.', 'Feb.', 'März', 'Apr.', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sept.', 'Okt.', 'Nov.', 'Dez.'),
@@ -41,8 +39,8 @@ def _studio():
     return elearning_service
 
 
-def _path(expedition_id, day):
-    return f'{COLLECTION}/{expedition_id}_{day}'
+def _path(expedition_id, key):
+    return f'{COLLECTION}/{expedition_id}_{key}'
 
 
 def _last_edit(course):
@@ -53,18 +51,19 @@ def _last_edit(course):
 DUE_FIELDS = ('_editedAt', '_versionDay', 'updated_at', 'created_at')
 
 
-def kept_day(course, ts):
-    """The day and last edit time of the version a content save at `ts` keeps, or None when it keeps none.
+def _checkpoint(course, ts):
+    """The key and last edit time of the version a content save at `ts` keeps, or None when it keeps none.
 
     Every Academy course has `_editedAt` from its creation on. A course from before version history does not:
     sharing and team changes also moved its `updated_at`, so its first content change always keeps a version,
     dated by `updated_at` when that lies on an earlier day, else as the day before (time unknown).
     """
-    today = versions.edit_day(ts)
     edited = course.get('_editedAt')
     if edited:
-        day = versions.edit_day(edited)
-        return (day, edited) if day != today and course.get('_versionDay') != day else None
+        if edited // 3600 >= ts // 3600:
+            return None
+        return versions.hour_key(edited), edited
+    today = versions.edit_day(ts)
     created, updated = course.get('created_at'), course.get('updated_at') or course.get('created_at')
     if not updated or (created and versions.edit_day(created) == today):
         return None
@@ -75,45 +74,43 @@ def kept_day(course, ts):
 
 def version_due(course, ts) -> bool:
     """Whether a content save at `ts` keeps a version. Reads only DUE_FIELDS."""
-    return kept_day(course, ts) is not None
+    return _checkpoint(course, ts) is not None
 
 
 def keep(unit, expedition_id, before, after, *, changed=None):
     """Inside a transaction that saves course content, before the course is written.
 
     `before` is the stored course, `after` the course or the fields about to be written; `after` must hold
-    `updated_at`. When the content changes on a new edit day, `before` is kept as the version of the day it
+    `updated_at`. When the content changes in a new hour, `before` is kept as the version of the hour it
     was last edited. `before` must be the whole course whenever `version_due` is true.
     """
     if not current_app.config.get('XPED_ACADEMY'):
         return
     if changed is None:
-        changed = versions.content(before) != versions.content(after)
+        changed = versions.content_changed(before, after)
     if not changed:
         return
     ts = after['updated_at']
-    due = kept_day(before, ts)
+    due = _checkpoint(before, ts)
     if due:
-        day, last = due
+        key, last = due
+        day = key[:10]
         blob = versions.pack(versions.content(before))
         if len(blob) <= _MAX_CONTENT_BYTES:
-            unit.put(_path(expedition_id, day), {
+            unit.put(_path(expedition_id, key), {
                 'expedition_id': expedition_id, 'day': day, 'savedAt': last, 'keptAt': ts,
                 'revision': int(before.get('revision', 1)), 'title': str(before.get('title') or ''), 'content': blob,
             })
-            _after_commit(expedition_id, day)
+            _after_commit(expedition_id, key)
         else:
             logger.warning('The version of course %s for %s is too large to keep.', expedition_id, day)
         after['_versionDay'] = day
-    after['_editedAt'] = ts
+    # Two servers can disagree briefly at the top of an hour. Never reopen a completed hour.
+    after['_editedAt'] = max(ts, before.get('_editedAt') or ts)
 
 
-def _after_commit(expedition_id, day):
-    """Prune and count once the save has committed and its answer is sent, so the author does not wait.
-
-    A retried transaction registers this only once. A failure is logged; the save stands, the next
-    kept version prunes again, and the list shows the day without its count.
-    """
+def _after_commit(expedition_id, key):
+    """Count changes after the response. A transaction retry registers each snapshot only once."""
     if not has_request_context():
         return
     pending = g.setdefault('academy_versions_kept', set())
@@ -123,48 +120,67 @@ def _after_commit(expedition_id, day):
             db, kept = _studio()._store(get_runtime()), sorted(g.get('academy_versions_kept') or ())
             response.call_on_close(lambda: _finish_quietly(db, kept))
             return response
-    pending.add((expedition_id, day))
+    pending.add((expedition_id, key))
 
 
 def _finish_quietly(db, kept):
-    for course_id, version_day in kept:
+    for course_id, version_key in kept:
         try:
-            finish_kept(db, course_id, version_day)
+            finish_kept(db, course_id, version_key)
         except Exception:  # The save already succeeded.
-            logger.warning('Finishing the version of course %s for %s failed.', course_id, version_day, exc_info=True)
+            logger.warning('Finishing the version of course %s for %s failed.', course_id, version_key, exc_info=True)
 
 
-def _days(db, expedition_id, fields=('day',)):
-    rows = db.list(COLLECTION, 'expedition_id', expedition_id, limit=None, fields=list(fields))
-    return sorted((row for row in rows if _DAY.fullmatch(str(row.get('day') or ''))), key=lambda row: row['day'])
+def _version_id(value):
+    if not _KEY.fullmatch(value or ''):
+        raise model.ElearningError('This version is no longer available.', 404)
 
 
-def finish_kept(db, expedition_id, day):
-    """Keep at most MAX_VERSIONS versions and store how much the new version changed."""
-    rows = _days(db, expedition_id, ('day', 'summary'))
-    extra = len(rows) - MAX_VERSIONS
-    if extra > 0:
-        db.delete_many([_path(expedition_id, row['day']) for row in rows[:extra]])
-        rows = rows[extra:]
-    index = next((i for i, row in enumerate(rows) if row['day'] == day), None)
-    if index is None or 'summary' in rows[index]:
-        return
-    path = _path(expedition_id, day)
+def _matching(row, expedition_id, key):
+    return (row and row.get('expedition_id') == expedition_id and _KEY.fullmatch(key)
+            and row.get('day') == key[:10])
+
+
+def _page(db, expedition_id, *, before=None, limit=1, fields=('content',)):
+    rows = db.version_page(expedition_id, before=before, limit=limit,
+                           fields=['expedition_id', 'day', 'savedAt', *fields])
+    result = []
+    for row in rows:
+        key = row['_id'].removeprefix(expedition_id + '_')
+        if _matching(row, expedition_id, key):
+            result.append(dict(row, key=key))
+    return result
+
+
+def _get(db, expedition_id, key, *, exact=False):
+    """Old day URLs may also open the day's last saved hour. Deletion always requires an exact key."""
+    _version_id(key)
+    fields = ['expedition_id', 'day'] if exact else None
+    row = db.get(_path(expedition_id, key), fields=fields)
+    if _matching(row, expedition_id, key):
+        return dict(row, key=key)
+    if not exact and not row and len(key) == 10:
+        rows = _page(db, expedition_id, before=key + 'Z')
+        if rows and rows[0]['day'] == key:
+            return rows[0]
+    raise model.ElearningError('This version is no longer available.', 404)
+
+
+def finish_kept(db, expedition_id, key):
+    """A count is valid only while these two versions are still neighbours."""
+    path = _path(expedition_id, key)
     kept = db.get(path)
-    if not kept:
+    if not _matching(kept, expedition_id, key) or 'summary' in kept:
         return
-    if index == 0:
-        totals = {'changes': 0, 'steps': 0}
-    else:
-        previous = db.get(_path(expedition_id, rows[index - 1]['day']))
-        if not previous:
-            return
-        totals = versions.compare(versions.unpack(previous['content']), versions.unpack(kept['content']))['totals']
+    previous = _page(db, expedition_id, before=key)
+    totals = {'changes': 0, 'steps': 0}
+    if previous:
+        totals = versions.compare(versions.unpack(previous[0]['content']), versions.unpack(kept['content']))['totals']
 
     def count(unit):
-        # Only the count is written, and only while the version exists: a course erased meanwhile stays erased.
+        # A course or version erased during the comparison stays erased.
         if unit.get(path, fields=['day']) is not None:
-            unit.update_fields(path, {'summary': totals})
+            unit.update_fields(path, {'summary': totals, 'comparedTo': previous[0]['key'] if previous else None})
 
     db.atomic(count)
 
@@ -173,8 +189,8 @@ def finish_kept(db, expedition_id, day):
 
 
 def _entry(row, *, first=False):
-    return {'id': row['day'], 'day': row['day'], 'savedAt': row.get('savedAt'), 'first': first,
-            **({'summary': row['summary']} if isinstance(row.get('summary'), dict) else {})}
+    return {'id': row['key'], 'day': row['day'], 'week': versions.edit_week(row['day']),
+            'savedAt': row.get('savedAt'), 'first': first}
 
 
 def _current_entry(course, newest_content, now):
@@ -183,59 +199,80 @@ def _current_entry(course, newest_content, now):
         return None, changes
     edited = _last_edit(course) or now
     day = versions.edit_day(edited)
-    return {'id': CURRENT, 'day': day, 'savedAt': edited, 'current': True, 'today': day == versions.edit_day(now),
-            'summary': changes['totals'], 'first': False}, changes
+    return {'id': CURRENT, 'day': day, 'week': versions.edit_week(day), 'savedAt': edited, 'current': True,
+            'today': day == versions.edit_day(now), 'summary': changes['totals'], 'first': False}, changes
 
 
-def list_versions(runtime, expedition_id):
+def list_versions(runtime, expedition_id, before=None):
+    if before:
+        _version_id(before)
     studio = _studio()
-    db, course, _, _, _ = studio.access(runtime, expedition_id, required='edit')
-    rows = _days(db, expedition_id, ('day', 'savedAt', 'summary'))
-    items = [_entry(row, first=index == 0) for index, row in enumerate(rows)][::-1]
-    if rows:
-        newest = db.get(_path(expedition_id, rows[-1]['day']))
+    db, course, _, _, _ = studio.access(runtime, expedition_id, required='edit', course_fields=() if before else None)
+    # One extra metadata row tells us whether an older page exists and verifies the last shown count.
+    rows = _page(db, expedition_id, before=before, limit=PAGE_SIZE + 1, fields=('summary', 'comparedTo'))
+    # Keep a day's hours together. Even the longest edit day has only 25 hours.
+    size = min(PAGE_SIZE, len(rows))
+    while 0 < size < len(rows) and rows[size - 1]['day'] == rows[size]['day']:
+        size -= 1
+    items = []
+    for index, row in enumerate(rows[:size]):
+        first = index + 1 == len(rows)
+        entry = _entry(row, first=first)
+        if not first and row.get('comparedTo') == rows[index + 1]['key'] and isinstance(row.get('summary'), dict):
+            entry['summary'] = row['summary']
+        items.append(entry)
+    current_detail = None
+    if rows and not before:
         try:
-            current, _ = _current_entry(course, versions.unpack(newest['content']), studio.now()) if newest else (None, None)
-        except Exception:  # The kept days still show; only the comparison with now is left out.
+            newest = _get(db, expedition_id, rows[0]['key'])
+            current, changes = _current_entry(course, versions.unpack(newest['content']), studio.now())
+        except Exception:  # Kept snapshots still show even if we cannot compare the current version.
             logger.warning('Comparing course %s with its newest version failed.', expedition_id, exc_info=True)
             current = None
         if current:
+            # The first panel can show this comparison without reading both full documents again.
+            current_detail = dict(version=current, previous=_entry(newest), outline=versions.outline(course), **changes)
             items.insert(0, current)
-    return jsonify(versions=items, limit=MAX_VERSIONS)
-
-
-def _version_id(value):
-    if value != CURRENT and not _DAY.fullmatch(value or ''):
-        raise model.ElearningError('This version is no longer available.', 404)
-    return value
+    return jsonify(versions=items, currentDetail=current_detail, before=rows[size - 1]['key'] if size < len(rows) else None)
 
 
 def version_changes(runtime, expedition_id, version_id):
     studio = _studio()
-    version_id = _version_id(version_id)
-    db, course, _, _, _ = studio.access(runtime, expedition_id, required='edit')
-    rows = _days(db, expedition_id, ('day', 'savedAt'))
-    if version_id == CURRENT:
-        newest = db.get(_path(expedition_id, rows[-1]['day'])) if rows else None
+    current = version_id == CURRENT
+    db, course, _, _, _ = studio.access(runtime, expedition_id, required='edit', course_fields=None if current else ())
+    if current:
+        newest = _page(db, expedition_id)
         if not newest:
             raise model.ElearningError('This version is no longer available.', 404)
-        entry, changes = _current_entry(course, versions.unpack(newest['content']), studio.now())
+        entry, changes = _current_entry(course, versions.unpack(newest[0]['content']), studio.now())
         if entry is None:
             raise model.ElearningError('This version is no longer available.', 404)
-        return jsonify(version=entry, previous=_entry(newest), outline=versions.outline(course), **changes)
-    index = next((i for i, row in enumerate(rows) if row['day'] == version_id), None)
-    kept = db.get(_path(expedition_id, version_id)) if index is not None else None
-    if not kept or kept.get('expedition_id') != expedition_id:
-        raise model.ElearningError('This version is no longer available.', 404)
+        return jsonify(version=entry, previous=_entry(newest[0]), outline=versions.outline(course), **changes)
+    kept = _get(db, expedition_id, version_id)
     content = versions.unpack(kept['content'])
-    if index == 0:
+    previous = _page(db, expedition_id, before=kept['key'])
+    if not previous:
         return jsonify(version=_entry(kept, first=True), previous=None, outline=versions.outline(content),
                        groups=[], totals={'changes': 0, 'steps': 0})
-    previous = db.get(_path(expedition_id, rows[index - 1]['day']))
-    if not previous:
-        raise model.ElearningError('This version is no longer available.', 404)
-    changes = versions.compare(versions.unpack(previous['content']), content)
-    return jsonify(version=_entry(kept), previous=_entry(previous), outline=versions.outline(content), **changes)
+    changes = versions.compare(versions.unpack(previous[0]['content']), content)
+    return jsonify(version=_entry(kept), previous=_entry(previous[0]), outline=versions.outline(content), **changes)
+
+
+def delete_version(runtime, expedition_id, version_id):
+    """Only the course owner may remove a single, explicitly selected checkpoint."""
+    studio = _studio()
+    _version_id(version_id)
+    body = studio.request_json()
+
+    def remove(unit):
+        studio.access(runtime, expedition_id, required='owner', unit=unit, course_fields=())
+        if not isinstance(body, dict) or body.get('versionId') != version_id:
+            raise model.ElearningError('This version is no longer available.', 409)
+        _get(unit, expedition_id, version_id, exact=True)
+        unit.delete(_path(expedition_id, version_id))
+
+    studio._store(runtime).atomic(remove)
+    return jsonify(deleted=version_id)
 
 
 # Copying ------------------------------------------------------------------------------------------------
@@ -246,7 +283,11 @@ def copy_stamp(ts, language, day=None):
     language = 'de' if language == 'de' else 'nl'
     local = datetime.fromtimestamp(ts, ZONE) if ts else datetime.fromisoformat(day)
     stamp = f"{local.day}{'.' if language == 'de' else ''} {_MONTHS[language][local.month - 1]} {local.year}"
-    return f'{stamp}, {local:%H:%M}' if ts else stamp
+    if not ts:
+        return stamp
+    # Label both occurrences of a repeated hour unambiguously.
+    zone = f' {local:%Z}' if local.replace(fold=0).utcoffset() != local.replace(fold=1).utcoffset() else ''
+    return f'{stamp}, {local:%H:%M}{zone}'
 
 
 def copy_title(title, ts, language, day=None):
@@ -261,15 +302,12 @@ def _usable_asset(meta, expedition_id):
 def copy_version(runtime, expedition_id, version_id):
     """A new course of the caller with the content of a kept version. Pictures deleted since are left out."""
     studio = _studio()
-    if _version_id(version_id) == CURRENT:
-        raise model.ElearningError('This version is no longer available.', 404)
+    _version_id(version_id)
     user = studio.identity(runtime, required=True)
     studio._require_author(runtime, user)
     db, _, _, _, _ = studio.access(runtime, expedition_id, required='edit', course_fields=())
-    kept = db.get(_path(expedition_id, version_id))
-    if not kept or kept.get('expedition_id') != expedition_id:
-        raise model.ElearningError('This version is no longer available.', 404)
-    content = model.normalize_expedition_payload(versions.unpack(kept['content']), step_estimates=True)
+    kept = _get(db, expedition_id, version_id)
+    content = model.normalize_expedition_payload(versions.unpack(kept['content']), academy=True)
     model.require_unique_structure(content)
     options = studio.request_json()
     language = options.get('interfaceLanguage') if isinstance(options, dict) else ''
@@ -287,7 +325,7 @@ def copy_version(runtime, expedition_id, version_id):
             if isinstance(ref, dict) and ref.get('kind') == 'asset' and ref.get('assetId') not in available:
                 ref.update(kind='none', assetId='', staticPath='')
         # Language overrides without a picture fall away.
-        content = model.normalize_expedition_payload(content, step_estimates=True)
+        content = model.normalize_expedition_payload(content, academy=True)
 
     new_eid = model.new_id('exp')
     ts = studio.now()

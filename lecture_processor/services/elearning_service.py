@@ -660,7 +660,7 @@ def preview_import(runtime):
         for step in module['steps']:
             if not isinstance(step, dict) or not isinstance(step.get('blocks'), list):
                 raise model.ElearningError('Each imported step must contain a list of blocks.', 400)
-    course = model.validate_authored_expedition(raw, unique_ids=True, step_estimates=current_app.config.get('XPED_ACADEMY'))
+    course = model.validate_authored_expedition(raw, unique_ids=True, academy=current_app.config.get('XPED_ACADEMY'))
     if model.media_ids(course):
         raise model.ElearningError('This JSON references uploaded files. Duplicate the original expedition to include its media, or remove these references before importing.', 400)
     return jsonify(title=course['title'], enabledLanguages=course['enabledLanguages'],
@@ -673,7 +673,7 @@ def create_expedition(runtime):
     raw = payload()
     if raw.get('modules') is not None or raw.get('startPage') is not None:
         academy = current_app.config.get('XPED_ACADEMY')
-        normalized = model.validate_authored_expedition(raw, unique_ids=academy, keep_title=academy, step_estimates=academy)
+        normalized = model.validate_authored_expedition(raw, unique_ids=academy, keep_title=academy, academy=academy)
     else:
         title = str(raw.get('title') or 'xPEDitie Pijn — Nieuw ontwerp')
         if len(title.strip()) > 200:
@@ -713,19 +713,22 @@ def create_expedition(runtime):
     }
     db = _store(runtime)
     _insert_expedition(runtime, user, db, doc)
-    _keep_drawings(db, doc, None)
-    return jsonify(expedition=_public_studio_view(doc, 'owner')), 201
+    drawings = _keep_drawings(db, doc, None)
+    return jsonify(expedition=_public_studio_view(doc, 'owner'), **drawings), 201
 
 
 def _keep_drawings(db, course, before):
     """An Academy course's new and changed drawings also go to the shared library. Never fails the request."""
     if current_app.config.get('XPED_ACADEMY'):
         from lecture_processor.services import academy_drawing_library
-        academy_drawing_library.keep_saved(db, course, before)
+        result = academy_drawing_library.keep_saved(db, course, before)
+        if result:
+            return {'drawingRetention': result}
+    return {}
 
 
 def _keep_version(unit, expedition_id, before, after):
-    """Academy only: the first content save of a new edit day keeps the course as the previous day left it."""
+    """Academy only: keep the last autosave of each edited hour before the next change."""
     if current_app.config.get('XPED_ACADEMY'):
         from lecture_processor.services import academy_versions
         academy_versions.keep(unit, expedition_id, before, after)
@@ -832,7 +835,7 @@ def save_expedition(runtime, expedition_id: str):
         body = payload()
         academy = current_app.config.get('XPED_ACADEMY')
         normalized = _once(validated, lambda: model.validate_authored_expedition(
-            body, current, unique_ids=academy, keep_title=academy, step_estimates=academy))
+            body, current, unique_ids=academy, keep_title=academy, academy=academy))
         edited_lang = model.normalize_lang(body.get('editedLanguage') or normalized['defaultLanguage'])
         _assert_lease(current, who, body)
         next_exp = deepcopy(current)
@@ -859,9 +862,9 @@ def save_expedition(runtime, expedition_id: str):
         return jsonify(error=str(error), error_code=error.code, field=error.field or [], kind=error.kind,
                        limit=error.limit, length=error.length), error.status
     # Only drawings that differ from the stored version are looked up, so an autosave costs nothing extra.
-    _keep_drawings(db, saved, before)
+    drawings = _keep_drawings(db, saved, before)
     # How full the stored document is, so the editor can say so before saving stops.
-    size = {'documentBytes': document_size(saved), 'documentLimit': DOCUMENT_LIMIT}
+    size = {'documentBytes': document_size(saved), 'documentLimit': DOCUMENT_LIMIT, **drawings}
     if unchanged:
         return jsonify(unchanged=True, revision=saved['revision'], updatedAt=saved['updated_at'], **size)
     return jsonify(expedition=_public_studio_view(saved, role), **size)
@@ -901,7 +904,7 @@ def duplicate_expedition(runtime, expedition_id: str):
     _require_author(runtime, user)
     db, exp, _, _, _ = access(runtime, expedition_id, required='edit')
     academy = current_app.config.get('XPED_ACADEMY')
-    copy_payload = model.normalize_expedition_payload(exp, step_estimates=academy)
+    copy_payload = model.normalize_expedition_payload(exp, academy=academy)
     if academy:
         model.require_unique_structure(copy_payload)
         options = request_json()
@@ -1050,10 +1053,10 @@ def export_course_content(runtime, expedition_id: str):
     raw = {**course, 'title': titles}
     academy = current_app.config.get('XPED_ACADEMY')
     try:
-        content = model.validate_authored_expedition(raw, step_estimates=academy)
+        content = model.validate_authored_expedition(raw, academy=academy)
         exceeds_limits = False
     except model.CourseSizeLimit:
-        content = model.normalize_stored_for_export(raw, step_estimates=academy)
+        content = model.normalize_stored_for_export(raw, academy=academy)
         exceeds_limits = True
     excluded_uploads = len(model.media_ids(content))
     for ref in model.media_refs(content):
@@ -1072,7 +1075,7 @@ def export_course_content(runtime, expedition_id: str):
         # An oversized author note or design brief was removed from this download.
         # Only flag the material if its portable fields still exceed an import limit.
         try:
-            model.validate_authored_expedition(content, step_estimates=academy)
+            model.validate_authored_expedition(content, academy=academy)
             exceeds_limits = False
         except model.CourseSizeLimit:
             pass
@@ -1369,10 +1372,11 @@ def save_translations(runtime, expedition_id: str):
         return patched, role, grant_lang, None, False
 
     saved, role, grant_lang, conflicts, unchanged = _store(runtime).atomic(txn)
+    drawings = {}
     if not conflicts and not unchanged and not grant_lang and media_updates_of(payload()):
         # A drawing an author chose for a language also goes to the shared library. Someone with a translator link
         # is no author: the authors keep such a drawing themselves.
-        _keep_drawings(_store(runtime), {**saved, 'id': expedition_id}, before[-1])
+        drawings = _keep_drawings(_store(runtime), {**saved, 'id': expedition_id}, before[-1])
     if conflicts:
         # Tabs without drawing baselines cannot compare drawings. Let them show the reload warning and keep their draft.
         legacy_drawing = 'legacyDrawing' in conflicts
@@ -1381,7 +1385,7 @@ def save_translations(runtime, expedition_id: str):
             from lecture_processor.blueprints.academy_language import translate as academy_translate
             return jsonify(error=academy_translate('builder.legacyTranslationReload'), **details), 409
         return jsonify(error='Another editor changed this translation. Compare both versions before saving.', **details), 409
-    return jsonify(expedition=_public_studio_view(saved, role, grant_lang), **({'unchanged': True} if unchanged else {}))
+    return jsonify(expedition=_public_studio_view(saved, role, grant_lang), **({'unchanged': True} if unchanged else {}), **drawings)
 
 
 def media_updates_of(body):
@@ -1845,6 +1849,8 @@ def _balance_answer(data, value):
             cleaned[factor['id']] = score
     entries = value.get('_custom')[:balance.MAX_OWN] if isinstance(value.get('_custom'), list) else []
     ids = _OwnIds(entries, lambda entry: entry['id'].strip()[:40] if isinstance(entry.get('id'), str) else '')
+    # Participants can add an item in a category used by an authored factor of this balance.
+    categories = tuple(factor['domain'] for factor in data.get('factors', []) if str(factor.get('domain')).startswith('cat_'))
     own = []
     for entry in entries:
         if not isinstance(entry, dict):
@@ -1854,7 +1860,7 @@ def _balance_answer(data, value):
         if not label or entry.get('category') not in balance.SIDES or type(score) is not int or not 1 <= score <= balance.MAX_SCORE:
             continue
         own.append({'id': ids(entry, len(own) + 1), 'label': label, 'category': entry['category'],
-                    'domain': balance.group_of(entry.get('domain')), 'score': score})
+                    'domain': balance.group_of(entry.get('domain'), categories), 'score': score})
     if own:
         cleaned['_custom'] = own
     return cleaned

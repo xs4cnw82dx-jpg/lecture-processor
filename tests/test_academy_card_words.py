@@ -56,6 +56,12 @@ def test_the_editor_also_has_the_card_words_of_the_other_language_and_other_page
     client.set_cookie('xped-language', language)
     other = OTHER[language]
     editor = catalogue_of(client, f"/expedities/{course['id']}/bewerken")
-    assert editor['XpedMessagesIn'] == {other: card_words(other)}
-    assert 'XpedMessagesIn' not in catalogue_of(client, f"/start/{course['share']['token']}")
-    assert 'XpedMessagesIn' not in catalogue_of(client, f"/expedities/{course['id']}/presenteren")
+    statements = {key: value for key, value in academy_language.catalog(other)['shared'].items()
+                  if key.startswith('statement.')}
+    assert editor['XpedMessagesIn'] == {other: {**statements, **card_words(other)}}
+    for path in (f"/start/{course['share']['token']}", f"/expedities/{course['id']}/presenteren"):
+        page = catalogue_of(client, path)
+        second = OTHER[page['language']]
+        expected = {key: value for key, value in academy_language.catalog(second)['shared'].items()
+                    if key.startswith('statement.')}
+        assert page['XpedMessagesIn'] == {second: expected}

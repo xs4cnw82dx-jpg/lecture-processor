@@ -211,6 +211,7 @@ test('a drawing made on a slide is kept in the drawings by itself, in "Uit cursu
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken');
   await page.locator('.el-step-row', { hasText: 'De zon komt op' }).click();
+  await page.getByText('Geavanceerd · SVG en ontwerp', { exact: true }).click();
   await page.getByLabel('Liggende tekening voor de dia (SVG)').fill(ANSWER.slice(ANSWER.indexOf('<svg'), ANSWER.indexOf('</svg>') + 6));
   await expect.poll(markup, { timeout: 15000 }).toContain('#FFD617');
 

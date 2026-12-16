@@ -1,5 +1,5 @@
-"""The version history of a course: the kept days, what changed on each, and a copy of a day's version."""
-from flask import Blueprint, jsonify
+"""Browse, compare, copy and remove saved course versions."""
+from flask import Blueprint, jsonify, request
 from google.api_core.exceptions import GoogleAPICallError
 
 from lecture_processor.blueprints.elearning import storage_error_response
@@ -22,7 +22,7 @@ def _unavailable(error):
 
 @academy_versions_bp.get('')
 def list_versions(expedition_id):
-    return academy_versions.list_versions(get_runtime(), expedition_id)
+    return academy_versions.list_versions(get_runtime(), expedition_id, request.args.get('before'))
 
 
 @academy_versions_bp.get('/<version_id>')
@@ -33,3 +33,8 @@ def version_changes(expedition_id, version_id):
 @academy_versions_bp.post('/<version_id>/copy')
 def copy_version(expedition_id, version_id):
     return academy_versions.copy_version(get_runtime(), expedition_id, version_id)
+
+
+@academy_versions_bp.delete('/<version_id>')
+def delete_version(expedition_id, version_id):
+    return academy_versions.delete_version(get_runtime(), expedition_id, version_id)

@@ -48,7 +48,8 @@ def test_help_explains_folders_the_trash_and_version_history(client, locale, tit
     assert topic.findtext('h2') == title
     assert names <= {name.text_content() for name in topic.xpath('.//b[@class="ac-ui-name"]')}
     text = topic.text_content()
-    assert '30' in text and '100' in text
+    assert '30' in text and '100' not in text
+    assert ('oudere uren' if locale == 'nl' else 'ältere Stundenstände') in text
     if locale == 'de':
         assert not {'du', 'dein', 'deine', 'dich', 'dir'} & set(text.lower().replace('.', ' ').replace(',', ' ').split())
 

@@ -35,7 +35,7 @@ async function open(page, editor, origin, lang = 'nl') {
 }
 
 for (const key of ['Enter', 'Space']) {
-  test('selecting a question with ' + key + ' keeps the choice and leaves collection off', async ({ academyPage: page, academyOrigin, request }) => {
+  test('selecting a question with ' + key + ' keeps the choice and leaves collection off', async ({ academyPage: page, academyOrigin, request, browserName }) => {
     const { editor, read } = await course(request, academyOrigin, draft => { draft.deliveryMode = 'hybrid'; });
     await open(page, editor, academyOrigin);
     const before = (await read()).share;
@@ -44,14 +44,18 @@ for (const key of ['Enter', 'Space']) {
     const card = page.locator('[data-picker-key="mcq"]');
     await card.focus();
     await page.keyboard.press(key);
-    const action = page.locator('#el-picker-insert');
-    await expect(action).toBeFocused();
-    await page.keyboard.press('Shift+Tab');
-    await page.keyboard.press('Tab');
-    await expect(action).toBeFocused();
-    await expect(action).toHaveAccessibleName('Toevoegen: Meerkeuzevraag of peiling');
-    await expect(card).toHaveAttribute('aria-pressed', 'true');
-    await page.keyboard.press('Enter');
+    if (key === 'Space') {
+      const action = page.locator('#el-picker-insert');
+      await expect(action).toBeFocused();
+      const tab = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
+      await page.keyboard.press('Shift+' + tab);
+      await page.keyboard.press(tab);
+      await expect(action).toBeFocused();
+      await expect(action).toHaveAccessibleName('Toevoegen: Meerkeuzevraag of peiling');
+      await expect(card).toHaveAttribute('aria-pressed', 'true');
+      await page.keyboard.press('Enter');
+    }
+    await expect(page.locator('#el-block-picker-dialog')).toBeHidden();
     await expect.poll(async () => (await read()).modules[0].steps[0].blocks.map(block => block.type)).toEqual(['richtext', 'mcq']);
     expect((await read()).share).toEqual(before);
   });
@@ -71,10 +75,11 @@ test('a German question shows the option labels that the author inserts', async 
   const { editor, read } = await course(request, academyOrigin, germanCourse);
   await open(page, editor, academyOrigin, 'de');
   await page.locator('.el-add-block-btn').first().click();
-  await page.locator('[data-picker-key="mcq"]').press('Enter');
+  const choice = page.locator('[data-picker-key="mcq"]');
+  await choice.click();
   const labels = ['Option 1', 'Option 2'];
   await expect(page.locator('#el-picker-preview .xped-option-label')).toHaveText(labels);
-  await page.keyboard.press('Enter');
+  await choice.press('Enter');
   await expect.poll(async () => (await read()).modules[0].steps[0].blocks[1]?.data.options.map(o => o.label.de)).toEqual(labels);
 });
 

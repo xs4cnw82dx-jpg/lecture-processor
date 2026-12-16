@@ -136,11 +136,14 @@
       return {
         code: CODE, status: at.view === 'summary' ? 'ended' : at.view === 'start' ? 'lobby' : 'active', title: data.expedition.title,
         defaultLanguage: data.expedition.defaultLanguage, enabledLanguages: data.expedition.enabledLanguages, startPage: data.expedition.startPage || {},
+        categories: data.expedition.theme?.categories,
         slideIndex: at.view === 'start' ? 0 : at.slide, totalSlides: data.slides.length,
         currentSlide: slide, votingLocked: false, resultsVisible: false, revealCorrect: false,
         spotlightActive: false, isSpotlightHost: false, participantNum: 1, myAnswers: answers,
         // As in a real session: the welcome card says whether answers are kept for the course.
         storesAnswers: !!shares.collectResponses, collectionVersion: shares.collectResponses ? String(shares.collectionVersion || '1') : '',
+        allowStepComments: !!shares.collectResponses && !!shares.allowStepComments,
+        collectPilotFeedback: !!shares.collectResponses && !!shares.collectPilotFeedback,
       };
     }
     const host = {
@@ -153,7 +156,8 @@
       // that of a participant who took part.
       storage() {
         if (situation !== 'live' || !(options.joined() || at.view === 'summary')) return {};
-        return { [KEPT]: kept || JSON.stringify({ expiresAt: Date.now() + 86400000, sid: 'preview_phone', kept: {}, drafts: {} }) };
+        return { [KEPT]: kept || JSON.stringify({ expiresAt: Date.now() + 86400000, sid: 'preview_phone',
+          consentVersion: liveState().collectionVersion, kept: {}, drafts: {} }) };
       },
       // The page keeps the consent and the joined session in its storage; the editor's other sizes follow it.
       stored(key, value) {

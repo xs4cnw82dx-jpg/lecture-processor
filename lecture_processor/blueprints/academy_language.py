@@ -100,10 +100,18 @@ def _catalog_script(language_code, section):
     selected.update(groups.get(section, {}))
     selected = {key: compile_message(value) for key, value in selected.items()}
     body = 'window.XpedMessages=' + json.dumps(selected, ensure_ascii=False, separators=(',', ':')) + ';'
-    if section == 'builder':
-        others = {code: {key: compile_message(value) for key, value in catalog(code)['activity'].items()
-                         if key.startswith(_CARD_WORDS)}
-                  for code in LANGUAGES if code != language_code}
+    if section in ('builder', 'player', 'live', 'presenter', 'report'):
+        # The language of a statement follows the presented course, even on a phone in another language.
+        others = {}
+        for code in LANGUAGES:
+            if code == language_code:
+                continue
+            other = catalog(code)
+            words = {key: value for key, value in other['shared'].items() if key.startswith('statement.')}
+            if section == 'builder':
+                words.update({key: compile_message(value) for key, value in other['activity'].items()
+                              if key.startswith(_CARD_WORDS)})
+            others[code] = words
         body += 'window.XpedMessagesIn=' + json.dumps(others, ensure_ascii=False, separators=(',', ':')) + ';'
     return body, hashlib.sha256(body.encode('utf-8')).hexdigest()[:16]
 

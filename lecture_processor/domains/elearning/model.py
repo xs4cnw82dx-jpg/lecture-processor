@@ -20,6 +20,8 @@ from lecture_processor.domains.shared import sanitize_csv_cell, sanitize_csv_row
 SCHEMA_VERSION = 1
 SUPPORTED_LANGUAGES = ('nl', 'en', 'de')
 VALID_DOMAINS = ('bio', 'psycho', 'social', 'coral', 'general')
+MAX_CUSTOM_CATEGORIES = 12
+_CATEGORY_ID = re.compile(r'cat_[a-z0-9]{1,32}')
 VALID_STATUSES = ('empty', 'draft', 'review', 'ready')
 VALID_ROLES = ('owner', 'edit', 'translate')
 VALID_THEMES = ('xped-warm-sand', 'xped-clean', 'high-contrast')
@@ -115,6 +117,8 @@ BLOCK_LOCATION_LABELS = {
 # with {address} where the address to join goes (academy-slide-view.js).
 START_PAGE_OWN_TEXTS = {'routeTitle': 120, 'routeCount': 120, 'highlightsTitle': 120,
                         'scanToJoin': 80, 'anonymousNotice': 120, 'joinLine': 300}
+FEEDBACK_FIELDS = ('title', 'intro', 'clarity', 'engagement', 'comment', 'thanks')
+
 START_PAGE_TEXT_LOCATIONS = {
     'routeTitle': 'Start Page · Route heading', 'routeCount': 'Start Page · Route length',
     'highlightsTitle': 'Start Page · Highlights heading', 'scanToJoin': 'Waiting Screen · QR code heading',
@@ -138,6 +142,8 @@ FIELD_LOCATION_LABELS = {
     'question': 'Question',
     'explanation': 'Explanation',
     'statement': 'Statement',
+    'mythLabel': 'First answer',
+    'factLabel': 'Second answer',
     'sourceLabel': 'Source label',
     'minLabel': 'Low end label',
     'maxLabel': 'High end label',
@@ -199,6 +205,8 @@ _stored_drawings = ContextVar('elearning_stored_drawings', default=frozenset())
 # the stored course had, then the course's other languages.
 _previous_language = ContextVar('elearning_previous_language', default='')
 _other_languages = ContextVar('elearning_other_languages', default=())
+# A custom category must belong to this expedition. Other kinds of blocks keep their fixed colour choices.
+_course_domains = ContextVar('elearning_course_domains', default=VALID_DOMAINS)
 
 
 class CourseSizeLimit(ElearningError):
@@ -256,10 +264,10 @@ def _within(prefix, raw, skip, normalize, *args):
         raise
 
 
-def _normalize_with_size_policy(raw, policy, step_estimates):
+def _normalize_with_size_policy(raw, policy, academy):
     token = _size_policy.set(policy)
     try:
-        return _within([], raw, ('modules',), normalize_expedition_payload, raw, step_estimates)
+        return _within([], raw, ('modules',), normalize_expedition_payload, raw, academy)
     finally:
         _size_policy.reset(token)
 
@@ -359,7 +367,7 @@ def _kept_title(raw: dict, stored: object) -> str:
 
 
 def validate_authored_expedition(raw: object, stored: object = None, *, unique_ids=False, keep_title=False,
-                                 step_estimates=False) -> dict:
+                                 academy=False) -> dict:
     """Check a save against the authoring limits. Drawing code the stored course already holds is kept as it is.
 
     With `keep_title` (Academy), a course sent without a name keeps the name it had instead of an English
@@ -377,7 +385,7 @@ def validate_authored_expedition(raw: object, stored: object = None, *, unique_i
             raw = {**raw, 'localizedTitle': titles}
         if isinstance(raw, dict) and isinstance(stored, dict):
             raw = _with_stored_notes(raw, stored)
-        course = _normalize_with_size_policy(raw, 'write', step_estimates)
+        course = _normalize_with_size_policy(raw, 'write', academy)
         if unique_ids:
             require_unique_structure(course, stored)
         return course
@@ -414,8 +422,8 @@ def _with_stored_notes(raw: dict, stored: dict) -> dict:
         for module in raw['modules']]}
 
 
-def normalize_stored_for_export(raw: object, *, step_estimates=False) -> dict:
-    return _normalize_with_size_policy(raw, 'export', step_estimates)
+def normalize_stored_for_export(raw: object, *, academy=False) -> dict:
+    return _normalize_with_size_policy(raw, 'export', academy)
 
 
 def _apply_size_limit(value, limit, message, *, truncate_on_read=True, source=None, kind=None):
@@ -587,6 +595,7 @@ _SVG_ATTRS = set(
     'offset stop-color stop-opacity gradientUnits gradientTransform fx fy '
     'font-family font-size font-weight letter-spacing text-anchor dominant-baseline'.split()
 )
+_SVG_OFFSET = re.compile(r'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:em|px|%)?')
 _SAFE_SVG_FONT_RE = re.compile(r'^[A-Za-z0-9 ,\'"-]+$')
 _ANIM_ATTRS = {'attributeName', 'type', 'from', 'to', 'values', 'dur', 'repeatCount', 'keyTimes'}
 _ANIM_TARGETS = {'opacity', 'fill-opacity', 'stroke-opacity', 'transform', 'r', 'rx', 'ry', 'cx', 'cy', 'x', 'y'}
@@ -599,7 +608,13 @@ def course_unavailable(course) -> bool:
     return not course or bool(course.get('deleted') or course.get('copying') or course.get('trashedAt'))
 
 
-def sanitize_svg_markup(raw: object) -> str:
+def _drawing_attribute(tag, name, value, academy):
+    if name in ('dx', 'dy'):
+        return academy and tag in ('text', 'tspan') and _SVG_OFFSET.fullmatch(value)
+    return name in (_ANIM_ATTRS if tag in ('animate', 'animateTransform') else _SVG_ATTRS)
+
+
+def sanitize_svg_markup(raw: object, *, academy=False) -> str:
     """Rebuild standalone drawing elements and numeric animation tracks.
 
     The limit applies to the cleaned code, which is what a course stores. Cleaning can add a few
@@ -630,12 +645,9 @@ def sanitize_svg_markup(raw: object) -> str:
         if tag in ('animate', 'animateTransform'):
             if node.get('attributeName') not in _ANIM_TARGETS:
                 return None
-            allowed = _ANIM_ATTRS
-        else:
-            allowed = _SVG_ATTRS
         clean = ET.Element(tag)
         for name, value in node.attrib.items():
-            if name not in allowed:
+            if not _drawing_attribute(tag, name, value, academy):
                 continue
             if name == 'font-family' and not _SAFE_SVG_FONT_RE.fullmatch(value):
                 continue
@@ -661,7 +673,7 @@ def sanitize_svg_markup(raw: object) -> str:
     return clean
 
 
-def svg_removals(raw: object) -> list[str]:
+def svg_removals(raw: object, *, academy=False) -> list[str]:
     """The parts of pasted drawing code that sanitize_svg_markup leaves out, by name."""
     try:
         source = ET.fromstring(str(raw or '').strip())
@@ -673,8 +685,8 @@ def svg_removals(raw: object) -> list[str]:
         if tag not in _SVG_TAGS:
             found.add(tag)
             continue
-        allowed = _ANIM_ATTRS if tag in ('animate', 'animateTransform') else _SVG_ATTRS
-        found.update(name.rpartition('}')[2] for name in node.attrib if name not in allowed and name != 'xmlns')
+        found.update(name.rpartition('}')[2] for name, value in node.attrib.items()
+                     if name != 'xmlns' and not _drawing_attribute(tag, name, value, academy))
     return sorted(name for name in found if name)
 
 
@@ -747,14 +759,14 @@ def _library_id(value: object) -> str:
     return library_id if _ID_RE.fullmatch(library_id) else ''
 
 
-def normalize_drawing_version(raw: object) -> dict:
+def normalize_drawing_version(raw: object, *, academy=False) -> dict:
     """A slide's drawing for one language: its wide code, an upright code and the library drawing it came from."""
     if not isinstance(raw, dict):
         return {}
-    wide = sanitize_svg_markup(raw.get('svgMarkup', ''))
+    wide = sanitize_svg_markup(raw.get('svgMarkup', ''), academy=academy)
     if not wide:
         return {}
-    version = {'svgMarkup': wide, 'svgMarkupMobile': sanitize_svg_markup(raw.get('svgMarkupMobile', ''))}
+    version = {'svgMarkup': wide, 'svgMarkupMobile': sanitize_svg_markup(raw.get('svgMarkupMobile', ''), academy=academy)}
     if library_id := _library_id(raw.get('libraryId')):
         version['libraryId'] = library_id
     return version
@@ -764,14 +776,15 @@ def normalize_drawing_version(raw: object) -> dict:
 _DRAWING_LANGUAGES = tuple(lang for lang in SUPPORTED_LANGUAGES if lang != 'en')
 
 
-def _normalize_drawing_overrides(raw: object, default_lang: str) -> dict:
+def _normalize_drawing_overrides(raw: object, default_lang: str, *, academy) -> dict:
     """The drawings a slide shows in particular languages instead of its own drawing. Older slides have none.
 
     Also for a language the course does not offer now: it comes back when the language is offered again, as its texts
     do, and learners never get a language that is not offered. The course's own language shows the slide's drawing."""
     if not isinstance(raw, dict):
         return {}
-    return {lang: version for lang in _DRAWING_LANGUAGES if lang != default_lang and (version := normalize_drawing_version(raw.get(lang)))}
+    return {lang: version for lang in _DRAWING_LANGUAGES if lang != default_lang
+            and (version := normalize_drawing_version(raw.get(lang), academy=academy))}
 
 
 def _drawing_language_before(default_lang: str) -> str:
@@ -780,11 +793,11 @@ def _drawing_language_before(default_lang: str) -> str:
     return next(lang for lang in candidates if lang in _DRAWING_LANGUAGES and lang != default_lang)
 
 
-def _switch_drawing_language(norm_data: dict, raw: object, default_lang: str) -> None:
+def _switch_drawing_language(norm_data: dict, raw: object, default_lang: str, *, academy) -> None:
     """A slide with a drawing for the course's own language, after that language changed: that drawing becomes the
     slide's drawing, and the drawing before stays as the one for its own language. Nothing is lost, and saving the
     same course again changes nothing more."""
-    own = normalize_drawing_version(raw.get(default_lang)) if isinstance(raw, dict) else {}
+    own = normalize_drawing_version(raw.get(default_lang), academy=academy) if isinstance(raw, dict) else {}
     if not own:
         return
     overrides = norm_data.setdefault('drawingOverrides', {})
@@ -858,7 +871,7 @@ def _normalize_factors(raw: object, default_lang: str) -> list[dict]:
     factors = _normalize_option_list(entries, default_lang, MAX_FACTORS)
     for factor, entry in zip(factors, entries):
         factor['category'] = side_of(entry.get('category'))
-        factor['domain'] = entry['domain'] if entry.get('domain') in FACTOR_DOMAINS else 'general'
+        factor['domain'] = entry['domain'] if entry.get('domain') in (*_course_domains.get(), 'other') else 'general'
         for key, limit in FACTOR_TEXTS.items():
             text = normalize_localized(entry.get(key), limit, default_lang)
             if _has_text(text):
@@ -878,11 +891,13 @@ def _normalize_factors(raw: object, default_lang: str) -> list[dict]:
 def _balance_other_colour(data: dict) -> str:
     """The colour of the group Overige. A balance from before the group keeps the grey of its general items
     when all its Overige items were general; otherwise Overige is coral."""
-    if data.get('otherColor') in VALID_DOMAINS:
+    if data.get('otherColor') in _course_domains.get():
         return data['otherColor']
     factors = [entry for entry in data.get('factors') or [] if isinstance(entry, dict)] if isinstance(data.get('factors'), list) else []
     # A factor without a colour was drawn in the general grey.
-    earlier = [entry.get('domain') if entry.get('domain') in FACTOR_DOMAINS else 'general' for entry in factors]
+    custom = [domain for domain in _course_domains.get() if domain not in VALID_DOMAINS]
+    earlier = [entry.get('domain') if entry.get('domain') in FACTOR_DOMAINS else 'general'
+               for entry in factors if entry.get('domain') not in custom]
     other = [domain for domain in earlier if group_of(domain) == 'other']
     return 'general' if other and all(domain == 'general' for domain in other) else 'coral'
 
@@ -903,7 +918,7 @@ def _normalize_takeaway(raw: dict, default_lang: str) -> dict:
             'titles': {key: normalize_localized(titles[key], 80, default_lang) for key in TAKEAWAY_TITLES if key in titles}}
 
 
-def _normalize_pictures(raw: object, default_lang: str) -> list[dict]:
+def _normalize_pictures(raw: object, default_lang: str, *, academy) -> list[dict]:
     """Choices or cards that each show one picture: an image or a drawing, never both."""
     entries = [entry for entry in (raw if isinstance(raw, list) else []) if isinstance(entry, dict)]
     options = _normalize_option_list(entries, default_lang, MAX_PICTURES)
@@ -911,7 +926,7 @@ def _normalize_pictures(raw: object, default_lang: str) -> list[dict]:
         option['detail'] = normalize_localized(entry.get('detail'), 300, default_lang)
         option['alt'] = normalize_localized(entry.get('alt'), 400, default_lang)
         option['media'] = safe_media_ref(entry.get('media'))
-        option['svgMarkup'] = sanitize_svg_markup(entry.get('svgMarkup', '')) if option['media']['kind'] == 'none' else ''
+        option['svgMarkup'] = sanitize_svg_markup(entry.get('svgMarkup', ''), academy=academy) if option['media']['kind'] == 'none' else ''
     return options
 
 
@@ -964,7 +979,23 @@ def sync_checkups(modules: list[dict], *, choices_only=False) -> None:
                     earlier[block_id] = block
 
 
-def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
+def normalize_motion(raw: object) -> dict:
+    """Keep only explicit playback choices. A drawing can supply its own timing and repetition."""
+    if not isinstance(raw, dict):
+        return {}
+    motion = {}
+    if raw.get('trigger') in ('entry', 'click', 'off'):
+        motion['trigger'] = raw['trigger']
+    if isinstance(raw.get('loop'), bool):
+        motion['loop'] = raw['loop']
+    for key, minimum in (('duration', 0.2), ('delay', 0)):
+        value = raw.get(key)
+        if type(value) is int or (type(value) is float and math.isfinite(value)):
+            motion[key] = round(min(60, max(minimum, value)), 2)
+    return motion
+
+
+def normalize_block(raw: object, default_lang: str = 'nl', academy=False) -> dict:
     if not isinstance(raw, dict):
         raise ElearningError('Each block must be an object.', 400)
     btype = str(raw.get('type') or '').strip()
@@ -1148,6 +1179,12 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
             'sourceUrl': safe_external_url(data.get('sourceUrl', '')),
             'sourceLabel': normalize_localized(data.get('sourceLabel'), 200, default_lang),
         }
+        # A statement's wording may change. Stored answers, branching and the answer key still use myth/fact.
+        if academy and data.get('answerPair') in ('truth', 'custom'):
+            norm_data['answerPair'] = data['answerPair']
+            if data['answerPair'] == 'custom':
+                for key in ('mythLabel', 'factLabel'):
+                    norm_data[key] = normalize_localized(data.get(key), 80, default_lang)
     elif btype == 'scale':
         min_v = _authored_int(data.get('min', 0), None)
         max_v = _authored_int(data.get('max', 10), None)
@@ -1234,7 +1271,7 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
         norm_data = {
             'question' if btype == 'image_choice' else 'title': normalize_localized(
                 data.get('question' if btype == 'image_choice' else 'title'), 600, default_lang),
-            'options': _normalize_pictures(data.get('options'), default_lang),
+            'options': _normalize_pictures(data.get('options'), default_lang, academy=academy),
         }
         if btype == 'image_choice':
             checkup = str(data.get('checkupOf') or '').strip()
@@ -1276,18 +1313,18 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
             'slotId': safe_text(data.get('slotId', ''), 80),
             'height': height_mode,
             'preset': preset_anim,
-            'svgMarkup': sanitize_svg_markup(data.get('svgMarkup', '')),
+            'svgMarkup': sanitize_svg_markup(data.get('svgMarkup', ''), academy=academy),
             # An upright version for phones, where a wide drawing is too small to read.
-            'svgMarkupMobile': sanitize_svg_markup(data.get('svgMarkupMobile', '')),
+            'svgMarkupMobile': sanitize_svg_markup(data.get('svgMarkupMobile', ''), academy=academy),
         }
         # The drawing in the shared library this copy came from, so the editor can say so.
         library_id = str(data.get('libraryId') or '').strip()
         if _ID_RE.fullmatch(library_id):
             norm_data['libraryId'] = library_id
         # A drawing of its own for a language, for example one with German words for German learners.
-        if overrides := _normalize_drawing_overrides(data.get('drawingOverrides'), default_lang):
+        if overrides := _normalize_drawing_overrides(data.get('drawingOverrides'), default_lang, academy=academy):
             norm_data['drawingOverrides'] = overrides
-        _switch_drawing_language(norm_data, data.get('drawingOverrides'), default_lang)
+        _switch_drawing_language(norm_data, data.get('drawingOverrides'), default_lang, academy=academy)
         if preset_anim == 'percentage':
             try:
                 percentage = float(data.get('percentage', 50))
@@ -1297,6 +1334,9 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
             norm_data['citation'] = normalize_localized(data.get('citation'), 600, default_lang)
             norm_data['sourceUrl'] = safe_external_url(data.get('sourceUrl', ''))
 
+    if academy and btype in ('stat_highlight', 'custom_visual'):
+        if motion := normalize_motion(data.get('motion')):
+            norm_data['motion'] = motion
     return {'id': bid, 'type': btype, 'data': norm_data, 'settings': norm_settings}
 
 
@@ -1311,7 +1351,7 @@ def validated_estimate(minutes: object) -> int:
     return minutes
 
 
-def normalize_step(raw: object, default_lang: str = 'nl', step_estimates=False) -> dict:
+def normalize_step(raw: object, default_lang: str = 'nl', academy=False) -> dict:
     if not isinstance(raw, dict):
         raise ElearningError('Each step must be an object.', 400)
     sid = str(raw.get('id') or '').strip()
@@ -1326,7 +1366,7 @@ def normalize_step(raw: object, default_lang: str = 'nl', step_estimates=False) 
     raw_blocks = raw.get('blocks') if isinstance(raw.get('blocks'), list) else []
     _apply_size_limit(raw_blocks, MAX_BLOCKS_PER_STEP, f'A step can hold at most {MAX_BLOCKS_PER_STEP} blocks.',
                       truncate_on_read=False)
-    blocks = [_within(['blocks', index], b, (), normalize_block, b, default_lang) for index, b in enumerate(raw_blocks)]
+    blocks = [_within(['blocks', index], b, (), normalize_block, b, default_lang, academy) for index, b in enumerate(raw_blocks)]
 
     raw_branching = raw.get('branching') if isinstance(raw.get('branching'), list) else []
     branching = []
@@ -1356,7 +1396,7 @@ def normalize_step(raw: object, default_lang: str = 'nl', step_estimates=False) 
         'branching': branching,
     }
     # Step targets are optional and independent of the station's estimate. Keep them through mode changes.
-    if step_estimates and raw.get('estimatedMinutes') is not None:
+    if academy and raw.get('estimatedMinutes') is not None:
         step_doc['estimatedMinutes'] = validated_estimate(raw['estimatedMinutes'])
     # Speaker notes per language. A plain text, as older courses store it, is in the course's language.
     notes = normalize_localized(raw.get('presenterNotes'), 4000, default_lang)
@@ -1371,19 +1411,19 @@ def normalize_step(raw: object, default_lang: str = 'nl', step_estimates=False) 
         step_doc['slideLayout'] = raw_slide_layout
     step_doc.update(slide_options(raw))
     raw_domain = str(raw.get('domain') or '').strip()
-    if raw_domain in VALID_DOMAINS:
+    if raw_domain in _course_domains.get():
         step_doc['domain'] = raw_domain
     return step_doc
 
 
-def normalize_module(raw: object, default_lang: str = 'nl', step_estimates=False) -> dict:
+def normalize_module(raw: object, default_lang: str = 'nl', academy=False) -> dict:
     if not isinstance(raw, dict):
         raise ElearningError('Each module must be an object.', 400)
     mid = str(raw.get('id') or '').strip()
     if not _ID_RE.fullmatch(mid):
         mid = new_id('mod')
     domain = str(raw.get('domain') or 'general').strip()
-    if domain not in VALID_DOMAINS:
+    if domain not in _course_domains.get():
         domain = 'general'
     status = str(raw.get('status') or 'empty').strip()
     if status not in VALID_STATUSES:
@@ -1392,7 +1432,7 @@ def normalize_module(raw: object, default_lang: str = 'nl', step_estimates=False
     raw_steps = raw.get('steps') if isinstance(raw.get('steps'), list) else []
     _apply_size_limit(raw_steps, MAX_STEPS_PER_MODULE, f'A module can hold at most {MAX_STEPS_PER_MODULE} steps.',
                       truncate_on_read=False)
-    steps = [_within(['steps', index], s, ('blocks',), normalize_step, s, default_lang, step_estimates)
+    steps = [_within(['steps', index], s, ('blocks',), normalize_step, s, default_lang, academy)
              for index, s in enumerate(raw_steps)]
     return {
         'id': mid,
@@ -1407,7 +1447,33 @@ def normalize_module(raw: object, default_lang: str = 'nl', step_estimates=False
     }
 
 
-def normalize_expedition_payload(raw: object, step_estimates=False) -> dict:
+def expedition_categories(theme: dict) -> list[dict]:
+    """Names and colours of this Academy expedition, keyed by stable IDs across edits and copies."""
+    entries = theme.get('categories') if isinstance(theme, dict) else None
+    if not isinstance(entries, list):
+        return []
+    kept = {}
+    custom = []
+    for entry in _bounded_items(entries, MAX_CUSTOM_CATEGORIES + len(VALID_DOMAINS), 'categories per expedition'):
+        if not isinstance(entry, dict):
+            continue
+        key = entry.get('id')
+        color = entry.get('color')
+        if not isinstance(key, str) or key in kept or not isinstance(color, str) or not _HEX_COLOR_RE.fullmatch(color):
+            continue
+        name = safe_text(entry['name'], 48).strip() if isinstance(entry.get('name'), str) else ''
+        if not name:
+            continue
+        if key not in VALID_DOMAINS:
+            if not _CATEGORY_ID.fullmatch(key):
+                continue
+            custom.append(key)
+        kept[key] = {'id': key, 'name': name, 'color': color.lower()}
+    allowed = _bounded_items(custom, MAX_CUSTOM_CATEGORIES, 'custom categories per expedition')
+    return [entry for key, entry in kept.items() if key in VALID_DOMAINS or key in allowed]
+
+
+def normalize_expedition_payload(raw: object, academy=False) -> dict:
     if not isinstance(raw, dict):
         raise ElearningError('Expedition payload must be a JSON object.', 400)
     default_lang = normalize_lang(raw.get('defaultLanguage', 'nl'))
@@ -1431,6 +1497,9 @@ def normalize_expedition_payload(raw: object, step_estimates=False) -> dict:
         'preset': preset,
         'showRouteMap': bool(raw_theme.get('showRouteMap', True)),
     }
+    categories = expedition_categories(raw_theme) if academy else []
+    if categories:
+        theme['categories'] = categories
 
     raw_start = raw.get('startPage') if isinstance(raw.get('startPage'), dict) else {}
     raw_highlights = raw_start.get('highlights') if isinstance(raw_start.get('highlights'), list) else []
@@ -1465,6 +1534,12 @@ def normalize_expedition_payload(raw: object, step_estimates=False) -> dict:
     for key, limit in START_PAGE_OWN_TEXTS.items():
         if key in raw_start:
             start_page[key] = normalize_localized(raw_start[key], limit, default_lang)
+    if academy and isinstance(raw_start.get('feedback'), dict):
+        feedback = raw_start['feedback']
+        start_page['feedback'] = {
+            key: normalize_localized(feedback[key], 300, default_lang)
+            for key in FEEDBACK_FIELDS if key in feedback
+        }
     if isinstance(raw_start.get('takeaway'), dict):
         start_page['takeaway'] = _normalize_takeaway(raw_start['takeaway'], default_lang)
 
@@ -1472,11 +1547,13 @@ def normalize_expedition_payload(raw: object, step_estimates=False) -> dict:
     _apply_size_limit(raw_modules, MAX_MODULES, f'An expedition can contain at most {MAX_MODULES} modules.',
                       truncate_on_read=False)
     token = _other_languages.set(tuple(lang for lang in enabled if lang != default_lang))
+    domains = _course_domains.set(VALID_DOMAINS + tuple(item['id'] for item in categories))
     try:
-        modules = [_within(['modules', index], m, ('steps',), normalize_module, m, default_lang, step_estimates)
+        modules = [_within(['modules', index], m, ('steps',), normalize_module, m, default_lang, academy)
                    for index, m in enumerate(raw_modules)]
     finally:
         _other_languages.reset(token)
+        _course_domains.reset(domains)
     sync_checkups(modules)
 
     title_raw = raw.get('title')
@@ -1621,6 +1698,10 @@ def _walk_localized_fields(expedition: dict, *, notes: bool = True, include_repe
     for key in ('summaryTitle', 'summaryIntro', 'summaryPlanHeading', 'summaryClosing'):
         if key in expedition['startPage']:
             yield (f'startPage.{key}', f'Completion · {FIELD_LOCATION_LABELS.get(key, key)}', expedition['startPage'][key])
+    feedback = expedition['startPage'].get('feedback') or {}
+    for key in FEEDBACK_FIELDS:
+        if key in feedback:
+            yield (f'startPage.feedback.{key}', f'Completion · Feedback {key}', feedback[key])
     takeaway = expedition['startPage'].get('takeaway') or {}
     for group, label in (('points', 'Point to remember'), ('help', 'Help')):
         for idx, entry in enumerate(takeaway.get(group, [])):
@@ -1981,7 +2062,7 @@ def translation_conflicts(course, target, texts, media, originals, *, reviews=No
 
         def already_saved():
             # Only parse SVG here on a potential retry. A normal edit is cleaned once when applied.
-            return (_translated_drawing_version(desired) if drawing else desired) == current_target
+            return (_translated_drawing_version(desired, academy=True) if drawing else desired) == current_target
 
         if isinstance(baseline, dict) and 'source' in baseline and 'target' in baseline:
             same_source = baseline['source'] == current_source or (group == 'text' and source == target and desired == current_source)
@@ -2090,7 +2171,7 @@ def apply_translation_patch(
     if text_updates:
         # Apply each destination field's existing structural limit. Compare
         # only the submitted translations so legacy drafts remain editable.
-        canonical = normalize_expedition_payload(updated)
+        canonical = normalize_expedition_payload(updated, academy=canonical_source)
         normalized_fields = {key: loc for key, _, loc in _walk_localized_fields(canonical)}
         for key in text_updates:
             value = field_index[key][tgt]
@@ -2125,7 +2206,7 @@ def apply_translation_patch(
             blk = block_index.get(target_id)
             # A drawing per language is for the languages a course is translated into, not for its own language.
             if blk and blk['type'] == 'custom_visual' and tgt != updated.get('defaultLanguage', 'nl'):
-                _translate_drawing(blk['data'], tgt, raw_media)
+                _translate_drawing(blk['data'], tgt, raw_media, academy=canonical_source)
                 continue
             if not blk or blk['type'] not in ('video', 'image', 'audio'):
                 raise ElearningError(f'Unknown media override target: {target_id}', 400)
@@ -2151,10 +2232,10 @@ def apply_translation_patch(
     return updated
 
 
-def _translated_drawing_version(raw: object) -> dict | None:
+def _translated_drawing_version(raw: object, *, academy) -> dict | None:
     if isinstance(raw, dict) and isinstance(raw.get('svgMarkup'), str) and len(raw['svgMarkup'].strip()) > 2 * MAX_SVG_CHARS:
         raise ElearningError(f'A drawing can have at most {MAX_SVG_CHARS} characters.', 400)
-    version = normalize_drawing_version(raw) if raw else {}
+    version = normalize_drawing_version(raw, academy=academy) if raw else {}
     if raw and not version:
         raise ElearningError('This code is not a drawing. Choose another drawing.', 400)
     if any(len(code) > MAX_SVG_CHARS for code in version.values()):
@@ -2162,9 +2243,9 @@ def _translated_drawing_version(raw: object) -> dict | None:
     return version or None
 
 
-def _translate_drawing(data: dict, lang: str, raw: object) -> None:
+def _translate_drawing(data: dict, lang: str, raw: object, *, academy) -> None:
     """Sets or removes a drawing step's own drawing for one language. Without one, the step shows its source drawing."""
-    version = _translated_drawing_version(raw)
+    version = _translated_drawing_version(raw, academy=academy)
     overrides = {key: value for key, value in (data.get('drawingOverrides') or {}).items() if key != lang}
     if version:
         overrides[lang] = version
@@ -2336,6 +2417,7 @@ def response_collection_options(share: dict) -> dict:
 def sanitize_public_expedition(expedition: dict) -> dict:
     """Strip internal metadata, author notes, and hidden modules before serving to learners."""
     clean_modules = []
+    domains = VALID_DOMAINS + tuple(item['id'] for item in expedition_categories(expedition.get('theme')))
     for mod in expedition.get('modules', []):
         if not mod.get('visibleToLearners', True):
             continue
@@ -2356,7 +2438,7 @@ def sanitize_public_expedition(expedition: dict) -> dict:
                 'blocks': blocks,
                 'branching': deepcopy(step.get('branching', [])),
             }
-            if step.get('domain') in VALID_DOMAINS:
+            if step.get('domain') in domains:
                 clean_step['domain'] = step['domain']
             if step.get('slideLayout') in VALID_SLIDE_LAYOUTS:
                 clean_step['slideLayout'] = step['slideLayout']

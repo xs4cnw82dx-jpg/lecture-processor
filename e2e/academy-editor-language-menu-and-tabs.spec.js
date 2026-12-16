@@ -15,7 +15,8 @@ async function openEditor(page, origin, request, size, language = 'nl') {
   await page.setViewportSize(size);
   await page.goto(origin + '/expedities/' + expedition.id + '/bewerken');
   await page.locator('.el-step-row').nth(order.indexOf('stp_1')).click();
-  await page.locator('#el-canvas-card .el-block-properties').first().click();
+  const toggle = page.locator('#el-canvas-card .el-block-properties').first();
+  if (await toggle.getAttribute('aria-pressed') === 'false') await toggle.click();
   await expect(page.locator('#el-inspector-body .el-insp-section-title').first()).toBeVisible();
 }
 

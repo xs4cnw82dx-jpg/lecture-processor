@@ -1408,7 +1408,9 @@
         (step.blocks || []).forEach(function (blk) {
           var agg = statsMap[blk.id];
           if (!agg) return;
-          var name = activityName(blk.type);
+          var statement = blk.type === 'myth_fact' && i18n.statementChoices(blk.data, reportLang, courseLang);
+          var name = statement && blk.data.answerPair ? statement.map(option => option.label).join(' / ') : activityName(blk.type);
+          if (blk.type === 'scale') name += ' (' + Model.scaleRange(blk.data) + ')';
           var position = uiText('report.position', { station: mIdx + 1, step: sIdx + 1 });
           var card = document.createElement('article');
           card.className = 'el-exp-card';
@@ -1487,7 +1489,8 @@
               mNote.textContent = uiText('report.multipleShare', { count: Number(agg.count) || 0 });
               card.appendChild(mNote);
             }
-            var choices = (blk.data.options || []).map(function (option) { return option.id; });
+            var offeredOptions = statement || blk.data.options || [];
+            var choices = offeredOptions.map(function (option) { return option.id; });
             var keys = Array.from(new Set(choices.concat(Object.keys(agg.counts))));
             var rows = document.createElement('div');
             rows.className = 'el-chart-rows';
@@ -1495,9 +1498,9 @@
             keys.forEach(function (k) {
               var cnt = agg.counts[k] || 0;
               var pct = Math.min(100, Math.round((cnt / denom) * 100));
-              var opt = (blk.data.options || []).find(function (o) { return o.id === k; });
-              var isRight = (blk.type === 'myth_fact' && k === (blk.data.correctAnswer || 'myth')) || !!(opt && opt.isCorrect && blk.data.graded !== false);
-              var name = opt ? Model.getLocalized(opt.label, reportLang, courseLang) : (k === 'myth' || k === 'fact' ? Model.ui(reportLang, k) : k);
+              var opt = offeredOptions.find(function (o) { return o.id === k; });
+              var isRight = !!(opt && opt.isCorrect && blk.data.graded !== false);
+              var name = opt ? Model.getLocalized(opt.label, reportLang, courseLang) : k;
               rightKeys[k] = isRight;
               var row = chartRow(name, cnt, pct, isRight);
               if (isRight && window.XpedElearningIcons) {

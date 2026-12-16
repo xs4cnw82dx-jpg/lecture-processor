@@ -117,6 +117,8 @@ def _places(limits):
         for key, limit in fields.items():
             def put(exp, text, btype=btype, key=key):
                 data = {'preset': 'percentage'} if btype == 'custom_visual' else {}
+                if key in ('mythLabel', 'factLabel'):
+                    data['answerPair'] = 'custom'
                 exp['modules'][0]['steps'][0]['blocks'] = [{'id': 'blk_x', 'type': btype, 'data': {**data, key: text}}]
             yield limit, key, put, ['modules', 0, 'steps', 0, 'blocks', 0, 'data', key]
     for key, limit in limits['startPage'].items():
@@ -166,11 +168,11 @@ def test_the_editor_stops_every_text_at_the_length_the_server_keeps():
         fits = model.build_default_expedition()
         put(fits, _text(key, limit))
         if key not in VIDEO:
-            model.validate_authored_expedition(fits)
+            model.validate_authored_expedition(fits, academy=True)
         over = model.build_default_expedition()
         put(over, _text(key, limit + 1))
         with pytest.raises(model.CourseSizeLimit) as refused:
-            model.validate_authored_expedition(over)
+            model.validate_authored_expedition(over, academy=True)
         expected = path + ['nl'] if key not in PLAIN else path
         assert refused.value.field == expected and refused.value.limit == limit, (key, refused.value.field, refused.value.limit)
         checked += 1
@@ -205,3 +207,22 @@ def test_a_large_course_is_measured_once_per_save(monkeypatch):
     assert (len(bounds), len(encoded)) == (1, 1) and 900_000 < size < elearning_repo.DOCUMENT_LIMIT
     # A document that was not stored in this request is measured on its own.
     assert elearning_repo.document_size({'modules': [{'text': 'x' * 900_000}]}) == size and len(bounds) == 2
+
+
+def test_feedback_text_follows_the_course_and_its_translation_without_changing_collection(academy_studio):
+    client, _ = academy_studio
+    exp, url, token = _editing(client)
+    exp['startPage']['feedback'] = {'title': {'nl': 'Uw indruk', 'de': 'Ihr Eindruck'}, 'other': 'Not a question'}
+    saved = _save(client, url, exp, token)
+    assert saved.status_code == 200
+    stored = client.get(url, headers=auth_headers()).json['expedition']
+    form = stored['startPage']['feedback']
+    assert set(form) == {'title'} and form['title']['de'] == 'Ihr Eindruck'
+    assert stored['share']['collectPilotFeedback'] == exp['share']['collectPilotFeedback']
+    csv = client.get(url + '/translations/export.csv?source=nl&target=de', headers=auth_headers())
+    assert csv.status_code == 200 and 'startPage.feedback.title' in csv.text and 'Ihr Eindruck' in csv.text
+    form['thanks'] = {'nl': 'x' * 301}
+    refused = _save(client, url, stored, token)
+    assert refused.status_code == 400
+    assert refused.json['field'] == ['startPage', 'feedback', 'thanks', 'nl']
+    assert 'feedback' not in model.normalize_expedition_payload(exp)['startPage']

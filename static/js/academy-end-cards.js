@@ -213,5 +213,63 @@
     if (this.closest('[data-pane="outline"]')) root.scrollTo({ top: 0, behavior: 'instant' });
   });
 
-  root.XpedEndCards = { render: render, TITLES: TITLES };
+  // The participant form is a sandbox here. Opening it never opts a course into data collection.
+  function renderFeedback(host, { exp, lang, uiText, textField, editable, change }) {
+    const Model = root.XpedElearningModel;
+    const start = exp.startPage;
+    const labels = {
+      title: uiText('feedbackEditor.field.title'), intro: uiText('feedbackEditor.field.intro'),
+      clarity: uiText('feedbackEditor.field.clarity'), engagement: uiText('feedbackEditor.field.engagement'),
+      comment: uiText('feedbackEditor.field.comment'), thanks: uiText('feedbackEditor.field.thanks'),
+    };
+    const page = el('div', 'ec-page ec-feedback');
+    const header = el('div', 'ec-feedback-heading');
+    const intro = el('div', 'ec-intro');
+    const enabled = exp.share?.collectPilotFeedback && exp.share.collectResponses;
+    intro.append(el('h2', 'xped-step-title', uiText('feedbackEditor.title')), el('p', 'xped-caption', enabled ? uiText('feedbackEditor.enabled') : uiText('feedbackEditor.disabled')));
+    const toggle = el('button', 'el-btn el-btn-sm', uiText('feedbackEditor.preview'));
+    toggle.type = 'button';
+    header.append(intro, toggle);
+    const fields = el('div', 'ec-feedback-fields');
+    const preview = el('div', 'ec-feedback-preview');
+    preview.hidden = true;
+
+    function group(title, keys) {
+      const area = el('section', 'ec-course');
+      area.append(el('h3', '', title));
+      keys.forEach(key => {
+        const value = start.feedback?.[key]?.[lang] || '';
+        const field = textField(labels[key], value, next => change(() => {
+          if (!start.feedback) start.feedback = {};
+          start.feedback[key] = Model.setLocalized(start.feedback[key], lang, next);
+        }), key === 'intro', 'startPage.feedback.' + key, 300);
+        const input = field.querySelector('input, textarea');
+        input.readOnly = !editable;
+        const word = 'takeHome.feedback' + key[0].toUpperCase() + key.slice(1);
+        input.placeholder = root.Xped.i18n.tIn(lang, word);
+        area.append(field);
+      });
+      fields.append(area);
+    }
+    group(uiText('feedbackEditor.opening'), ['title', 'intro']);
+    group(uiText('feedbackEditor.questions'), ['clarity', 'engagement', 'comment']);
+    group(uiText('feedbackEditor.after'), ['thanks']);
+    fields.prepend(el('p', 'xped-caption', uiText('feedbackEditor.default')));
+    toggle.addEventListener('click', () => {
+      const show = preview.hidden;
+      fields.hidden = show;
+      preview.hidden = !show;
+      toggle.textContent = show ? uiText('feedbackEditor.edit') : uiText('feedbackEditor.preview');
+      if (show) {
+        const form = root.XpedParticipantFeedback.form({
+          startPage: start, lang, loc: value => Model.getLocalized(value, lang, exp.defaultLanguage),
+        });
+        preview.replaceChildren(el('p', 'xped-caption', uiText('feedbackEditor.demo')), form);
+      }
+    });
+    page.append(header, fields, preview);
+    host.replaceChildren(page);
+  }
+
+  root.XpedEndCards = { render, renderFeedback, TITLES };
 })(window);

@@ -183,6 +183,8 @@
   var PROMPTS = {
     nl: {
       intro: 'Maak een SVG-tekening voor een presentatie over pijneducatie (xPED).',
+      animation: 'Voeg één rustige beweging toe met animate of animateTransform. Gebruik alleen attributeName (opacity, transform, cx, cy, x, y of r), type, from, to, dur (bijvoorbeeld 2s) en repeatCount="1". Zorg dat zonder beweging het volledige eindbeeld zichtbaar is.',
+      still: 'Maak een stilstaande tekening zonder animatie.',
       subject: 'Wat de tekening laat zien: ',
       wide: 'Formaat: liggend, viewBox="0 0 1120 500". Letters minstens 20 groot.',
       upright: 'Formaat: staand voor een telefoon, viewBox="0 0 720 900". Letters minstens 40 groot.',
@@ -191,6 +193,7 @@
         'Schrijf kleuren als fill="..." en stroke="...", nooit met style of class.',
         'Gebruik alleen svg, g, path, circle, ellipse, rect, line, polyline, polygon, text, tspan, defs, linearGradient, radialGradient, stop, clipPath, mask, title, desc, animate en animateTransform.',
         'Geen script, style, class, image, use, filter, foreignObject, koppelingen of afbeeldingen van buiten.',
+        'Zet woorden als bewerkbare tekst in <text> en <tspan>. Houd ruimte vrij rond de woorden en langs de randen.',
         'Lettertype: font-family="General Sans, Arial, sans-serif". Hoogstens 12 woorden in de tekening, in het Nederlands.',
         'Zachte vormen, ronde hoeken en lichte schaduw met doorzichtige vormen. Vriendelijke figuren, niets engs.',
         'Zet een korte <title> en een <desc> van één zin bovenaan in de tekening.',
@@ -200,6 +203,8 @@
     },
     de: {
       intro: 'Erstelle eine SVG-Zeichnung für eine Präsentation zur Schmerzedukation (xPED).',
+      animation: 'Füge eine ruhige Bewegung mit animate oder animateTransform ein. Verwende nur attributeName (opacity, transform, cx, cy, x, y oder r), type, from, to, dur (z. B. 2s) und repeatCount="1". Auch ohne Bewegung muss das vollständige Endbild sichtbar sein.',
+      still: 'Erstelle eine statische Zeichnung ohne Animation.',
       subject: 'Was die Zeichnung zeigt: ',
       wide: 'Format: quer, viewBox="0 0 1120 500". Schrift mindestens 20 groß.',
       upright: 'Format: hochkant für ein Smartphone, viewBox="0 0 720 900". Schrift mindestens 40 groß.',
@@ -208,6 +213,7 @@
         'Schreibe Farben als fill="..." und stroke="...", nie mit style oder class.',
         'Verwende nur svg, g, path, circle, ellipse, rect, line, polyline, polygon, text, tspan, defs, linearGradient, radialGradient, stop, clipPath, mask, title, desc, animate und animateTransform.',
         'Kein script, style, class, image, use, filter, foreignObject, keine Links und keine Bilder von außen.',
+        'Setze Wörter als bearbeitbaren Text in <text> und <tspan>. Lasse Platz um die Wörter und an den Rändern.',
         'Schrift: font-family="General Sans, Arial, sans-serif". Höchstens 12 Wörter in der Zeichnung, auf Deutsch.',
         'Weiche Formen, runde Ecken und leichte Schatten mit durchsichtigen Formen. Freundliche Figuren, nichts Beängstigendes.',
         'Setze oben in die Zeichnung einen kurzen <title> und eine <desc> mit einem Satz.',
@@ -221,7 +227,8 @@
   function prompt(options) {
     var words = PROMPTS[options && options.lang === 'de' ? 'de' : 'nl'];
     var subject = String((options && options.subject) || '').trim();
-    return [words.intro, subject ? words.subject + subject : '', options && options.upright ? words.upright : words.wide]
+    return [words.intro, subject ? words.subject + subject : '', options && options.upright ? words.upright : words.wide,
+      options && options.animation ? words.animation : words.still]
       .concat(words.rules.map(function (rule) { return '- ' + rule; }), words.answer)
       .filter(Boolean).join('\n');
   }

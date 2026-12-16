@@ -288,3 +288,41 @@ def test_a_scale_keeps_the_colours_the_author_chose_and_a_drawing_knows_where_it
     assert blocks[1]['data']['libraryId'] == 'tek_zon'
     # A scale without chosen colours stays exactly as before.
     assert 'colors' not in blocks[2]['data']
+
+
+def test_text_offsets_are_limited_to_numeric_positions_on_academy_text(library):
+    client, _ = library
+    code = ('<svg viewBox="0 0 300 200"><text x="10" y="12" dx="-1.5">Een'
+            '<tspan dy="1.25em" font-weight="700">woord</tspan><tspan dx="other">!</tspan>'
+            '</text><rect dy="10" width="100" height="100"/></svg>')
+    # Outside the Academy, the original filter stays in effect.
+    original = model.sanitize_svg_markup(code)
+    assert ' dx=' not in original and ' dy=' not in original
+    result = client.post(API, json={'title': 'Regels', 'svgMarkup': code}, headers=headers())
+    assert result.status_code == 201
+    saved = result.json['drawing']['svgMarkup']
+    assert ' dx="-1.5"' in saved and ' dy="1.25em"' in saved and 'font-weight="700"' in saved
+    assert ' dx="other"' not in saved and ' dy="10"' not in saved
+    assert result.json['removed'] == ['dx', 'dy']
+    assert model.sanitize_svg_markup(code) == original
+
+
+def test_academy_positions_survive_slide_and_translation_saves_without_changing_shared_defaults():
+    code = WIDE.replace('Zon</text>', 'Zon<tspan x="560" dy="32">aan zee</tspan></text>')
+    raw = {'id': 'b1', 'type': 'custom_visual', 'data': {'preset': 'custom-svg', 'svgMarkup': code}}
+    pictures = {'id': 'b2', 'type': 'image_cards', 'data': {'options': [{'id': 'opt', 'svgMarkup': code}]}}
+    course = {'title': 'Zon', 'defaultLanguage': 'nl', 'enabledLanguages': ['nl', 'de'], 'modules': [{
+        'id': 'mod_a', 'title': {'nl': 'Station'}, 'steps': [
+            {'id': 's1', 'title': {'nl': 'Stap'}, 'blocks': [raw, pictures]},
+        ]}]}
+    for academy in (False, True):
+        stored = model.validate_authored_expedition(course, academy=academy)
+        translated = model.apply_translation_patch(stored, 'de', {}, {
+            'b1': {'svgMarkup': code, 'svgMarkupMobile': code},
+        }, canonical_source=academy)
+        saved = model.validate_authored_expedition(translated, academy=academy)
+        visual, cards = saved['modules'][0]['steps'][0]['blocks']
+        german = visual['data']['drawingOverrides']['de']
+        for markup in (visual['data']['svgMarkup'], cards['data']['options'][0]['svgMarkup'],
+                       german['svgMarkup'], german['svgMarkupMobile']):
+            assert ('dy="32"' in markup) == academy

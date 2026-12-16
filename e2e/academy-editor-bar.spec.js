@@ -11,7 +11,7 @@ async function makeCourse(request, origin, extra = {}) {
     title: NAME, defaultLanguage: 'nl', enabledLanguages: ['nl', 'de'], deliveryMode: 'hybrid',
     modules: [
       { id: 'mod_a', title: text('Hard werk, slim alarm'), steps: [
-        { id: 'stp_a', title: text('Het verhaal van Mark op vrijdagmiddag na een lange week'), blocks: [block('richtext')] },
+        { id: 'stp_a', title: text('Het verhaal van Mark op vrijdagmiddag na een lange week'), authorNotes: 'Nabespreken', blocks: [block('richtext')] },
         { id: 'stp_b', title: text('Pijn is een alarm, geen schademeter'), blocks: [block('mcq')] },
         { id: 'stp_c', title: text('Scans, slijtage en de autoband-misvatting'), blocks: [block('hotspot')] },
       ] },
@@ -279,12 +279,12 @@ test('step names use the whole row: the move buttons come up over the end of the
   await expect(moves).toHaveCSS('opacity', '0');
   await page.locator('.el-step-row[data-step-id="stp_a"]').hover();
   await expect(moves).toHaveCSS('opacity', '1');
-  // They stop before the icons at the end of the row, such as the status.
+  // They stop before the note at the end of the row.
   const ends = await page.locator('.el-step-line[data-line-step-id="stp_a"]').evaluate(line => ({
     moves: line.querySelector(':scope > .el-rail-move').getBoundingClientRect().right,
-    status: line.querySelector('.el-status-dot').getBoundingClientRect().left,
+    note: line.querySelector('.el-note-icon').getBoundingClientRect().left,
   }));
-  expect(ends.moves).toBeLessThanOrEqual(ends.status);
+  expect(ends.moves).toBeLessThanOrEqual(ends.note);
   // On the chosen step they come up when the keyboard reaches them, not while it is on the name.
   const chosen = page.locator('.el-step-line[data-line-step-id="stp_b"] > .el-rail-move');
   await page.mouse.move(700, 500);

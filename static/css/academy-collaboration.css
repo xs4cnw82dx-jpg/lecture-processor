@@ -968,8 +968,8 @@
 .xc-kind { display: grid; gap: 6px; margin-block-start: 14px; max-width: 260px; }
 .xc-kind label { color: var(--theme-muted-strong); font-size: 14px; }
 
-/* Version history: the kept days in a list, what changed on the chosen day beside it. */
-#xc-versies .xc-section-title p { max-width: 78ch; }
+/* Version history: group days by calendar week, with the selected day’s hours above the comparison. */
+#xc-versies .xc-section-title p { max-width: 80ch; }
 .xc-history { min-width: 0; }
 .xc-history-layout {
   display: grid;
@@ -982,7 +982,7 @@
   top: 16px;
   display: grid;
   gap: 2px;
-  max-height: calc(100dvh - 32px);
+  max-height: min(36rem, calc(100dvh - 32px));
   overflow-y: auto;
   padding: 6px;
   background: var(--xc-surface);
@@ -1006,15 +1006,23 @@
 }
 .xc-history-day:hover { background: var(--xc-soft); }
 .xc-history-day[aria-selected="true"] { background: var(--ac-selected); color: var(--ac-selected-ink); box-shadow: inset 3px 0 var(--xc-teal); }
-/* The current state is not a kept version yet; a line sets it apart from the kept days. */
-.xc-history-day[data-current] { margin-bottom: 7px; }
-.xc-history-day[data-current]::after {
+.xc-history-week {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 12px 4px 14px;
+  color: var(--xc-muted);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.xc-history-week::after {
   content: '';
-  display: block;
+  flex: 1;
   height: 1px;
-  margin: 9px -12px -17px -14px;
   background: var(--xc-line);
 }
+.xc-history-days .xc-history-older { margin: 10px 6px 6px; }
 .xc-history-date { font-size: 14px; font-weight: 600; line-height: 1.35; }
 .xc-history-meta { font-size: 13px; line-height: 1.35; color: var(--xc-muted); font-variant-numeric: tabular-nums; }
 .xc-history-day[aria-selected="true"] .xc-history-meta { color: var(--ac-selected-ink); }
@@ -1029,15 +1037,39 @@
 .xc-history-detail > .ac-notice { margin-top: 16px; }
 .xc-history-detail > .ac-empty { margin-top: 16px; }
 .xc-history-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px 20px;
+  display: grid;
+  gap: 14px;
   padding-bottom: 16px;
   border-bottom: 1px solid var(--xc-line);
 }
-.xc-history-head .btn { flex: none; margin: 0; }
+.xc-history-hours, .xc-history-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.xc-history-hour {
+  background: var(--xc-soft);
+  color: var(--xc-ink);
+  padding: 7px 12px;
+  border-radius: var(--ac-radius-control);
+  border: 1px solid transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.xc-history-hour:hover { border-color: var(--xc-teal); }
+.xc-history-hour[aria-pressed=true] {
+  border-color: var(--xc-teal);
+  background: var(--ac-selected);
+  color: var(--ac-selected-ink);
+  font-weight: 600;
+}
+.xc-history-head .btn { margin: 0; }
+.xc-history-head .btn.xc-history-delete {
+  box-shadow: none;
+  color: var(--xc-danger);
+  background: transparent;
+  border-color: transparent;
+}
+.xc-history-head .btn.xc-history-delete:hover { background: var(--theme-danger-soft); }
 .xc-history-titles { min-width: 0; }
 .xc-main .xc-history-head h3 { margin: 0; color: var(--xc-ink); font: 600 var(--ac-type-section)/1.3 var(--xped-font-body, sans-serif); }
 .xc-main .xc-history-when { margin-top: 4px; font-size: 14px; font-variant-numeric: tabular-nums; }
@@ -1107,7 +1139,7 @@
 }
 @media (max-width: 900px) {
   .xc-history-layout { grid-template-columns: 1fr; }
-  .xc-history-days { position: static; max-height: 17rem; }
+  .xc-history-days { position: static; max-height: 16rem; }
 }
 @media (max-width: 560px) {
   .xc-history-detail { padding: 16px 14px; }
@@ -1117,4 +1149,8 @@
   .xc-change-icon { width: 24px; height: 24px; }
   .xc-change-icon svg { width: 13px; height: 13px; }
   .xc-diff-side { grid-template-columns: 1fr; gap: 2px; padding: 8px 10px; }
+}
+
+@media (pointer: coarse), (max-width: 560px) {
+  .xc-history-hour, .xc-history-head .btn, .xc-history-days .xc-history-older { min-height: 44px; }
 }

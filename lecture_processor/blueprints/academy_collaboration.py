@@ -42,7 +42,71 @@ def starter_template(starter_key):
     if not starter_path.is_file():
         raise model.ElearningError('Starter template not found.', 404)
     raw = json.loads(starter_path.read_text(encoding='utf-8'))
-    return jsonify(expedition=model.normalize_expedition_payload(raw, step_estimates=True))
+    return jsonify(expedition=model.normalize_expedition_payload(raw, academy=True))
+
+
+def _scale_template(data):
+    """Only copy endpoint texts and the range, never a question, its answers or its course ID."""
+    name = data.get('name')
+    if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
+        raise model.ElearningError('Enter a name of 1 to 80 characters.', 400)
+    if (type(data.get('max')) is not int or data['max'] not in (3, 5, 10)
+            or type(data.get('min')) is not int or data['min'] != 0):
+        raise model.ElearningError('Choose a valid range.', 400)
+    preset = {'name': model.safe_text(name.strip(), 80), 'min': 0, 'max': data['max']}
+    for key in ('minLabel', 'maxLabel'):
+        values = data.get(key)
+        if not isinstance(values, dict):
+            raise model.ElearningError('Enter the endpoint labels.', 400)
+        preset[key] = {}
+        for language in ('nl', 'de'):
+            value = values.get(language, '')
+            if not isinstance(value, str) or len(value) > 200:
+                raise model.ElearningError('Use at most 200 characters for a label.', 400)
+            preset[key][language] = model.safe_text(value.strip(), 200)
+    return preset
+
+
+@collaboration.route('/courses/<expedition_id>/scale-presets', methods=('GET', 'POST'))
+@collaboration.route('/courses/<expedition_id>/scale-presets/<preset_id>', methods=('PUT', 'DELETE'))
+def scale_presets(expedition_id, preset_id=None):
+    runtime = get_runtime()
+    user = studio.identity(runtime, required=True)
+    # An editor may work on courses owned by different people. Presets always belong to the editor.
+    path = f"academy_users/{user['uid']}/meta/scale-presets"
+    reading = request.method in ('GET', 'HEAD')
+    body = {} if reading else studio.payload()
+    preset = _scale_template(body) if request.method in ('POST', 'PUT') else None
+    new_id = model.new_id('scale') if request.method == 'POST' else None
+
+    def apply(unit):
+        studio.access(runtime, expedition_id, required='edit', unit=unit, course_fields=())
+        items = list((unit.get(path) or {}).get('presets') or [])
+        if reading:
+            return items
+        if preset_id:
+            item = next((p for p in items if p['id'] == preset_id), None)
+            if not item:
+                raise model.ElearningError('This preset is no longer available.', 404)
+            if type(body.get('revision')) is not int or item['revision'] != body['revision']:
+                raise model.ElearningError('This preset has changed.', 409)
+            if request.method == 'DELETE':
+                items.remove(item)
+            else:
+                item.update(preset, revision=item['revision'] + 1)
+        else:
+            if len(items) >= 100:
+                raise model.ElearningError('You can save up to 100 presets.', 422)
+            items.append(dict(preset, id=new_id, revision=1))
+        if len({item['name'].casefold() for item in items}) != len(items):
+            raise model.ElearningError('This name is in use.', 400)
+        unit.put(path, {'presets': items})
+        return items
+
+    items = studio._store(runtime).atomic(apply)
+    response = jsonify(presets=sorted(items, key=lambda p: p['name'].casefold()))
+    response.cache_control.no_store = True
+    return response, 201 if new_id else 200
 
 
 @collaboration.get('/courses/<expedition_id>/workspace')
@@ -142,7 +206,7 @@ def _quick_edit(expedition_id, build_changes, *, cover_asset=None, extra_fields=
         ts = studio.now()
         if (course.get('lease') or {}).get('expires_at', 0) > ts:
             raise model.ElearningError('Another collaborator is currently editing.', 409)
-        # The first edit of a new day keeps the whole course as the day before left it; read it before any write.
+        # Keep the previous edited hour’s last autosave. Read the course before any write.
         before = unit.get(studio._exp_path(expedition_id)) if academy_versions.version_due(course, ts) else course
         if cover_asset:
             elearning_storage.attach_media(unit, expedition_id, [cover_asset], required_kind='image')

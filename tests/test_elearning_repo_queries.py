@@ -143,3 +143,17 @@ def test_results_fallback_keeps_the_course_filter_and_never_silently_truncates(f
                 list(rows)
         assert transport.filters() == [('expedition_id', 'IN', ['a', 'b'])]
         assert transport.queries[-1].limit == limit + 1
+
+
+def test_version_read_uses_the_course_name_range_and_a_bounded_projection(firestore):
+    transport, store = firestore
+    transport.answer('elearning_versions', {'exp_1_2026-03-07': {'day': '2026-03-07'}})
+    rows = store.version_page('exp_1', before='2026-03-08T00510000', limit=12, fields=['day', 'savedAt'])
+    assert rows == [{'day': '2026-03-07', '_id': 'exp_1_2026-03-07'}]
+    [query] = transport.queries
+    assert transport.selected() == ['day', 'savedAt'] and query.limit == 12
+    assert not transport.filters()
+    assert query.order_by[0].field.field_path == '__name__' and query.order_by[0].direction.name == 'DESCENDING'
+    assert query.start_at.values[0].reference_value.endswith('/elearning_versions/exp_1_2026-03-08T00510000')
+    assert query.end_at.values[0].reference_value.endswith('/elearning_versions/exp_1_')
+    assert not query.start_at.before and query.end_at.before
