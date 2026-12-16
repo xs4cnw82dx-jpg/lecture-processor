@@ -117,6 +117,8 @@ def _places(limits):
         for key, limit in fields.items():
             def put(exp, text, btype=btype, key=key):
                 data = {'preset': 'percentage'} if btype == 'custom_visual' else {}
+                if key in ('mythLabel', 'factLabel'):
+                    data['answerPair'] = 'custom'
                 exp['modules'][0]['steps'][0]['blocks'] = [{'id': 'blk_x', 'type': btype, 'data': {**data, key: text}}]
             yield limit, key, put, ['modules', 0, 'steps', 0, 'blocks', 0, 'data', key]
     for key, limit in limits['startPage'].items():
@@ -166,11 +168,11 @@ def test_the_editor_stops_every_text_at_the_length_the_server_keeps():
         fits = model.build_default_expedition()
         put(fits, _text(key, limit))
         if key not in VIDEO:
-            model.validate_authored_expedition(fits)
+            model.validate_authored_expedition(fits, academy=True)
         over = model.build_default_expedition()
         put(over, _text(key, limit + 1))
         with pytest.raises(model.CourseSizeLimit) as refused:
-            model.validate_authored_expedition(over)
+            model.validate_authored_expedition(over, academy=True)
         expected = path + ['nl'] if key not in PLAIN else path
         assert refused.value.field == expected and refused.value.limit == limit, (key, refused.value.field, refused.value.limit)
         checked += 1

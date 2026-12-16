@@ -217,13 +217,17 @@
   function renderFeedback(host, { exp, lang, uiText, textField, editable, change }) {
     const Model = root.XpedElearningModel;
     const start = exp.startPage;
-    const t = key => uiText('feedbackEditor.' + key);
+    const labels = {
+      title: uiText('feedbackEditor.field.title'), intro: uiText('feedbackEditor.field.intro'),
+      clarity: uiText('feedbackEditor.field.clarity'), engagement: uiText('feedbackEditor.field.engagement'),
+      comment: uiText('feedbackEditor.field.comment'), thanks: uiText('feedbackEditor.field.thanks'),
+    };
     const page = el('div', 'ec-page ec-feedback');
     const header = el('div', 'ec-feedback-heading');
     const intro = el('div', 'ec-intro');
     const enabled = exp.share?.collectPilotFeedback && exp.share.collectResponses;
-    intro.append(el('h2', 'xped-step-title', t('title')), el('p', 'xped-caption', t(enabled ? 'enabled' : 'disabled')));
-    const toggle = el('button', 'el-btn el-btn-sm', t('preview'));
+    intro.append(el('h2', 'xped-step-title', uiText('feedbackEditor.title')), el('p', 'xped-caption', enabled ? uiText('feedbackEditor.enabled') : uiText('feedbackEditor.disabled')));
+    const toggle = el('button', 'el-btn el-btn-sm', uiText('feedbackEditor.preview'));
     toggle.type = 'button';
     header.append(intro, toggle);
     const fields = el('div', 'ec-feedback-fields');
@@ -232,10 +236,10 @@
 
     function group(title, keys) {
       const area = el('section', 'ec-course');
-      area.append(el('h3', '', t(title)));
+      area.append(el('h3', '', title));
       keys.forEach(key => {
         const value = start.feedback?.[key]?.[lang] || '';
-        const field = textField(t('field.' + key), value, next => change(() => {
+        const field = textField(labels[key], value, next => change(() => {
           if (!start.feedback) start.feedback = {};
           start.feedback[key] = Model.setLocalized(start.feedback[key], lang, next);
         }), key === 'intro', 'startPage.feedback.' + key, 300);
@@ -247,20 +251,20 @@
       });
       fields.append(area);
     }
-    group('opening', ['title', 'intro']);
-    group('questions', ['clarity', 'engagement', 'comment']);
-    group('after', ['thanks']);
-    fields.prepend(el('p', 'xped-caption', t('default')));
+    group(uiText('feedbackEditor.opening'), ['title', 'intro']);
+    group(uiText('feedbackEditor.questions'), ['clarity', 'engagement', 'comment']);
+    group(uiText('feedbackEditor.after'), ['thanks']);
+    fields.prepend(el('p', 'xped-caption', uiText('feedbackEditor.default')));
     toggle.addEventListener('click', () => {
       const show = preview.hidden;
       fields.hidden = show;
       preview.hidden = !show;
-      toggle.textContent = t(show ? 'edit' : 'preview');
+      toggle.textContent = show ? uiText('feedbackEditor.edit') : uiText('feedbackEditor.preview');
       if (show) {
         const form = root.XpedParticipantFeedback.form({
           startPage: start, lang, loc: value => Model.getLocalized(value, lang, exp.defaultLanguage),
         });
-        preview.replaceChildren(el('p', 'xped-caption', t('demo')), form);
+        preview.replaceChildren(el('p', 'xped-caption', uiText('feedbackEditor.demo')), form);
       }
     });
     page.append(header, fields, preview);

@@ -431,6 +431,78 @@
       "alt": "Grafik mit zwei Linien: eine unruhige rote Sägezahnlinie für Durchbeißen und Zusammenbrechen und eine gleichmäßig steigende blaue Linie für zeitkontingentes Aufbauen.",
       "wide": "de/eerder/doorbijten-of-doseren.svg",
       "phone": ""
+    },
+    {
+      "key": "alarmdrempel",
+      "title": "Een gevoelig alarm",
+      "folder": "alarm",
+      "alt": "Bij dezelfde prikkel kan een gevoeliger alarmsysteem eerder en sterker reageren. Eén bewaker tegenover een heel team.",
+      "wide": "alarmdrempel.svg",
+      "phone": "alarmdrempel-telefoon.svg"
+    },
+    {
+      "key": "alarmdrempel-de",
+      "language": "de",
+      "original": "alarmdrempel",
+      "title": "Ein empfindlicher Alarm",
+      "folder": "alarm-de",
+      "alt": "Bei demselben Reiz kann ein empfindlicheres Alarmsystem früher und stärker reagieren. Ein Wachmann und ein ganzes Team.",
+      "wide": "de/alarm/alarmdrempel.svg",
+      "phone": "de/alarm/alarmdrempel-telefoon.svg"
+    },
+    {
+      "key": "alarmlicht",
+      "title": "Rood zwaailicht",
+      "folder": "alarm",
+      "alt": "Een rood zwaailicht met lichtstralen.",
+      "wide": "alarmlicht.svg",
+      "phone": ""
+    },
+    {
+      "key": "alarmlicht-de",
+      "language": "de",
+      "original": "alarmlicht",
+      "title": "Rotes Warnlicht",
+      "folder": "alarm-de",
+      "alt": "Eine rote Warnleuchte mit Lichtstrahlen.",
+      "wide": "de/alarm/alarmlicht.svg",
+      "phone": ""
+    },
+    {
+      "key": "alarmsignaal",
+      "title": "Rinkelende alarmbel",
+      "folder": "alarm",
+      "alt": "Een witte bel met geluidsgolven op een rood bord.",
+      "wide": "alarmsignaal.svg",
+      "phone": ""
+    },
+    {
+      "key": "alarmsignaal-de",
+      "language": "de",
+      "original": "alarmsignaal",
+      "title": "Klingelnde Alarmglocke",
+      "folder": "alarm-de",
+      "alt": "Eine weiße Glocke mit Schallwellen auf einem roten Schild.",
+      "wide": "de/alarm/alarmsignaal.svg",
+      "phone": ""
+    },
+    {
+      "key": "neuromatrix",
+      "title": "De neuromatrix",
+      "folder": "plaatje",
+      "alt": "Het brein combineert gedachten, gevoelens en lichaamssignalen. Mogelijke reacties zijn pijn, beweging, stress en gevoelens.",
+      "wide": "neuromatrix.svg",
+      "phone": "neuromatrix-telefoon.svg"
+    },
+    {
+      "key": "neuromatrix-de",
+      "language": "de",
+      "original": "neuromatrix",
+      "title": "Die Neuromatrix",
+      "folder": "plaatje-de",
+      "alt": "Das Gehirn verbindet Gedanken, Gefühle und Körpersignale. Mögliche Reaktionen sind Schmerz, Bewegung, Stress und Gefühle.",
+      "wide": "de/plaatje/neuromatrix.svg",
+      "phone": "de/plaatje/neuromatrix-telefoon.svg"
     }
   ]
 }

@@ -316,11 +316,11 @@ def test_academy_positions_survive_slide_and_translation_saves_without_changing_
             {'id': 's1', 'title': {'nl': 'Stap'}, 'blocks': [raw, pictures]},
         ]}]}
     for academy in (False, True):
-        stored = model.validate_authored_expedition(course, step_estimates=academy)
+        stored = model.validate_authored_expedition(course, academy=academy)
         translated = model.apply_translation_patch(stored, 'de', {}, {
             'b1': {'svgMarkup': code, 'svgMarkupMobile': code},
         }, canonical_source=academy)
-        saved = model.validate_authored_expedition(translated, step_estimates=academy)
+        saved = model.validate_authored_expedition(translated, academy=academy)
         visual, cards = saved['modules'][0]['steps'][0]['blocks']
         german = visual['data']['drawingOverrides']['de']
         for markup in (visual['data']['svgMarkup'], cards['data']['options'][0]['svgMarkup'],

@@ -4850,7 +4850,7 @@
       }, !canChange() || state.role !== 'owner' || !share.collectResponses);
       var help = document.createElement('p');
       help.className = 'xped-caption';
-      help.textContent = uiText(!share.collectResponses ? 'feedbackEditor.collection' : 'feedbackEditor.privacy');
+      help.textContent = !share.collectResponses ? uiText('feedbackEditor.collection') : uiText('feedbackEditor.privacy');
       inspectorBodyEl.append(toggle, help);
       return;
     }
@@ -8340,7 +8340,7 @@
     return location.split(' · ').map(function (part) {
       var number = part.match(/^(.*?) (#[0-9]+|[0-9]+)$/);
       if (number) return (known[number[1]] || i18n.t(number[1])) + ' ' + number[2];
-      if (academyUi && part.startsWith('Feedback ')) return uiText('feedbackEditor.field.' + part.slice(9));
+      if (academyUi && part.startsWith('Feedback ')) return i18n.t('feedbackEditor.field.' + part.slice(9));
       return known[part] || i18n.t(part);
     }).join(' · ');
   }
