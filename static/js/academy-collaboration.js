@@ -851,6 +851,11 @@
         profile_form: uiText('workspace.history.block.profile_form'), data_table: uiText('workspace.history.block.data_table'),
         custom_visual: uiText('workspace.history.block.custom_visual'),
       },
+      feedbackFields: {
+        title: uiText('feedbackEditor.field.title'), intro: uiText('feedbackEditor.field.intro'),
+        clarity: uiText('feedbackEditor.field.clarity'), engagement: uiText('feedbackEditor.field.engagement'),
+        comment: uiText('feedbackEditor.field.comment'), thanks: uiText('feedbackEditor.field.thanks'),
+      },
       fields: {
         title: uiText('workspace.history.field.title'), heading: uiText('workspace.history.field.heading'),
         headline: uiText('workspace.history.field.heading'), body: uiText('workspace.history.field.body'),
@@ -914,7 +919,7 @@
     if (row.list) parts.push((all.items[row.list] || all.item) + (row.item ? ' ' + number(row.item) : ''));
     if (row.type === 'media') parts.push(mediaName(row));
     else if (row.group === 'titles') parts.push(all.cardTitle);
-    else if (row.group === 'feedback') parts.push(uiText('feedbackEditor.field.' + row.field));
+    else if (row.group === 'feedback') parts.push(all.feedbackFields[row.field] || all.text);
     else if (row.field && !(row.list && ['label', 'text'].includes(row.field))) parts.push(all.fields[row.field] || all.text);
     return parts.join(' · ') || all.text;
   }
