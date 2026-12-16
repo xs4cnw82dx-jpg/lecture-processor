@@ -10734,7 +10734,6 @@
     if (item.preset === '__pilot_feedback') {
       await Icons.closeDialogAnimated(blockPickerDialog);
       await updateBuilderShareFlags({ collectResponses: true, collectPilotFeedback: true }, uiText('End-of-course feedback enabled.'));
-      if (academyUi) openFeedback();
       return;
     }
     if (item.preset === '__step_comments') {

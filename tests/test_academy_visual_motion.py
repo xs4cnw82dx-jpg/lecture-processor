@@ -40,7 +40,7 @@ def test_motion_is_optional_bounded_and_only_for_academy_visuals():
         {'type': 'richtext', 'data': {'motion': motion}},
         {'type': 'stat_highlight', 'data': {}},
     ]}
-    blocks = model.normalize_step(step, step_estimates=True)['blocks']
+    blocks = model.normalize_step(step, academy=True)['blocks']
     assert blocks[0]['data']['motion'] == {'duration': 60, 'delay': 0}
     assert all('motion' not in block['data'] for block in blocks[1:])
     assert 'motion' not in model.normalize_step(step)['blocks'][0]['data']

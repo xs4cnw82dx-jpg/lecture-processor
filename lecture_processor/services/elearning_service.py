@@ -728,7 +728,7 @@ def _keep_drawings(db, course, before):
 
 
 def _keep_version(unit, expedition_id, before, after):
-    """Academy only: the first content save of a new edit day keeps the course as the previous day left it."""
+    """Academy only: keep the last autosave of each edited hour before the next change."""
     if current_app.config.get('XPED_ACADEMY'):
         from lecture_processor.services import academy_versions
         academy_versions.keep(unit, expedition_id, before, after)

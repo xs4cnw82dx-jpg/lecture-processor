@@ -206,7 +206,7 @@ def _quick_edit(expedition_id, build_changes, *, cover_asset=None, extra_fields=
         ts = studio.now()
         if (course.get('lease') or {}).get('expires_at', 0) > ts:
             raise model.ElearningError('Another collaborator is currently editing.', 409)
-        # The first edit of a new day keeps the whole course as the day before left it; read it before any write.
+        # Keep the previous edited hour’s last autosave. Read the course before any write.
         before = unit.get(studio._exp_path(expedition_id)) if academy_versions.version_due(course, ts) else course
         if cover_asset:
             elearning_storage.attach_media(unit, expedition_id, [cover_asset], required_kind='image')

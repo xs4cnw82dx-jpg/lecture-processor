@@ -143,7 +143,13 @@ test('each balance keeps both of its sides in its own picture and print section'
   }
   await page.emulateMedia({ media: 'print' });
   const titles = page.locator('.xs-print-side[data-side="load"] h3');
-  expect(await titles.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).color))).toEqual(['rgb(101, 67, 33)', 'rgb(18, 52, 86)']);
+  // The participant's two heading colours are now the backgrounds behind the centred white text.
+  const styles = await titles.evaluateAll(nodes => nodes.map(node => {
+    const { color, backgroundColor, textAlign } = getComputedStyle(node);
+    return { color, backgroundColor, textAlign };
+  }));
+  expect(styles).toEqual(['rgb(101, 67, 33)', 'rgb(18, 52, 86)'].map(backgroundColor =>
+    ({ color: 'rgb(255, 255, 255)', backgroundColor, textAlign: 'center' })));
 });
 
 test('a slow illustration cannot hold up an answer card or enable a premature download', async ({ academyPage: page, academyOrigin, request }) => {

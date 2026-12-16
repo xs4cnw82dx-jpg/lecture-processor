@@ -88,7 +88,7 @@
 .academy-folder-bar select { width: min(100%, 16rem); min-width: 0; }
 /* Course folders and drawing folders share the same two-tone tab and front panel. */
 .ac-folder-mark { width: 21px; height: auto; flex: none; color: var(--theme-muted); stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; fill: currentColor; fill-opacity: .19; }
-.ac-folder-mark[data-tint="pine"] { color: var(--ac-pine); }
+.ac-folder-mark[data-tint="pine"] { color: var(--theme-success-ink); }
 .ac-folder-mark[data-tint="sea"] { color: var(--theme-accent-ink); }
 .ac-folder-mark[data-tint="sun"] { color: var(--theme-warning-ink); }
 .ac-folder-mark[data-tint="coral"] { color: var(--theme-danger-ink); }

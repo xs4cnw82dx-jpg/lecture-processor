@@ -207,3 +207,22 @@ def test_a_large_course_is_measured_once_per_save(monkeypatch):
     assert (len(bounds), len(encoded)) == (1, 1) and 900_000 < size < elearning_repo.DOCUMENT_LIMIT
     # A document that was not stored in this request is measured on its own.
     assert elearning_repo.document_size({'modules': [{'text': 'x' * 900_000}]}) == size and len(bounds) == 2
+
+
+def test_feedback_text_follows_the_course_and_its_translation_without_changing_collection(academy_studio):
+    client, _ = academy_studio
+    exp, url, token = _editing(client)
+    exp['startPage']['feedback'] = {'title': {'nl': 'Uw indruk', 'de': 'Ihr Eindruck'}, 'other': 'Not a question'}
+    saved = _save(client, url, exp, token)
+    assert saved.status_code == 200
+    stored = client.get(url, headers=auth_headers()).json['expedition']
+    form = stored['startPage']['feedback']
+    assert set(form) == {'title'} and form['title']['de'] == 'Ihr Eindruck'
+    assert stored['share']['collectPilotFeedback'] == exp['share']['collectPilotFeedback']
+    csv = client.get(url + '/translations/export.csv?source=nl&target=de', headers=auth_headers())
+    assert csv.status_code == 200 and 'startPage.feedback.title' in csv.text and 'Ihr Eindruck' in csv.text
+    form['thanks'] = {'nl': 'x' * 301}
+    refused = _save(client, url, stored, token)
+    assert refused.status_code == 400
+    assert refused.json['field'] == ['startPage', 'feedback', 'thanks', 'nl']
+    assert 'feedback' not in model.normalize_expedition_payload(exp)['startPage']

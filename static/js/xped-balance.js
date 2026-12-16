@@ -522,7 +522,7 @@
   }
 
   /* All names of one side. Rows get closer together when there are many, and a long name takes two lines.
-     On a slide the right side is the mirror of the left: its title stands in the corner too. */
+     Academy centres each title over its column. The original layout uses the two outer edges. */
   function list(items, title, color, box, paint, text) {
     var right = box.side === 'right';
     var from = right ? box.x + box.width : box.x;

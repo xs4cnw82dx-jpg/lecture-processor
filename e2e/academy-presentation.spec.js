@@ -421,13 +421,21 @@ test('the bar of the balance, the fullest one, is one row on every laptop and be
     // A button without its label still has its name.
     for (const id of ['#xp-btn-prev', '#xp-btn-exit', '#xp-btn-end', '#xp-btn-lock']) await expect(page.locator(id)).toHaveAccessibleName(/./);
   }
-  // Both titles of the scale stand in a corner of the drawing.
-  const corners = await page.locator('.xped-balance-figure').evaluate(svg => {
+  // The labels have different lengths. Their centres mirror each other in the two side columns.
+  const positions = await page.locator('.xped-balance-figure').evaluate(svg => {
     const frame = svg.getBoundingClientRect();
-    const place = text => [...svg.querySelectorAll('text')].find(node => node.textContent === text).getBoundingClientRect();
-    return [place('Belasting').left - frame.left, frame.right - place('Belastbaarheid').right].map(Math.round);
+    return ['Belasting', 'Belastbaarheid'].map(value => {
+      const label = [...svg.querySelectorAll('text')].find(node => node.textContent === value);
+      const rect = label.getBoundingClientRect();
+      const middle = (rect.right + rect.left) / 2;
+      const badge = label.closest('g').querySelector('rect').getBoundingClientRect();
+      return { relative: (middle - frame.left) / frame.width, offset: Math.abs(middle - (badge.left + badge.right) / 2) };
+    });
   });
-  expect(Math.abs(corners[0] - corners[1])).toBeLessThan(3);
+  expect(positions[0].relative).toBeGreaterThan(0.1);
+  expect(positions[0].relative).toBeLessThan(0.3);
+  expect(positions[0].relative + positions[1].relative).toBeCloseTo(1, 2);
+  for (const { offset } of positions) expect(offset).toBeLessThan(2);
 });
 
 test('showing results is instant, leaves the title where it was and keeps open sources open', async ({ academyPage: page, academyOrigin, request }) => {

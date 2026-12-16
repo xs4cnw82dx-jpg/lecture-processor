@@ -36,7 +36,7 @@
   overflow: auto;
   margin: 0;
   padding: 8px 12px;
-  border-radius: 0 10px 10px 0;
+  border-radius: 0 var(--ac-radius-surface) var(--ac-radius-surface) 0;
   overflow-wrap: anywhere;
   white-space: pre-line;
   font-size: .925rem;
