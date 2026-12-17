@@ -46,6 +46,22 @@ async function courseWithHistory(request, origin, title) {
   return id;
 }
 
+for (const [language, added] of [['nl', 'Open vraag toegevoegd'], ['de', 'Offene Frage hinzugefügt']]) {
+  test('the first feedback question has its own heading and visible wording in history · ' + language, async ({ academyPage: page, academyOrigin, request }) => {
+    const id = await createCourse(request, academyOrigin, 'Onderweg');
+    await daysBack(request, academyOrigin, id, 2);
+    await save(request, academyOrigin, id, course => {
+      course.startPage.feedback = { comment: { nl: 'Welk voorbeeld hielp je, <A> of <B>?' } };
+    });
+    await page.context().addCookies([{ name: 'xped-language', value: language, url: academyOrigin }]);
+    await page.goto(academyOrigin + '/expedities/' + id + '#versies');
+    const panel = page.getByRole('tabpanel');
+    await expect(panel.getByRole('heading', { name: 'Feedback', exact: true })).toBeVisible();
+    await expect(panel.getByText(added, { exact: true })).toBeVisible();
+    await expect(panel.locator('ins')).toHaveText('Welk voorbeeld hielp je, <A> of <B>?');
+  });
+}
+
 test('adding and clearing a step target never suggests a zero-minute target in history', async ({ academyPage: page, academyOrigin, request }) => {
   const made = await request.post(academyOrigin + '/api/elearning/expeditions', {
     headers: AUTH,

@@ -97,6 +97,10 @@ def _catalog_script(language_code, section):
     if section in ('builder', 'presenter'):
         # The editor's beamer preview draws the same slides as the presenter.
         selected.update(groups.get('slide', {}))
+    if section == 'workspace':
+        # History names the feedback questions exactly as they appear in the editor.
+        selected.update((key, value) for key, value in groups['builder'].items()
+                        if key == 'feedbackEditor.title' or key.startswith('feedbackEditor.field.'))
     selected.update(groups.get(section, {}))
     selected = {key: compile_message(value) for key, value in selected.items()}
     body = 'window.XpedMessages=' + json.dumps(selected, ensure_ascii=False, separators=(',', ':')) + ';'

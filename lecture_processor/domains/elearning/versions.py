@@ -14,6 +14,7 @@ import json
 import re
 import zlib
 
+from lecture_processor.domains.elearning.model import FEEDBACK_FIELDS
 from lecture_processor.domains.elearning.reporting import ZONE
 
 # An edit day runs from 02:00 to 02:00 Amsterdam time, so work late in the evening counts with its evening.
@@ -23,7 +24,7 @@ CONTENT_FIELDS = ('schemaVersion', 'title', 'localizedTitle', 'defaultLanguage',
                   'theme', 'startPage', 'modules', 'glossary')
 LANGUAGES = ('nl', 'de')
 _ALL_LANGUAGES = ('nl', 'en', 'de')
-COMPLETION_FIELDS = ('summaryTitle', 'summaryIntro', 'summaryPlanHeading', 'summaryClosing', 'takeaway', 'feedback')
+COMPLETION_FIELDS = ('summaryTitle', 'summaryIntro', 'summaryPlanHeading', 'summaryClosing', 'takeaway')
 PREVIEW_CHARACTERS = 140
 # Unchanged text around a change keeps this many words on each side; the rest becomes an ellipsis.
 CONTEXT_WORDS = 12
@@ -67,6 +68,32 @@ def content(course: dict) -> dict:
     return {key: course[key] for key in CONTENT_FIELDS if key in course}
 
 
+def _feedback_texts(feedback):
+    """Feedback is plain text. A blank entry in any language falls back to the form's defaults."""
+    written = {}
+    if isinstance(feedback, dict):
+        for field in FEEDBACK_FIELDS:
+            value = feedback.get(field)
+            if isinstance(value, dict):
+                texts = {lang: value[lang].strip() for lang in _ALL_LANGUAGES
+                         if isinstance(value.get(lang), str) and value[lang].strip()}
+                if texts:
+                    written[field] = texts
+    return written
+
+
+def _edited_content(course):
+    """Empty feedback fields display the defaults, just like courses saved before the form existed."""
+    data = content(course)
+    start = data.get('startPage') or {}
+    if isinstance(start.get('feedback'), dict):
+        data['startPage'] = start.copy()
+        written = _feedback_texts(data['startPage'].pop('feedback'))
+        if written:
+            data['startPage']['feedback'] = written
+    return data
+
+
 def content_changed(before, after):
     """Review flags and readiness alone do not retire an hour. Skip equal subtrees on each autosave."""
     def changed(left, right):
@@ -79,7 +106,7 @@ def content_changed(before, after):
             return any(changed(a, b) for a, b in zip(left, right))
         return True
 
-    return changed(content(before), content(after))
+    return changed(_edited_content(before), _edited_content(after))
 
 
 def pack(value: dict) -> bytes:
@@ -344,13 +371,30 @@ class _Comparison:
 
     def start(self, before, after):
         counter = Counter()
-        rows = self.fields(before, after, {}, counter, skip=COMPLETION_FIELDS)
+        rows = self.fields(before, after, {}, counter, skip=(*COMPLETION_FIELDS, 'feedback'))
         return rows + _translation_rows(counter)
 
     def completion(self, before, after):
         counter = Counter()
         rows = self.fields({key: before[key] for key in COMPLETION_FIELDS if key in before},
                            {key: after[key] for key in COMPLETION_FIELDS if key in after}, {}, counter)
+        return rows + _translation_rows(counter)
+
+    def feedback(self, before, after):
+        before, after = _feedback_texts(before), _feedback_texts(after)
+        counter, rows = Counter(), []
+        for field in FEEDBACK_FIELDS:
+            old, new = before.get(field, {}), after.get(field, {})
+            for lang in self.others:
+                if old.get(lang) != new.get(lang):
+                    counter[lang] += 1
+            left, right = old.get(self.source, ''), new.get(self.source, '')
+            if left == right:
+                continue
+            if left.split() == right.split():
+                rows.append({'type': 'format', 'group': 'feedback', 'field': field})
+            else:
+                rows.append({'type': 'text', 'group': 'feedback', 'field': field, 'words': words(left, right)})
         return rows + _translation_rows(counter)
 
     # Stations, steps and blocks -------------------------------------------------------------------------
@@ -553,19 +597,23 @@ def _unique_settings(rows):
 
 def compare(before: dict, after: dict) -> dict:
     """What changed from one course version to the next, grouped by place: the course, its start page,
-    each station with its steps, and the closing cards."""
+    each station with its steps, the closing cards and feedback."""
     comparison = _Comparison(before, after)
     groups = []
     rows = comparison.course(before, after)
     if rows:
         groups.append({'kind': 'course', 'changes': rows})
-    rows = comparison.start(before.get('startPage') or {}, after.get('startPage') or {})
+    old_start, new_start = before.get('startPage') or {}, after.get('startPage') or {}
+    rows = comparison.start(old_start, new_start)
     if rows:
         groups.append({'kind': 'start', 'changes': rows})
     groups += comparison.stations(before.get('modules') or [], after.get('modules') or [])
-    rows = comparison.completion(before.get('startPage') or {}, after.get('startPage') or {})
+    rows = comparison.completion(old_start, new_start)
     if rows:
         groups.append({'kind': 'completion', 'changes': rows})
+    rows = comparison.feedback(old_start.get('feedback') or {}, new_start.get('feedback') or {})
+    if rows:
+        groups.append({'kind': 'feedback', 'changes': rows})
     return {'groups': groups, 'totals': totals(groups)}
 
 
