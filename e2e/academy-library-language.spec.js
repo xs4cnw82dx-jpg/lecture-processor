@@ -19,7 +19,7 @@ for (const language of ['nl', 'de']) {
     await page.goto(academyOrigin + '/instellingen');
     const menuName = nl ? 'Meer acties voor deze expeditie' : 'Weitere Aktionen für diese Expedition';
     const exportName = nl ? 'Inhoud exporteren' : 'Inhalt exportieren';
-    const help = page.locator('#acct-controls section').first();
+    const help = page.locator('#acct-controls section').filter({ has: page.locator('#acct-export') });
     await expect(help).toContainText(menuName);
     await expect(help).toContainText(exportName);
     await page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken');

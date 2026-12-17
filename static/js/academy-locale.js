@@ -26,7 +26,12 @@
   }
 
   function copy(nl, de) { return language === 'de' ? de : nl; }
-  function t(key, values) { return format(messages[key] ?? key, values); }
+  // Only a participant can change this document's language without navigating away.
+  const participant = document.documentElement?.dataset?.academyPlayer !== undefined;
+  function t(key, values) {
+    const active = participant ? document.documentElement.lang : language;
+    return format(messageIn(active, key) ?? messages[key] ?? key, values);
+  }
   function messageIn(lang, key) { return lang === language ? messages[key] : otherMessages[lang]?.[key]; }
   // A message in the page's language or, where the page has it, in another one.
   function tIn(lang, key, values) { return format(messageIn(lang, key) ?? key, values); }
@@ -154,17 +159,24 @@
     return node;
   }
   // Match the layered folder in the study library. A folder keeps its tint across filters and renames.
-  function folderIcon(id) {
+  function folderIcon(id, color) {
     const shape = tag => document.createElementNS('http://www.w3.org/2000/svg', tag);
     const icon = shape('svg');
     icon.setAttribute('viewBox', '0 0 32 28');
     icon.setAttribute('aria-hidden', 'true');
     icon.classList.add('ac-folder-mark');
-    if (id) {
+    if (id && !color) {
       const tint = Array.from(id).reduce((sum, ch) => (sum * 31 + ch.codePointAt(0)) >>> 0, 0);
       icon.dataset.tint = ['pine', 'sea', 'sun', 'coral'][tint % 4];
     }
     const outline = shape('path');
+    if (/^#[0-9a-f]{6}$/i.test(color || '')) {
+      // Paint inside the outline so light tints remain legible on a white page.
+      outline.setAttribute('fill', color);
+      outline.setAttribute('fill-opacity', '1');
+      outline.setAttribute('stroke', 'currentColor');
+      outline.setAttribute('stroke-opacity', '.8');
+    }
     outline.setAttribute('d', 'M3 7a3 3 0 0 1 3-3h7l3 3h10a3 3 0 0 1 3 3v13a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3Z M3 11h26');
     icon.append(outline);
     return icon;

@@ -6,6 +6,7 @@
   var uiText = i18n.t;
   var Icons = window.XpedElearningIcons;
   var expeditionId = doc.body.dataset.expeditionId || '';
+  var launchLanguage = new URLSearchParams(location.search).get('lang');
 
   var loadingEl = doc.getElementById('xp-presenter-loading');
   var loadingText = loadingEl.querySelector('p');
@@ -123,17 +124,14 @@
     },
   });
   function courseLang() { return (state.expedition && state.expedition.defaultLanguage) || 'nl'; }
-  /* The language of the slides and of all the room reads on them: the presenter's own when the course is
-     presented in it, else the course's own. The session keeps it, so every screen and phone of the session shows
-     the same language; this screen asks for its own when it starts and when the course gets another language. */
+  // Follow the room, including on a second screen. Fall back only if the course lost a translation.
   function presentable() { return (state.expedition && state.expedition.enabledLanguages) || [courseLang()]; }
-  function wantedLanguage() { return presentable().indexOf(i18n.language) >= 0 ? i18n.language : courseLang(); }
   function presentedLanguage() {
-    var said = state.session && state.session.language;
-    return said && presentable().indexOf(said) >= 0 ? said : wantedLanguage();
+    var said = state.session?.language || i18n.language;
+    return presentable().includes(said) ? said : courseLang();
   }
   function askLanguage() {
-    var wanted = wantedLanguage();
+    var wanted = presentedLanguage();
     if (!state.session || state.session.status === 'ended' || wanted === state.askedLanguage) return;
     state.askedLanguage = wanted;
     if (state.session.language !== wanted) patchSession({ language: wanted });
@@ -1286,7 +1284,10 @@
       var resp = await state.client.authFetch('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/live-sessions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ forceNew: !!forceNew, keepEnded: keepEnded, language: i18n.language }),
+        body: JSON.stringify({
+          forceNew: !!forceNew, keepEnded: keepEnded,
+          initialLanguage: ['nl', 'de'].includes(launchLanguage) ? launchLanguage : ended?.language || i18n.language,
+        }),
       });
       // A server that is restarting answers with a page, not with JSON.
       var data = await resp.json().catch(function () { return {}; });
@@ -1298,6 +1299,13 @@
       await fontsReady();
       if (generation !== state.generation) return;
       state.session = data.session;
+      if (launchLanguage) {
+        // A refresh follows the running meeting, even if another projector has since changed the language.
+        launchLanguage = '';
+        var current = new URL(location.href);
+        current.searchParams.delete('lang');
+        history.replaceState(history.state, '', current);
+      }
       state.slides = data.slides || [];
       state.expedition = data.expedition || {};
       window.XpedBalance.setCategories(state.expedition.theme?.categories);

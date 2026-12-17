@@ -7,6 +7,7 @@ Drawings and folders belong to a language: the page shows a section per language
 version in another language (`linked`, by language), which a slide shows to learners of that language.
 """
 import logging
+import re
 
 from flask import Blueprint, current_app, jsonify, request
 from google.api_core.exceptions import GoogleAPICallError
@@ -16,13 +17,16 @@ from lecture_processor.domains.elearning import model
 from lecture_processor.runtime.container import get_runtime
 from lecture_processor.services import academy_drawing_library as library, elearning_service as studio
 from lecture_processor.services.academy_drawing_library import (
-    DRAWINGS, ERASED, FOLDERS, GENERATIONS, LANGUAGES, SOURCE, auto_id, hashes, hashes_of, language_of,
+    DRAWINGS, ERASED, FOLDERS, LANGUAGES, SOURCE, hashes_of, language_of,
     starter_markup as _starter_markup, starters as _starters,
 )
 
 logger = logging.getLogger(__name__)
 academy_drawings_bp = Blueprint('academy_drawings', __name__, url_prefix='/api/academy')
 SEEDED = 'academy_meta/drawings_seeded'
+PROMPTS = 'academy_meta/drawing_prompts'
+PROMPT_TYPES = ('drawing', 'animation')
+MAX_PROMPT = 8000
 MAX_FOLDERS = 60
 MAX_SVG = 45000
 
@@ -42,6 +46,41 @@ def _author():
     user = studio.identity(runtime, required=True)
     studio._require_author(runtime, user)
     return runtime, user
+
+
+@academy_drawings_bp.route('/drawing-prompts', methods=['GET', 'PATCH'])
+def drawing_prompts():
+    """Signed-in collaborators can compose an instruction even without access to the shared library.
+
+    Only store overrides. A reset returns to the built-in prompt for the target language.
+    Never store the author's subject, AI reply or composed prompt here.
+    """
+    runtime = get_runtime()
+    user = studio.identity(runtime, required=True)
+    if request.method == 'PATCH':
+        studio._require_studio_admin(runtime)
+        request.max_content_length = 128 * 1024
+        patch = studio.payload()
+        if not patch or patch.keys() - set(PROMPT_TYPES):
+            raise model.ElearningError('Choose a drawing or an animation prompt.', 400)
+        for key, value in patch.items():
+            if value is not None:
+                if not isinstance(value, str) or not value.strip() or len(value) > MAX_PROMPT:
+                    raise model.ElearningError('Enter a prompt of up to 8000 characters.', 400)
+                patch[key] = value.strip()
+
+        def update(unit):
+            prompts = {**(unit.get(PROMPTS) or {}), **patch}
+            unit.put(PROMPTS, {k: prompts[k] for k in PROMPT_TYPES if prompts.get(k)})
+            return prompts
+
+        row = studio._store(runtime).atomic(update)
+    else:
+        row = studio._store(runtime).get(PROMPTS) or {}
+    response = jsonify(prompts={key: row.get(key) for key in PROMPT_TYPES},
+                       editable=studio._is_studio_admin(runtime, user))
+    response.cache_control.no_store = True
+    return response
 
 
 def _version(entry):
@@ -108,7 +147,7 @@ def _seed(db, user):
             unit.put(f"{DRAWINGS}/tek_{entry['key']}", {
                 'title': entry['title'], 'folder': f"map_{entry['folder']}" if entry['folder'] in available else '',
                 'alt': entry['alt'][:400],
-                'svgMarkup': wide, 'svgMarkupMobile': upright, **hashes(wide, upright),
+                'svgMarkup': wide, 'svgMarkupMobile': upright, **library.artwork_index(wide, upright),
                 **_language_field(entry.get('language')), **({'linked': linked} if linked else {}),
                 'builtIn': entry['key'], 'createdAt': stamp, 'updatedAt': stamp, 'updatedBy': 'xPED',
             })
@@ -125,7 +164,7 @@ def _seed(db, user):
                 kept['linked'] = {**_linked(row), **links[entry['key']]}
                 linked_now.add(entry['key'])
             unit.put(f"{DRAWINGS}/tek_{entry['key']}", {**kept, 'svgMarkup': wide, 'svgMarkupMobile': upright,
-                                                       **hashes(wide, upright), 'updatedAt': stamp})
+                                                       **library.artwork_index(wide, upright), 'updatedAt': stamp})
         for key, row in originals.items():
             if row and links.get(key) and key not in linked_now:
                 unit.update_fields(f'{DRAWINGS}/tek_{key}', {'linked': {**_linked(row), **links[key]}})
@@ -154,7 +193,7 @@ def _summary(row):
         'id': row['_id'], 'title': row.get('title', ''), 'folder': row.get('folder', ''), 'alt': row.get('alt', ''),
         # Who changed a drawing stays on the server: the library never shows one author's address to the others.
         'updatedAt': row.get('updatedAt'), 'builtIn': bool(row.get('builtIn')),
-        'language': language_of(row), 'linked': _linked(row),
+        'language': language_of(row), 'linked': _linked(row), 'isAnimated': library.animated(row),
         # The code of a drawing that comes with the Academy: a slide shows its versions in other languages by itself.
         'builtInCode': row.get('markupHash') in library.built_in_prints(),
         **({'deletedAt': row['deletedAt'], 'trashVersion': _trash_version(row)} if row.get('deletedAt') else {}),
@@ -178,7 +217,7 @@ def _public(row):
 
 
 SUMMARY_FIELDS = ['title', 'folder', 'alt', 'updatedAt', 'builtIn', 'deletedAt', 'trashId', 'fromCourse', 'language', 'linked',
-                  'markupHash']
+                  'markupHash', 'isAnimated']
 MAX_CODES = 40
 
 
@@ -202,11 +241,13 @@ def list_drawings():
     # ?light=1 leaves out the code of every drawing; without it the list keeps its earlier, complete form.
     light = request.args.get('light') == '1'
     rows = db.list(DRAWINGS, limit=None, fields=SUMMARY_FIELDS if light else None)
+    if light:
+        library.index_older_drawings(db, rows)
     shown = _summary if light else _public
     folders, closing = [], []
     for row in sorted(db.list(FOLDERS, limit=None), key=lambda row: (_folder_label(row).casefold(), row['_id'])):
         target = closing if row.get('deleting') else folders
-        target.append({'id': row['_id'], 'name': _folder_label(row), **({} if row.get('deleting') else {'language': language_of(row)})})
+        target.append(_folder_info(row['_id'], row))
     kept = [row for row in rows if not row.get('deletedAt')]
     for folder in folders:
         folder['count'] = sum(1 for row in kept if row.get('folder') == folder['id'])
@@ -224,6 +265,15 @@ def _folder_label(row):
     """A folder the Academy made has a name in each language until an author renames it."""
     names = row.get('names') if isinstance(row.get('names'), dict) else {}
     return names.get(language()) or row.get('name', '')
+
+
+def _folder_info(folder_id, row):
+    folder = {'id': folder_id, 'name': _folder_label(row)}
+    if not row.get('deleting'):
+        folder['language'] = language_of(row)
+        if row.get('color'):
+            folder['color'] = row['color']
+    return folder
 
 
 @academy_drawings_bp.get('/drawings/<drawing_id>')
@@ -248,6 +298,17 @@ def keep_course_drawings(expedition_id):
         if not isinstance(blocks, list) or not blocks:
             raise model.ElearningError('Choose a block.', 400)
         blocks = {model.identifier(value, 'block') for value in blocks}
+    destination = data.get('destination')
+    if destination is not None:
+        if not isinstance(destination, dict) or not blocks or len(blocks) != 1:
+            raise model.ElearningError('Choose one drawing on this slide.', 400)
+        title = destination.get('title', '')
+        if not isinstance(title, str) or len(title.strip()) > 80:
+            raise model.ElearningError('Choose a shorter title.', 400)
+        folder = model.identifier(destination['folder'], 'folder') if destination.get('folder') else ''
+        result = library.keep_slide_version(db, {**course, 'id': expedition_id}, next(iter(blocks)),
+                                            _language(destination), title.strip(), folder)
+        return jsonify(drawingRetention=result)
     result = library.keep_saved(db, {**course, 'id': expedition_id}, block_ids=blocks)
     return jsonify(drawingRetention=result or {'state': 'unchanged'})
 
@@ -295,10 +356,11 @@ def _fields(unit, data, lang):
     upright, removed_upright = _svg(data, 'svgMarkupMobile', False)
     motion = model.normalize_motion(data.get('motion'))
     return {'title': title.strip(), 'folder': folder, 'alt': alt.strip(), 'svgMarkup': wide,
-            'svgMarkupMobile': upright, **({'motion': motion} if motion else {}), **hashes(wide, upright)}, sorted(set(removed) | set(removed_upright))
+            'svgMarkupMobile': upright, **({'motion': motion} if motion else {}),
+            **library.artwork_index(wide, upright)}, sorted(set(removed) | set(removed_upright))
 
 
-def _slide_entry(unit, data, fields):
+def _slide_entry(unit, data, fields, lang):
     """The entry a slide's drawing already got by itself, when the author now keeps that same drawing here."""
     origin = data.get('fromSlide')
     if not isinstance(origin, dict):
@@ -310,14 +372,19 @@ def _slide_entry(unit, data, fields):
     if origin.get('language') in LANGUAGES:
         # The slide's own drawing for one language.
         key += f"@{origin['language']}"
-    for generation in range(1, GENERATIONS + 1):
-        drawing_id = auto_id(key, generation)
-        row = unit.get(f'{DRAWINGS}/{drawing_id}')
-        if row is None:
-            return None, None
-        if row.get('autoKey') == key:
-            same = hashes_of(row) == hashes(fields['svgMarkup'], fields['svgMarkupMobile'])
-            return (drawing_id, row) if same and not row.get('deletedAt') else (None, None)
+    # A slide can have retained several different originals. The matching
+    # version can be beyond the early slots or follow a permanently removed one.
+    candidates = unit.list(DRAWINGS, 'autoKey', key, limit=None, fields=[
+        'markupHash', 'mobileHash', 'language', 'deletedAt', 'motion', 'courseRevision'])
+    for row in sorted(candidates, key=lambda row: row.get('courseRevision', 0), reverse=True):
+        if (language_of(row) != lang or row.get('deletedAt')
+                or (row.get('motion') or {}) != (fields.get('motion') or {})):
+            continue
+        if 'markupHash' in row and hashes_of(row) != hashes_of(fields):
+            continue
+        current = unit.get(f"{DRAWINGS}/{row['_id']}")
+        if current and hashes_of(current) == hashes_of(fields):
+            return row['_id'], current
     return None, None
 
 
@@ -335,10 +402,7 @@ def create_drawing():
         studio._require_author(runtime, user, unit)
         fields, removed = _fields(unit, data, lang)
         stamp = studio.now()
-        adopted, current = _slide_entry(unit, data, fields)
-        if adopted and language_of(current) != lang:
-            # The entry stands in another language's section: the author's drawing gets an entry of its own.
-            adopted = None
+        adopted, current = _slide_entry(unit, data, fields, lang)
         if adopted:
             # Kept by hand after it was kept by itself: one entry, now with the name and folder the author chose,
             # that a later version of the slide no longer replaces.
@@ -380,14 +444,24 @@ def change_drawing(drawing_id):
             return
         if current.get('deletedAt'):
             raise model.ElearningError('Put this drawing back before you change it.', 409)
+        publish = data.get('replaceOriginal') is True
+        if publish and (data.get('baseUpdatedAt') is None or data.get('language') != language_of(current)):
+            raise model.ElearningError('Check the original drawing before updating it.', 409, code='drawing_changed')
         if _changed_since(current, data.get('baseUpdatedAt')):
             # Someone saved this drawing after the author opened it: keep their version.
             result.update(changed=True, drawing=_summary({**current, '_id': drawing_id}))
             return
-        fields, removed = _fields(unit, data, language_of(current))
+        # A slide can explicitly replace the artwork, never the original's name, folder or language links.
+        values = {'alt': current.get('alt', ''), **data}
+        if publish:
+            values.update(title=current['title'], folder=current.get('folder'))
+        fields, removed = _fields(unit, values, language_of(current))
         doc = {**current, **fields, 'updatedAt': studio.now(), 'updatedBy': studio._verified_member_email(user)}
         doc.pop('_id', None)
-        if hashes_of(current) != hashes_of(fields) or current.get('motion') != doc.get('motion'):
+        if publish and not fields.get('motion'):
+            doc.pop('motion', None)
+        if (publish or hashes_of(current) != hashes_of(fields) or current.get('motion') != doc.get('motion')
+                or current.get('alt', '') != doc['alt']):
             # A drawing from a course that an author changes here is the library's own from now on.
             doc.pop('autoKey', None)
         unit.put(path, doc)
@@ -509,7 +583,7 @@ def make_version(drawing_id):
             result['removed'] = removed
         else:
             doc = {key: source[key] for key in ('title', 'alt', 'svgMarkup', 'svgMarkupMobile', 'motion') if key in source}
-        doc.update({**hashes(doc.get('svgMarkup', ''), doc.get('svgMarkupMobile', '')), 'folder': folder,
+        doc.update({**library.artwork_index(doc.get('svgMarkup', ''), doc.get('svgMarkupMobile', '')), 'folder': folder,
                     **_language_field(target), 'linked': {own: drawing_id}, 'createdAt': stamp, 'updatedAt': stamp,
                     'updatedBy': studio._verified_member_email(user)})
         unit.put(f'{DRAWINGS}/{new_id}', doc)
@@ -531,18 +605,27 @@ def built_in_versions():
     return jsonify(versions=library.versions_for(prints, lang))
 
 
-def _folder_name():
-    name = studio.payload().get('name')
-    if not isinstance(name, str) or not name.strip() or len(name.strip()) > 60:
-        raise model.ElearningError('Enter a folder name of 1 to 60 characters.', 400)
-    return name.strip()
+def _folder_fields(data, *, creating=False):
+    fields = {}
+    if creating or 'name' in data or 'color' not in data:
+        name = data.get('name')
+        if not isinstance(name, str) or not name.strip() or len(name.strip()) > 60:
+            raise model.ElearningError('Enter a folder name of 1 to 60 characters.', 400)
+        fields['name'] = name.strip()
+    if 'color' in data:
+        color = data['color']
+        if not isinstance(color, str) or (color and not re.fullmatch(r'#[a-fA-F0-9]{6}', color)):
+            raise model.ElearningError('Choose a valid folder color.', 400)
+        fields['color'] = color.lower()
+    return fields
 
 
 @academy_drawings_bp.post('/drawing-folders')
 def create_folder():
     runtime, _ = _author()
-    name = _folder_name()
-    lang = _language(studio.payload())
+    data = studio.payload()
+    lang = _language(data)
+    fields = {**_folder_fields(data, creating=True), **_language_field(lang)}
     db = studio._store(runtime)
     folder_id = model.new_id('map')
 
@@ -550,10 +633,10 @@ def create_folder():
         folders = unit.list(FOLDERS, limit=None, fields=['deleting'])
         if sum(not row.get('deleting') for row in folders) >= MAX_FOLDERS:
             raise model.ElearningError(f'There can be at most {MAX_FOLDERS} folders.', 409)
-        unit.put(f'{FOLDERS}/{folder_id}', {'name': name, **_language_field(lang), 'createdAt': studio.now()})
+        unit.put(f'{FOLDERS}/{folder_id}', {**fields, 'createdAt': studio.now()})
 
     db.atomic(create)
-    return jsonify(folder={'id': folder_id, 'name': name, 'count': 0, 'language': lang}), 201
+    return jsonify(folder={**_folder_info(folder_id, fields), 'count': 0}), 201
 
 
 @academy_drawings_bp.route('/drawing-folders/<folder_id>', methods=['PATCH', 'DELETE'])
@@ -561,26 +644,32 @@ def change_folder(folder_id):
     runtime, _ = _author()
     folder_id = model.identifier(folder_id, 'folder')
     path = f'{FOLDERS}/{folder_id}'
-    name = _folder_name() if request.method == 'PATCH' else None
+    editing = request.method == 'PATCH'
+    changes = _folder_fields(studio.payload()) if editing else {}
     db = studio._store(runtime)
     def claim(unit):
         folder = unit.get(path)
         if not folder:
-            if name is None:
+            if not editing:
                 return False
             raise model.ElearningError('This folder is unavailable.', 404)
-        if name is None:
+        if not editing:
             unit.update_fields(path, {'deleting': True})
         elif folder.get('deleting'):
             raise model.ElearningError('This folder is being removed.', 409)
         else:
-            unit.update_fields(path, {'name': name}, remove=('names',))
+            # A colour-only edit preserves translated names on automatic folders.
+            if 'name' in changes:
+                folder.pop('names', None)
+            unit.update_fields(path, changes, remove=('names',) if 'name' in changes else ())
+            return _folder_info(folder_id, {**folder, **changes})
         return True
 
-    if not db.atomic(claim):
+    result = db.atomic(claim)
+    if not result:
         return jsonify(ok=True)
-    if name is not None:
-        return jsonify(folder={'id': folder_id, 'name': name, 'language': language_of(db.get(path) or {})})
+    if editing:
+        return jsonify(folder=result)
     # Each drawing may have moved again after the query. A failed cleanup resumes on the next DELETE.
     def unfile(unit, drawing_path):
         current = unit.get(drawing_path, fields=['folder'])

@@ -1032,6 +1032,10 @@ button.el-dropzone {
   color-scheme: light;
 }
 [data-product="academy"] #el-tr-sheet-stage { margin-inline: -8px; padding: 8px; }
+.ec-tr-preview { display: grid; gap: 12px; min-width: 0; overflow-wrap: anywhere; }
+.ec-tr-preview img { width: 100%; max-width: 400px; height: auto; margin: auto; border: 1px solid var(--xped-border); border-radius: var(--ac-radius-surface); }
+.ec-tr-preview > h2 { font-size: 1.125rem; margin: 0; }
+.ec-tr-defaults { margin: 0; padding: 16px; }
 .el-canvas-frame.is-mobile { background: var(--xped-canvas); border-color: var(--xped-border-strong); }
 .el-utilities { display: flex; align-items: center; gap: 4px; }
 .el-utilities-toggle, .el-pane-nav { display: none; }

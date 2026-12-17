@@ -28,12 +28,13 @@ _STYLES = {
     'builder': _BASE + ('elearning-studio', 'elearning-builder-authoring', 'academy-report', 'academy-slide', 'academy-drawings',
                         'academy-participant-feedback') + _FOUNDATION,
     'report': _BASE + ('elearning-studio', 'academy-collaboration', 'academy-report') + _FOUNDATION,
-    'player': ('academy-base', 'xped-theme', 'elearning-player', 'academy', 'elearning-academy-experience', 'academy-participant-feedback'),
+    'player': ('academy-base', 'xped-theme', 'elearning-player', 'academy', 'elearning-academy-experience', 'academy-participant-feedback',
+               'academy-participant-language'),
     'learner_error': ('xped-theme', 'elearning-player', 'academy-base', 'academy-learner-error'),
     'presenter': ('academy-base', 'xped-theme', 'elearning-player', 'academy', 'elearning-academy-experience', 'elearning-foundation', 'academy-slide', 'academy-presenter'),
     # The phone pages have the player's look and their own sheet, which also holds the few Studio rules they use.
     'live_join': ('academy-base', 'xped-theme', 'elearning-player', 'academy', 'elearning-academy-experience', 'academy-live-participant',
-                  'academy-participant-feedback'),
+                  'academy-participant-feedback', 'academy-participant-language'),
 }
 # Parts shared by the Studio pages, which all render through academy/base.html.
 _SHARED_PARTS = {'core': _BASE, 'authoring': ('elearning-studio',), 'foundation': _FOUNDATION}

@@ -171,5 +171,6 @@ test('a tablet user can open help from the navigation drawer', async ({page,acad
   await page.getByRole('button',{name:'Navigatie openen'}).click();
   await page.getByRole('dialog',{name:'Werkruimte'}).getByRole('link',{name:'Hulp'}).click();
   await expect(page.getByRole('heading',{name:'Hulp',exact:true})).toBeVisible();
+  await page.getByRole('navigation', { name: 'Onderwerpen' }).getByRole('link', { name: 'Teksten vertalen' }).click();
   await expect(page.getByRole('link',{name:'Naar vertalingen'})).toHaveAttribute('href','/vertalingen');
 });

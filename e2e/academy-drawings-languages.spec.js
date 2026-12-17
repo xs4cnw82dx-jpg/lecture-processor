@@ -287,6 +287,17 @@ test('translating names drawings with Dutch words, and a German version made the
   await expect.poll(async () => ((await blockData(request, academyOrigin, made.id, 'blk_sea')).drawingOverrides || {}).de?.libraryId || '').toBe(version.id);
 });
 
+test('a missing drawing is actionable even when all other course translations are complete', async ({academyPage: page, academyOrigin, request}) => {
+  const made = await course(request, academyOrigin, [
+    visual('blk_sun', {svgMarkup: SUN}),
+  ], {languages: ['nl', 'de'], translated: true});
+  await page.goto(academyOrigin + '/expedities/' + made.id + '#vertalingen');
+  await expect(page.locator('#xc-coverage')).toContainText('Tekeningen: 0 / 1');
+  await page.getByRole('link', {name: 'Tekeningen met woorden · 0 / 1'}).click();
+  await expect(page.locator('#el-tr-drawings-title')).toBeInViewport();
+  await expect(page.locator('.el-tr-drawing[data-block-id="blk_sun"]')).toHaveAttribute('data-state', 'missing');
+});
+
 test('in the German view of Maken, "Duitse versie maken" makes the German version of a library drawing for the step', async ({ academyPage: page, academyOrigin, request }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const title = 'Zon ' + Date.now();

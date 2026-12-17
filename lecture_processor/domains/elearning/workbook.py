@@ -127,7 +127,7 @@ class _Reader:
                 yield self.t('workbook.resourceHeading', heading=heading), self._balance_total(block, 'resource', csv=csv)
                 yield self.t('workbook.pickedHeading', heading=heading), self._balance_names(block, csv=csv)
             elif kind == 'mini_plan':
-                yield heading, self._plan(bid, self.options(block, 'suggestions'), csv=csv)
+                yield heading, self._plan(block, self.options(block, 'suggestions'), csv=csv)
             else:
                 yield heading, lambda row, bid=bid: _plain(_answer(row, bid))
 
@@ -160,7 +160,21 @@ class _Reader:
             return ', '.join(options.get(item, item) for item in chosen or [])
         return read
 
-    def _plan(self, bid, suggestions, *, csv):
+    def _plan_details(self, block, answer):
+        if answer.get('shareDetails') is not True:
+            return
+        names = self.options(block, 'suggestions')
+        names.update({f'own:{i}': text for i, text in enumerate(answer.get('custom') or [])})
+        prompts = self.options(block, 'followUps')
+        removed = self.t('workbook.removedChoice')
+        for item in answer.get('details') or []:
+            action = names.get(item['actionId'], removed)
+            prompt = prompts.get(item['questionId'], removed)
+            yield f'{action} · {prompt}', item['text']
+
+    def _plan(self, block, suggestions, *, csv):
+        bid = block['id']
+
         def read(row):
             answer = _answer(row, bid)
             if isinstance(answer, list) and not csv:
@@ -179,7 +193,10 @@ class _Reader:
                 return _plain(answer)
             if csv:
                 selected, custom = answer.get('ids') or [], [str(text) for text in answer.get('custom') or []]
-                return ', '.join([suggestions[item] for item in selected if item in suggestions] + custom)
+                removed = self.t('workbook.removedChoice') if 'shareDetails' in answer else ''
+                summary = ', '.join([suggestions.get(item, removed) for item in selected if item in suggestions or removed] + custom)
+                details = [f'{prompt} {text}' for prompt, text in self._plan_details(block, answer)]
+                return '\n'.join([summary, *details])
             selected, custom = _plan_fields(answer)
             removed = self.t('workbook.removedChoice')
             return ', '.join([suggestions.get(item, removed) for item in _choice_keys(selected, suggestions)] + custom)
@@ -375,6 +392,9 @@ class _Reader:
                     own = [item['label'] for item in balance.scores(answer)['own']]
                 elif isinstance(answer, dict):
                     _, own = _plan_fields(answer)
+                    for prompt, value in self._plan_details(block, answer):
+                        yield [f'{number}. {text} · {prompt}', value, self.group(row),
+                               day(row.get('started_at') or row.get('updated_at')), ordinal]
                 elif isinstance(answer, list) and block['data'].get('allowCustom', True):
                     # An ambiguous suggestion label is still a suggestion, not a written response.
                     own = [item for item in answer if isinstance(item, str) and item not in self.plan_choices[block['id']]]

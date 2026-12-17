@@ -1,6 +1,6 @@
 """The balance and take-home card words reach every page that shows the cards through the Academy catalogue:
-the self-paced player, the live phone, the beamer and its notes in the page's language, and the editor's
-preview in every course language."""
+the self-paced player, live phone and editor preview switch languages in place. The beamer and its notes
+have their own separate slide catalogue."""
 import re
 
 import pytest
@@ -50,7 +50,7 @@ def test_every_page_with_cards_has_their_words_in_its_language(academy, language
 
 
 @pytest.mark.parametrize('language', academy_language.LANGUAGES)
-def test_the_editor_also_has_the_card_words_of_the_other_language_and_other_pages_do_not(academy, language):
+def test_editor_and_participants_have_card_words_for_switching_languages(academy, language):
     client = academy.client
     course = make_course(client, enabled=True)
     client.set_cookie('xped-language', language)
@@ -59,9 +59,13 @@ def test_the_editor_also_has_the_card_words_of_the_other_language_and_other_page
     statements = {key: value for key, value in academy_language.catalog(other)['shared'].items()
                   if key.startswith('statement.')}
     assert editor['XpedMessagesIn'] == {other: {**statements, **card_words(other)}}
-    for path in (f"/start/{course['share']['token']}", f"/expedities/{course['id']}/presenteren"):
+    for path in (f"/start/{course['share']['token']}", f"/doe-mee?lang={language}"):
         page = catalogue_of(client, path)
         second = OTHER[page['language']]
-        expected = {key: value for key, value in academy_language.catalog(second)['shared'].items()
-                    if key.startswith('statement.')}
-        assert page['XpedMessagesIn'] == {second: expected}
+        alternate = page['XpedMessagesIn'][second]
+        for key, word in card_words(second).items():
+            assert alternate[key] == word
+        assert alternate['participation.language'] == academy_language.catalog(second)['shared']['participation.language']
+        assert not any(key.startswith(('builder.', 'workspace.')) for key in alternate)
+    beamer = catalogue_of(client, f"/expedities/{course['id']}/presenteren")
+    assert beamer['XpedMessagesIn'] == {other: {**statements, **card_words(other)}}

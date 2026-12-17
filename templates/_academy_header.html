@@ -67,7 +67,10 @@
       </nav>
     {% endif %}
     <div class="ac-bar-actions">
-      {% if not public %}<button type="button" class="ac-search-trigger" id="ac-search-trigger" aria-haspopup="dialog" aria-controls="ac-search" aria-label="{{ xped_t('shell.go') }} ({{ xped_t('shell.search') }})">{{ icon('search',16) }}<span>{{ xped_t('shell.go') }}</span><kbd>⌘ K</kbd></button>{% endif %}
+      {% if not public %}
+        <button type="button" class="ac-search-trigger" id="ac-search-trigger" aria-haspopup="dialog" aria-controls="ac-search" aria-label="{{ xped_t('shell.go') }} ({{ xped_t('shell.search') }})">{{ icon('search',16) }}<span>{{ xped_t('shell.go') }}</span><kbd>⌘ K</kbd></button>
+        <a class="ac-icon ac-help-link" href="/hulp" aria-label="{{ xped_t('shell.help') }}" title="{{ xped_t('shell.help') }}">{{ icon('help',19) }}</a>
+      {% endif %}
       <button type="button" class="ac-settings-trigger" id="ac-settings-toggle" aria-controls="ac-settings-popover" aria-expanded="false"><span class="ac-settings-glyph" aria-hidden="true">{{ icon('settings',16) }}</span><span class="ac-avatar" id="ac-account-avatar" aria-hidden="true" hidden></span><span class="ac-settings-name" id="ac-settings-label">{{ xped_t('shell.settings') }}</span><span class="ac-settings-caret" aria-hidden="true">{{ icon('down',14) }}</span></button>
       <div class="ac-popover" id="ac-settings-popover" hidden aria-labelledby="ac-settings-toggle">
         <div class="ac-pop-identity" id="ac-pop-identity" hidden><strong id="ac-pop-name" translate="no"></strong><small id="ac-pop-email" translate="no"></small></div>

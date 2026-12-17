@@ -732,7 +732,7 @@
             var n = counts[item.entry.id] || 0;
             bars.set(item, shown ? countText(n) : '', n, people);
           });
-          var goals = view.session.resultsVisible ? (agg && agg.goals) || [] : [];
+          var goals = block.data.planVersion !== 2 && shown ? (agg && agg.goals) || [] : [];
           wall.show(goals);
           ownTitle.hidden = !goals.length;
           body.classList.toggle('has-goals', goals.length > 0);
@@ -1798,7 +1798,7 @@
           if (per > 1) chosen[suggestions[(index + 1) % suggestions.length].id] += 1;
         }
       });
-      var goals = data.allowCustom === false ? [] : written.slice(0, 2).map(function (text, index) { return { id: 'sample:goal' + index, text: text, hidden: false }; });
+      var goals = data.planVersion === 2 || data.allowCustom === false ? [] : written.slice(0, 2).map(function (text, index) { return { id: 'sample:goal' + index, text: text, hidden: false }; });
       return { count: people, counts: chosen, goals: goals };
     }
     if (block.type === 'ranking') {

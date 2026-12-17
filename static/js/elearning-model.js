@@ -1598,7 +1598,7 @@
     };
   }
 
-  function createBlock(type) {
+  function createBlock(type, variant) {
     var id = uid('blk');
     var settings = {
       required: false,
@@ -1710,6 +1710,21 @@
         allowCustom: true,
         maxSelect: 3,
       };
+      if (variant?.planVersion === 2) {
+        data.planVersion = 2;
+        data.title.de = 'Ihr kleiner Schritt für diese Woche';
+        data.intro.de = 'Wählen Sie ein bis drei Schritte, die Sie umsetzen können.';
+        data.suggestions[0].label.de = 'Fünf Minuten in Ruhe spazieren gehen';
+        data.suggestions[1].label.de = 'Bewusst eine Pause machen, bevor die Schmerzen stärker werden';
+        data.suggestions[2].label.de = 'Jemandem erzählen, was ich gelernt habe';
+        data.followUpEnabled = true;
+        data.followUps = [
+          loc('Wat ga ik doen?', 'What will I do?', 'Was werde ich tun?'),
+          loc('Wanneer ga ik het doen?', 'When will I do it?', 'Wann werde ich es tun?'),
+          loc('Hoe weet ik dat het lukt?', 'How will I know it is working?', 'Woran merke ich, dass es klappt?'),
+          loc('Welke obstakels zijn er?', 'What might get in the way?', 'Welche Hindernisse gibt es?'),
+        ].map(function (label) { return { id: uid('q'), actionId: '', label: label }; });
+      }
     } else if (type === 'image_choice' || type === 'image_cards') {
       var pictures = [['Links', 'Left', 'Links'], ['Midden', 'Middle', 'Mitte'], ['Rechts', 'Right', 'Rechts']].map(function (entry) {
         return { id: uid('opt'), label: loc(entry[0], entry[1], entry[2]), detail: loc('', '', ''), alt: loc('', '', ''), isCorrect: false,
@@ -1920,7 +1935,7 @@
     var canRequireReview = !root.Xped || tgt !== (exp.defaultLanguage || 'nl');
     var altLang = SUPPORTED_LANGS.find(function (lang) { return lang !== src && lang !== tgt; });
     var rows = [];
-    function pushField(key, location, locObj, blockId, notes) {
+    function pushField(key, location, locObj, blockId, notes, context) {
       if (!locObj || typeof locObj !== 'object') return;
       var srcVal = String(locObj[src] || '');
       var altVal = altLang !== tgt ? String(locObj[altLang] || '') : '';
@@ -1932,6 +1947,7 @@
       var needsReview = canRequireReview && !!(locObj._review && locObj._review[tgt]);
       var status = needsReview ? 'needs_review' : (tgtVal.trim() ? 'translated' : 'untranslated');
       rows.push({
+        ...context,
         key: key,
         location: location,
         source: srcVal,
@@ -1961,8 +1977,9 @@
       var takeaway = exp.startPage.takeaway || {};
       [['points', 'Point to remember'], ['help', 'Help']].forEach(function (group) {
         (takeaway[group[0]] || []).forEach(function (entry, idx) {
-          pushField('startPage.takeaway.' + entry.id + '.label', 'Completion · ' + group[1] + ' ' + (idx + 1), entry.label, '');
-          if (entry.detail) pushField('startPage.takeaway.' + entry.id + '.detail', 'Completion · ' + group[1] + ' ' + (idx + 1), entry.detail, '');
+          var card = { cardKind: group[0], number: idx + 1 };
+          pushField('startPage.takeaway.' + entry.id + '.label', 'Completion · ' + group[1] + ' ' + (idx + 1), entry.label, '', false, card);
+          if (entry.detail) pushField('startPage.takeaway.' + entry.id + '.detail', 'Completion · ' + group[1] + ' ' + (idx + 1), entry.detail, '', false, card);
         });
       });
       if (takeaway.note) pushField('startPage.takeaway.note', 'Completion · Note', takeaway.note, '');
@@ -1974,9 +1991,17 @@
         pushField('startPage.' + key, START_PAGE_TEXT_LOCATIONS[key], exp.startPage[key], '');
       });
     }
+    var repeats = new Set();
+    if (root.Xped) (exp?.modules || []).filter(mod => mod.visibleToLearners !== false).forEach(mod =>
+      (mod.steps || []).forEach(step => (step.blocks || []).forEach(block => {
+        if (block.data?.checkupOf) repeats.add(block.data.checkupOf);
+      })));
     ((exp && exp.modules) || []).forEach(function (mod, mIdx) {
+      var hidden = root.Xped && mod.visibleToLearners === false;
       var mKey = 'mod.' + mod.id;
       var mLab = 'Station ' + (mIdx + 1);
+      if (hidden && !repeats.size) return;
+      var before = rows.length;
       pushField(mKey + '.title', mLab + ' · Title', mod.title, '');
       pushField(mKey + '.subtitle', mLab + ' · Subtitle', mod.subtitle, '');
       pushField(mKey + '.milestoneMessage', mLab + ' · Milestone', mod.milestoneMessage, '');
@@ -1990,9 +2015,11 @@
           var bMeta = getBlockMeta(blk.type);
           var bLab = sLab + ' · ' + bMeta.label + ' #' + (bIdx + 1);
           var data = blk.data || {};
+          if (root.Xped && blk.type === 'custom_visual' && (!data.preset || data.preset === 'placeholder')) return;
           Object.keys(data).forEach(function (k) {
             if (blk.type === 'reflection' && k === 'helperNote') return;
             if (k === 'options' && data.checkupOf) return;
+            if (k === 'followUps' && !data.followUpEnabled) return;
             // Drawings per language are chosen, not typed.
             if (k === 'drawingOverrides') return;
             var fLab = FIELD_LABELS[k] || k.replace(/([a-z])([A-Z])/g, '$1 $2');
@@ -2002,13 +2029,16 @@
             } else if (Array.isArray(val)) {
               val.forEach(function (item, iIdx) {
                 if (!item || typeof item !== 'object' || !item.id) return;
+                if (root.Xped && k === 'factors' && item.hidden) return;
+                if (root.Xped && blk.type === 'profile_form' && k === 'options' && item.retired) return;
                 Object.keys(item).forEach(function (sk) {
                   // The title of a post comes with the post in every language; the server keeps it out of translation.
                   if (sk === 'postTitle') return;
                   var sv = item[sk];
                   if (sv && typeof sv === 'object' && !Array.isArray(sv) && ('nl' in sv && 'en' in sv && 'de' in sv)) {
                     var sfLab = FIELD_LABELS[sk] || sk;
-                    pushField(bKey + '.' + k + '.' + item.id + '.' + sk, bLab + ' · ' + fLab + ' ' + (iIdx + 1) + ' · ' + sfLab, sv, blk.id);
+                    pushField(bKey + '.' + k + '.' + item.id + '.' + sk, bLab + ' · ' + fLab + ' ' + (iIdx + 1) + ' · ' + sfLab, sv, blk.id,
+                      false, k === 'followUps' ? { actionId: item.actionId || '' } : undefined);
                   }
                 });
               });
@@ -2017,6 +2047,10 @@
         });
         pushField(sKey + '.presenterNotes', sLab + ' · Speaker notes', step.presenterNotes, '', true);
       });
+      if (hidden) {
+        var choices = rows.splice(before).filter(row => repeats.has(row.blockId) && row.key.includes('.options.'));
+        choices.forEach(row => rows.push(row));
+      }
     });
     return rows;
   }
@@ -2068,6 +2102,7 @@
   function extractDrawingTranslationRows(exp, targetLang) {
     var rows = [];
     ((exp && exp.modules) || []).forEach(function (mod, mIdx) {
+      if (root.Xped && mod.visibleToLearners === false) return;
       (mod.steps || []).forEach(function (step, sIdx) {
         (step.blocks || []).forEach(function (blk) {
           var data = blk.data || {};

@@ -209,7 +209,11 @@ async function drawingHistory(page, academyOrigin, request, transfer) {
   await source.getByLabel('Tekst 1').fill('Zon boven het meer');
   await source.getByLabel('Tekst 1').press('Tab');
   await source.getByRole('button', { name: 'Op de dia zetten' }).click();
+  // The dialog stays open until both destinations confirm the artwork. The title
+  // behind the modal cannot receive input before that confirmation.
+  await expect(source).toBeHidden();
   await page.locator('#el-exp-title').fill('Hernoemd');
+  await expect(page.locator('#el-exp-title')).toHaveValue('Hernoemd');
   await page.locator('#el-mode-tab-translate').click();
   if (transfer !== 'without import') {
     const csv = await exportCsv(page);

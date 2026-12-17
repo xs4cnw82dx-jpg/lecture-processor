@@ -129,10 +129,25 @@ def workspace(expedition_id):
         overview['share'] = {'enabled': bool(share.get('enabled')), 'collectResponses': model.collects_responses(share)}
         overview['hasPublished'] = bool(share.get('enabled') or course.get('publicRevisionWeeks'))
     # A cleared original is meaningful. Dutch may be the previous translation.
+    contexts = {}
+    takeaway = (course.get('startPage') or {}).get('takeaway') or {}
+    for kind in ('points', 'help'):
+        for index, item in enumerate(takeaway.get(kind, []), 1):
+            for field in ('label', 'detail'):
+                contexts[f"startPage.takeaway.{item['id']}.{field}"] = {'cardKind': kind, 'number': index}
+    for station in course.get('modules') or []:
+        for step in station.get('steps') or []:
+            for block in step.get('blocks') or []:
+                for question in block.get('data', {}).get('followUps', []):
+                    key = f"mod.{station['id']}.stp.{step['id']}.blk.{block['id']}.followUps.{question['id']}.label"
+                    contexts[key] = {'actionId': question.get('actionId', '')}
     translations = [{'key': row['key'], 'source': row['source'], 'target': row['target'],
-                     'status': row['status'], **({'notes': True} if row.get('notes') else {})} for row in rows]
+                     'status': row['status'], **contexts.get(row['key'], {}),
+                     **({'notes': True} if row.get('notes') else {})} for row in rows]
     extra = {}
     if role in ('owner', 'edit'):
+        # Use the same participant-facing release checks as the projector and phones.
+        overview['presentableLanguages'] = elearning_live._audience_course(course)['enabledLanguages']
         # The hero shows a running presentation in its first paint, so no button moves after it.
         try:
             extra['live'] = elearning_live.live_status(db, expedition_id, who['id'])
@@ -141,7 +156,7 @@ def workspace(expedition_id):
     return jsonify(
         **extra,
         # The translation tab counts its language also before it is switched on, as the translator view does.
-        course=overview, coverage=model.compute_language_coverage(course, canonical_source=True, extra_languages=(language,)),
+        course=overview, coverage=studio._coverage(course, extra_languages=(language,)),
         cover=model.course_cover(course),
         target=language, dueDate=(course.get('_translationDates') or {}).get(language), translations=translations,
         # The owner role already proved the author invitation inside access().

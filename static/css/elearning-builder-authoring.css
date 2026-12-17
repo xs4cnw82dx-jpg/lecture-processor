@@ -1050,14 +1050,18 @@
 
 /* Keep the label editable while its grip and colour button move a balance item. */
 [data-product="academy"] .xb-picker.is-editing :is(.xb-group, .xb-panel) { align-content: start; }
+/* The panels stack below 760px. Give the second heading more room above it than below it. */
+@container xb-picker (width < 760px) {
+  [data-product="academy"] .xb-picker.is-editing .xb-panels { row-gap: 40px; }
+}
 [data-product="academy"] .xb-picker.is-editing [data-factor-id] {
   min-width: 0;
-  flex: 1 1 175px;
-  grid-template-columns: 19px 32px minmax(0, 1fr);
+  flex: 1 1 205px;
+  grid-template-columns: 19px 32px minmax(0, 1fr) 32px;
   gap: 2px;
-  padding-inline: 5px 9px;
+  padding-inline: 5px;
 }
-[data-product="academy"] :is(.el-factor-grip, .el-factor-category) {
+[data-product="academy"] :is(.el-factor-grip, .el-factor-category, .el-item-menu) {
   display: grid;
   place-items: center;
   padding: 0;
@@ -1065,12 +1069,13 @@
   border: 0;
   border-radius: var(--ac-radius-control);
   background: transparent;
-  color: var(--theme-muted-strong);
+  color: var(--xped-ink-muted);
   cursor: pointer;
 }
+[data-product="academy"] .el-item-menu svg { stroke-width: 3; }
 [data-product="academy"] .el-factor-grip { color: var(--xped-ink-muted); cursor: grab; user-select: none; }
 [data-product="academy"] .el-factor-grip svg { pointer-events: none; }
-[data-product="academy"] :is(.el-factor-grip, .el-factor-category):is(:hover, :focus-visible) {
+[data-product="academy"] :is(.el-factor-grip, .el-factor-category, .el-item-menu):is(:hover, :focus-visible, .has-menu) {
   background: var(--xped-surface-soft);
   color: var(--xped-link);
 }
@@ -1090,7 +1095,7 @@
   font-size: 14px;
   overflow-wrap: anywhere;
 }
-[data-product="academy"] .el-factor-drop span:last-child { color: var(--theme-muted-strong); font-size: 13px; }
+[data-product="academy"] .el-factor-drop span:last-child { color: var(--xped-ink-muted); font-size: 13px; }
 [data-product="academy"] .is-factor-moving { opacity: .5; }
 [data-product="academy"] .is-factor-target {
   outline: 2px solid var(--theme-accent-ink);
@@ -1099,9 +1104,118 @@
 }
 @media (pointer: coarse) {
   [data-product="academy"] .xb-picker.is-editing [data-factor-id] {
-    grid-template-columns: 18px var(--ac-touch-target) minmax(0, 1fr);
+    grid-template-columns: 18px var(--ac-touch-target) minmax(0, 1fr) var(--ac-touch-target);
   }
-  [data-product="academy"] .el-factor-category { min-height: var(--ac-touch-target); }
+  [data-product="academy"] :is(.el-factor-category, .el-item-menu) { min-height: var(--ac-touch-target); }
+}
+
+/* Mini-plan authoring. An extra question moves with its action. Common questions are edited once below. */
+[data-product="academy"] .el-plan-author {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  container: plan-author / inline-size;
+  gap: 8px;
+  margin-top: 16px;
+  color: var(--xped-ink);
+}
+[data-product="academy"] .el-plan-heading { font-size: 16px; }
+[data-product="academy"] .el-plan-author .el-plan-note {
+  margin: 0 0 4px;
+  font: 400 14px/1.45 var(--ac-font);
+  color: var(--xped-ink-muted);
+}
+[data-product="academy"] :is(.el-plan-actions, .el-plan-shared, .el-chart-source) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+[data-product="academy"] .el-plan-action {
+  position: relative;
+  border: 1px solid var(--xped-border);
+  border-radius: var(--ac-radius-surface);
+  background: var(--xped-surface);
+}
+[data-product="academy"] .el-plan-action.is-moving { opacity: .5; }
+[data-product="academy"] .el-plan-action[data-insert]::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--xped-link);
+}
+[data-product="academy"] .el-plan-action[data-insert="before"]::before { top: -6px; }
+[data-product="academy"] .el-plan-action[data-insert="after"]::before { bottom: -6px; }
+[data-product="academy"] .el-plan-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 34px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  font: 600 16px/1.4 var(--ac-font);
+}
+[data-product="academy"] .el-plan-row:has(.el-plan-add) { grid-template-columns: 22px minmax(0, 1fr) auto 34px; }
+[data-product="academy"] .el-plan-text { padding: 4px 2px; min-width: 0; overflow-wrap: anywhere; }
+[data-product="academy"] .el-plan-add {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 5px;
+  background: transparent;
+  border: 0;
+  border-radius: var(--ac-radius-control);
+  font: 600 14px/1.3 var(--ac-font);
+  color: var(--xped-link);
+  cursor: pointer;
+  padding: 6px 8px;
+  min-height: 34px;
+}
+[data-product="academy"] .el-plan-add:enabled:is(:hover, :focus-visible) { background: var(--xped-surface-soft); }
+[data-product="academy"] .el-plan-add:disabled { opacity: .6; cursor: default; }
+[data-product="academy"] :is(.el-plan-shared, .el-chart-source) {
+  padding-top: 14px;
+  margin-top: 8px;
+  border-top: 1px solid var(--xped-border);
+}
+[data-product="academy"] .el-plan-shared .el-field-check { margin: 0; font-size: 16px; font-weight: 600; }
+[data-product="academy"] .el-plan-question {
+  font-weight: 400;
+  background: var(--xped-surface-soft);
+  border-radius: var(--ac-radius-control);
+}
+[data-product="academy"] .el-plan-number {
+  font-size: 13px;
+  text-align: center;
+  color: var(--xped-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+[data-product="academy"] .el-plan-action .el-plan-question { margin: 0 6px 6px 28px; }
+@container plan-author (width < 430px) {
+  [data-product="academy"] .el-plan-row:has(.el-plan-add) { grid-template-columns: 18px minmax(0, 1fr) 34px; row-gap: 0; }
+  [data-product="academy"] .el-plan-row .el-plan-add { grid-row: 2; grid-column: 2 / -1; margin-left: -6px; }
+  [data-product="academy"] .el-plan-action .el-plan-question { margin-inline-start: 10px; }
+}
+@media (pointer: coarse) {
+  [data-product="academy"] .el-plan-add { min-height: var(--ac-touch-target); }
+  [data-product="academy"] .el-plan-row .el-item-menu { justify-self: end; width: var(--ac-touch-target); }
+}
+
+/* Percentage diagrams have one numeric field and a source that is collected with the step's other references. */
+[data-product="academy"] .xped-chart-number.el-inline-edit {
+  display: inline-block;
+  min-width: 2ch;
+  overflow-wrap: anywhere;
+  text-decoration: underline dotted 1.5px;
+  text-underline-offset: .16em;
+}
+[data-product="academy"] .xped-chart-number.el-inline-edit:focus { text-decoration: none; }
+[data-product="academy"] .el-chart-problem { display: block; margin-top: 6px; font-size: 14px; color: var(--xped-danger-ink); }
+[data-product="academy"] .el-chart-problem[hidden] { display: none; }
+[data-product="academy"] .el-chart-source { font: 400 14px/1.5 var(--ac-font); }
+[data-product="academy"] .el-chart-source .el-inline-edit { min-width: 0; overflow-wrap: anywhere; }
+[data-product="academy"] #el-canvas-card :is(.el-chart-source, .el-plan-author) .el-inline-edit:empty::before {
+  color: var(--xped-ink-muted);
+  opacity: 1;
 }
 
 /* The dialog covers the whole window. From 1280 px the items are a table that fits the width; narrower they are cards. */

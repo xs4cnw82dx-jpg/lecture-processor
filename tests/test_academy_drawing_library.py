@@ -129,6 +129,40 @@ def test_copy_check_is_scoped_to_the_saved_revision_and_editing_turn(academy, mo
 
 
 @twice
+def test_slide_creation_can_choose_a_name_and_folder_without_detaching_or_duplicating(academy):  # noqa: F811
+    client, store = academy.client, academy.store
+    folders = '/api/academy/drawing-folders'
+    nl = client.post(folders, headers=ADMIN, json={'name': 'Natuur'}).json['folder']['id']
+    de = client.post(folders, headers=ADMIN, json={'name': 'Natur', 'language': 'de'}).json['folder']['id']
+    course = create(client, [drawing_block()])
+    [(copy_id, initial)] = from_courses(store).items()
+    assert initial['title'] == 'Het alarm' and initial['folder'] == library.FOLDER
+    url = f"{LIBRARY}/{course['id']}"
+    token = client.post(url + '/lease', headers=ADMIN, json={'action': 'acquire'}).json['lease_token']
+    endpoint = f"/api/academy/expeditions/{course['id']}/drawings/keep"
+
+    def name(**destination):
+        return client.post(endpoint, headers=ADMIN, json={
+            'blocks': ['blk_zon'], 'base_revision': course['revision'], 'lease_token': token,
+            'destination': {'language': 'nl', **destination}})
+
+    assert name(folder=de).status_code == 404
+    assert name(title='Z' * 81).status_code == 400
+    assert name(language='de').status_code == 400
+    assert from_courses(store)[copy_id] == initial
+    assert name(title='Mijn zon').json['drawingRetention'] == {'state': 'saved', 'id': copy_id}
+    assert from_courses(store)[copy_id]['folder'] == library.FOLDER
+    assert name(folder=nl).json['drawingRetention'] == {'state': 'saved', 'id': copy_id}
+    assert name(title='Mijn zon', folder=nl).json['drawingRetention'] == {'state': 'unchanged'}
+    edit(client, course['id'], set_markup('blk_zon', GREEN))
+    assert list(from_courses(store)) == [copy_id]
+    latest = from_courses(store)[copy_id]
+    assert latest['title'] == 'Mijn zon' and latest['folder'] == nl
+    assert '#1fe4a9' in latest['svgMarkup']
+    assert name(title='Verouderd').status_code == 409
+
+
+@twice
 def test_failed_copy_reports_no_success_and_can_be_retried_without_changing_course(academy, monkeypatch):  # noqa: F811
     client, store = academy.client, academy.store
     with monkeypatch.context() as patch:
@@ -238,6 +272,82 @@ def test_a_picked_drawing_is_not_kept_again_and_an_adapted_one_gets_its_own_entr
     # The drawing it was picked from stays exactly as it was.
     assert store.get(f"academy_drawings/{shared['id']}")['svgMarkup'] == shared['svgMarkup']
     assert store.get(f"academy_drawings/{shared['id']}")['title'] == 'Gedeelde zon'
+
+
+@twice
+def test_joint_drawing_in_three_expeditions_keeps_other_slides_as_selected(academy):  # noqa: F811
+    client, store = academy.client, academy.store
+    original = next(row for row in listing(client)['drawings'] if row['title'] == 'Een gewricht is geen autoband')
+    url = f"{DRAWINGS}/{original['id']}"
+    first, *others = [create(client, [drawing_block(
+        markup=original['svgMarkup'], libraryId=original['id'], svgMarkupMobile=original['svgMarkupMobile'],
+        alt={'nl': original['alt']})]) for _ in range(3)]
+    assert not from_courses(store)
+
+    def unchanged_slides():
+        for other in others:
+            saved = client.get(f"{LIBRARY}/{other['id']}", headers=ADMIN).json['expedition']
+            assert blocks_of(saved) == blocks_of(other)
+
+    for label in ('Eerst', 'Daarna'):
+        markup = original['svgMarkup'].replace('</svg>', f'<text x="20" y="40">{label}</text></svg>')
+        edit(client, first['id'], set_markup('blk_zon', markup))
+    [copy_id] = from_courses(store)
+    edited = client.get(f'{DRAWINGS}/{copy_id}', headers=ADMIN).json['drawing']
+    assert 'Daarna' in edited['svgMarkup'] and edited['svgMarkupMobile'] == original['svgMarkupMobile']
+    assert client.get(url, headers=ADMIN).json['drawing'] == original
+    unchanged_slides()
+    result = client.put(url, headers=ADMIN, json={
+        **edited, 'replaceOriginal': True, 'baseUpdatedAt': original['updatedAt']})
+    assert result.status_code == 200 and result.json['drawing']['svgMarkup'] == edited['svgMarkup']
+    unchanged_slides()
+    assert list(from_courses(store)) == [copy_id]
+
+
+@twice
+def test_slide_edits_keep_one_version_and_publishing_only_changes_future_picks(academy):  # noqa: F811
+    client, store = academy.client, academy.store
+    flash = '<animate attributeName="opacity" from=".5" to="1" dur="2s"/>'
+    wide = WIDE.replace('</svg>', flash + '</svg>')
+    motion = {'trigger': 'click', 'delay': 1.5, 'duration': 4, 'loop': True}
+    original = client.post(DRAWINGS, headers=ADMIN, json={
+        'title': 'Mijn zon', 'svgMarkup': wide, 'svgMarkupMobile': UPRIGHT, 'motion': motion,
+        'alt': 'Een gele zon.'}).json['drawing']
+    url = f"{DRAWINGS}/{original['id']}"
+    first, second, third = [create(client, [drawing_block(
+        markup=wide, libraryId=original['id'], svgMarkupMobile=UPRIGHT, motion=motion)]) for _ in range(3)]
+    assert not from_courses(store)
+
+    edit(client, first['id'], set_markup('blk_zon', wide, alt={'nl': 'Een andere beschrijving.'}))
+    [(copy_id, entry)] = from_courses(store).items()
+    assert entry['alt'] == 'Een andere beschrijving.'
+    edit(client, first['id'], set_markup('blk_zon', wide, svgMarkupMobile=''))
+    assert not from_courses(store)[copy_id]['svgMarkupMobile']
+    green = wide.replace('#FFD617', '#1fe4a9')
+    phone = UPRIGHT.replace('#FFD617', '#1fe4a9')
+    edit(client, first['id'], set_markup('blk_zon', green, svgMarkupMobile=phone))
+    assert list(from_courses(store)) == [copy_id]
+    edited = client.get(f'{DRAWINGS}/{copy_id}', headers=ADMIN).json['drawing']
+    assert edited['motion'] == motion and '<animate ' in edited['svgMarkup']
+    assert '#1fe4a9' in edited['svgMarkupMobile']
+    assert client.get(url, headers=ADMIN).json['drawing'] == original
+
+    publish = {**edited, 'replaceOriginal': True, 'baseUpdatedAt': original['updatedAt']}
+    assert client.put(url, headers=ADMIN, json={**publish, 'language': 'de'}).status_code == 409
+    updated = client.put(url, headers=ADMIN, json=publish).json['drawing']
+    assert updated['title'] == original['title'] and updated['folder'] == original['folder']
+    assert updated['svgMarkup'] == edited['svgMarkup'] and updated['svgMarkupMobile'] == edited['svgMarkupMobile']
+    assert client.put(url, headers=ADMIN, json=publish).status_code == 409
+    edit(client, first['id'], set_markup('blk_zon', green.replace('#1fe4a9', '#007acc')))
+    assert client.get(url, headers=ADMIN).json['drawing'] == updated
+    for other in (second, third):
+        stored = client.get(f"{LIBRARY}/{other['id']}", headers=ADMIN).json['expedition']
+        assert blocks_of(stored) == blocks_of(other)
+    client.delete(url, headers=ADMIN)
+    assert client.put(url, headers=ADMIN, json={**publish, 'baseUpdatedAt': updated['updatedAt']}).status_code == 409
+    edit(client, first['id'], lambda course: course['modules'][0]['steps'][0]['blocks'].clear())
+    assert list(from_courses(store)) == [copy_id]
+    assert '#007acc' in from_courses(store)[copy_id]['svgMarkup']
 
 
 @twice

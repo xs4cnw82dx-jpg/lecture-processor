@@ -19,7 +19,7 @@ from collections import Counter
 from flask import current_app, g, jsonify, make_response, request
 from itsdangerous import BadData, URLSafeTimedSerializer
 
-from lecture_processor.domains.elearning import model, presentation_time, reporting
+from lecture_processor.domains.elearning import mini_plan, model, presentation_time, reporting
 from lecture_processor.domains.rate_limit import limiter
 from lecture_processor.runtime.environment import env_truthy
 from lecture_processor.services import academy_limits, elearning_service as studio
@@ -125,6 +125,9 @@ _RUNNING: dict[tuple, str] = {}
 # Starting a session for one course and presenter happens one at a time in this process.
 # The start transaction makes it hold across processes too; the lock spares it a rerun.
 _START_LOCKS = tuple(threading.Lock() for _ in range(32))
+# Keep the vote and its results transaction in the same order across tabs, even
+# when withdrawing the last action deletes the entire results row.
+_PLAN_LOCKS = tuple(threading.Lock() for _ in range(128))
 _LAST_CLEANUP = [0.0]
 _CLEANUP_LOCK = threading.Lock()
 _cleanup_worker = None
@@ -386,6 +389,7 @@ def _new_entry(session: dict, *, hydrated: bool) -> dict:
         'seen': {},
         'nextNum': 1,
         'answers': {},
+        'planRevisions': {},
         # Answers change what the presenter shows, never what a phone shows.
         'answerVersion': 0,
         'hydrated': hydrated,
@@ -491,6 +495,9 @@ def _build_course(db, entry: dict, exp: dict, now_ts: float) -> dict:
     }
     if current_app.config.get('XPED_ACADEMY'):
         cached['scope'] = reporting.response_scope(exp)
+        cached['hasDetailedPlan'] = any(
+            block['type'] == 'mini_plan' and block['data'].get('planVersion') == 2
+            for slide in cached['slides'] for block in slide['blocks'])
     if not entry.get('hydrated'):
         _hydrate_answers(db, exp, entry)
     with _LIVE_LOCK:
@@ -722,14 +729,18 @@ def _compute_slide_aggregates(slide: dict | None, entry: dict, session: dict) ->
         answers_snapshot = {blk.get('id'): dict(entry['answers'].get(blk.get('id'), {}))
                             for blk in slide.get('blocks') or []}
         # A check-up shows what the same room answered at the start.
-        first_answers = {blk['id']: list(entry['answers'].get(blk['data']['checkupOf'], {}).values())
+        first_answers = {blk['id']: [value for value in entry['answers'].get(blk['data']['checkupOf'], {}).values()
+                                     if not mini_plan.incompatible(blk, value)]
                          for blk in slide.get('blocks') or []
                          if blk.get('type') == 'image_choice' and (blk.get('data') or {}).get('checkupOf')}
 
     for blk in slide.get('blocks') or []:
         btype = blk.get('type')
         bid = blk.get('id')
-        by_key = answers_snapshot.get(bid, {})
+        # A resumed room may contain answers to a previous question with this ID.
+        # Filter before any written cards, scores or individual spotlight are prepared.
+        by_key = {key: value for key, value in answers_snapshot.get(bid, {}).items()
+                  if not mini_plan.incompatible(blk, value)}
         if not btype or not bid:
             continue
         if btype == 'wordcloud':
@@ -753,6 +764,16 @@ def _compute_slide_aggregates(slide: dict | None, entry: dict, session: dict) ->
                 'hidden': f'{bid}:{key}' in hidden_reflections,
             } for key, val in written[-MAX_REFLECTION_CARDS:]]
             aggregates[bid] = {'type': 'reflection', 'count': len(written), 'items': cards}
+        elif btype == 'mini_plan' and blk.get('data', {}).get('planVersion') == 2:
+            totals = Counter()
+            contributors = 0
+            for key, value in by_key.items():
+                choices = mini_plan.selected_ids(blk['data'], value)
+                if choices:
+                    totals.update(choices)
+                    answered.add(key)
+                    contributors += 1
+            aggregates[bid] = {'type': 'mini_plan', 'count': contributors, 'counts': dict(totals)}
         elif btype == 'mini_plan':
             answered.update(by_key.keys())
             counts: dict[str, int] = {}
@@ -764,6 +785,8 @@ def _compute_slide_aggregates(slide: dict | None, entry: dict, session: dict) ->
                 chosen_ids = val.get('ids') if isinstance(val.get('ids'), list) else val.get('selected') or []
                 for gid in chosen_ids:
                     counts[str(gid)] = counts.get(str(gid), 0) + 1
+                if 'shareDetails' in val:
+                    continue
                 raw_custom = val.get('custom') if isinstance(val.get('custom'), list) else []
                 for txt in [str(cg or '').strip() for cg in raw_custom] + [str(val.get('customGoal') or '').strip()]:
                     if txt:
@@ -839,6 +862,7 @@ def _cache_session(entry, session):
             if entry['answers']:
                 entry['answerVersion'] += 1
             entry['answers'] = {}
+            entry['planRevisions'] = {}
             entry['hydrated'] = True
     entry['session'] = session
     return session
@@ -995,7 +1019,8 @@ def _session_language(value, audience: dict) -> str:
     return value if isinstance(value, str) and value in _SESSION_LANGUAGES and value in shown else default
 
 
-def _start_session(runtime, db, new_session: dict, *, force_new: bool, keep_ended: bool = False) -> tuple[dict, bool]:
+def _start_session(runtime, db, new_session: dict, *, force_new: bool, keep_ended: bool = False,
+                   change_language: bool = True) -> tuple[dict, bool]:
     """The presenter's running session for the course, or a new one: (session, True when it is new).
 
     One transaction reads the presenter's pointer and the session it names, and writes a new
@@ -1003,7 +1028,7 @@ def _start_session(runtime, db, new_session: dict, *, force_new: bool, keep_ende
     transaction of one of them meets the other's pointer, runs again and resumes that session.
     `forceNew` always starts another session; the pointer then names the newest.
     A running session found without a pointer gets one, so later starts and checks read only that.
-    A resumed session takes the language of the new one, when it has one: the screen that resumes it presents.
+    A resumed session keeps its language unless the presenter explicitly chose another.
     With `keep_ended`, a session the presenter ended at most ENDED_SHOWN_SECONDS ago is returned as it ended,
     so a beamer that is opened again shows its closing card; a new session starts only when asked again.
     """
@@ -1022,7 +1047,7 @@ def _start_session(runtime, db, new_session: dict, *, force_new: bool, keep_ende
                 if pointer is None:
                     unit.put(pointer_path, _pointer(expedition_id, uid, code, new_session['createdAt']))
                 language = new_session.get('language')
-                if language and session.get('language') != language:
+                if change_language and language and session.get('language') != language:
                     session = {**session, 'language': language, 'updatedAt': new_session['createdAt'],
                                'stateVersion': int(session.get('stateVersion') or 1) + 1}
                     unit.update_fields(f'{LIVE_COLLECTION}/{code}', {key: session[key] for key in ('language', 'updatedAt', 'stateVersion')})
@@ -1060,7 +1085,9 @@ def create_or_resume_live_session(runtime, expedition_id: str):
     body = studio.payload() if request.data else {}
     requested_cohort = str(body.get('cohort') or '').strip()
     # The language the beamer presents in, as far as the course is presented in it; the phones follow it.
-    language = _session_language(body['language'], _audience_course(exp)) if body.get('language') else ''
+    # A new room can follow the Studio language. Reopening its projector or notes must never reset it.
+    requested = body.get('language') or body.get('initialLanguage')
+    language = _session_language(requested, _audience_course(exp)) if requested else ''
 
     # Two clicks, or two screens that start at the same moment, get one session.
     with _START_LOCKS[hash((expedition_id, who['id'])) % len(_START_LOCKS)]:
@@ -1082,7 +1109,8 @@ def create_or_resume_live_session(runtime, expedition_id: str):
             'createdAt': now_ts,
             'updatedAt': now_ts,
             'language': language,
-        }, force_new=bool(body.get('forceNew')), keep_ended=bool(body.get('keepEnded')))
+        }, force_new=bool(body.get('forceNew')), keep_ended=bool(body.get('keepEnded')),
+            change_language=bool(body.get('language')))
         entry = _cached_entry(session_doc, created)
         _remember_running(expedition_id, who['id'], session_doc['code'] if _running(session_doc) else '')
     course = _course(db, entry, exp)
@@ -1763,7 +1791,9 @@ def public_get_live_state(runtime, raw_code: str):
             for blk in current_slide.get('blocks') or []:
                 bid = blk.get('id')
                 if key in entry['answers'].get(bid, {}):
-                    my_answers[bid] = entry['answers'][bid][key]
+                    value = entry['answers'][bid][key]
+                    if not mini_plan.incompatible(blk, value):
+                        my_answers[bid] = value
 
     audience = course['audience']
     feedback = {}
@@ -1771,6 +1801,11 @@ def public_get_live_state(runtime, raw_code: str):
         feedback = {option: course[option] for option in ('allowStepComments', 'collectPilotFeedback')}
         if participant_meta and status != 'ended' and any(feedback.values()):
             feedback['feedbackToken'] = _feedback_signer().dumps([key, session_doc['createdAt'], course['collectionVersion']])
+        feedback['hasDetailedPlan'] = course.get('hasDetailedPlan', False)
+        if feedback['hasDetailedPlan']:
+            # A request already in flight before a restart must not bypass the
+            # revision check when this worker has lost its in-memory votes.
+            feedback['planEpoch'] = entry['epoch']
     resp = make_response(jsonify(
         code=code,
         status=status,
@@ -2098,12 +2133,37 @@ def public_submit_live_answer(runtime, raw_code: str):
     if block_id in _closed_questions(session_doc, current_slide):
         raise model.ElearningError('Answers to this question are closed.', 409)
 
-    clean_value = studio._learner_answer(target_block, body.get('value'))
+    consent_version = str(body.get('collectionVersion') or '')
+    collecting = (body.get('consent') is True and consent_version and course['stores']
+                  and consent_version == course['collectionVersion'])
+    value = body.get('value')
+    plan = target_block.get('type') == 'mini_plan' and target_block['data'].get('planVersion') == 2
+    if not collecting and plan and isinstance(value, dict):
+        value = {'ids': value.get('ids')}
+    clean_value = studio._learner_answer(target_block, value)
     if clean_value is None:
         raise model.ElearningError('Choose or enter a valid answer.', 400)
     # Nothing chosen any more, for example after unticking every choice: the phone takes its answer back.
     withdrawn = studio._no_answer(target_block['type'], clean_value)
 
+    if plan and current_app.config.get('XPED_ACADEMY'):
+        revision = body.get('planRevision')
+        if revision is not None:
+            if type(revision) is not int or not 0 <= revision < 2 ** 53:
+                raise model.ElearningError('Choose or enter a valid answer.', 400)
+            if body.get('planEpoch') != entry['epoch']:
+                return jsonify(ok=False, refreshPlan=True), 409
+        # A regular room runs on one worker. Use bounded locks for this
+        # participant's plan only. Never hold the room lock during database I/O.
+        with _PLAN_LOCKS[hash((key, block_id)) % len(_PLAN_LOCKS)]:
+            return _record_vote(db, entry, course, code, key, block_id, clean_value, withdrawn, collecting,
+                                consent_version, body.get('language'), revision)
+    return _record_vote(db, entry, course, code, key, block_id, clean_value, withdrawn, collecting,
+                        consent_version, body.get('language'))
+
+
+def _record_vote(db, entry, course, code, key, block_id, clean_value, withdrawn, collecting,
+                 consent_version, language, plan_revision=None):
     with _LIVE_LOCK:
         # The presenter may have closed the answers or moved on while this answer was checked: it counts only
         # when its question is still open on the slide the room sees now, so the room never sees it come in late.
@@ -2117,10 +2177,20 @@ def public_submit_live_answer(runtime, raw_code: str):
             raise model.ElearningError('This question is not on the current slide.', 400)
         if block_id in _closed_questions(session_doc, now_slide):
             raise model.ElearningError('Answers to this question are closed.', 409)
+        # The newest revision wins. A withdrawal also wins a tie if two tabs
+        # edited the very same snapshot. Keep that boundary after a failed save
+        # so only the same private choice or a newer edit can be retried.
+        previous = entry['planRevisions'].get((key, block_id))
+        if previous is not None and (plan_revision is None or plan_revision < previous[0] or
+                                     (plan_revision == previous[0] and not previous[1] and clean_value.get('shareDetails'))):
+            return jsonify(ok=True, superseded=True, stored=False, blockId=block_id,
+                           value=entry['answers'].get(block_id, {}).get(key))
         if (not withdrawn and key not in entry['answers'].get(block_id, {})
                 and len(entry['answers'].get(block_id, {})) >= MAX_ANSWERS_PER_QUESTION):
             raise model.ElearningError('This question has received the most answers it can take.', 409)
         answers = entry['answers'].setdefault(block_id, {})
+        if plan_revision is not None:
+            entry['planRevisions'][key, block_id] = (plan_revision, clean_value['shareDetails'])
         # The latest answer moves to the end, so the newest written answers are easy to find.
         before = answers.pop(key, _UNREAD)
         if not withdrawn:
@@ -2128,12 +2198,11 @@ def public_submit_live_answer(runtime, raw_code: str):
         entry['answerVersion'] += 1
 
     stored = False
-    consent_version = str(body.get('collectionVersion') or '')
     # The version is new each time the settings change, so another version than the course's is never stored.
-    if body.get('consent') is True and consent_version and course['stores'] and consent_version == course['collectionVersion']:
+    if collecting:
         try:
             stored = _save_to_results(db, entry, course, code, key, session_doc, now_slide['stepId'], block_id,
-                                      None if withdrawn else clean_value, consent_version, body.get('language'))
+                                      None if withdrawn else clean_value, consent_version, language)
         except Exception:
             # The phone hears that its answer did not arrive, so the screen does not count it either; the phone
             # sends it again. A newer answer of the same phone that arrived meanwhile stays.

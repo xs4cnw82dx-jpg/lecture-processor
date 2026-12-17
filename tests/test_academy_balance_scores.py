@@ -312,6 +312,10 @@ def test_the_report_and_the_workbook_show_scores_for_older_and_newer_answers(set
     stats = client.get(f'/api/elearning/expeditions/{cid}/responses', headers=auth_headers('owner')).json['blockStats']['blk_bal']
     assert stats['factors'] == {'f_sleep': {'people': 2, 'total': 7}, 'f_money': {'people': 1, 'total': 4}, 'f_walk': {'people': 2, 'total': 4}}
     assert (stats['count'], stats['avgLoad'], stats['avgResource'], stats['ownFactors']) == (3, 4.7, 4.7, 3)
+    assert stats['scoreDistribution'] == {'f_sleep': [0, 1, 0, 0, 1], 'f_money': [0, 0, 0, 1, 0], 'f_walk': [1, 0, 1, 0, 0]}
+    assert stats['sideRespondents'] == 3
+    own_pace = client.get(f'/api/elearning/expeditions/{cid}/responses?kind=self', headers=auth_headers('owner')).json['blockStats']['blk_bal']
+    assert own_pace['count'] == 2 and own_pace['scoreDistribution']['f_sleep'] == [0, 1, 0, 0, 0]
 
     book = load_workbook(io.BytesIO(client.get(f'/api/elearning/expeditions/{cid}/responses/export.xlsx', headers=auth_headers('owner')).data))
     heading, *lines = book['Weegschaal'].values

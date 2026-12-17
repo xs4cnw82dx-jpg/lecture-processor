@@ -146,6 +146,54 @@ def test_removing_a_folder_keeps_its_drawings_and_a_folder_can_be_renamed(librar
     assert next(item for item in state['drawings'] if item['id'] == made['id'])['folder'] == ''
 
 
+def test_folder_color_is_shared_and_independent_of_name_or_localisation(library):
+    client, db = library
+    folder = client.post(FOLDERS, json={'name': 'Natuur', 'color': '#1FE4A9'}, headers=headers()).json['folder']
+    path = FOLDERS + '/' + folder['id']
+    assert folder['color'] == '#1fe4a9'
+    assert client.patch(path, json={'name': 'Buiten'}, headers=headers()).json['folder']['color'] == folder['color']
+    assert client.patch(path, json={'color': 'url(x)'}, headers=headers()).status_code == 400
+    assert client.patch(path, json={}, headers=headers()).status_code == 400
+    seen = next(row for row in listing(client, 'colleague')['folders'] if row['id'] == folder['id'])
+    assert seen['color'] == folder['color'] and seen['name'] == 'Buiten'
+    updated = client.patch(path, json={'name': 'Binnen', 'color': '#062940'}, headers=headers()).json['folder']
+    assert updated['name'] == 'Binnen' and updated['color'] == '#062940'
+    assert 'color' not in client.patch(path, json={'color': ''}, headers=headers()).json['folder']
+    db.put('academy_drawing_folders/map_oud', {'name': 'Uit cursussen', 'names': {'de': 'Aus Kursen'}})
+    assert client.patch(FOLDERS + '/map_oud', json={'color': '#ffffff'}, headers=headers()).status_code == 200
+    assert db.get('academy_drawing_folders/map_oud')['names']['de'] == 'Aus Kursen'
+
+
+def test_animation_filter_indexes_sanitised_wide_and_phone_tracks_and_keeps_old_artwork(library):
+    client, db = library
+    def art(track):
+        return WIDE.replace('fill="#FFD617"/>', 'fill="#FFD617">' + track + '</circle>')
+
+    pulse = art('<animate attributeName="r" from="120" to="140" dur="2s"/>')
+    db.put('academy_drawings/tek_oud', {'title': 'Eerder', 'updatedAt': 44, 'svgMarkup': pulse})
+    for track in ('<animate attributeName="r" from="1" to="1.0" dur="1s"/>',
+                  '<animate attributeName="r" from="2" to="1" dur="0ms"/>',
+                  '<animate attributeName="r" from="2" to="1" dur="0"/>',
+                  '<animate attributeName="unknown" from="2" to="1" dur="1s"/>',
+                  '<animateTransform attributeName="transform" type="translate" values="0;5" repeatCount="0" dur="2s"/>'):
+        invalid = client.post(API, json={'title': 'Stil', 'svgMarkup': art(track)}, headers=headers())
+        assert invalid.json['drawing']['isAnimated'] is False
+    clock = art('<animate attributeName="r" from="18" to="56" dur="4" repeatCount="indefinite"/>')
+    timed = client.post(API, json={'title': 'Vier seconden', 'svgMarkup': clock}, headers=headers()).json['drawing']
+    assert timed['isAnimated'] and 'dur="4"' in timed['svgMarkup']
+    moving = art('<animateTransform attributeName="transform" type="rotate" values="0 5 1;90 5 1" dur="500ms"/>')
+    made = client.post(API, json={'title': 'Zon', 'svgMarkup': WIDE, 'svgMarkupMobile': moving}, headers=headers()).json['drawing']
+    assert made['isAnimated'] is True
+    listed = {row['id']: row for row in client.get(API + '?light=1', headers=headers()).json['drawings']}
+    assert listed['tek_oud']['isAnimated'] and listed[made['id']]['isAnimated']
+    assert listed[timed['id']]['isAnimated']
+    assert 'svgMarkupMobile' not in listed[made['id']]
+    older = db.get('academy_drawings/tek_oud')
+    assert older['updatedAt'] == 44 and older['svgMarkup'] == pulse and older['isAnimated']
+    changed = client.put(API + '/' + made['id'], json={'title': 'Zon', 'svgMarkup': WIDE}, headers=headers())
+    assert changed.json['drawing']['isAnimated'] is False
+
+
 def test_the_light_list_leaves_out_the_code_which_a_page_asks_for_when_it_shows_a_drawing(library):
     client, _ = library
     full = listing(client)

@@ -77,9 +77,21 @@ def translate(key, **values):
 
 SECTIONS = ('account', 'signin', 'library', 'builder', 'report', 'player',
             'shared', 'overview', 'workspace', 'indexes', 'presenter', 'live', 'drawings')
-# The words on a course's balance and take-home cards. Learner pages and the beamer show them in the page's own
-# language; the editor previews a course in each of its languages, so its catalog holds them in every one.
+# The editor previews cards in all course languages.
 _CARD_WORDS = ('balance.', 'takeHome.')
+
+
+def _participant_messages(groups, section):
+    """Include just the participant UI so a language change never reloads a draft or rejoins a room."""
+    messages = {**groups['activity'], **groups[section]}
+    messages.update((key, value) for key, value in groups['shared'].items()
+                    if key.startswith(('participation.', 'statement.', 'validation.'))
+                    or key in ('Cancel', 'motion.play', 'motion.stop', 'motion.replay'))
+    for key in ('Privacy', 'Voortgang', 'xPEDitie Route'):
+        messages[key] = groups['templates'][key]
+    if section == 'live':
+        messages['presenter.brandTitle'] = groups['slide']['presenter.brandTitle']
+    return messages
 
 
 @lru_cache(maxsize=len(LANGUAGES) * len(SECTIONS))
@@ -91,6 +103,8 @@ def _catalog_script(language_code, section):
         selected.update(groups.get('model', {}))
     if section in ('builder', 'player', 'presenter', 'live'):
         selected.update(groups.get('activity', {}))
+    if section in ('live', 'player'):
+        selected.update(_participant_messages(groups, section))
     if section in ('builder', 'drawings'):
         # The library page and the slide editor share the drawing editor.
         selected.update(groups.get('drawing', {}))
@@ -100,7 +114,8 @@ def _catalog_script(language_code, section):
     if section == 'workspace':
         # History names the feedback questions exactly as they appear in the editor.
         selected.update((key, value) for key, value in groups['builder'].items()
-                        if key == 'feedbackEditor.title' or key.startswith('feedbackEditor.field.'))
+                        if key in ('feedbackEditor.title', 'Completion page', 'builder.trDrawings', 'builder.translationDrawings')
+                        or key.startswith(('feedbackEditor.field.', 'endCards.')))
     selected.update(groups.get(section, {}))
     selected = {key: compile_message(value) for key, value in selected.items()}
     body = 'window.XpedMessages=' + json.dumps(selected, ensure_ascii=False, separators=(',', ':')) + ';'
@@ -112,7 +127,9 @@ def _catalog_script(language_code, section):
                 continue
             other = catalog(code)
             words = {key: value for key, value in other['shared'].items() if key.startswith('statement.')}
-            if section == 'builder':
+            if section in ('live', 'player'):
+                words.update((key, compile_message(value)) for key, value in _participant_messages(other, section).items())
+            if section in ('builder', 'presenter'):
                 words.update({key: compile_message(value) for key, value in other['activity'].items()
                               if key.startswith(_CARD_WORDS)})
             others[code] = words

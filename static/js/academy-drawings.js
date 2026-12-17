@@ -26,6 +26,7 @@
   const capacity = document.getElementById('xd-capacity');
   const folderRecovery = document.getElementById('xd-folder-recovery');
   const sectionTabs = document.getElementById('xd-sections');
+  const kindTabs = document.querySelectorAll('#xd-kinds [data-kind]');
   const ALL = '*';
   const LOOSE = '';
   const REMOVED = '-';
@@ -33,6 +34,7 @@
   // The editor links directly to the entry it has just stored, including the other language.
   let linkedDrawing = window.location.hash.slice(1);
   let view = ALL;
+  let kind = 'all';
   // The section of the interface's language opens first.
   let section = Studio.sections(xped.i18n.language)[0];
   let auth;
@@ -91,30 +93,78 @@
       view.no.focus();
     });
   }
-  /* One line of text, such as the name of a folder. Resolves with the text, or null. */
-  function askName(heading, current) {
+  // Keep the draft in the dialog until confirmation. Empty colour means automatic tint.
+  function askFolder(current) {
     return new Promise(resolve => {
-      const view = frame(heading);
+      const view = frame(current ? uiText('drawing.editFolder') : uiText('drawing.newFolder'));
+      // On a context click the button can be released after the dialog opens.
+      // Do not let that same pointer release dismiss the folder editor.
+      view.box.setAttribute('closedby', 'closerequest');
       const input = el('input');
       input.type = 'text';
       input.maxLength = 60;
-      input.value = current || '';
+      input.value = current?.name || '';
       input.id = 'xd-name-input';
       const label = el('label', '', uiText('drawing.folderName'));
       label.htmlFor = input.id;
       const wrap = el('div', 'el-field');
       wrap.append(label, input);
+      const colors = el('fieldset', 'xd-folder-palette');
+      const legend = el('legend', '', uiText('drawing.folderColor'));
+      const preview = el('div', 'xd-folder-preview');
+      const reset = el('button', 'btn small', uiText('drawing.autoColor'));
+      reset.type = 'button';
+      const custom = el('input');
+      custom.id = 'xd-folder-color';
+      custom.type = 'text';
+      custom.value = current?.color || '';
+      custom.placeholder = '#1fe4a9';
+      custom.autocomplete = 'off';
+      custom.spellcheck = false;
+      const code = el('label', '', uiText('drawing.ownColour'));
+      code.htmlFor = custom.id;
+      const error = el('p', 'field-error', uiText('drawing.badColour'));
+      error.setAttribute('role', 'alert');
+      const palette = Studio.palette(custom.value, value => { custom.value = value; paint(); });
+      function paint() {
+        const color = window.XpedDrawingColors.normalise(custom.value);
+        const valid = /^#[a-f0-9]{6}$/.test(color);
+        const text = valid ? Studio.colourName(color) : uiText('drawing.autoColor');
+        preview.replaceChildren(folderIcon(current?.id || '', valid ? color : ''), el('span', '', text));
+        palette.querySelectorAll('button').forEach(button => {
+          button.setAttribute('aria-pressed', String('#' + button.firstChild.dataset.colour === color));
+        });
+        error.hidden = true;
+        custom.removeAttribute('aria-invalid');
+        reset.disabled = !custom.value;
+        return valid ? color : '';
+      }
+      custom.addEventListener('input', paint);
+      reset.addEventListener('click', () => { custom.value = ''; paint(); custom.focus(); });
+      paint();
+      const field = el('div', 'el-field');
+      field.append(code, custom);
+      const row = el('div', 'xd-own');
+      row.append(field, reset, error);
+      colors.append(legend, preview, palette, row);
       const ok = el('button', 'btn primary', uiText('drawing.save'));
       ok.type = 'submit';
       let answer = null;
       view.body.addEventListener('submit', event => {
         event.preventDefault();
         if (!input.value.trim()) { input.focus(); return; }
-        answer = input.value.trim();
+        const color = paint();
+        if (custom.value.trim() && !color) {
+          error.hidden = false;
+          custom.setAttribute('aria-invalid', 'true');
+          custom.focus();
+          return;
+        }
+        answer = { name: input.value.trim(), color };
         view.box.close();
       });
       view.actions.append(view.no, ok);
-      view.body.append(wrap, view.actions);
+      view.body.append(wrap, colors, view.actions);
       view.box.addEventListener('close', () => { view.box.remove(); resolve(answer); });
       view.box.showModal();
       input.select();
@@ -173,20 +223,40 @@
     const loose = kept.filter(item => !ownFolder(item)).length;
     const removed = data.removed.filter(inSection);
     const entries = [[ALL, uiText('drawing.all'), kept.length]]
-      .concat(sectionFolders().map(folder => [folder.id, folder.name, folder.count]))
+      .concat(sectionFolders().map(folder => [folder.id, folder.name, folder.count, folder]))
       .concat(loose ? [[LOOSE, uiText('drawing.noFolder'), loose]] : [])
       .concat([[REMOVED, uiText('drawing.removedView'), removed.length]]);
-    folderList.replaceChildren(...entries.map(([id, name, count]) => {
+    folderList.replaceChildren(...entries.map(([id, name, count, folder]) => {
       const row = el('li');
       const choice = el('button', 'xd-folder' + (id === REMOVED ? ' is-removed' : ''));
       choice.type = 'button';
       choice.dataset.folder = id;
       if (view === id) choice.setAttribute('aria-current', 'true');
       if (id === REMOVED) choice.append(window.XpedElearningIcons.icon('trash', 18));
-      else choice.append(folderIcon(id === ALL ? '' : id));
+      else choice.append(folderIcon(id === ALL ? '' : id, folder?.color));
       choice.append(el('span', 'xd-folder-name', name), el('span', 'xd-folder-count', count));
       choice.addEventListener('click', () => selectFolder(id));
       row.append(choice);
+      if (folder) {
+        const menu = window.XpedElearningIcons.createDropdown({
+          className: 'xd-folder-menu', triggerClass: 'xd-folder-more', leadingIcon: 'more',
+          showChevron: false, anchored: true, ariaLabel: uiText('drawing.folderMenu', { name }),
+          items: [
+            { label: uiText('drawing.editFolder'), icon: 'pencil', onClick: () => editFolder(folder, menu.trigger) },
+            { label: uiText('drawing.removeFolder'), icon: 'trash', danger: true, onClick: () => deleteFolder(folder, menu.trigger) },
+          ],
+        });
+        const edit = event => {
+          event.preventDefault();
+          choice.focus();
+          editFolder(folder, choice);
+        };
+        choice.addEventListener('contextmenu', edit);
+        choice.addEventListener('keydown', event => {
+          if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) edit(event);
+        });
+        row.append(menu.el);
+      }
       return row;
     }));
   }
@@ -195,8 +265,18 @@
     view = id;
     drawFolders();
     drawShelf();
-    folderList.querySelector('[aria-current]').focus();
+    const active = folderList.querySelector('[aria-current]');
+    active.focus({ preventScroll: true });
+    active.closest('li').scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
+
+  function matchesKind(item) {
+    return kind === 'all' || (kind === 'animation') === !!item.isAnimated;
+  }
+  kindTabs.forEach(tab => tab.addEventListener('click', () => {
+    kind = tab.dataset.kind;
+    drawShelf();
+  }));
 
   function drawShelf() {
     const removedView = view === REMOVED;
@@ -205,11 +285,19 @@
     rename.hidden = removeFolder.hidden = !own;
     const words = search.value.trim().toLowerCase();
     const source = (removedView ? data.removed : data.drawings).filter(inSection);
-    const list = source.filter(item => (removedView || view === ALL || (view === LOOSE ? !ownFolder(item) : item.folder === view))
+    const matches = source.filter(item => (removedView || view === ALL || (view === LOOSE ? !ownFolder(item) : item.folder === view))
       && (!words || item.title.toLowerCase().includes(words)));
+    const animations = matches.filter(item => item.isAnimated).length;
+    const counts = { all: matches.length, animation: animations, drawing: matches.length - animations };
+    kindTabs.forEach(tab => {
+      tab.setAttribute('aria-pressed', String(kind === tab.dataset.kind));
+      tab.querySelector('.xd-tab-count').textContent = xped.i18n.number(counts[tab.dataset.kind]);
+    });
+    const list = matches.filter(matchesKind);
     removedHelp.hidden = !removedView || !list.length;
     grid.replaceChildren(...list.map(item => {
-      const card = Studio.card(item, ownFolder(item) ? folderName(item.folder) : '', removedView ? () => {} : chosen => open(chosen, card.querySelector('.xd-card-open')));
+      const folder = sectionFolders().find(folder => folder.id === item.folder);
+      const card = Studio.card(item, folder?.name || '', removedView ? () => {} : chosen => open(chosen, card.querySelector('.xd-card-open')), '', folder?.color);
       card.dataset.drawingId = item.id;
       if (!removedView) linkVersions(card, item);
       if (removedView) {
@@ -242,15 +330,20 @@
     notice.hidden = true;
     libraryBody.hidden = false;
     empty.hidden = Boolean(list.length);
-    if (!list.length) showEmpty(search.value.trim(), own);
+    if (!list.length) showEmpty(search.value.trim(), own, matches.length);
   }
 
-  function showEmpty(query, inFolder) {
+  function showEmpty(query, inFolder, otherKinds) {
     const title = empty.querySelector('h3');
     const text = empty.querySelector('p');
     const action = empty.querySelector('button');
     const scope = shelfTitle.textContent;
-    if (query) {
+    if (otherKinds) {
+      title.textContent = kind === 'animation' ? uiText('drawing.noAnimation') : uiText('drawing.noStill');
+      text.textContent = uiText('drawing.tryAll');
+      action.textContent = uiText('drawing.showAll');
+      action.onclick = () => { kindTabs[0].click(); kindTabs[0].focus(); };
+    } else if (query) {
       title.textContent = uiText('drawing.emptySearch');
       text.textContent = uiText('drawing.emptySearchIn', { query, name: scope });
       action.textContent = uiText('drawing.clearSearch');
@@ -297,6 +390,7 @@
   }
   /* Shows a version in its own section and opens it. Closing it puts the keyboard on its card there. */
   function openVersion(version) {
+    if (!matchesKind(version)) kind = 'all';
     selectSection(Studio.languageOf(version));
     return open(version, null, { trigger: null, id: version.id, index: 0 });
   }
@@ -331,6 +425,7 @@
     toast(lang === 'de' ? uiText('drawing.versionMade.de') : uiText('drawing.versionMade.nl'));
     await load();
     if (!data) return;
+    if (!matchesKind(saved)) kind = 'all';
     selectSection(lang);
     focusAfterEditor({ trigger: null, id: saved.id, index: 0 }, saved.id);
   }
@@ -363,13 +458,22 @@
     const other = Studio.LANGUAGES.find(code => code !== lang);
     const version = item && liveVersions(item).find(entry => Studio.languageOf(entry) === other);
     const saved = await Studio.openEditor({
-      heading: item ? uiText('drawing.edit') : uiText('drawing.new'), language: lang,
+      start: !item && kind === 'animation' ? 'animation' : undefined,
+      recentFolders: data.drawings.filter(entry => entry.folder && Studio.languageOf(entry) === lang)
+        .sort((a, b) => b.updatedAt - a.updatedAt).map(entry => entry.folder),
+      heading: item ? uiText('drawing.edit') : uiText('drawing.newArtwork'), language: lang,
       drawing: drawing || { folder: view !== ALL && view !== LOOSE && view !== REMOVED ? view : '' },
       folders: data.folders.filter(folder => Studio.languageOf(folder) === lang),
+      autosave: !!item,
       openTexts: !!(extra && extra.texts),
       // The version the author started from: a change by someone else in the meantime is not overwritten.
-      onSave: fields => (item ? Studio.library.update(item.id, Object.assign({}, fields, { baseUpdatedAt: drawing.updatedAt }))
-        : Studio.library.create(Object.assign({}, fields, { language: lang }))).then(result => result.drawing),
+      onSave: async fields => {
+        const result = item ? await Studio.library.update(item.id, { ...fields, baseUpdatedAt: drawing.updatedAt })
+          : await Studio.library.create({ ...fields, language: lang });
+        // Chain this tab's saves against its last confirmed revision, never another author's.
+        drawing = result.drawing;
+        return drawing;
+      },
       onCopy: item ? fields => Studio.library.create(Object.assign({}, fields, { language: lang, title: uiText('drawing.copyName', { title: fields.title || item.title }).slice(0, 80) }))
         .then(result => result.drawing) : null,
       // "Duitse versie maken", or opening the version that exists.
@@ -400,6 +504,7 @@
     }
     if (saved) {
       toast(uiText('drawing.saved'));
+      if (!matchesKind(saved)) kind = 'all';
       await load();
     }
     focusAfterEditor(place, saved && saved.id);
@@ -500,33 +605,47 @@
   });
   newFolder.addEventListener('click', async () => {
     const user = auth.currentUser;
-    const name = await askName(uiText('drawing.newFolder'));
-    if (!name || !data || user !== auth.currentUser) return;
+    const draft = await askFolder();
+    if (!draft || !data || user !== auth.currentUser) return;
     await run(newFolder, async () => {
-      const made = await Studio.library.createFolder(name, section);
+      const made = await Studio.library.createFolder(draft.name, section, draft.color);
       view = made.folder.id;
       await load();
     });
   });
-  rename.addEventListener('click', async () => {
-    const name = await askName(uiText('drawing.renameFolder'), folderName(view));
-    if (!name) return;
-    await run(rename, async () => { await Studio.library.renameFolder(view, name); await load(); });
-  });
-  removeFolder.addEventListener('click', async () => {
-    if (!await confirmChoice(uiText('drawing.removeFolder'), uiText('drawing.removeFolderConfirm', { name: folderName(view) }), uiText('drawing.removeFolder'), true)) return;
-    await run(removeFolder, async () => {
-      await Studio.library.removeFolder(view);
-      view = ALL;
+  async function editFolder(folder, trigger) {
+    const user = auth.currentUser;
+    const draft = await askFolder(folder);
+    if (!draft || !data || user !== auth.currentUser) return;
+    const name = draft.name !== folder.name ? draft.name : undefined;
+    const color = draft.color !== (folder.color || '') ? draft.color : undefined;
+    if (!name && color === undefined) return;
+    await run(trigger, async () => {
+      await Studio.library.renameFolder(folder.id, name, color);
       await load();
+      folderList.querySelector('[data-folder="' + CSS.escape(folder.id) + '"]')?.focus();
     });
-  });
+  }
+  async function deleteFolder(folder, trigger) {
+    const user = auth.currentUser;
+    if (!await confirmChoice(uiText('drawing.removeFolder'), uiText('drawing.removeFolderConfirm', { name: folder.name }), uiText('drawing.removeFolder'), true)) return;
+    if (!data || user !== auth.currentUser) return;
+    await run(trigger, async () => {
+      await Studio.library.removeFolder(folder.id);
+      if (folder.id === view) view = ALL;
+      await load();
+      folderList.querySelector('[aria-current]')?.focus();
+    });
+  }
+  rename.addEventListener('click', () => editFolder(sectionFolders().find(folder => folder.id === view), rename));
+  removeFolder.addEventListener('click', () => deleteFolder(sectionFolders().find(folder => folder.id === view), removeFolder));
   search.addEventListener('input', () => { if (data) drawShelf(); });
   retry.addEventListener('click', () => run(retry, load));
   auth.onAuthStateChanged(user => {
     ++loadVersion;
     clearLibrary(!user);
     view = ALL;
+    kind = 'all';
     search.value = '';
     noticeActions.hidden = signIn.hidden = Boolean(user);
     notice.dataset.tone = 'info';

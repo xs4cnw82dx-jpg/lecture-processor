@@ -1,4 +1,76 @@
 /* Participant guidance in the phone page, the learner page and the editor's previews. */
+.xp-mini {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  color: var(--xped-navy);
+  overflow-wrap: anywhere;
+}
+.xp-mini > :is(.xped-limit-meta, .xped-plan-chips, .xped-input-actions, p) { margin: 0; }
+.xp-mini > [tabindex="-1"] { scroll-margin-block-start: 88px; }
+.xp-mini > [hidden] { display: none; }
+.xp-mini-help { color: var(--xped-ink-muted); line-height: 1.45; }
+.xp-mini-group {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+  margin: 0;
+  border: 0;
+  padding: 14px 0 0;
+}
+.xp-mini-group + .xp-mini-group { margin-top: 12px; }
+.xp-mini-heading,
+.xp-mini-group legend {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 0 0 0 12px;
+  border-inline-start: 4px solid var(--xped-mint-ink);
+  font: var(--xped-weight-semibold) 1.125rem/1.3 var(--xped-font-body);
+}
+.xp-mini-question {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  font-weight: var(--xped-weight-semibold);
+  line-height: 1.35;
+}
+[data-academy-player] .xp-mini-question .xped-textarea {
+  min-height: 52px;
+  min-width: 0;
+  field-sizing: content;
+  max-height: 14rem;
+  scroll-margin-block-end: 72px;
+}
+.xp-mini-item { white-space: pre-line; line-height: 1.5; }
+.xp-mini-item::first-line { font-weight: var(--xped-weight-semibold); }
+.xp-mini-nav { display: flex; flex-wrap: wrap; gap: 10px; }
+.xp-mini-nav > button { flex: 1 1 6rem; }
+.xp-mini-privacy {
+  padding: 12px 14px;
+  border-radius: var(--ac-radius-surface);
+  background: var(--xped-mint-soft);
+  color: var(--xped-mint-ink);
+  line-height: 1.4;
+}
+.xp-mini-privacy label {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  font-weight: var(--xped-weight-semibold);
+  cursor: pointer;
+}
+.xp-mini-privacy input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--xped-mint-ink);
+}
+.xp-mini-privacy p { margin: 0; font-size: .925rem; }
+.xp-mini-privacy label + p { margin-top: 6px; }
+
 .xb-picker .xb-tap-hint {
   display: flex;
   align-items: center;

@@ -44,6 +44,7 @@
 
   var state = {
     code: initialCode,
+    preferredLanguage: '',
     joined: false,
     sid: '',
     legacySid: '',
@@ -64,6 +65,8 @@
     kept: {},
     // Text typed but not sent yet, by question.
     drafts: {},
+    // The full plan, including private writing. Never use these drafts to replay a vote.
+    planDrafts: {},
     // Undelivered choices stay separate from the answers counted in the room and on the closing card.
     unsent: {},
     // Answers on their way or waiting for a connection, by question.
@@ -94,24 +97,47 @@
     var own = data.drawingOverrides && data.drawingOverrides[displayLanguage()];
     return own && own.svgMarkup ? own : data;
   }
-  function loc(val) {
+  function loc(val) { return locIn(val, displayLanguage()); }
+  function locIn(val, language) {
     var courseLang = state.course.defaultLanguage || 'nl';
     if (typeof val === 'string') return val;
     if (!val || typeof val !== 'object') return '';
-    var order = [displayLanguage(), courseLang].concat(SUPPORTED_LANGS);
+    var order = [language, courseLang].concat(SUPPORTED_LANGS);
     for (var i = 0; i < order.length; i += 1) {
       if (String(val[order[i]] || '').trim()) return val[order[i]];
     }
     return '';
   }
-  // The language the presenter presents in, when the course has it; else the page's own (a session from before
-  // sessions had a language).
+  // Follow the presenter until this participant chooses. Only this meeting remembers that choice.
   function displayLanguage() {
     var course = state.course;
     var enabled = course.enabledLanguages || [];
-    var presented = state.data && state.data.language;
+    if (enabled.includes(state.preferredLanguage)) return state.preferredLanguage;
+    var presented = state.data?.language || course.presentedLanguage;
     if (presented && enabled.includes(presented)) return presented;
-    return enabled.includes(i18n.language) ? i18n.language : course.defaultLanguage || 'nl';
+    return enabled.includes(i18n.language) ? i18n.language : course.defaultLanguage || i18n.language;
+  }
+
+  var languagePicker = window.XpedParticipantLanguage.create(function (language) {
+    state.preferredLanguage = language;
+    remember();
+    renderLiveView();
+  });
+  codeBadge.after(languagePicker.trigger);
+
+  function updateLanguage() {
+    var active = displayLanguage();
+    languagePicker.update(state.course.enabledLanguages || [], active);
+    updatePrivacyLink();
+    if (doc.documentElement.lang === active) return;
+    doc.documentElement.lang = active;
+    doc.title = uiText('live.pageTitle') + ' · ' + uiText('presenter.brandTitle');
+    doc.querySelector('.xl-live-brand strong').textContent = uiText('presenter.brandTitle');
+    viewer.setAttribute('aria-label', uiText('live.showDrawing'));
+    viewerHint.textContent = uiText('live.drawingWide');
+    doc.getElementById('xl-viewer-close').textContent = uiText('live.closeDrawing');
+    statusRetry.textContent = uiText('live.tryAgain');
+    if (privacyLink) privacyLink.textContent = uiText('Privacy');
   }
 
   /* ---- What this phone remembers ---- */
@@ -136,6 +162,53 @@
     stopPolling();
     window.location.replace('/doe-mee/' + encodeURIComponent(state.code) + (erased ? '?erased=1' : ''));
   }
+  // The same participant can open a second tab. A plan's draft, personal card and
+  // undelivered vote must move together. Compare with the last snapshot we read
+  // or wrote, not with a draft this tab may still be in the middle of changing.
+  const savedPlans = new Map();
+  function planSnapshot(record, id) {
+    return JSON.stringify([record.planDrafts[id], record.unsent?.[id]]);
+  }
+  function trackPlans(record) {
+    for (const id of Object.keys(record.planDrafts || {})) savedPlans.set(id, planSnapshot(record, id));
+  }
+  function syncPlans(record) {
+    let redraw = false;
+    let updateCard = false;
+    for (const [id, draft] of Object.entries(record.planDrafts || {})) {
+      const snapshot = planSnapshot(record, id);
+      if (savedPlans.get(id) === snapshot) continue;
+      savedPlans.set(id, snapshot);
+      const changed = JSON.stringify(draft) !== JSON.stringify(state.planDrafts[id]);
+      if (changed) {
+        state.planDrafts[id] = draft;
+        if (state.data?.status === 'ended') updateCard = true;
+      }
+      for (const key of ['unsent', 'kept']) {
+        if (record[key]?.[id]) state[key][id] = record[key][id];
+        else delete state[key][id];
+      }
+      const pending = state.pending[id];
+      if (pending && (!state.unsent[id] || pending.planRevision !== draft.revision)) {
+        clearTimeout(sendTimers[id]);
+        delete state.pending[id];
+        pending.waiting.splice(0).forEach(resolve => resolve(false));
+      }
+      // Never replay an earlier opt-in after a poll, even if the server lost its votes.
+      delete state.localAnswers[id];
+      delete state.localAt[id];
+      const block = state.data?.currentSlide?.blocks.find(blk => blk.id === id && isDetailedPlan(blk));
+      if (block) {
+        if (!state.unsent[id]) (state.data.myAnswers ||= {})[id] = planSubmission(block, draft);
+        if (changed) redraw = true;
+        else showAnswerStatus();
+      }
+    }
+    if (redraw) {
+      state.lastRenderedKey += ':changed';
+      renderLiveView();
+    } else if (updateCard) refreshClosingCard();
+  }
   function checkRecord(checkStorage) {
     if (!state.joined) return false;
     if (checkStorage !== false && state.persisted) {
@@ -144,6 +217,7 @@
         leaveLocalRecord(false);
         return false;
       }
+      syncPlans(saved);
     }
     if (state.expiresAt <= Date.now()) {
       write(keepKey(), null);
@@ -159,9 +233,15 @@
     if (!checkRecord()) return;
     // While an older phone exchanges its credential, keep its existing record intact.
     if (state.legacySid) return;
-    state.persisted = write(keepKey(), { expiresAt: state.expiresAt, sid: state.sid, consentVersion: state.consentVersion,
-      feedbackToken: state.feedbackToken, pilotSent: state.pilotSent,
+    const saved = write(keepKey(), { expiresAt: state.expiresAt, sid: state.sid, consentVersion: state.consentVersion,
+      feedbackToken: state.feedbackToken, pilotSent: state.pilotSent, preferredLanguage: state.preferredLanguage,
+      planDrafts: state.planDrafts,
       kept: state.kept, drafts: state.drafts, unsent: state.unsent, course: state.course });
+    // If a later write fails, we must still read the other tabs' choices.
+    if (saved) {
+      state.persisted = true;
+      trackPlans(state);
+    }
   }
   function restore() {
     var saved = read(keepKey());
@@ -176,9 +256,12 @@
     state.consentVersion = String(saved.consentVersion || '');
     state.feedbackToken = String(saved.feedbackToken || '');
     state.pilotSent = saved.pilotSent === true;
+    state.preferredLanguage = saved.preferredLanguage || '';
     state.kept = saved.kept || {};
     state.drafts = saved.drafts || {};
+    state.planDrafts = saved.planDrafts || {};
     state.unsent = saved.unsent || {};
+    trackPlans(saved);
     state.course = saved.course && typeof saved.course === 'object' ? saved.course : {};
     window.XpedBalance.setCategories(state.course.categories);
     watchDeadline();
@@ -196,9 +279,11 @@
     state.course = {
       title: data.title,
       defaultLanguage: data.defaultLanguage || 'nl',
+      presentedLanguage: data.language,
       enabledLanguages: data.enabledLanguages || [data.defaultLanguage || 'nl'],
       categories: data.categories,
-      startPage: { title: start.title, heroMedia: start.heroMedia, takeaway: start.takeaway, feedback: start.feedback },
+      startPage: { title: start.title, heroMedia: start.heroMedia, heroMediaOverrides: start.heroMediaOverrides,
+        takeaway: start.takeaway, feedback: start.feedback },
     };
   }
 
@@ -232,6 +317,9 @@
   }
   // Nothing chosen or written, for example after unticking every choice: no answer, and the server keeps none.
   function given(value) {
+    // The server removes a withdrawn plan, including one with only private writing.
+    // Replaying it when the room reports no answer would create an endless retry.
+    if (typeof value?.shareDetails === 'boolean') return !!(value.ids?.length || value.custom?.length);
     return value !== undefined && value !== null && !(Array.isArray(value) && !value.length)
       && !(typeof value === 'string' && !value.trim());
   }
@@ -262,6 +350,9 @@
       return block.type === 'reflection' && ids.includes(block.id) && state.drafts[block.id] !== undefined
         && state.drafts[block.id].trim() !== (answers[block.id] || '');
     })) return showStatus('note', uiText('live.draftUnsent'));
+    if (ids.length === 1 && given(answers[ids[0]]) && answers[ids[0]]?.shareDetails === false) {
+      return showStatus('sent', uiText('takeHome.mini.sent'));
+    }
     if (ids.some(function (id) { return given(answers[id]); })) return showStatus('sent', uiText('live.autoSaved'));
     return showStatus('', '');
   }
@@ -291,14 +382,30 @@
   // The request that is on its way for a question. A question has one at a time, so the answer
   // the server keeps is always the last one tapped.
   var sending = {};
+  function isDetailedPlan(blk) { return blk.type === 'mini_plan' && blk.data.planVersion === 2; }
+  function planCollecting() {
+    return !!(state.data.storesAnswers && state.consentVersion && state.consentVersion === state.data.collectionVersion);
+  }
+  function planSubmission(blk, value) {
+    // A disconnected phone may have withdrawn its consent or rejoined after collection was switched off.
+    return window.XpedMiniPlan.submission(blk.data, value, planCollecting() && state.planDrafts[blk.id]?.shareDetails === true);
+  }
   // Remembers the answer at once and sends it, after a short pause when more taps may follow.
   function answer(blk, value, options) {
+    if (window.XpedMiniPlan.incompatible(blk, value)) return Promise.resolve(false);
+    if (isDetailedPlan(blk)) {
+      if (!checkRecord()) return Promise.resolve(false);
+      value = planSubmission(blk, value);
+    }
     var wait = (options && options.wait) || 0;
     var before = state.pending[blk.id];
     // A tap that replaces one that was not sent yet hears how the newer one went.
-    var item = { value: value, block: blk, slide: state.data.slideIndex, waiting: before && !before.sent ? before.waiting : [] };
+    // Attribute a response to the question as seen at the time of the tap, including after a delayed retry.
+    var item = { value: value, block: blk, slide: state.data.slideIndex, language: options?.language || displayLanguage(),
+      waiting: before && !before.sent ? before.waiting : [] };
+    if (isDetailedPlan(blk)) item.planRevision = state.planDrafts[blk.id]?.revision || 0;
     // Keep an earlier missed choice through a retry until the room accepts or rejects its value.
-    if (state.unsent[blk.id]) saveChoice(blk.id, item);
+    if (isDetailedPlan(blk) || state.unsent[blk.id]) saveChoice(blk.id, item);
     state.pending[blk.id] = item;
     showAnswerStatus();
     clearTimeout(sendTimers[blk.id]);
@@ -331,6 +438,8 @@
 
   async function post(blockId, item) {
     if (!checkRecord()) return false;
+    const plan = isDetailedPlan(item.block);
+    if (plan && state.pending[blockId] !== item) return false;
     showAnswerStatus();
     var data = {};
     try {
@@ -338,14 +447,17 @@
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Xped-Participant': state.sid || state.legacySid },
         body: JSON.stringify({
-          language: displayLanguage(),
+          language: item.language,
           blockId: blockId,
-          value: item.value,
+          value: plan ? planSubmission(item.block, item.value) : item.value,
+          planRevision: item.planRevision,
+          planEpoch: plan ? state.data.planEpoch : undefined,
           consent: Boolean(state.consentVersion),
           collectionVersion: state.consentVersion,
         }),
       });
       try { data = await resp.json(); } catch (_) { data = {}; }
+      if (plan && (!checkRecord() || state.pending[blockId] !== item)) return false;
       if (resp.status === 404) {
         // The session is gone: what this phone has is its closing card.
         delete state.pending[blockId];
@@ -365,11 +477,18 @@
             'Another participant is currently presenting on the screen.',
           ].includes(data.error));
         refused.final = resp.status >= 400 && resp.status < 500 && resp.status !== 429;
+        if (plan && data.refreshPlan) {
+          // A worker restarted. Ask which meeting state is current before retrying.
+          state.etag = '';
+          pollNow();
+          refused.final = false;
+          refused.wait = 1500;
+        }
         if (resp.status === 429) refused.wait = waitAsked(resp);
         throw refused;
       }
     } catch (err) {
-      if (state.pending[blockId] !== item) return false;
+      if ((plan && !checkRecord()) || state.pending[blockId] !== item) return false;
       if (err.final && !err.closed) {
         delete state.pending[blockId];
         delete state.unsent[blockId];
@@ -417,9 +536,12 @@
       state.localAnswers[blockId] = data.value;
       state.localAt[blockId] = state.requestSeq;
     }
-    var entry = cardEntry(item.block, data.value, item.slide);
-    if (entry) state.kept[blockId] = entry;
-    else delete state.kept[blockId];
+    // Plan cards follow the private draft, even if an older submission arrives after a newer edit.
+    if (!isDetailedPlan(item.block)) {
+      var entry = cardEntry(item.block, data.value, item.slide);
+      if (entry) state.kept[blockId] = entry;
+      else delete state.kept[blockId];
+    }
     remember();
     if (state.data.status === 'ended') refreshClosingCard();
     else showAnswerStatus();
@@ -432,7 +554,7 @@
   }
   function saveChoice(id, item) {
     // Reflections already have a separate, possibly newer text draft and their own send button.
-    if (item.block.type !== 'reflection') state.unsent[id] = { type: item.block.type, value: item.value };
+    if (item.block.type !== 'reflection') state.unsent[id] = { type: item.block.type, value: item.value, language: item.language };
   }
   function keepUnsent(id, item) {
     saveChoice(id, item);
@@ -441,6 +563,7 @@
     item.waiting.splice(0).forEach(function (resolve) { resolve(false); });
   }
   function sendWaiting(manual) {
+    if (!checkRecord()) return;
     Object.keys(state.pending).forEach(function (id) {
       var item = state.pending[id];
       if (item.failed && !(item.retryAt > Date.now())) deliver(id);
@@ -448,7 +571,7 @@
     if (!manual || !state.data.currentSlide) return;
     state.data.currentSlide.blocks.forEach(function (block) {
       var saved = state.unsent[block.id];
-      if (saved && saved.type === block.type && !state.pending[block.id] && canDeliver(block.id)) answer(block, saved.value);
+      if (saved && saved.type === block.type && !state.pending[block.id] && canDeliver(block.id)) answer(block, saved.value, { language: saved.language });
     });
   }
   // Check which questions are still open before retrying an answer on reconnect.
@@ -467,27 +590,44 @@
     return Math.min(60000, (seconds > 0 ? seconds : 3) * 1000);
   }
 
-  // What an answer contributes to the card people take home.
+  // The phone loses access to previous slides. Keep just the card labels in every offered language so a
+  // later change of language can still translate them. Participant writing stays exactly as entered.
   function cardEntry(blk, value, slide) {
+    var current = displayLanguage();
+    var entry = cardEntryIn(blk, value, slide, current);
+    if (!entry) return null;
+    for (var language of state.course.enabledLanguages || []) {
+      if (language === current) continue;
+      var other = cardEntryIn(blk, value, slide, language);
+      if (other) (entry.variants ||= {})[language] = other;
+    }
+    return entry;
+  }
+  function cardEntryIn(blk, value, slide, language) {
+    function loc(val) { return locIn(val, language); }
     var heading = loc(blk.data.question || blk.data.statement || blk.data.prompt || blk.data.title);
     function labels(ids, list) {
       return (list || []).filter(function (item) { return ids.includes(item.id); }).map(function (item) { return loc(item.label); });
     }
     var items = [];
     if (blk.type === 'reflection') items = [String(value || '')];
+    else if (isDetailedPlan(blk)) {
+      if (blk.settings?.saveToSummary === false) return null;
+      items = window.XpedMiniPlan.items(blk.data, value, loc);
+    }
     else if (blk.type === 'mini_plan') items = labels(value.ids || [], blk.data.suggestions).concat(value.custom || []);
     else if (blk.type === 'mcq' || blk.type === 'image_choice') items = labels([].concat(value), blk.data.options);
     else if (blk.type === 'scale') items = [String(value)];
     else if (blk.type === 'wordcloud') items = value;
-    else if (blk.type === 'myth_fact') items = [statementChoices(blk).find(item => item.id === value)?.label];
+    else if (blk.type === 'myth_fact') items = [statementChoices(blk, language).find(item => item.id === value)?.label];
     else if (blk.type === 'balance_scale') {
       var Balance = window.XpedBalance;
       var sides = Balance.sidesOf(blk.data, value, loc);
       if (!sides.load.length && !sides.resource.length) return null;
-      var titles = Balance.words(i18n.language);
+      var titles = Balance.words(language);
       // Posts for what counts a lot travel with the card; the closing screen links to them.
       return { slide: slide, kind: blk.type, heading: heading, items: sides.load.concat(sides.resource).map(function (item) { return item.label; }),
-        balance: { sides: sides, colors: blk.data.colors, otherColor: blk.data.otherColor, style: Balance.styleOf(blk.data), tips: Balance.tips(blk, value, loc, i18n.language),
+        balance: { sides: sides, colors: blk.data.colors, otherColor: blk.data.otherColor, style: Balance.styleOf(blk.data), tips: Balance.tips(blk, value, loc, language),
           titles: { load: loc(blk.data.loadLabel) || titles.load, resource: loc(blk.data.resourceLabel) || titles.resource } } };
     }
     else return null;
@@ -677,10 +817,12 @@
       art.height = 150;
       card.append(art);
     }
+    var notice = state.data.storesAnswers ? uiText('live.storedNotice') : uiText('live.noNameNotice');
+    if (state.data.hasDetailedPlan) notice = state.data.storesAnswers ? uiText('live.storedPlanNotice') : uiText('live.planNotice');
     card.append(
       el('h1', 'xl-title', courseTitle()),
       anonymousLine(),
-      el('p', 'xl-privacy-line', state.data.storesAnswers ? uiText('live.storedNotice') : uiText('live.noNameNotice')),
+      el('p', 'xl-privacy-line', notice),
       button('xped-btn xped-btn-primary xl-cta-btn', uiText('live.joinNow'), function () {
         // A second tab may have joined since this tab opened the invitation.
         if (!restore()) {
@@ -786,8 +928,8 @@
     options[next].click();
   });
 
-  function statementChoices(blk) {
-    return i18n.statementChoices(blk.data, displayLanguage(), state.course.defaultLanguage);
+  function statementChoices(blk, language) {
+    return i18n.statementChoices(blk.data, language || displayLanguage(), state.course.defaultLanguage);
   }
 
   function choiceControl(blk, existing) {
@@ -1040,6 +1182,36 @@
   /* Suggestions and the participant's own steps are rows in one list. An own step that is unticked stays
      on this screen, so it can be ticked again; only ticked steps are sent. */
   function planControl(blk, existing) {
+    if (isDetailedPlan(blk)) {
+      let shown = state.planDrafts[blk.id];
+      const current = shown || existing || {};
+      if (!planCollecting()) current.shareDetails = false;
+      const keep = value => {
+        const entry = cardEntry(blk, value, state.data.slideIndex);
+        if (entry) state.kept[blk.id] = entry;
+        else delete state.kept[blk.id];
+      };
+      keep(current);
+      let previous = window.XpedMiniPlan.submission(blk.data, current, planCollecting());
+      return window.XpedMiniPlan.render({
+        data: blk.data, existing: current, collecting: planCollecting(), lang: displayLanguage(), loc,
+        intro: loc(blk.data.intro) ? el('p', 'xl-hint', loc(blk.data.intro)) : null,
+        onChange(value) {
+          // A storage event can arrive just after this input. Check synchronously too.
+          if (!checkRecord() || state.planDrafts[blk.id] !== shown) return;
+          value.revision = shown?.revision || 0;
+          shown = state.planDrafts[blk.id] = value;
+          keep(value);
+          const shared = planSubmission(blk, value);
+          if (JSON.stringify(previous) !== JSON.stringify(shared)) {
+            value.revision++;
+            previous = shared;
+            answer(blk, shared, { wait: 350 });
+          }
+          remember();
+        },
+      });
+    }
     var suggestions = blk.data.suggestions || [];
     var most = Number(blk.data.maxSelect) || 3;
     var ids = existing && Array.isArray(existing.ids) ? existing.ids.slice() : [];
@@ -1184,8 +1356,9 @@
     // Closing the answers disables every control at once, without drawing the question again.
     var fields = el('fieldset', 'xl-fields');
     var unsent = state.unsent[blk.id];
-    if (unsent && unsent.type !== blk.type) delete state.unsent[blk.id];
-    fields.append(CONTROLS[blk.type](blk, state.unsent[blk.id]?.value ?? (state.data.myAnswers || {})[blk.id]));
+    if (unsent && (unsent.type !== blk.type || window.XpedMiniPlan.incompatible(blk, unsent.value))) delete state.unsent[blk.id];
+    const existing = state.pending[blk.id]?.value ?? state.unsent[blk.id]?.value ?? state.data.myAnswers?.[blk.id];
+    fields.append(CONTROLS[blk.type](blk, window.XpedMiniPlan.incompatible(blk, existing) ? undefined : existing));
     card.append(fields);
     return card;
   }
@@ -1275,11 +1448,13 @@
 
   // The privacy page leads back to this session, also when its code was typed on this page.
   var privacyLink = doc.getElementById('xl-privacy-link');
-  if (privacyLink) {
-    privacyLink.addEventListener('click', function () {
-      privacyLink.href = '/doe-mee/' + (CODE_LETTERS.test(state.code) ? encodeURIComponent(state.code) + '/' : '') + 'privacy';
-    });
+  function updatePrivacyLink() {
+    if (!privacyLink) return;
+    var href = '/doe-mee/' + (CODE_LETTERS.test(state.code) ? encodeURIComponent(state.code) + '/' : '') + 'privacy'
+      + (state.preferredLanguage ? '?lang=' + encodeURIComponent(displayLanguage()) : '');
+    if (privacyLink.getAttribute('href') !== href) privacyLink.href = href;
   }
+  if (privacyLink) privacyLink.addEventListener('click', updatePrivacyLink);
 
   function renderInfoSlide(slide) {
     var blocks = slide.blocks || [];
@@ -1382,8 +1557,9 @@
       if (shown) shown.remove();
       return;
     }
+    if (previous) previous.changeLanguage(displayLanguage());
     if (!shown) mainEl.append(previous || window.XpedParticipantFeedback.comment({
-      lang: i18n.language,
+      lang: displayLanguage(),
       submit: window.XpedPhonePreview ? null : function (text) {
         return sendFeedback({ stepComment: { stepId: slide.stepId, comment: text } });
       },
@@ -1394,16 +1570,22 @@
      as scores; the first change sends the new kind of answer. */
   function balanceControl(blk, existing) {
     return window.XpedBalance.picker({
-      data: blk.data, value: existing, lang: i18n.language, loc: loc, own: blk.data.allowLearnerPersonalize !== false,
+      data: blk.data, value: existing, lang: displayLanguage(), loc: loc, own: blk.data.allowLearnerPersonalize !== false,
       // Several quick taps send one answer.
       onChange: function (value) { answer(blk, value, { wait: 350 }); },
     });
   }
 
-  // One title everywhere: what the start page says, or the name of the expedition.
   function courseTitle() {
     var course = state.course;
     return loc(course.startPage && course.startPage.title) || course.title || 'xPEDitie Pijn';
+  }
+  // Keep the original expedition name on existing cards. A translation can use the localized welcome
+  // title, and the author's dedicated card title takes precedence on the image, PDF and copied text.
+  function closingTitle() {
+    var course = state.course;
+    return loc(course.startPage?.takeaway?.titles?.course) ||
+      (displayLanguage() === course.defaultLanguage && course.title) || courseTitle();
   }
 
   /* The closing card as plain text, for notes or a message to oneself. A heading that ends in a question mark
@@ -1416,12 +1598,12 @@
       var clean = String(text || '').trim();
       return /[?!.:…]$/.test(clean) ? clean : clean + ':';
     };
-    var parts = [courseTitle(), list(points || [])].concat(kept.map(function (entry) {
+    var parts = [closingTitle(), list(points || [])].concat(kept.map(function (entry) {
       var body = list(entry.items);
       if (entry.balance && Balance) {
         body = ['load', 'resource'].filter(function (side) { return (entry.balance.sides[side] || []).length; }).map(function (side) {
           return label(entry.balance.titles[side]) + '\n' + list(Balance.byColour(entry.balance.sides[side]).map(function (item) {
-            return Balance.listLine(item, i18n.language, entry.balance.style);
+            return Balance.listLine(item, displayLanguage(), entry.balance.style);
           }));
         }).join('\n');
       } else if (entry.ends) {
@@ -1437,9 +1619,11 @@
   }
 
   function keptAnswers() {
-    return Object.values(state.kept).sort(function (a, b) { return a.slide - b.slide; });
+    var language = displayLanguage();
+    return Object.values(state.kept).map(entry => entry.variants?.[language] || entry).sort(function (a, b) { return a.slide - b.slide; });
   }
   function renderEndedView() {
+    var draft = mainEl.querySelector('.ac-feedback')?.draft?.();
     var card = el('section', 'xl-card xl-ended-card');
     card.append(
       el('h1', 'xl-title', uiText('live.endedTitle')),
@@ -1456,7 +1640,8 @@
     show(card);
     if (canSendFeedback('collectPilotFeedback')) {
       window.XpedParticipantFeedback.attach(card, feedbackActions, {
-        lang: i18n.language, startPage: state.course.startPage, loc: loc, hasCards: true, sent: state.pilotSent,
+        draft: draft,
+        lang: displayLanguage(), startPage: state.course.startPage, loc: loc, hasCards: true, sent: state.pilotSent,
         onSent: function () { feedbackActions.remove(); },
         submit: window.XpedPhonePreview ? null : async function (feedback) {
           await sendFeedback({ pilotFeedback: feedback });
@@ -1482,7 +1667,7 @@
     var balance = last('balance_scale');
     var startPage = state.course.startPage || {};
     var content = {
-      title: state.course.title || courseTitle(), lang: i18n.language, balance: balance && balance.balance,
+      title: closingTitle(), lang: displayLanguage(), balance: balance && balance.balance,
       plan: plan && { items: plan.items },
       answers: kept.filter(function (entry) { return entry !== plan && entry !== balance; }).map(function (entry) {
         if (!entry.ends) return entry;
@@ -1490,7 +1675,7 @@
         return Object.assign({}, entry, { items: [entry.items[0] + ' (' + range + ')'] });
       }),
     };
-    var picked = startPage.heroMedia;
+    var picked = mediaFor(startPage.heroMedia, startPage.heroMediaOverrides);
     if (picked && picked.kind === 'xped') content.picture = picked.staticPath;
 
     // Keep the manual copy field mounted and focused. A late answer may add text before the
@@ -1756,6 +1941,7 @@
 
   function renderLiveView() {
     if (!state.data) return;
+    updateLanguage();
     codeBadge.hidden = false;
     codeBadge.textContent = state.code.slice(0, 3) + ' ' + state.code.slice(3);
 
@@ -1776,6 +1962,7 @@
     ].join('|');
     // The presenter may switch the language: the same slide is drawn again in it, and whoever was typing stays in place.
     var key = head + '\n' + displayLanguage() + '\n' + slideContent(state.data.currentSlide) + '\n' + JSON.stringify(state.course.categories || []);
+    if (state.data.currentSlide?.blocks?.some(isDetailedPlan)) key += '\n' + planCollecting();
     if (key === state.lastRenderedKey) {
       // Only switches changed: the question stays as it is, with its focus and its text.
       closeQuestions();
@@ -1964,7 +2151,7 @@
     var blocks = (state.data.currentSlide && state.data.currentSlide.blocks) || [];
     ids.forEach(function (id) {
       var blk = blocks.find(function (block) { return block.id === id; });
-      if (blk && canDeliver(id) && !state.pending[id] && !state.unsent[id]) answer(blk, state.localAnswers[id]);
+      if (blk && canDeliver(id) && given(state.localAnswers[id]) && !state.pending[id] && !state.unsent[id]) answer(blk, state.localAnswers[id]);
     });
   }
 

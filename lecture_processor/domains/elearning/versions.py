@@ -30,7 +30,7 @@ PREVIEW_CHARACTERS = 140
 CONTEXT_WORDS = 12
 
 # Derived from other fields, or bookkeeping that authors never see.
-_IGNORED = frozenset({'id', '_review', 'provider', 'videoId', 'embedUrl', 'heroVideoEmbedUrl', 'libraryId', 'slotId',
+_IGNORED = frozenset({'id', '_review', 'provider', 'videoId', 'embedUrl', 'heroVideoEmbedUrl', 'libraryId', 'libraryUpdatedAt', 'slotId',
                       'schemaVersion', 'status', 'postTitle'})
 # Plain strings that people read, so they are compared as text.
 _TEXT_STRINGS = frozenset({'speakerName', 'value', 'url', 'sourceUrl', 'heroVideoUrl', 'contact', 'authorNotes',

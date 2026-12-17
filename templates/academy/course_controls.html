@@ -57,14 +57,47 @@
   <div class="xc-section-title">
     <div>
       <h2>{{ xped_t('workspace.groups') }}</h2>
-      <p>{{ xped_t('workspace.groupsHelp') }}</p>
+      <p id="xc-groups-help">{{ xped_t('workspace.groupsHelp') }}</p>
     </div>
     <div class="xc-groups-head-actions">
       <span id="xc-groups-count" class="xc-groups-counter"></span>
-      <button class="btn" type="button" id="xc-add-group" data-xc-open="group" disabled>{{ xped_t('workspace.addGroup') }}</button>
+      <button class="btn" type="button" id="xc-add-group" data-xc-open="group" disabled>{{ icon('plus', 16) }}{{ xped_t('workspace.addGroup') }}</button>
     </div>
   </div>
   <ul class="xc-groups-list" id="xc-groups"></ul>
+  <template id="xc-group-card">
+    <li class="xc-group-item xc-group-card">
+      <header>
+        <span class="xc-group-avatar">{{ icon('team', 21) }}</span>
+        <div class="xc-group-summary">
+          <strong translate="no"></strong>
+          <div class="xc-group-meta"><a class="xc-group-count"></a><span class="xc-group-status"></span></div>
+        </div>
+        <details class="xc-group-more" data-app-menu>
+          <summary role="button">⋯</summary>
+          <div class="xc-group-options app-menu-panel">
+            <a class="xc-text-action">{{ icon('chart', 16) }}{{ xped_t('workspace.results') }}</a>
+            <button type="button" class="xc-text-action" data-group-edit>{{ icon('pencil', 16) }}{{ xped_t('workspace.edit') }}</button>
+            <button type="button" class="xc-text-action" data-group-toggle></button>
+            <button type="button" class="xc-text-action is-danger" data-group-remove>{{ icon('trash', 16) }}{{ xped_t('workspace.remove') }}</button>
+          </div>
+        </details>
+      </header>
+      <a class="xc-group-code"></a>
+      <div class="xc-group-tools">
+        <button class="btn" type="button" data-group-qr aria-haspopup="dialog" aria-expanded="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4v4M14 19v2h3M21 13v2"/>
+          </svg>{{ xped_t('workspace.qrCode') }}
+        </button>
+        <button class="btn" type="button" data-group-copy>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" aria-hidden="true">
+            <rect x="8" y="8" width="13" height="13" rx="2"/><path d="M5 16a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2"/>
+          </svg>{{ xped_t('workspace.copyLink') }}
+        </button>
+      </div>
+    </li>
+  </template>
   <div class="xc-section-title"><h2>{{ xped_t('workspace.teamMembers') }}</h2><button class="btn" type="button" data-xc-open="member" disabled>{{ xped_t('workspace.addMember') }}</button></div>
   <ul class="xc-people" id="xc-members"></ul>
   <div class="xc-section-title"><h2>{{ xped_t('workspace.translatorLinks') }}</h2><button class="btn" type="button" data-xc-open="grant" disabled>{{ xped_t('workspace.createLink') }}</button></div>

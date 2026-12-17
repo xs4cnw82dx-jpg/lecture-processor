@@ -117,7 +117,11 @@ def live_join(code=''):
 def live_privacy(code=''):
     """Privacy for people who take part in a live session, in the session's own look, with the way back to it."""
     code = code.upper() if _SESSION_CODE.fullmatch(code) else ''
-    _live_page_language(get_runtime(), code)
+    if request.args.get('lang') in LANGUAGES:
+        # A participant may already have switched away from the projector's language.
+        g.academy_player_language = request.args['lang']
+    else:
+        _live_page_language(get_runtime(), code)
     return render_template('academy/participant_privacy.html', academy_view='live_join', live_code=code)
 
 

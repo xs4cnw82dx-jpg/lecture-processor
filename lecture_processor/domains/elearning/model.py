@@ -759,6 +759,17 @@ def _library_id(value: object) -> str:
     return library_id if _ID_RE.fullmatch(library_id) else ''
 
 
+def _drawing_origin(raw: dict, *, academy: bool) -> dict:
+    """Keep the original's revision with the slide, also when the course language changes."""
+    origin = {}
+    if library_id := _library_id(raw.get('libraryId')):
+        origin['libraryId'] = library_id
+        stamp = raw.get('libraryUpdatedAt')
+        if academy and type(stamp) in (float, int) and 0 <= stamp < 1e15:
+            origin['libraryUpdatedAt'] = stamp
+    return origin
+
+
 def normalize_drawing_version(raw: object, *, academy=False) -> dict:
     """A slide's drawing for one language: its wide code, an upright code and the library drawing it came from."""
     if not isinstance(raw, dict):
@@ -766,10 +777,8 @@ def normalize_drawing_version(raw: object, *, academy=False) -> dict:
     wide = sanitize_svg_markup(raw.get('svgMarkup', ''), academy=academy)
     if not wide:
         return {}
-    version = {'svgMarkup': wide, 'svgMarkupMobile': sanitize_svg_markup(raw.get('svgMarkupMobile', ''), academy=academy)}
-    if library_id := _library_id(raw.get('libraryId')):
-        version['libraryId'] = library_id
-    return version
+    return {'svgMarkup': wide, 'svgMarkupMobile': sanitize_svg_markup(raw.get('svgMarkupMobile', ''), academy=academy),
+            **_drawing_origin(raw, academy=academy)}
 
 
 # English course text is archived: no drawings for it.
@@ -804,11 +813,10 @@ def _switch_drawing_language(norm_data: dict, raw: object, default_lang: str, *,
     before = _drawing_language_before(default_lang)
     if norm_data['svgMarkup'] and before not in overrides:
         overrides[before] = {'svgMarkup': norm_data['svgMarkup'], 'svgMarkupMobile': norm_data['svgMarkupMobile'],
-                             **({'libraryId': norm_data['libraryId']} if norm_data.get('libraryId') else {})}
-    norm_data.update(svgMarkup=own['svgMarkup'], svgMarkupMobile=own['svgMarkupMobile'])
+                             **_drawing_origin(norm_data, academy=academy)}
     norm_data.pop('libraryId', None)
-    if own.get('libraryId'):
-        norm_data['libraryId'] = own['libraryId']
+    norm_data.pop('libraryUpdatedAt', None)
+    norm_data.update(own)
     if not overrides:
         norm_data.pop('drawingOverrides')
 
@@ -1267,6 +1275,25 @@ def normalize_block(raw: object, default_lang: str = 'nl', academy=False) -> dic
             'allowCustom': bool(data.get('allowCustom', True)),
             'maxSelect': max_select,
         }
+        if academy and data.get('planVersion') == 2:
+            action_ids = {item['id'] for item in norm_data['suggestions']}
+            questions, seen = [], set()
+            raw_questions = data.get('followUps')
+            if isinstance(raw_questions, list):
+                for question in _bounded_items(raw_questions, 64, 'follow-up questions per plan'):
+                    if not isinstance(question, dict):
+                        continue
+                    action = question.get('actionId', '')
+                    # A deleted action's questions must not become shared questions.
+                    if not isinstance(action, str) or (action and action not in action_ids):
+                        continue
+                    qid = str(question.get('id') or '').strip()
+                    if not _ID_RE.fullmatch(qid) or qid in seen:
+                        qid = new_id('q')
+                    seen.add(qid)
+                    questions.append({'id': qid, 'actionId': action,
+                                      'label': normalize_localized(question.get('label'), 400, default_lang)})
+            norm_data.update(planVersion=2, followUpEnabled=bool(data.get('followUpEnabled', True)), followUps=questions)
     elif btype in ('image_choice', 'image_cards'):
         norm_data = {
             'question' if btype == 'image_choice' else 'title': normalize_localized(
@@ -1318,9 +1345,7 @@ def normalize_block(raw: object, default_lang: str = 'nl', academy=False) -> dic
             'svgMarkupMobile': sanitize_svg_markup(data.get('svgMarkupMobile', ''), academy=academy),
         }
         # The drawing in the shared library this copy came from, so the editor can say so.
-        library_id = str(data.get('libraryId') or '').strip()
-        if _ID_RE.fullmatch(library_id):
-            norm_data['libraryId'] = library_id
+        norm_data.update(_drawing_origin(data, academy=academy))
         # A drawing of its own for a language, for example one with German words for German learners.
         if overrides := _normalize_drawing_overrides(data.get('drawingOverrides'), default_lang, academy=academy):
             norm_data['drawingOverrides'] = overrides
@@ -1705,13 +1730,13 @@ def _walk_localized_fields(expedition: dict, *, notes: bool = True, include_repe
     takeaway = expedition['startPage'].get('takeaway') or {}
     for group, label in (('points', 'Point to remember'), ('help', 'Help')):
         for idx, entry in enumerate(takeaway.get(group, [])):
-            yield (f"startPage.takeaway.{entry['id']}.label", f'Completion · {label} {idx + 1}', entry['label'])
+            yield (f"startPage.takeaway.{entry['id']}.label", f'End cards · {label} {idx + 1}', entry['label'])
             if 'detail' in entry:
-                yield (f"startPage.takeaway.{entry['id']}.detail", f'Completion · {label} {idx + 1}', entry['detail'])
+                yield (f"startPage.takeaway.{entry['id']}.detail", f'End cards · {label} {idx + 1} · Description', entry['detail'])
     if takeaway:
-        yield ('startPage.takeaway.note', 'Completion · Note', takeaway['note'])
+        yield ('startPage.takeaway.note', 'End cards · Help · Note', takeaway['note'])
         for key, title in takeaway['titles'].items():
-            yield (f'startPage.takeaway.titles.{key}', 'Completion · Card title', title)
+            yield (f'startPage.takeaway.titles.{key}', f'End cards · {key.capitalize()} · Title', title)
     for idx, hl in enumerate(expedition['startPage'].get('highlights', [])):
         yield (f"startPage.highlights.{hl['id']}", f'Start Page · Highlight {idx + 1}', hl['text'])
     for key, location in START_PAGE_TEXT_LOCATIONS.items():
@@ -1764,6 +1789,10 @@ def _walk_localized_fields(expedition: dict, *, notes: bool = True, include_repe
                                     continue
                                 if isinstance(subval, dict) and all(lang in subval for lang in SUPPORTED_LANGUAGES):
                                     sf_label = FIELD_LOCATION_LABELS.get(subkey, subkey)
+                                    if key == 'followUps':
+                                        assigned = next((i for i, action in enumerate(data['suggestions'], 1)
+                                                         if action['id'] == item.get('actionId')), None)
+                                        f_label = f'Action {assigned} · Question' if assigned else 'Shared question'
                                     yield (
                                         f"{b_prefix}.{key}.{item['id']}.{subkey}",
                                         f'{b_label} · {f_label} #{item_idx + 1} · {sf_label}',
@@ -1789,16 +1818,48 @@ def course_cover(expedition: dict) -> dict:
     return local if local['kind'] != 'none' else safe_media_ref(start.get('heroMedia'))
 
 
-def _unshown_texts(expedition: dict) -> set:
-    """Keys of texts a learner never sees: a reflection's helper note. The Academy's translation view leaves them
-    out, so they are neither translation rows nor counted there."""
-    keys = set()
-    for mod in expedition.get('modules') or []:
+def _translation_fields(course, *, audience=False, **options):
+    """Use one field list in progress, translation files and language release checks.
+    Keep the complete walk for versioning and edit conflict checks, even for hidden content.
+    """
+    fields = _walk_localized_fields(course, **options)
+    if not audience:
+        yield from fields
+        return
+    hidden, repeated, omitted = set(), set(), set()
+    for mod in course.get('modules') or []:
+        mid = _structure_id(mod)
+        visible = mod.get('visibleToLearners', True)
+        if not visible:
+            hidden.add(mid)
         for step in mod.get('steps') or []:
-            for blk in step.get('blocks') or []:
-                if blk.get('type') == 'reflection' and all(map(_structure_id, (mod, step, blk))):
-                    keys.add(f'mod.{_structure_id(mod)}.stp.{_structure_id(step)}.blk.{_structure_id(blk)}.helperNote')
-    return keys
+            for block in step.get('blocks') or []:
+                bid, data = _structure_id(block), block.get('data') or {}
+                if visible and data.get('checkupOf'):
+                    repeated.add(data['checkupOf'])
+                prefix = f'mod.{mid}.stp.{_structure_id(step)}.blk.{bid}'
+                if block.get('type') == 'reflection':
+                    omitted.add(prefix + '.helperNote')
+                if block.get('type') == 'mini_plan' and not data.get('followUpEnabled'):
+                    omitted.add(prefix + '.followUps')
+                if block.get('type') == 'profile_form':
+                    for option in data.get('options') or []:
+                        if option.get('retired'):
+                            omitted.add(f"{prefix}.options.{option['id']}")
+                if block.get('type') == 'custom_visual' and data.get('preset', 'placeholder') == 'placeholder':
+                    omitted.add(prefix)
+                for item in data.get('factors') or []:
+                    if item.get('hidden'):
+                        omitted.add(f"{prefix}.factors.{item['id']}")
+    for key, label, value in fields:
+        path = key.split('.')
+        if path[0] == 'mod':
+            # A visible repeated question can use a hidden original's choices.
+            if path[1] in hidden and not (len(path) > 6 and path[5] in repeated and path[6] == 'options'):
+                continue
+            if key in omitted or any('.'.join(path[:n]) in omitted for n in (6, 7, 8)):
+                continue
+        yield key, label, value
 
 
 def compute_language_coverage(expedition: dict, *, canonical_source=False, extra_languages=(),
@@ -1813,12 +1874,12 @@ def compute_language_coverage(expedition: dict, *, canonical_source=False, extra
         coverage[default_lang] = {'translated': 0, 'needsReview': 0, 'total': 0}
     try:
         # Speaker notes are for the presenter; a language is complete for participants without them.
-        fields = list(_walk_localized_fields(expedition, notes=False, include_repeated_choices=include_repeated_choices))
-        unshown = _unshown_texts(expedition) if canonical_source else set()
+        fields = list(_translation_fields(expedition, notes=False, audience=canonical_source,
+                                          include_repeated_choices=include_repeated_choices))
     except (KeyError, TypeError, AttributeError):
         return coverage
     for key, _, loc in fields:
-        if not isinstance(loc, dict) or key in unshown:
+        if not isinstance(loc, dict):
             continue
         has_any = any(str(loc.get(l, '') or '').strip() for l in SUPPORTED_LANGUAGES)
         if not has_any:
@@ -1989,11 +2050,8 @@ def extract_translation_rows(expedition: dict, source_lang: str = 'nl', target_l
     src = normalize_lang(source_lang, 'nl')
     tgt = normalize_lang(target_lang, 'de')
     can_require_review = not canonical_source or tgt != expedition.get('defaultLanguage', 'nl')
-    unshown = _unshown_texts(expedition) if canonical_source else set()
     rows = []
-    for key, location, loc in _walk_localized_fields(expedition):
-        if key in unshown:
-            continue
+    for key, location, loc in _translation_fields(expedition, audience=canonical_source):
         src_text = loc.get(src, '')
         en_text = loc.get('en', '')
         nl_text = loc.get('nl', '')
@@ -2126,8 +2184,7 @@ def translation_conflicts(course, target, texts, media, originals, *, reviews=No
                     continue
                 # Only the step's explicit wide, phone and library choices belong to the drawing version.
                 drawing = {'svgMarkup': original['svgMarkup'], 'svgMarkupMobile': original.get('svgMarkupMobile', '')}
-                if original.get('libraryId'):
-                    drawing['libraryId'] = original['libraryId']
+                drawing.update(_drawing_origin(original, academy=True))
                 check('media', key, drawing, saved, value, drawing=True)
                 continue
             if kind == 'video':
@@ -2238,7 +2295,7 @@ def _translated_drawing_version(raw: object, *, academy) -> dict | None:
     version = normalize_drawing_version(raw, academy=academy) if raw else {}
     if raw and not version:
         raise ElearningError('This code is not a drawing. Choose another drawing.', 400)
-    if any(len(code) > MAX_SVG_CHARS for code in version.values()):
+    if any(len(version.get(key, '')) > MAX_SVG_CHARS for key in ('svgMarkup', 'svgMarkupMobile')):
         raise ElearningError(f'A drawing can have at most {MAX_SVG_CHARS} characters.', 400)
     return version or None
 
@@ -2381,6 +2438,8 @@ def normalize_cohort_groups(raw: object, *, strict: bool = False) -> list[dict]:
         seen_names.add(lowered)
         seen_slugs.add(slug)
         group = {'slug': slug, 'name': name}
+        if entry.get('paused') is True:
+            group['paused'] = True
         if entry.get('archived'):
             group['archived'] = True
         if entry.get('mergedInto'):
@@ -2430,6 +2489,8 @@ def sanitize_public_expedition(expedition: dict) -> dict:
                     if data.get('preset', 'placeholder') == 'placeholder':
                         continue
                     block = {**block, 'data': {k: v for k, v in data.items() if k not in ('agentBrief', 'slotId')}}
+                if block.get('type') == 'mini_plan' and not block['data'].get('followUpEnabled'):
+                    block = {**block, 'data': {k: v for k, v in block['data'].items() if k != 'followUps'}}
                 blocks.append(deepcopy(block))
             clean_step = {
                 'id': step['id'],

@@ -33,6 +33,7 @@ test('an author pastes what an AI model answered, recolours it, keeps it in a fo
   await editor.getByText('Bekijk de opdracht').click();
   await expect(editor.locator('.xd-prompt')).toContainText('een zon boven de zee');
   await expect(editor.locator('.xd-prompt')).toContainText('in één codeblok');
+  await editor.getByRole('button', { name: 'Ik heb al code' }).click();
   // An answer that stops early, or has a mistake, says so and what to ask the AI model.
   await paste(page, '<svg viewBox="0 0 1120 500"><rect width="1120"');
   await expect(editor.locator('.xd-code-status')).toContainText('</svg> ontbreekt aan het eind');
@@ -45,7 +46,7 @@ test('an author pastes what an AI model answered, recolours it, keeps it in a fo
   await expect(editor.locator('.xd-notes')).toContainText('Weggehaald omdat het niet mag: class, style.');
   await expect(editor.locator('.xd-code')).toHaveValue(/^<svg[^]*<\/svg>$/);
   // A new drawing goes into the folder that is open.
-  await expect(editor.locator('.app-select-button')).toContainText(folder);
+  await expect(editor.getByRole('button', { name: folder, exact: true })).toHaveAttribute('aria-pressed', 'true');
 
   // One colour changes everywhere; one part changes on its own.
   await pick(page, editor.locator('.xd-palette-panel .xd-colour[data-value="#ffd617"]'), 'Koraal');
@@ -131,6 +132,7 @@ test('a drawing copied with the copy button of ChatGPT is recognised', async ({ 
   await expect(page.getByRole('button', { name: 'Nieuwe map' })).toBeDisabled();
   release();
   await create.click();
+  await page.getByRole('button', { name: 'Ik heb al code' }).click();
   await paste(page, copied);
   const editor = page.getByRole('dialog', { name: 'Nieuwe tekening' });
   await expect(editor.locator('.xd-code-status')).toHaveText('Tekening herkend.');
@@ -251,6 +253,7 @@ test('a full library says so on the page, and a drawing that does not fit is ref
 
   await page.getByRole('button', { name: 'Nieuwe tekening' }).click();
   const editor = page.getByRole('dialog', { name: 'Nieuwe tekening' });
+  await editor.getByRole('button', { name: 'Ik heb al code' }).click();
   await paste(page, ANSWER);
   await editor.getByRole('button', { name: 'Opslaan' }).click();
   await expect(editor.locator('.xd-error')).toHaveText('Tekeningen is vol. Verwijder eerst tekeningen die je niet meer nodig hebt definitief, ook onder Verwijderd.');

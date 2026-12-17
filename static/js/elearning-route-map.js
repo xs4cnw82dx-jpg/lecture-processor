@@ -66,6 +66,10 @@
     }
     var details = [];
     var description = Model.ui(lang, options.activeTimeDisclosure ? 'authorAccessWithTime' : 'authorAccess');
+    if (academy && modules.some(module => module.steps.some(step =>
+      step.blocks.some(block => block.type === 'mini_plan' && block.data.planVersion === 2)))) {
+      description += ' ' + root.Xped.i18n.tIn(lang, 'takeHome.mini.consent');
+    }
     if (options.showPeerResults) {
       var shared = modules.flatMap(function (module) {
         return module.steps.flatMap(function (step) { return step.blocks; });
@@ -495,6 +499,11 @@
           if (b.type === 'reflection' && typeof ans === 'string' && ans.trim()) {
             reflections.push({ q: Model.getLocalized(b.data.prompt, lang, defLang), a: ans });
           } else if (b.type === 'mini_plan' && Model.hasMeaningfulAnswer(ans)) {
+            if (b.data.planVersion === 2 && root.XpedMiniPlan) {
+              const loc = value => Model.getLocalized(value, lang, defLang);
+              plans.push(...root.XpedMiniPlan.items(b.data, ans, loc));
+              return;
+            }
             var normPlan = Model.normalizeMiniPlanAnswer(ans, (b.data && b.data.suggestions) || [], lang, defLang);
             normPlan.ids.forEach(function (sid) {
               var sug = ((b.data && b.data.suggestions) || []).find(function (item) { return item.id === sid; });
@@ -581,7 +590,13 @@
       ul.className = 'xped-sources-list';
       plans.forEach(function (item) {
         var li = document.createElement('li');
-        li.textContent = item;
+        var lines = item.split('\n');
+        if (lines.length > 1) {
+          var action = document.createElement('strong');
+          action.textContent = lines.shift();
+          li.append(action);
+          lines.forEach(line => li.append(document.createElement('br'), line));
+        } else li.textContent = item;
         ul.appendChild(li);
       });
       pSec.appendChild(ul);
@@ -682,7 +697,7 @@
         card.appendChild(maker.panel(Object.assign(takeaway, {
           title: Model.courseName(exp, lang), lang: lang,
           balances: balances,
-          plan: plans.length ? { heading: summaryText('summaryPlanHeading', 'myMiniPlan'), items: plans } : null,
+          plan: plans.length ? { heading: takeaway.titles[plans.length > 1 ? 'plans' : 'plan'] || summaryText('summaryPlanHeading'), items: plans } : null,
           answers: choices.concat(reflections.map(function (entry) { return { heading: entry.q, items: [entry.a] }; }))
             .concat(insights.length ? [{ heading: Model.ui(lang, 'myInsights'), items: insights }] : []),
           sources: sources,

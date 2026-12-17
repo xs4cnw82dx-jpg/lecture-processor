@@ -89,3 +89,30 @@ test('every colour has a name an author can read, also one outside the xPED colo
   assert.equal(Colors.nameOf('rgb(0, 170, 0)', 'de'), 'Grün');
   assert.equal(Colors.nameOf('none', 'nl'), '');
 });
+
+test('one fenced drawing may contain nested SVGs, but distinct replies are ambiguous', () => {
+  const single = '<svg><svg><rect width="6" height="2"/></svg></svg>';
+  assert.equal(Colors.extractSvg('Hieronder.\n```svg\n' + single + '\n```'), single);
+  const two = single + '\nOf deze illustratie.\n' + single;
+  assert.equal(Colors.extractSvg(two), '');
+  assert.equal(Colors.pasteProblem(two), 'several');
+  assert.equal(Colors.extractSvg('<!-- <svg></svg> -->' + single), single);
+});
+
+test('each custom prompt keeps the subject, language and requested format, including on a second attempt', () => {
+  const prompts = { drawing: 'Stilstaand beeld.', animation: 'Levende illustratie.' };
+  const still = Colors.prompt({ lang: 'de', subject: 'Een groene fiets', upright: true, prompts });
+  assert.match(still, /^Stilstaand beeld\./);
+  assert.match(still, /Een groene fiets/);
+  assert.match(still, /auf Deutsch/);
+  assert.match(still, /720 900/);
+  assert.doesNotMatch(still, /Levende illustratie/);
+  const motion = Colors.prompt({ animation: true, prompts, repair: true });
+  assert.match(motion, /^Levende illustratie\./);
+  assert.match(motion, /<animate attributeName="opacity"/);
+  assert.match(motion, /Herstel je vorige antwoord/);
+  assert.match(motion, /1120 500/);
+  assert.match(motion, /in het Nederlands/);
+  assert.doesNotMatch(motion, /Stilstaand beeld/);
+  assert.equal(Colors.prompt({ prompts: { drawing: null } }), Colors.prompt({}));
+});

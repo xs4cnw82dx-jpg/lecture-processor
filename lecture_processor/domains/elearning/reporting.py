@@ -9,7 +9,7 @@ from tempfile import SpooledTemporaryFile
 from zoneinfo import ZoneInfo
 
 from werkzeug.utils import secure_filename
-from lecture_processor.domains.elearning import balance, model
+from lecture_processor.domains.elearning import balance, mini_plan, model
 from lecture_processor.domains.shared import sanitize_csv_row
 
 
@@ -79,22 +79,29 @@ def meeting_id(row):
     return ''
 
 
+def cohort_path(slug, by_slug):
+    """Follow a printed link's original group to its current report destination."""
+    path = []
+    while slug not in path and by_slug[slug].get('mergedInto'):
+        path.append(slug)
+        slug = by_slug[slug]['mergedInto']
+    path.append(slug)
+    return path
+
+
 def iter_placed_rows(course, rows):
     """Give every session the group and the live meeting it belongs to now. Nothing stored changes."""
     share = course.get('share') or {}
     groups = model.normalize_cohort_groups(share.get('groups'))
-    merged = {group['slug']: group['mergedInto'] for group in groups if group.get('mergedInto')}
+    by_slug = {group['slug']: group for group in groups}
+    merged = {slug: cohort_path(slug, by_slug)[-1] for slug, group in by_slug.items() if group.get('mergedInto')}
     linked = model.normalize_meetings(share.get('meetings'), groups)
     for row in rows:
         group = str(row.get('cohort') or 'default')
         meeting = meeting_id(row)
         # Earlier live sessions used their code as a group name.
         group = linked.get(meeting) or ('default' if model.MEETING_ID_RE.fullmatch(group) else group)
-        passed = set()
-        while group in merged and group not in passed:
-            passed.add(group)
-            group = merged[group]
-        yield {**row, 'cohort': group, 'meeting': meeting}
+        yield {**row, 'cohort': merged.get(group, group), 'meeting': meeting}
 
 
 def answer_present(block, value):
@@ -118,11 +125,26 @@ def answer_present(block, value):
     return True
 
 
+def _permitted_plans(blocks, rows):
+    """Apply the writing choice before any report or download, including the raw workbook sheet."""
+    plans = {bid: b['data'] for bid, b in blocks.items()
+             if b['type'] == 'mini_plan' and b.get('data', {}).get('planVersion') == 2}
+    if not plans:
+        return rows
+    result = []
+    for row in rows:
+        answers = row.get('answers') or {}
+        filtered = {bid: mini_plan.shared_answer(plans[bid], answers[bid], historical=True)
+                    for bid in plans.keys() & answers.keys()}
+        result.append({**row, 'answers': {**answers, **filtered}} if filtered else row)
+    return result
+
+
 def place_rows(course, rows):
     """Remove cleared answers from the Academy report and its downloads, keeping attendance."""
     blocks = {b['id']: b for mod in course.get('modules', []) for step in mod.get('steps', [])
               for b in step.get('blocks', [])}
-    placed = list(iter_placed_rows(course, rows))
+    placed = _permitted_plans(blocks, list(iter_placed_rows(course, rows)))
     for row in placed:
         answers = row.get('answers') or {}
         cleared = {key for key, value in answers.items() if not answer_present(blocks.get(key, {}), value)}
@@ -155,10 +177,12 @@ def _gave_answer(row, wanted):
     return isinstance(chosen, list) and option in chosen
 
 
-def filter_responses(rows, args, now):
-    named = set(filter(None, args.getlist('cohort')))
-    meetings = {name for name in named if model.MEETING_ID_RE.fullmatch(name)} | set(filter(None, args.getlist('meeting')))
-    cohorts = named - meetings
+def filter_responses(rows, args, now, *, compare_groups=False):
+    named = set(filter(None, args.getlist('cohort'))) if 'cohort' in args else set()
+    meetings = {name for name in named if model.MEETING_ID_RE.fullmatch(name)}
+    if 'meeting' in args:
+        meetings.update(filter(None, args.getlist('meeting')))
+    cohorts = set() if compare_groups else named - meetings
     kind = args.get('kind') or ''
     wanted = args.get('answer') or ''
     language = (args.get('language') or '').lower()
@@ -255,6 +279,35 @@ def weekly_activity(rows, markers, now, since, until):
 REPORTED_TYPES = ('mcq', 'image_choice', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'reflection',
                   'balance_scale', 'mini_plan', 'profile_form')
 ANSWERED_TYPES = REPORTED_TYPES + ('hotspot',)
+
+
+def plan_results(values):
+    """Author report for Miniplan 2.0, after placement, consent checks and report filters.
+
+    An action can count even when the learner keeps every word private. Keep each shared set
+    of answers with its action, without exposing participant IDs or linking unrelated actions.
+    As for reflections, show up to 50 examples here. The workbook contains all shared answers.
+    """
+    counts = Counter()
+    shared = []
+    written = 0
+    for value in values:
+        # _permitted_plans already reconciled stable IDs and dropped any answers for unselected actions.
+        counts.update(value['ids'])
+        if value.get('shareDetails') is not True:
+            continue
+        actions = dict.fromkeys(value['ids'], '')
+        actions.update({f'own:{idx}': text for idx, text in enumerate(value['custom'])})
+        details = {}
+        for item in value['details']:
+            details.setdefault(item['actionId'], []).append({'questionId': item['questionId'], 'text': item['text']})
+        for key, custom in actions.items():
+            if custom or key in details:
+                written += 1
+                if len(shared) < 50:
+                    shared.append({'actionId': key, 'custom': custom, 'details': details.get(key, [])})
+    return {'type': 'mini_plan', 'count': len(values), 'counts': dict(counts),
+            'sharedActions': shared, 'sharedActionCount': written}
 
 
 def _grade(block, answer):
@@ -428,14 +481,8 @@ def course_metrics(course, rows, funnel, block_stats, presentation_times=None):
 
 
 def cohort_summary(course, all_rows, args, now):
-    """Per-group metrics over the active language & date filters (independent of cohort filter)."""
-    language = (args.get('language') or '').lower()
-    start, end = period_bounds(args, now)
-    scoped = []
-    for row in all_rows:
-        stamp = row.get('started_at') or row.get('updated_at') or 0
-        if (not language or row.get('language') == language) and (start is None or stamp >= start) and (end is None or stamp < end):
-            scoped.append(row)
+    """Compare every group under the same participation, period, language and answer filters."""
+    scoped = filter_responses(all_rows, args, now, compare_groups=True)
     configured = [group for group in model.normalize_cohort_groups((course.get('share') or {}).get('groups')) if not group.get('mergedInto')]
     config_by_slug = {g['slug']: (idx, g['name']) for idx, g in enumerate(configured)}
     by_slug = {}
@@ -735,6 +782,9 @@ def _file_name(course, rows, now):
 def export_file(course, rows, extension, now, chosen='', *, locale='nl', presentation_times=None):
     from lecture_processor.domains.elearning import workbook
 
+    blocks = {b['id']: b for mod in course.get('modules', []) for step in mod.get('steps', [])
+              for b in step.get('blocks', [])}
+    rows = _permitted_plans(blocks, rows)
     payload = SpooledTemporaryFile(max_size=4 * 1024 * 1024)
     try:
         if extension == 'xlsx':

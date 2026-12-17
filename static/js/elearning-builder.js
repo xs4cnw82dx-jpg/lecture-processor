@@ -860,6 +860,7 @@
       });
       showCourseSize(res);
       if (academyUi) drawingReceipt(res.drawingRetention);
+      return res.drawingRetention;
     } catch (err) {
       // What did not save may still go out when the page goes away.
       sentOnHide = -1;
@@ -952,7 +953,7 @@
 
   // Before discarding a picture, block, step or station, flush any pending insertion (even one still
   // behind a slow save). Check that revision on the server, never sending a second copy of the SVG.
-  async function checkDrawings(blocks) {
+  async function checkDrawings(blocks, destination) {
     if (!academyUi) return true;
     var ids = blocks?.filter(function (block) {
       var d = block.data || {};
@@ -971,9 +972,17 @@
       var revision = course.revision;
       // A previous warning can cover more than this block. Only clear it after rechecking the whole course.
       var retry = !ids || !!document.querySelector('#el-notice-drawings[data-tone="warning"]');
-      var res = await api('/api/academy/expeditions/' + encodeURIComponent(expeditionId) + '/drawings/keep', {
-        method: 'POST', body: JSON.stringify({ blocks: retry ? undefined : ids, lease_token: state.leaseToken, base_revision: revision }),
-      });
+      function verify(blockIds, details) {
+        return api('/api/academy/expeditions/' + encodeURIComponent(expeditionId) + '/drawings/keep', {
+          method: 'POST', body: JSON.stringify({ blocks: blockIds, destination: details, lease_token: state.leaseToken, base_revision: revision }),
+        });
+      }
+      var res = await verify(retry && !destination ? undefined : ids, destination);
+      if (retry && destination && ['saved', 'unchanged'].includes(res.drawingRetention?.state)) {
+        // A named entry concerns only this slide. Also verify the other drawings
+        // covered by the warning before clearing it.
+        res = await verify();
+      }
       if (course !== state.exp || revision !== course.revision || version !== saveVersion || !canChange() || leavingAccount) return false;
       var result = res.drawingRetention;
       if (!result || !['saved', 'unchanged', 'failed', 'full'].includes(result.state)) throw new Error();
@@ -1493,6 +1502,14 @@
   }
 
   // Below a pasted drawing: what the server leaves out, and whether its letters can be read.
+  function rememberDrawingSource(data, item) {
+    if (!item.id) return;
+    data.libraryId = item.id;
+    // This is the revision used on the slide, not whichever revision is in the library later.
+    if (Number.isFinite(item.updatedAt)) data.libraryUpdatedAt = item.updatedAt;
+    else delete data.libraryUpdatedAt;
+  }
+
   /* The shared library of drawings: choose one for this block, change its colours and texts, or keep it.
      In another language than the course's own, the block gets a drawing for that language, for example one with German
      words; without one it shows the course's drawing, or the version that comes with the Academy. */
@@ -1519,7 +1536,7 @@
     }
     function version(drawing) {
       var made = { svgMarkup: drawing.svgMarkup || '', svgMarkupMobile: drawing.svgMarkupMobile || '' };
-      if (drawing.id) made.libraryId = drawing.id;
+      rememberDrawingSource(made, drawing);
       return made;
     }
     // `replace`: another drawing, whose versions in other languages replace those of the one before.
@@ -1535,7 +1552,7 @@
           d.svgMarkupMobile = drawing.svgMarkupMobile || '';
           if (drawing.motion) d.motion = clone(drawing.motion);
           else if (replace) delete d.motion;
-          if (drawing.id) d.libraryId = drawing.id;
+          rememberDrawingSource(d, drawing);
           var own = Object.assign({}, d.drawingOverrides);
           delete own[lang];
           if (replace) {
@@ -1568,22 +1585,52 @@
     var hasArt = d.preset === 'custom-svg' && !!d.svgMarkup;
     function openStudio(start) {
       var alt = Model.getLocalized(d.alt, lang, defLang);
-      Studio.openEditor({ mode: 'block', heading: uiText(hasArt ? 'drawing.adjust' : 'drawing.new'), language: lang, start: start,
+      var kept = hasArt && (own || !forLanguage) ? (own || d).libraryId : '';
+      var lastPlacement;
+      Studio.openEditor({ mode: 'block', heading: uiText(hasArt ? 'drawing.adjust' : 'drawing.newArtwork'), language: lang, start: start,
         textIndex: canvas && canvas.textIndex, subject: d.agentBrief, onPick: !hasArt && chooseDrawing,
+        autosave: hasArt, originalId: kept, originalUpdatedAt: kept ? (own || d).libraryUpdatedAt : undefined,
         drawing: { svgMarkup: shown.svgMarkup, svgMarkupMobile: shown.svgMarkupMobile, motion: d.motion, alt: alt },
-        onSave: function (fields) {
-          var kept = own || !forLanguage ? (own || d).libraryId : '';
-          return Promise.resolve(place({ id: kept, svgMarkup: fields.svgMarkup, svgMarkupMobile: fields.svgMarkupMobile,
-            motion: fields.motion, alt: fields.alt, altEdited: fields.alt !== alt }));
+        onOriginalUpdated: async function (stamp) {
+          var data = liveData();
+          var current = forLanguage ? data?.drawingOverrides?.[lang] : data;
+          if (!canChange() || current?.libraryId !== kept) return false;
+          // Publishing is not a new artwork edit. Keep the next revision check
+          // with this slide, without pushing an extra, invisible undo entry.
+          current.libraryUpdatedAt = stamp;
+          scheduleSave();
+          clearTimeout(state.saveTimer);
+          await queueStructureSave();
+          return savedVersion === saveVersion;
+        },
+        onSave: async function (fields, originalUpdatedAt) {
+          var destination = !hasArt && (fields.title || fields.folder)
+            ? { title: fields.title, folder: fields.folder, language: defLang } : undefined;
+          var snapshot = JSON.stringify([fields.svgMarkup, fields.svgMarkupMobile, fields.alt, fields.motion]);
+          var slideError = { code: 'drawing_slide_failed' };
+          var libraryError = { code: 'drawing_copy_failed' };
+          // A retry only writes the failed destination. In particular it must not make
+          // a second undo entry or advance the course revision to retry its library copy.
+          if (lastPlacement && lastPlacement.snapshot === snapshot && lastPlacement.version === saveVersion) {
+            if (savedVersion !== saveVersion) await queueStructureSave();
+            if (savedVersion !== saveVersion || !findLiveBlock(blockId)) throw slideError;
+            if (!await checkDrawings([findLiveBlock(blockId)], destination || (kept ? { language: lang } : undefined))) throw libraryError;
+            return true;
+          }
+          if (!place({ id: kept, updatedAt: originalUpdatedAt, svgMarkup: fields.svgMarkup, svgMarkupMobile: fields.svgMarkupMobile,
+            motion: fields.motion, alt: fields.alt, altEdited: hasArt || fields.alt !== alt })) throw slideError;
+          lastPlacement = { snapshot: snapshot, version: saveVersion };
+          var receipt = await writing;
+          if (savedVersion !== lastPlacement.version || !findLiveBlock(blockId)) throw slideError;
+          if (receipt?.state === 'full') throw { code: 'drawing_copy_full' };
+          if (receipt?.state === 'failed' || ((!receipt || destination) && !await checkDrawings([findLiveBlock(blockId)], destination))) throw libraryError;
+          return true;
         } });
     }
     if (canvas) return openStudio(hasArt ? 'edit' : 'ai');
     tool(uiText('drawing.pick'), true, chooseDrawing);
     if (hasArt) tool(uiText('drawing.adjust'), false, function () { openStudio('edit'); });
-    else {
-      tool(uiText('drawing.studio.pasteSvg'), false, function () { openStudio('svg'); });
-      tool(uiText('drawing.studio.createAi'), false, function () { openStudio('ai'); });
-    }
+    else tool(uiText('drawing.flow.create'), false, function () { openStudio('ai'); });
     if (hasArt) tool(uiText('drawing.keep'), false, function () {
       Studio.keep({ svgMarkup: shown.svgMarkup, svgMarkupMobile: shown.svgMarkupMobile, motion: d.motion, alt: Model.getLocalized(d.alt, lang, defLang) },
         expeditionId ? Object.assign({ course: expeditionId, block: blockId }, own ? { language: lang } : {}) : null,
@@ -1591,15 +1638,15 @@
         if (!saved) return;
         var live = liveData();
         if (live && mutate(function () {
-          if (own && live.drawingOverrides && live.drawingOverrides[lang]) live.drawingOverrides[lang].libraryId = saved.id;
-          else if (!forLanguage) live.libraryId = saved.id;
+          if (own && live.drawingOverrides && live.drawingOverrides[lang]) rememberDrawingSource(live.drawingOverrides[lang], saved);
+          else if (!forLanguage) rememberDrawingSource(live, saved);
         }, { label: uiText('drawing.keep') })) showToast(uiText('drawing.kept'));
       }).catch(function () { showToast(uiText('drawing.keepFailed'), 'error'); });
     });
     if (forLanguage && !own && shown === d) {
       tool(makeDrawingVersion(lang), false, function () {
         makeLanguageVersion(d, shown, lang, function (made) {
-          place({ id: made.libraryId, svgMarkup: made.svgMarkup, svgMarkupMobile: made.svgMarkupMobile, alt: made.alt });
+          place({ id: made.libraryId, updatedAt: made.libraryUpdatedAt, svgMarkup: made.svgMarkup, svgMarkupMobile: made.svgMarkupMobile, alt: made.alt });
         });
       });
     }
@@ -3763,6 +3810,10 @@
   /* What the editor does for the actions a slide reports, and for a video link, which it checks before keeping
      it. Blocks.INLINE_EDIT names every field a slide reports and how each text is kept. */
   var INLINE_HANDLERS = {
+    percentage: function (blk, value) {
+      mutate(function () { blk.data.percentage = value; }, { recordUndo: false, rerender: false });
+      syncInspectorField('percentage', String(value));
+    },
     addOption: function (blk) {
       mutate(function () {
         blk.data.options.push({ id: Model.uid('opt'), label: Model.loc('Nieuwe optie', 'New option', 'Neue Option'), isCorrect: false, feedback: Model.loc('', '', '') });
@@ -3868,7 +3919,7 @@
         pair.step.status = 'draft';
       }
     }, { recordUndo: false, rerender: false });
-    if (target.sync) syncInspectorField(field, val);
+    if (target.sync || (blk.type === 'custom_visual' && (field === 'citation' || field === 'sourceUrl'))) syncInspectorField(field, val);
   }
 
   // The block stays in this editor tab. Pasting gives the copy its own identity and answer history.
@@ -4121,6 +4172,7 @@
       } : null,
       onEdit: handleBlockInlineEdit,
       balanceEditor: academyUi && editBalanceTiles,
+      planEditor: academyUi && editPlanItems,
       onLocalizedField: markFallback,
       afterTyping: afterTyping,
       onUploadFile: uploadFileForBlock,
@@ -5018,6 +5070,7 @@
     var bh = document.createElement('div');
     bh.className = 'el-insp-section-title';
     bh.textContent = academyUi ? metaInfo.label : metaInfo.label + uiText(' Properties');
+    if (academyUi && blk.type === 'mini_plan' && d.planVersion === 2) bh.textContent += ' 2.0';
     inspectorBodyEl.appendChild(bh);
 
     // S-01: Tailored per-block help (never misleading generic copy on fields only editable in Inspector)
@@ -5865,6 +5918,75 @@
     });
   }
 
+  // The same menu opens from the dots, a context click or the keyboard. Use the current label even
+  // when the author just typed it on the canvas.
+  function itemMenu(row, label, fallback, actions) {
+    var button = itemsNode('button', 'el-item-menu');
+    button.type = 'button';
+    button.append(Icons.icon('more', 18));
+    button.setAttribute('aria-haspopup', 'menu');
+    button.setAttribute('aria-expanded', 'false');
+    function title() { return label.textContent.trim() || fallback; }
+    function name() {
+      button.title = uiText('builder.outlineActions', { title: title() });
+      button.setAttribute('aria-label', button.title);
+    }
+    function open(event) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!canChange()) return;
+      if (event.type === 'click' && outlineMenu?.origin === button) return closeOutlineMenu(true);
+      var point = event.type === 'contextmenu' && (event.clientX || event.clientY)
+        ? { x: event.clientX, y: event.clientY } : null;
+      openActionMenu({ kind: 'item' }, button, point, { title: title(), items: actions(button) });
+    }
+    name();
+    label.addEventListener('input', name);
+    button.addEventListener('click', open);
+    row.addEventListener('contextmenu', open);
+    row.addEventListener('keydown', function (event) {
+      if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) open(event);
+    });
+    row.append(button);
+  }
+
+  // Only items present at the last save could already have responses.
+  function savedBalanceIds(blockId) {
+    for (var mod of acceptedCourse?.modules || []) {
+      for (var step of mod.steps || []) {
+        var saved = (step.blocks || []).find(function (block) { return block.id === blockId; });
+        if (saved) return new Set((saved.data.factors || []).map(function (factor) { return factor.id; }));
+      }
+    }
+    return new Set();
+  }
+
+  function checkBalanceAnswers(blockId, id) {
+    return api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/outline-results?block=' + encodeURIComponent(blockId) + '&factor=' + encodeURIComponent(id))
+      .then(function (res) { return (res.answers || 0) > 0 ? 'yes' : 'no'; });
+  }
+
+  async function removeBalanceTile(block, factor, button) {
+    if (button.hasAttribute('aria-busy') || block.data.factors.length <= 2) return;
+    button.setAttribute('aria-busy', 'true');
+    var found = savedBalanceIds(block.id).has(factor.id)
+      ? await checkBalanceAnswers(block.id, factor.id).catch(function () { return 'unknown'; }) : 'no';
+    button.removeAttribute('aria-busy');
+    var factors = block.data.factors;
+    var index = factors.indexOf(factor);
+    if (!button.isConnected || !canChange() || index < 0 || factors.length <= 2) return;
+    // Keep the table's warning and "hide instead" choice for existing answers, including a failed check.
+    if (found !== 'no') return openBalanceItems(block.id, button, { id: factor.id, found: found });
+    if (!mutate(function () { factors.splice(index, 1); }, { label: uiText('balanceItems.removeUndo') })) return;
+    var next = factors[Math.min(index, factors.length - 1)];
+    // Keep focus on the menu, outside the editable label, so Cmd/Ctrl+Z restores the removed item.
+    canvasCardEl.querySelector('[data-block-id="' + CSS.escape(block.id) + '"] [data-factor-id="' + CSS.escape(next.id) + '"] .el-item-menu')?.focus({ preventScroll: true });
+    var change = state.undoStack.at(-1);
+    showToast(uiText('balanceItems.removed'), function () {
+      if (state.undoStack.at(-1) === change) performUndo();
+    });
+  }
+
   // The grip drags only an item of this balance. A button on the same tile gives touch and keyboard users
   // the same choices, including the other side. Neither path changes the ID or the answers for the item.
   function editBalanceTiles(box, block) {
@@ -5928,6 +6050,14 @@
       grip.setAttribute('aria-hidden', 'true');
       dot.replaceWith(grip, button);
       button.append(dot);
+      itemMenu(tile, label, uiText('balanceItems.item'), function (trigger) {
+        return [
+          { label: uiText('balanceItems.group'), icon: 'sliders', run: function () { button.click(); } },
+          { label: uiText('balanceItems.remove'), icon: 'trash', danger: true,
+            why: data.factors.length <= 2 ? uiText('balanceItems.minimum') : '',
+            run: function () { removeBalanceTile(block, factor, trigger); } },
+        ];
+      });
       function describe() {
         var item = label.textContent.trim() || uiText('balanceItems.item');
         button.title = uiText('categories.pick', { item: item }) + ' · ' + groupNames.get(balanceGroup(factor.domain));
@@ -6152,9 +6282,9 @@
      merged, or someone else editing) the table waits, says why, and keeps the place of the keyboard.
      From 1280 px it is a table; narrower, each row is a card with its own labels. */
   var itemsDialog = null;
-  function openBalanceItems(blockId, opener) {
+  function openBalanceItems(blockId, opener, warning) {
     if (!itemsDialog) itemsDialog = createItemsDialog();
-    itemsDialog.open(blockId, opener);
+    itemsDialog.open(blockId, opener, warning);
   }
   function itemsNode(tag, className, text) {
     var node = document.createElement(tag);
@@ -6510,6 +6640,7 @@
       else explain.textContent = classic ? uiText('balanceItems.introClassic') : uiText('balanceItems.intro') + ' ' + uiText('balanceItems.greyHint');
       postHelpText.textContent = ' · ' + (classic ? uiText('balanceItems.postHelpClassic') : uiText('balanceItems.postHelp'));
       var rows = document.createDocumentFragment();
+      var notice = tbody.querySelector('.el-items-notice-row');
       (d.factors || []).forEach(function (factor) { rows.appendChild(buildRow(factor, d, lang, defLang)); });
       tbody.replaceChildren(rows);
       ux.enhanceMarkedSelects(tbody);
@@ -6524,6 +6655,8 @@
       shown.lang = lang;
       shown.posts = posts;
       shown.classic = classic;
+      // The posts column can finish loading after the author opened a deletion warning on the slide.
+      if (notice && shown.mode === 'edit') showAnswered(notice.dataset.item, notice.dataset.found);
       if (keep) focusAt(keep);
     }
     function redrawRow(id) {
@@ -6620,8 +6753,7 @@
        be asked: the author still chooses. */
     function hasAnswers(id) {
       if (!answers[id]) {
-        answers[id] = api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/outline-results?block=' + encodeURIComponent(blockId) + '&factor=' + encodeURIComponent(id))
-          .then(function (res) { return (res.answers || 0) > 0 ? 'yes' : 'no'; })
+        answers[id] = checkBalanceAnswers(blockId, id)
           .catch(function () { delete answers[id]; return 'unknown'; });
       }
       return answers[id];
@@ -6675,6 +6807,8 @@
       });
       notice.appendChild(actions);
       var noticeRow = itemsNode('tr', 'el-items-notice-row');
+      noticeRow.dataset.item = id;
+      noticeRow.dataset.found = found;
       var cell = itemsNode('td');
       cell.colSpan = COLUMNS.length;
       cell.appendChild(notice);
@@ -6722,21 +6856,13 @@
     });
 
     return {
-      open: function (id, from) {
+      open: function (id, from, warning) {
         if (!canEditStructure() || (!state.leaseToken && !readOnlyView())) return;
         blockId = id;
         if (!liveData()) { blockId = ''; return; }
         opener = from;
         answers = {};
-        // Items of the course as it was last saved may have answers; those added since cannot.
-        var saved = null;
-        (acceptedCourse?.modules || []).some(function (mod) {
-          return (mod.steps || []).some(function (step) {
-            saved = (step.blocks || []).find(function (block) { return block.id === id; }) || null;
-            return !!saved;
-          });
-        });
-        savedIds = new Set(((saved && saved.data && saved.data.factors) || []).map(function (factor) { return factor.id; }));
+        savedIds = savedBalanceIds(id);
         // Why a save stopped shows in the dialog while it is open.
         var notices = document.getElementById('el-save-notices');
         if (notices) {
@@ -6750,7 +6876,8 @@
         dialog.showModal();
         sync();
         scroller.scrollTo(0, 0);
-        focusAt({ id: (liveData().factors[0] || {}).id || '', field: 'label' }) || addRow.focus();
+        if (warning) showAnswered(warning.id, warning.found);
+        else focusAt({ id: (liveData().factors[0] || {}).id || '', field: 'label' }) || addRow.focus();
         loadInstagramPosts().then(function (result) {
           if (!dialog.open) return;
           failed.hidden = !result.failed;
@@ -6763,6 +6890,174 @@
     };
   }
 
+  // The server keeps up to 15 actions and 64 questions across the whole plan. The selection
+  // limit for participants is independent of these two limits for authors.
+  var PLAN_ACTIONS = 15, PLAN_QUESTIONS = 64;
+
+  function removePlanSuggestion(d, suggestion) {
+    var index = d.suggestions.indexOf(suggestion);
+    if (index < 0 || d.suggestions.length <= 1) return;
+    mutate(function () {
+      d.suggestions.splice(index, 1);
+      if (d.followUps) d.followUps = d.followUps.filter(function (q) { return q.actionId !== suggestion.id; });
+    }, { label: uiText('builder.removeOption') });
+  }
+
+  function addPlanSuggestion(block) {
+    if (academyUi && block.data.suggestions.length >= PLAN_ACTIONS) return;
+    var id = Model.uid('opt');
+    if (mutate(function () {
+      block.data.suggestions.push({ id: id, label: Model.loc('', '', '') });
+    }, { label: uiText('add suggestion') }) && academyUi) focusTextOnSlide(block.id, 'suggestionLabel:' + id);
+  }
+
+  function planFollowUpSwitch(d) {
+    return fieldCheck(uiText('planEditor.followUp'), d.followUpEnabled !== false, function (enabled) {
+      mutate(function () { d.followUpEnabled = enabled; }, { label: uiText('planEditor.followUp') });
+    });
+  }
+
+  function editPlanItems(wrap, block, editLabel) {
+    var d = block.data, actions = d.suggestions || [], questions = d.followUps || [];
+    var following = d.planVersion === 2 && d.followUpEnabled !== false;
+    var box = itemsNode('div', 'el-plan-author');
+    var list = itemsNode('div', 'el-plan-actions');
+    box.append(itemsNode('strong', 'el-plan-heading', uiText('planEditor.actions')),
+      itemsNode('p', 'el-plan-note', uiText('planEditor.hint')), list);
+    wrap.append(box);
+
+    function addButton(text, disabled, run) {
+      var button = itemsNode('button', 'el-plan-add');
+      button.type = 'button';
+      button.append(Icons.icon('plus', 15), text);
+      button.disabled = disabled;
+      button.addEventListener('click', function (event) { event.stopPropagation(); run(); });
+      return button;
+    }
+
+    function addQuestion(actionId) {
+      if (questions.length >= PLAN_QUESTIONS) return;
+      var id = Model.uid('q');
+      if (mutate(function () {
+        d.followUps = questions.concat({ id: id, actionId: actionId, label: Model.loc('', '', '') });
+      }, { label: uiText('planEditor.addQuestion') })) focusTextOnSlide(block.id, 'followUpLabel:' + id);
+    }
+
+    function commands(index, count, move, remove) {
+      var menu = [];
+      if (index > 0) menu.push({ label: uiText('Move up'), icon: 'chevronUp', run: function () { move(-1); } });
+      if (index < count - 1) menu.push({ label: uiText('Move down'), icon: 'chevronDown', run: function () { move(1); } });
+      menu.push({ label: uiText('balanceItems.remove'), icon: 'trash', danger: true, run: remove,
+        why: remove ? '' : uiText('planEditor.minimum') });
+      return menu;
+    }
+
+    function showQuestions(host, actionId) {
+      var set = questions.filter(function (q) { return q.actionId === actionId; });
+      set.forEach(function (q, index) {
+        var key = 'followUpLabel:' + q.id;
+        var name = uiText('planEditor.question', { number: index + 1 });
+        var row = itemsNode('div', 'el-plan-row el-plan-question');
+        var label = editLabel(q, key, uiText('planEditor.writeQuestion'), name);
+        var counter = itemsNode('span', 'el-plan-number', index + 1);
+        counter.setAttribute('aria-hidden', 'true');
+        row.append(counter, label);
+        itemMenu(row, label, name, function () {
+          return commands(index, set.length, function (delta) {
+            if (mutate(function () {
+              swapEntries(questions, questions.indexOf(q), questions.indexOf(set[index + delta]));
+            }, { label: uiText('builder.moveOption') })) focusTextOnSlide(block.id, key);
+          }, function () {
+            mutate(function () { questions.splice(questions.indexOf(q), 1); }, { label: uiText('planEditor.removeQuestion') });
+          });
+        });
+        host.append(row);
+      });
+    }
+
+    var dragging = null;
+    function clearDrop() {
+      list.querySelectorAll('[data-insert]').forEach(function (item) { delete item.dataset.insert; });
+    }
+    function finishDrag() {
+      clearDrop();
+      list.querySelector('.is-moving')?.classList.remove('is-moving');
+      dragging = null;
+    }
+    function move(sug, delta) {
+      if (!delta) return;
+      if (mutate(function () { moveEntry(actions, sug, delta); },
+        { label: uiText('builder.moveOption') })) focusTextOnSlide(block.id, 'suggestionLabel:' + sug.id);
+    }
+    actions.forEach(function (sug, index) {
+      var group = itemsNode('div', 'el-plan-action');
+      var name = uiText('Step Suggestion ') + (index + 1);
+      var row = itemsNode('div', 'el-plan-row');
+      var label = editLabel(sug, 'suggestionLabel:' + sug.id, uiText('planEditor.writeAction'), name);
+      var grip = itemsNode('span', 'el-factor-grip');
+      grip.title = uiText('planEditor.drag');
+      grip.draggable = true;
+      grip.setAttribute('aria-hidden', 'true');
+      grip.append(Icons.icon('grip', 18));
+      row.append(grip, label);
+      if (following) {
+        var extra = addButton(uiText('planEditor.extra'), questions.length >= PLAN_QUESTIONS, function () { addQuestion(sug.id); });
+        function describe() {
+          extra.setAttribute('aria-label', uiText('planEditor.forAction', { action: label.textContent.trim() || name }));
+        }
+        describe();
+        label.addEventListener('input', describe);
+        row.append(extra);
+      }
+      itemMenu(row, label, name, function () {
+        return commands(index, actions.length, function (delta) { move(sug, delta); },
+          actions.length <= 1 ? null : function () { removePlanSuggestion(d, sug); });
+      });
+      group.append(row);
+      if (following) showQuestions(group, sug.id);
+      list.append(group);
+      grip.addEventListener('dragstart', function (event) {
+        event.stopPropagation();
+        dragging = sug;
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('application/x-xped-plan-action', sug.id);
+        event.dataTransfer.setDragImage(row, 12, 12);
+        group.classList.add('is-moving');
+      });
+      grip.addEventListener('dragend', function (event) { event.stopPropagation(); finishDrag(); });
+      group.addEventListener('dragover', function (event) {
+        if (!dragging) return;
+        event.preventDefault();
+        event.stopPropagation();
+        clearDrop();
+        if (dragging !== sug) group.dataset.insert = index > actions.indexOf(dragging) ? 'after' : 'before';
+        event.dataTransfer.dropEffect = 'move';
+      });
+      group.addEventListener('dragleave', function (event) {
+        if (!group.contains(event.relatedTarget)) delete group.dataset.insert;
+      });
+      group.addEventListener('drop', function (event) {
+        if (!dragging) return;
+        event.preventDefault();
+        event.stopPropagation();
+        var from = dragging;
+        finishDrag();
+        move(from, index - actions.indexOf(from));
+      });
+    });
+    box.append(addButton(uiText('planEditor.addAction'), actions.length >= PLAN_ACTIONS, function () { addPlanSuggestion(block); }));
+    if (actions.length >= PLAN_ACTIONS) box.append(itemsNode('p', 'el-plan-note', uiText('planEditor.actionLimit', { max: PLAN_ACTIONS })));
+    if (d.planVersion !== 2) return;
+    var shared = itemsNode('div', 'el-plan-shared');
+    shared.append(planFollowUpSwitch(d));
+    box.append(shared);
+    if (!following) return;
+    shared.append(itemsNode('p', 'el-plan-note', uiText('planEditor.sharedHint')));
+    showQuestions(shared, '');
+    shared.append(addButton(uiText('planEditor.addQuestion'), questions.length >= PLAN_QUESTIONS, function () { addQuestion(''); }));
+    if (questions.length >= PLAN_QUESTIONS) shared.append(itemsNode('p', 'el-plan-note', uiText('planEditor.questionLimit', { max: PLAN_QUESTIONS })));
+  }
+
   /* A mini plan: the suggested steps and whether learners add their own. */
   function buildMiniPlanInspector(ctx) {
     var d = ctx.d, lang = ctx.lang;
@@ -6770,12 +7065,12 @@
       var sugName = uiText('Step Suggestion ') + (idx + 1);
       var sugRow = document.createElement('div');
       sugRow.className = 'el-option-row';
-      sugRow.append(fieldText(sugName, sug.label[lang], function (v) {
+      sugRow.append(syncKey(fieldText(sugName, sug.label[lang], function (v) {
         mutate(function () { sug.label = Model.setLocalized(sug.label, lang, v); }, { recordUndo: false });
-      }, false, '', Model.LIMITS.entry.label), listRow(idx, d.suggestions.length, function (delta) {
+      }, false, '', Model.LIMITS.entry.label), 'suggestionLabel:' + sug.id), listRow(idx, d.suggestions.length, function (delta) {
         mutate(function () { moveEntry(d.suggestions, sug, delta); }, { label: uiText('builder.moveOption') });
       }, d.suggestions.length > 1 ? function () {
-        mutate(function () { d.suggestions.splice(idx, 1); }, { label: uiText('builder.removeOption') });
+        removePlanSuggestion(d, sug);
       } : null, sugName));
       inspectorBodyEl.appendChild(sugRow);
     });
@@ -6783,13 +7078,13 @@
     addSug.type = 'button';
     addSug.className = 'el-btn el-btn-sm';
     addSug.textContent = uiText('+ Add Suggestion');
-    addSug.addEventListener('click', function () {
-      mutate(function () { d.suggestions.push({ id: Model.uid('opt'), label: Model.loc('', '', '') }); }, { label: uiText('add suggestion') });
-    });
+    addSug.disabled = !!academyUi && d.suggestions.length >= PLAN_ACTIONS;
+    addSug.addEventListener('click', function () { addPlanSuggestion(ctx.blk); });
     inspectorBodyEl.appendChild(addSug);
     inspectorBodyEl.appendChild(fieldCheck(uiText('Allow learner custom step'), d.allowCustom !== false, function (v) {
       mutate(function () { d.allowCustom = v; }, { label: uiText('toggle custom goal') });
     }));
+    if (academyUi && d.planVersion === 2) inspectorBodyEl.append(planFollowUpSwitch(d));
   }
 
   /* A callout: its accent colour. */
@@ -7301,14 +7596,18 @@
       number.type = 'number';
       number.min = '0';
       number.max = '100';
-      number.step = 'any';
-      inspectorBodyEl.appendChild(percent);
+      number.step = '0.01';
+      number.addEventListener('change', function () {
+        if (!number.value || !number.validity.valid) number.value = String(d.percentage ?? 50);
+      });
+      inspectorBodyEl.appendChild(syncKey(percent, 'percentage'));
       locField(uiText('Chart label'), 'title');
       locField(uiText('Caption'), 'caption', true);
       locField(uiText('Source citation'), 'citation');
-      inspectorBodyEl.appendChild(fieldText(uiText('Source URL or DOI'), d.sourceUrl, function (v) {
+      syncKey(inspectorBodyEl.lastElementChild, 'citation');
+      inspectorBodyEl.appendChild(syncKey(fieldText(uiText('Source URL or DOI'), d.sourceUrl, function (v) {
         mutate(function () { d.sourceUrl = v; }, { recordUndo: false });
-      }, false, '', Model.LIMITS.url));
+      }, false, '', Model.LIMITS.url), 'sourceUrl'));
       sourceHint();
     } else {
       inspectorBodyEl.appendChild(fieldSelect(uiText('Stage Height'), d.height || 'medium', [
@@ -8396,8 +8695,9 @@
     ux.setLayoutStyles(open.panel, { left: '', top: '' });
     open.panel.remove();
     if (open.row) open.row.classList.remove('has-menu');
+    if (open.origin.matches('.el-item-menu')) open.origin.setAttribute('aria-expanded', 'false');
     if (!restoreFocus) return;
-    var origin = open.origin.isConnected ? open.origin : outlineModulesEl.querySelector(open.originSelector);
+    var origin = open.origin.isConnected ? open.origin : open.originSelector && outlineModulesEl.querySelector(open.originSelector);
     if (origin) origin.focus();
   }
 
@@ -8439,9 +8739,14 @@
 
   // point: where the pointer was; without it the menu opens below the item.
   function openOutlineMenu(target, origin, point) {
-    closeOutlineMenu(false);
     var content = outlineMenuItems(target);
     if (!content) return;
+    openActionMenu(target, origin, point, content);
+  }
+
+  function openActionMenu(target, origin, point, content) {
+    closeOutlineMenu(false);
+    if (target.kind === 'item') origin.setAttribute('aria-expanded', 'true');
     var panel = document.createElement('div');
     panel.className = 'el-dd-menu ac-outline-menu';
     panel.id = 'ac-outline-menu';
@@ -8502,7 +8807,10 @@
     });
     var open = {
       panel: panel, origin: origin, originSelector: target.selector, key: target.kind + ':' + (target.stepId || target.modId), openedAt: Date.now(),
-      outside: function (event) { if (!panel.contains(event.target)) closeOutlineMenu(false); },
+      outside: function (event) {
+        if (target.kind === 'item' && origin.contains(event.target)) return;
+        if (!panel.contains(event.target)) closeOutlineMenu(false);
+      },
       // Scrolling closes the menu once it moves the step or station away from it.
       dismiss: function (event) {
         if (event && event.type === 'scroll' && open.row && Math.abs(open.row.getBoundingClientRect().top - open.rowTop) < 12) return;
@@ -8643,6 +8951,12 @@
       });
     }
 
+    if (academyUi && ctx.type === 'startPage' && (window.XpedTranslation.isCardField(state.trLastActiveKey)
+      || state.trLastActiveKey.startsWith('startPage.feedback.'))) {
+      window.XpedEndCards.translate(stageEl, previewCourse, state.trTarget, state.trLastActiveKey, uiText);
+      if (translatePreviewPane && stageEl === translatePreviewStage) translatePreviewPane.scrollTop = 0;
+      return;
+    }
     if (ctx.type === 'startPage') {
       RouteMap.renderStartPage(stageEl, {
         exp: previewCourse,
@@ -8671,11 +8985,13 @@
     var stack = document.createElement('div');
     stack.className = 'xped-blocks-stack';
     (step.blocks || []).forEach(function (blk) {
+      const activeQuestion = academyUi && ctx.blockId === blk.id && state.trLastActiveKey.split('.followUps.')[1];
       stack.appendChild(Blocks.renderBlock(blk, {
         lang: state.trTarget,
         defaultLang: previewCourse.defaultLanguage,
         stepTitle: stTitle,
         interactive: false,
+        previewQuestion: activeQuestion && activeQuestion.split('.')[0],
         highlightBlockId: ctx.blockId || '',
         onLocalizedField: annotateField, assetUrl: assetUrl, setMediaSource: setMediaSource,
       }));
@@ -8770,7 +9086,7 @@
   function drawingOriginals(row) {
     var data = row.block.data;
     var source = { svgMarkup: data.svgMarkup, svgMarkupMobile: data.svgMarkupMobile || '' };
-    if (data.libraryId) source.libraryId = data.libraryId;
+    rememberDrawingSource(source, { id: data.libraryId, updatedAt: data.libraryUpdatedAt });
     return { source: source, target: row.own };
   }
 
@@ -9197,7 +9513,8 @@
     // The library is for the Academy's authors; someone with a translator link makes the copy on the step.
     if (!source.libraryId || grantToken) { copyHere(); return; }
     Studio.makeLinkedVersion(source.libraryId, lang, heading).then(function (drawing) {
-      if (drawing) done({ svgMarkup: drawing.svgMarkup, svgMarkupMobile: drawing.svgMarkupMobile || '', libraryId: drawing.id, alt: drawing.alt });
+      if (drawing) done({ svgMarkup: drawing.svgMarkup, svgMarkupMobile: drawing.svgMarkupMobile || '',
+        libraryId: drawing.id, libraryUpdatedAt: drawing.updatedAt, alt: drawing.alt });
     }, function (failure) {
       // The library drawing is gone or of another language: the copy is made on the step.
       if (failure && (failure.status === 404 || failure.status === 400)) copyHere();
@@ -9292,7 +9609,7 @@
           Studio.pick({ language: target, linkedTo: data.libraryId || '' }).then(function (drawing) {
             if (!drawing) return;
             var made = { svgMarkup: drawing.svgMarkup || '', svgMarkupMobile: drawing.svgMarkupMobile || '' };
-            if (drawing.id) made.libraryId = drawing.id;
+            rememberDrawingSource(made, drawing);
             setTranslatedDrawing(row.blockId, made, original);
           });
         });
@@ -9300,7 +9617,8 @@
       if (kind === 'missing') {
         action(makeDrawingVersion(target), false, function () {
           makeLanguageVersion(data, shown, target, function (made) {
-            setTranslatedDrawing(row.blockId, { svgMarkup: made.svgMarkup, svgMarkupMobile: made.svgMarkupMobile, libraryId: made.libraryId }, original);
+            setTranslatedDrawing(row.blockId, { svgMarkup: made.svgMarkup, svgMarkupMobile: made.svgMarkupMobile,
+              libraryId: made.libraryId, libraryUpdatedAt: made.libraryUpdatedAt }, original);
           });
         });
       } else if (kind !== 'checking') {
@@ -9309,7 +9627,7 @@
             svgMarkup: shown.svgMarkup, svgMarkupMobile: shown.svgMarkupMobile || '', alt: Model.getLocalized(data.alt, target, source),
           }, onSave: function (fields) {
             var made = { svgMarkup: fields.svgMarkup, svgMarkupMobile: fields.svgMarkupMobile || '' };
-            if (row.own && row.own.libraryId) made.libraryId = row.own.libraryId;
+            if (row.own) rememberDrawingSource(made, { id: row.own.libraryId, updatedAt: row.own.libraryUpdatedAt });
             setTranslatedDrawing(row.blockId, made, original);
             return Promise.resolve(true);
           } });
@@ -9433,10 +9751,11 @@
       if (state.trFilter !== 'all' && status !== state.trFilter && !node.contains(document.activeElement)) node.remove();
     });
     translateRowsEl.querySelectorAll('.el-tr-group').forEach(function (group) {
-      if (reverse && group.dataset.groupKey !== 'startPage') {
+      if (reverse && group.dataset.groupKey.startsWith('mod.')) {
         group.querySelector('summary > span').textContent = translationGroupTitle(group.dataset.groupKey.split('.')[1]);
       }
       var count = group.querySelectorAll('.el-tr-row').length;
+      if (!count && group.querySelector('.ec-tr-defaults')) return;
       if (!count) group.remove();
       else group.querySelector('summary .xped-caption').textContent = count + (count === 1 ? uiText(' field') : uiText(' fields'));
     });
@@ -9533,12 +9852,17 @@
 
     var groups = [];
     var groupMap = {};
+    var byKey = new Map(rows.map(row => [row.key, row]));
     filtered.forEach(function (row) {
       var gKey = row.key.indexOf('startPage') === 0 ? 'startPage' : row.key.split('.').slice(0, 2).join('.');
+      if (academyUi && window.XpedTranslation.isCardField(row.key)) gKey = 'endCards';
+      if (academyUi && row.key.startsWith('startPage.feedback.')) gKey = 'feedback';
       if (!groupMap[gKey]) {
         var title = uiText('Start Page');
         var modId = '';
-        if (gKey !== 'startPage') {
+        if (gKey === 'endCards') title = uiText('endCards.title');
+        else if (gKey === 'feedback') title = uiText('feedbackEditor.title');
+        else if (gKey !== 'startPage') {
           modId = gKey.split('.')[1];
           title = translationGroupTitle(modId);
         }
@@ -9547,6 +9871,13 @@
       }
       groupMap[gKey].rows.push(row);
     });
+    if (academyUi) {
+      if (!groupMap.endCards && state.trFilter === 'all' && !rows.some(row => window.XpedTranslation.isCardField(row.key))) {
+        groups.push({ key: 'endCards', title: uiText('endCards.title'), rows: [] });
+      }
+      var order = { endCards: 1, feedback: 2 };
+      groups.sort((a, b) => (order[a.key] || 0) - (order[b.key] || 0));
+    }
 
     groups.forEach(function (grp) {
       var det = document.createElement('details');
@@ -9568,8 +9899,14 @@
       cnt.className = 'xped-caption';
       cnt.textContent = grp.rows.length + (grp.rows.length === 1 ? uiText(' field') : uiText(' fields'));
       sum.appendChild(left);
-      sum.appendChild(cnt);
+      if (grp.rows.length) sum.appendChild(cnt);
       det.appendChild(sum);
+      if (!grp.rows.length) {
+        var defaults = document.createElement('p');
+        defaults.className = 'ec-tr-defaults xped-caption';
+        defaults.textContent = uiText('endCards.defaults');
+        det.append(defaults);
+      }
 
       grp.rows.forEach(function (row) {
         var rEl = document.createElement('div');
@@ -9579,7 +9916,7 @@
         var rHead = document.createElement('div');
         rHead.className = 'el-tr-row-head';
         var locSpan = document.createElement('strong');
-        var location = translationLocation(row.location);
+        var location = (academyUi && window.XpedTranslation.translationCaption(row, byKey)) || translationLocation(row.location);
         locSpan.textContent = location;
         var rightMeta = document.createElement('div');
         rightMeta.className = 'el-btn-row';
@@ -10217,6 +10554,7 @@
       });
     }
     var stepHasAnswered = hasAnyPreviewAnswer();
+    var planNavigation = [];
 
     var stack = document.createElement('div');
     stack.className = 'xped-blocks-stack';
@@ -10228,11 +10566,13 @@
         interactive: true,
         stepHasAnswered: stepHasAnswered,
         answers: state.previewPos.answers,
+        registerPlanNavigation: plan => planNavigation.push(plan),
         collectResponses: previewConsentChoice() === 'share',
         sharedAnswer: previewConsentChoice() !== 'private' && share.collectResponses && share.showPeerResults && blk.settings && blk.settings.showPeerResults,
         fetchAggregate: (state.previewSamplePeers || (share.collectResponses && share.showPeerResults)) ? function () { return mockPreviewAggregate(blk); } : null,
         onAnswer: function (bid, val) {
           state.previewPos.answers[bid] = val;
+          if (planNavigation.length) updateNextLabel();
           var nowAns = hasAnyPreviewAnswer();
           stack.querySelectorAll('[data-reveal-after="1"]').forEach(function (node) {
             node.classList.toggle('xped-reveal-locked', !nowAns);
@@ -10256,6 +10596,8 @@
     prevBtn.appendChild(Icons.icon('arrowLeft', 16));
     prevBtn.appendChild(document.createTextNode(Model.ui(pLang, 'back')));
     prevBtn.addEventListener('click', function () {
+      var review = planNavigation.slice().reverse().find(plan => plan.reviewing());
+      if (review) return review.back();
       state.previewPos.navDir = 'prev';
       // UX-071: Branching-aware back history stack
       if (state.previewPos.navHistory && state.previewPos.navHistory.length) {
@@ -10279,9 +10621,17 @@
     var nextBtn = document.createElement('button');
     nextBtn.type = 'button';
     nextBtn.className = 'xped-btn xped-btn-primary';
-    nextBtn.appendChild(document.createTextNode((isLastMod && isLastStep) ? Model.ui(pLang, 'finish') : Model.ui(pLang, 'next')));
+    var nextLabel = document.createTextNode('');
+    function updateNextLabel() {
+      var finish = isLastMod && isLastStep && !planNavigation.some(plan => plan.canAdvance());
+      nextLabel.textContent = Model.ui(pLang, finish ? 'finish' : 'next');
+    }
+    updateNextLabel();
+    nextBtn.appendChild(nextLabel);
     nextBtn.appendChild(Icons.icon('arrowRight', 16));
     nextBtn.addEventListener('click', function () {
+      var selection = planNavigation.find(plan => plan.canAdvance());
+      if (selection) return selection.next();
       state.previewPos.navDir = 'next';
       state.previewPos.navHistory = state.previewPos.navHistory || [];
       var jump = evalPreviewBranching(mod, step);
@@ -10396,6 +10746,14 @@
 
   // The established percentage chart stays the first match when a search also finds the stat highlight.
   var baseCatalog = Model.BLOCK_CATALOG.filter(function (b) { return academyUi || !b.academyOnly; });
+  if (academyUi) {
+    var planIndex = baseCatalog.findIndex(function (item) { return item.type === 'mini_plan'; });
+    baseCatalog.splice(planIndex + 1, 0, {
+      type: 'mini_plan', category: 'pain_tools', pickerKey: 'mini_plan_v2', planVersion: 2,
+      label: uiText('Personal Mini-Plan') + ' 2.0', desc: uiText('planEditor.description'),
+      aliases: baseCatalog[planIndex].aliases.concat(['vervolgvragen', 'zusatzfragen']),
+    });
+  }
   var statIndex = baseCatalog.findIndex(function (b) { return b.type === 'stat_highlight'; });
   baseCatalog.splice(statIndex < 0 ? baseCatalog.length : statIndex, 0, percentageChart);
   // Owners can also switch on the learner feedback features from the picker. They change
@@ -10445,7 +10803,7 @@
   }
 
   function createPickerBlock(item) {
-    var block = Model.createBlock(item.type);
+    var block = Model.createBlock(item.type, item);
     if (academyUi && item.type === 'scale') {
       block.data.minLabel = stationText('builder.station.disagree');
       block.data.maxLabel = stationText('builder.station.agree');
@@ -10477,7 +10835,7 @@
     add.textContent = (item.shareFlag ? uiText('builder.enablePrefix') : uiText('Add ')) + item.label;
     document.getElementById('el-picker-preview-heading').textContent = item.label;
     document.querySelectorAll('#el-picker-body [data-picker-key]').forEach(function (button) {
-      button.setAttribute('aria-pressed', String(button.dataset.pickerKey === (item.preset || item.type)));
+      button.setAttribute('aria-pressed', String(button.dataset.pickerKey === (item.pickerKey || item.preset || item.type)));
     });
     var previewEl = document.getElementById('el-picker-preview');
     if (!previewEl) return;
@@ -10657,7 +11015,7 @@
         var btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'el-picker-card';
-        btn.dataset.pickerKey = item.preset || item.type;
+        btn.dataset.pickerKey = item.pickerKey || item.preset || item.type;
         var icoBox = document.createElement('span');
         icoBox.className = 'el-picker-ico';
         icoBox.appendChild(Icons.icon(BLOCK_ICONS[item.type] || 'spark', 17));
@@ -11491,6 +11849,7 @@
         : target.type === 'endCards' ? 'startPage.takeaway.' : 'startPage.';
     var previous = state.trLastActiveKey;
     var shown = Array.from(translateRowsEl.querySelectorAll('.el-tr-row')).filter(function (row) {
+      if (academyUi && target.type === 'endCards') return window.XpedTranslation.isCardField(row.dataset.fieldKey);
       return row.dataset.fieldKey.startsWith(prefix);
     });
     var row = shown.find(function (item) { return item.dataset.fieldKey === previous; }) || shown[0];
@@ -12634,6 +12993,14 @@
         var fieldKey = urlParams.get('veld');
         if (Model.extractTranslationRows(state.exp, state.trSource, state.trTarget).some(row => row.key === fieldKey)) {
           jumpToTranslationField(fieldKey);
+        }
+      }
+      if (academyUi && state.mode === 'translate' && location.hash === '#el-tr-drawings-title') {
+        const title = document.getElementById('el-tr-drawings-title');
+        if (title) {
+          title.tabIndex = -1;
+          title.focus();
+          title.scrollIntoView({ block: 'center' });
         }
       }
       if (canEditStructure() && urlParams.get('panel') === 'sharing') openShareDialog();
