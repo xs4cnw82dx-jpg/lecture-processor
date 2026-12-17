@@ -3,6 +3,43 @@
 (function (root) {
   'use strict';
 
+  function isCardField(key) {
+    return key.startsWith('startPage.takeaway.') || key.startsWith('startPage.summary');
+  }
+
+  // Give shared questions and action-specific questions the same names in both translation views.
+  function translationCaption(row, byKey) {
+    const uiText = root.Xped.i18n.t;
+    var key = row.key;
+    if (key.includes('.followUps.')) {
+      if (!row.actionId) return uiText('endCards.sharedQuestion');
+      var action = byKey.get(key.split('.followUps.')[0] + '.suggestions.' + row.actionId + '.label');
+      return uiText('endCards.actionQuestion', { action: action?.source || action?.target || row.actionId });
+    }
+    if (!isCardField(key)) return '';
+    var parts = key.split('.');
+    if (parts[1] !== 'takeaway') {
+      const field = { summaryTitle: uiText('Title'), summaryIntro: uiText('Introduction'),
+        summaryPlanHeading: uiText('Mini-plan heading'), summaryClosing: uiText('Closing text') };
+      return uiText('Completion page') + ' · ' + field[parts[1]];
+    }
+    if (parts[2] === 'note') return uiText('endCards.helpCard') + ' · ' + uiText('endCards.note');
+    if (parts[2] === 'titles') {
+      switch (parts[3]) {
+        case 'course': return uiText('endCards.courseName');
+        case 'plan': return uiText('endCards.planCard') + ' · ' + uiText('endCards.titleOne');
+        case 'plans': return uiText('endCards.planCard') + ' · ' + uiText('endCards.titleMany');
+        case 'points': return uiText('endCards.pointsCard') + ' · ' + uiText('endCards.cardTitle');
+        case 'balance': return uiText('endCards.balanceCard') + ' · ' + uiText('endCards.cardTitle');
+        case 'answers': return uiText('endCards.answersCard') + ' · ' + uiText('endCards.cardTitle');
+        case 'help': return uiText('endCards.helpCard') + ' · ' + uiText('endCards.cardTitle');
+      }
+    }
+    if (row.cardKind === 'points') return uiText('endCards.point', { n: row.number });
+    return uiText('endCards.helpCard') + ' ' + row.number + ' · ' + (parts[3] === 'detail'
+      ? uiText('endCards.helpDetail') : uiText('endCards.helpName'));
+  }
+
   function original(row, primary, target) {
     const saved = {
       source: row.locObj[primary] || '', target: row.locObj[target] || '',
@@ -185,5 +222,5 @@
     return { edit, move, syncButtons, hasHistory, clear: () => history.clear() };
   }
 
-  root.XpedTranslation = { create, original, apply, fields, previousText, preview };
+  root.XpedTranslation = { isCardField, translationCaption, create, original, apply, fields, previousText, preview };
 })(window);

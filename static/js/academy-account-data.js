@@ -20,6 +20,77 @@
   let busy = false;
   let confirmedUser = null;
 
+  // The Studio administrator can edit each instruction independently. Reset stays a draft
+  // until Save and clears the override, including when a drawing targets another language.
+  const prompts = byId('prompts');
+  const promptsUrl = '/api/academy/drawing-prompts';
+  let settingsVersion = 0;
+  async function loadPrompts(user) {
+    const version = ++settingsVersion;
+    prompts.hidden = true;
+    prompts.querySelectorAll('textarea').forEach(input => { input.value = ''; });
+    if (!user) return;
+    try {
+      const response = await api.authFetch(promptsUrl);
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (!data.editable || version !== settingsVersion) return;
+      prompts.querySelectorAll('[data-prompt-kind]').forEach(section => {
+        const key = section.dataset.promptKind;
+        const standard = window.XpedDrawingColors.basePrompt(window.Xped.i18n.language, key === 'animation');
+        const input = section.querySelector('textarea');
+        const reset = section.querySelector('[data-reset]');
+        const save = section.querySelector('[data-save]');
+        const notice = section.querySelector('[role=status]');
+        const show = (message, failed) => {
+          notice.hidden = !message;
+          notice.textContent = message;
+          notice.classList.toggle('is-error', !!failed);
+        };
+        let saved = data.prompts[key] || standard;
+        input.value = saved;
+        input.disabled = reset.disabled = false;
+        section.open = false;
+        input.oninput = () => {
+          save.disabled = !input.value.trim() || saved === input.value.trim();
+          show(!input.value.trim() ? uiText('settings.prompts.empty') : save.disabled ? '' : uiText('settings.prompts.draft'));
+        };
+        input.oninput();
+        reset.onclick = () => {
+          input.value = standard;
+          input.oninput();
+          input.focus();
+        };
+        save.onclick = async () => {
+          const value = input.value.trim();
+          if (!value || value === saved || input.disabled || version !== settingsVersion || user !== auth.currentUser) return;
+          input.disabled = reset.disabled = save.disabled = true;
+          show(uiText('settings.prompts.saving'));
+          try {
+            const result = await api.authFetch(promptsUrl, {
+              method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ [key]: value === standard ? null : value }),
+            });
+            if (!result.ok) throw new Error();
+            if (version !== settingsVersion) return;
+            input.value = saved = value;
+            show(uiText('settings.prompts.saved'));
+          } catch (_) {
+            if (version === settingsVersion) show(uiText('settings.prompts.error'), true);
+          } finally {
+            if (version === settingsVersion) {
+              input.disabled = reset.disabled = false;
+              save.disabled = saved === input.value.trim();
+            }
+          }
+        };
+      });
+      prompts.hidden = false;
+    } catch (_) {
+      if (version === settingsVersion) say(uiText('settings.prompts.loadError'), 'warning');
+    }
+  }
+
   function confirmDeletion(show) {
     confirmedUser = show ? auth.currentUser : null;
     byId('begin').setAttribute('aria-expanded', String(show));
@@ -29,6 +100,7 @@
   }
 
   window.Xped.bootstrap.onAuthStateReady(auth, function (user) {
+    loadPrompts(user);
     confirmDeletion(false);
     byId('reauth').hidden = true;
     byId('signin').hidden = Boolean(user);
@@ -40,7 +112,7 @@
     if (busy || !auth.currentUser) return;
     busy = true;
     say('');
-    const buttons = byId('controls').querySelectorAll('button');
+    const buttons = byId('controls').querySelectorAll('button:not(#acct-prompts button)');
     buttons.forEach(button => { button.disabled = true; });
     try { await action(auth.currentUser); } catch (error) {
       say(error.studioMessage || uiText('The request could not be completed. Please try again.'), 'error');

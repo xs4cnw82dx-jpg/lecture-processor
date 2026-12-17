@@ -122,6 +122,7 @@ test('picking a stored animation also restores its playback choices on the step'
   await expect.poll(async () => (await read()).modules[0].steps[1].blocks[0].data.motion).toEqual(motion);
   const stored = (await read()).modules[0].steps[1].blocks[0].data;
   expect(stored.libraryId).toBe(drawing.id);
+  expect(stored.libraryUpdatedAt).toBe(drawing.updatedAt);
   expect(stored.svgMarkupMobile).toContain('360 640');
   expect(await list()).toHaveLength(0);
   await expect(page.locator('#el-notice-drawings')).toBeHidden();

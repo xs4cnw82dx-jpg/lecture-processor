@@ -225,6 +225,24 @@
     if (url.origin !== location.origin || !/^\/(?:start|vertalen|expedities)\//.test(url.pathname)) throw new Error(uiText('workspace.invalidLink'));
     return url.href;
   }
+  async function copyLink(full, title, button) {
+    try {
+      await navigator.clipboard.writeText(full);
+      const label = button.lastChild;
+      const previous = label.textContent;
+      if (previous !== '✓') {
+        label.textContent = '✓';
+        setTimeout(() => { label.textContent = previous; }, 1500);
+      }
+      notice(uiText('workspace.linkCopied'));
+    } catch (_) {
+      const input = field(uiText('workspace.copyableLink'), 'url');
+      input.lastChild.value = full;
+      input.lastChild.readOnly = true;
+      dialog(title, [input], '', null);
+      input.lastChild.select();
+    }
+  }
   function copyField(raw, title) {
     const full = safeURL(raw);
     const group = node('div', null, 'xc-copy');
@@ -233,20 +251,7 @@
     a.append(node('span', displayed.slice(0,-4), 'xc-url-prefix'), node('span', displayed.slice(-4), 'xc-url-suffix'));
     a.setAttribute('aria-label', displayed);
     a.title = full;
-    const copy = action(uiText('workspace.copy'), async () => {
-      try {
-        await navigator.clipboard.writeText(full);
-        copy.textContent = '✓';
-        notice(uiText('workspace.linkCopied'));
-        setTimeout(() => { copy.textContent = uiText('workspace.copy'); }, 1500);
-      } catch (_) {
-        const input = field(uiText('workspace.copyableLink'), 'url');
-        input.lastChild.value = full;
-        input.lastChild.readOnly = true;
-        dialog(title, [input], '', null);
-        input.lastChild.select();
-      }
-    }, 'xc-text-action');
+    const copy = action(uiText('workspace.copy'), () => copyLink(full, title, copy), 'xc-text-action');
     copy.setAttribute('aria-label', uiText('workspace.copyLink'));
     const qr = action('QR', () => showQR(full, qr, group.classList.contains('is-inactive')), 'xc-text-action');
     qr.setAttribute('aria-haspopup', 'dialog');
@@ -263,7 +268,7 @@
     anchor.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  // The QR scripts are downloaded the first time someone asks for a code.
+  // Only load the QR scripts when a code is requested or scrolled into view.
   function loadQR() {
     const load = src => new Promise((resolve, reject) => {
       const script = doc.createElement('script');
@@ -276,16 +281,17 @@
       .catch(error => { qrLoading = undefined; throw error; });
     return qrLoading;
   }
-  function showQR(url, trigger, inactive = false) {
+  function showQR(url, trigger, inactive = false, group = null) {
     if (!window.XpedElearningQR) {
-      loadQR().then(() => showQR(url, trigger, inactive), () => notice(uiText('workspace.imageFailed'), null, 'error'));
+      loadQR().then(() => showQR(url, trigger, inactive, group), () => notice(uiText('workspace.imageFailed'), null, 'error'));
       return;
     }
     const svg = window.XpedElearningQR.createSvgElement(url);
     svg.setAttribute('aria-label', uiText('workspace.linkQRCode'));
     const image = node('div', null, 'xc-qr'); image.append(svg);
     const blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' });
-    const svgButton = action(uiText('workspace.downloadSVG'), () => download(blob, 'xped-qr.svg'));
+    const file = group ? 'xped-qr-' + group.slug : 'xped-qr';
+    const svgButton = action(uiText('workspace.downloadSVG'), () => download(blob, file + '.svg'));
     const pngButton = action(uiText('workspace.downloadPNG'), async () => {
       const source = URL.createObjectURL(blob);
       try {
@@ -293,13 +299,15 @@
         const canvas = doc.createElement('canvas'); canvas.width = canvas.height = 1024;
         const ctx = canvas.getContext('2d'); ctx.imageSmoothingEnabled = false;
         ctx.drawImage(img, 0, 0, 1024, 1024);
-        canvas.toBlob(file => { if (file) download(file, 'xped-qr.png'); }, 'image/png');
+        canvas.toBlob(imageFile => { if (imageFile) download(imageFile, file + '.png'); }, 'image/png');
       } catch (_) { notice(uiText('workspace.imageFailed'), null, 'error'); }
       finally { URL.revokeObjectURL(source); }
     });
     const actions = node('div', null, 'xc-actions'); actions.append(svgButton, pngButton);
-    const title = uiText('workspace.qrCode');
-    const parts = inactive ? [noticeBox('warning', uiText('workspace.linkInactive')), image, actions] : [image, actions];
+    const title = uiText('workspace.qrCode') + (group ? ' · ' + group.name : '');
+    const parts = [image, actions];
+    if (inactive) parts.unshift(noticeBox('warning', uiText('workspace.linkInactive')));
+    else if (group?.paused) parts.unshift(noticeBox('warning', uiText('workspace.groupPauseHelp')));
     if (inactive) image.classList.add('is-inactive');
     anchoredDetails(trigger, title, parts);
   }
@@ -571,12 +579,42 @@
     // A course that people follow on their own is not presented; your own presentation of it that still runs stays
     // reachable here until it ends.
     present.hidden = course.deliveryMode === 'elearning' && !liveStatus?.session;
+    if (!liveStatus?.session && course.presentableLanguages?.length > 1) present.setAttribute('aria-haspopup', 'dialog');
+    else present.removeAttribute('aria-haspopup');
     const presenting = course.deliveryMode === 'presentation';
     const main = presenting || !!liveStatus?.session;
     present.classList.toggle('is-secondary', !main);
     edit.classList.toggle('is-secondary', main);
     if (!arrange) return;
     if (presenting) edit.before(present); else present.before(edit);
+  }
+
+  function choosePresentationLanguage(event) {
+    const present = event.currentTarget;
+    if (!present.hasAttribute('aria-haspopup') || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    const course = workspace.course;
+    const choices = node('div', null, 'xc-presentation-languages');
+    for (const language of course.presentableLanguages) {
+      const option = node('label');
+      const input = node('input');
+      input.type = 'radio';
+      input.name = 'language';
+      input.value = language;
+      input.checked = language === course.defaultLanguage;
+      const name = userText('span', language === 'nl' ? uiText('participation.nl') : uiText('participation.de'));
+      name.lang = language;
+      option.append(input, name);
+      choices.append(option);
+    }
+    dialog(uiText('workspace.presentationLanguage'), [
+      node('p', uiText('workspace.presentationLanguageHelp'), 'xc-dialog-hint'), choices,
+    ], uiText('workspace.present'), data => {
+      const destination = new URL(present.href);
+      // Another screen may have started the meeting while this dialog was open.
+      if (!liveStatus?.session) destination.searchParams.set('lang', data.get('language'));
+      location.assign(destination);
+    });
   }
   function showCourseStatus(course) {
     const label = $('state-mark');
@@ -679,7 +717,11 @@
       translated: texts.filter(row => row.status !== 'untranslated').length,
       needsReview: texts.filter(row => row.status === 'needs_review').length,
     };
-    $('coverage').textContent = uiText('count.translated', { count: coverage.total, ready: number(coverage.translated - (coverage.needsReview || 0)) })
+    $('coverage').textContent = uiText('count.translated', { count: coverage.total - (coverage.drawingTotal || 0),
+      ready: number(coverage.translated - (coverage.needsReview || 0) - (coverage.drawingsTranslated || 0)) })
+      + (coverage.drawingTotal ? ' · ' + uiText('builder.translationDrawings', {
+        ready: number(coverage.drawingsTranslated), total: number(coverage.drawingTotal),
+      }) : '')
       + (notes.length ? ' · ' + uiText('count.notesTranslated', { ready: number(notes.filter(row => row.status === 'translated').length), total: number(notes.length) }) : '');
     const deadline = $('deadline');
     if (deadline) {
@@ -721,7 +763,33 @@
   function showTranslations() {
     const rows = workspace.translations.filter(row => !$('review-only').checked || row.status !== 'translated');
     const list = $('translation-rows'); list.replaceChildren();
-    if (!rows.length) { list.append(emptyState(uiText('workspace.translationsUpToDate'), uiText('workspace.translationsUpToDateHelp'))); return; }
+    const coverage = workspace.coverage[workspace.target];
+    if (coverage?.drawingTotal && (!$('review-only').checked || coverage.drawingsTranslated < coverage.drawingTotal)) {
+      const filter = $('review-only').checked ? 'untranslated' : 'alle';
+      list.append(link(uiText('builder.trDrawings') + ' · ' + number(coverage.drawingsTranslated) + ' / ' + number(coverage.drawingTotal),
+        translationPath() + '&filter=' + filter + '#el-tr-drawings-title', 'btn small'));
+    }
+    if (!rows.length && !list.childElementCount) {
+      list.append(emptyState(uiText('workspace.translationsUpToDate'), uiText('workspace.translationsUpToDateHelp')));
+      return;
+    }
+    const { isCardField } = window.XpedTranslation;
+    const byKey = new Map(workspace.translations.map(row => [row.key, row]));
+    const cards = rows.filter(row => isCardField(row.key));
+    const other = rows.filter(row => !isCardField(row.key));
+    if (other.length) translationTable(list, other, byKey);
+    if (cards.length || !$('review-only').checked) {
+      const section = node('section', null, 'xc-tr-cards');
+      const heading = node('h3', uiText('endCards.title'));
+      heading.id = 'xc-tr-cards-title';
+      section.setAttribute('aria-labelledby', heading.id);
+      section.append(heading);
+      if (cards.length) translationTable(section, cards, byKey);
+      else section.append(node('p', uiText('endCards.defaults')));
+      list.append(section);
+    }
+  }
+  function translationTable(list, rows, byKey) {
     const sourceLang = (workspace.course.defaultLanguage || 'nl').toUpperCase();
     const targetLang = (workspace.target || 'de').toUpperCase();
     const card = node('div', null, 'xc-translation-card');
@@ -745,6 +813,8 @@
       srcCell.className = 'xc-tr-source';
       srcCell.dataset.column = colLabels[0];
       if (row.notes) srcCell.append(node('span', uiText('Speaker notes'), 'xc-tr-kind'));
+      const caption = window.XpedTranslation.translationCaption(row, byKey);
+      if (caption) srcCell.append(node('span', caption, 'xc-tr-kind'));
       const source = row.source || (sourceLang === 'NL' ? row.nl : '');
       if (source) srcCell.append(userText('p', source));
       else srcCell.append(node('span', uiText('workspace.emptySource'), 'xc-tr-empty'));
@@ -1385,7 +1455,7 @@
       destination.searchParams.set('tab', selected.dataset.view);
       link.href = destination.href;
     }
-    if (['delen', 'instellingen'].includes(selected.dataset.view)) void loadSharing();
+    if (['delen', 'instellingen'].includes(selected.dataset.view)) void loadSharing(selected.dataset.view === 'delen');
     if (selected.dataset.view === 'versies') void loadHistory();
     // Coming from Delen in the editor, the keyboard starts in the sharing panel, unless it already went somewhere
     // while the page loaded. Other addresses of a tab open it without moving the page or focus.
@@ -1454,6 +1524,103 @@
     })();
     return loading;
   }
+  let groupPreviewObserver;
+  function showGroupPreviews(host) {
+    // Generate only visible codes. Opening Settings should never render 50 thumbnails.
+    const render = element => {
+      loadQR().then(() => {
+        if (!element.isConnected) return;
+        const svg = window.XpedElearningQR.createSvgElement(element.href);
+        svg.setAttribute('aria-hidden', 'true');
+        element.replaceChildren(svg);
+      }).catch(() => { element.textContent = uiText('workspace.imageFailed'); });
+    };
+    if ('IntersectionObserver' in window) {
+      groupPreviewObserver = new IntersectionObserver((entries, observer) => {
+        for (const entry of entries) if (entry.isIntersecting) {
+          observer.unobserve(entry.target);
+          render(entry.target);
+        }
+      }, { rootMargin: '250px' });
+    }
+    for (const element of host.querySelectorAll('.xc-group-code[href]')) {
+      if (groupPreviewObserver) groupPreviewObserver.observe(element);
+      else render(element);
+    }
+  }
+  async function loadGroupCounts(host) {
+    const counts = host.querySelectorAll('.xc-group-count');
+    if (!counts.length || $('delen').hidden) return;
+    const snapshot = sharing;
+    try {
+      // One projection per tab visit. Renaming or toggling settings should not
+      // make the server read the entire session history again.
+      snapshot.counts ||= api(shareEndpoint + '?groupCounts=1');
+      const { groupCounts } = await snapshot.counts;
+      for (const count of counts) {
+        const value = groupCounts[count.dataset.group];
+        count.textContent = uiText('workspace.groupSharedSessions', { count: Number.isInteger(value) ? value : 0 });
+      }
+    } catch (_error) {
+      snapshot.counts = null;
+      // The report remains available even if its counts could not be loaded.
+      for (const count of counts) count.textContent = uiText('workspace.results');
+    }
+  }
+  function groupCard(group, data) {
+    const card = $('group-card').content.firstElementChild.cloneNode(true);
+    const menu = card.querySelector('details');
+    const trigger = menu.querySelector('summary');
+    const results = path + '/resultaten?cohort=' + encodeURIComponent(group.slug) + '&kind=self';
+    const status = card.querySelector('.xc-group-status');
+    const count = card.querySelector('.xc-group-count');
+    card.querySelector('strong').textContent = group.name;
+    count.dataset.group = group.slug;
+    count.href = menu.querySelector('a').href = results;
+    count.title = uiText('workspace.results') + ' · ' + group.name;
+    count.textContent = uiText('workspace.loading');
+    const state = group.paused ? 'paused' : data.enabled ? 'active' : 'off';
+    card.dataset.state = state;
+    status.textContent = group.paused ? uiText('workspace.groupPaused')
+      : data.enabled ? uiText('workspace.groupActive') : uiText('workspace.groupOff');
+    if (group.paused) status.title = uiText('workspace.groupPauseHelp');
+    trigger.setAttribute('aria-label', uiText('workspace.groupOptions', { name: group.name }));
+    menu.querySelector('[data-group-edit]').onclick = () => { trigger.focus(); groupDialog(group); };
+    const toggle = menu.querySelector('[data-group-toggle]');
+    toggle.textContent = group.paused ? uiText('workspace.groupResume') : uiText('workspace.groupPause');
+    toggle.title = group.paused ? uiText('workspace.groupResumeHelp') : uiText('workspace.groupPauseHelp');
+    toggle.onclick = async () => {
+      toggle.disabled = true;
+      try {
+        await saveGroups({ update: { slug: group.slug, field: 'paused', previous: !!group.paused, value: !group.paused } },
+          toggle.title);
+        const updated = $('groups').querySelector('[data-group="' + CSS.escape(group.slug) + '"]');
+        updated?.closest('li').querySelector('summary')?.focus({ preventScroll: true });
+      } catch (error) { toggle.disabled = false; notice(error.message, null, 'error'); }
+    };
+    menu.querySelector('[data-group-remove]').onclick = () => {
+      trigger.focus();
+      dialog(uiText('workspace.remove'), [userText('strong', group.name), node('p', uiText('workspace.confirmRemoveGroup'))],
+        uiText('workspace.confirm'), () => saveGroups({ remove: group.slug, previous: group }, uiText('workspace.groupRemoved')),
+        { danger: true });
+    };
+    if (data.token) {
+      const full = safeURL('/start/' + encodeURIComponent(data.token) + '?cohort=' + encodeURIComponent(group.slug));
+      const preview = card.querySelector('.xc-group-code');
+      preview.href = full;
+      preview.title = full;
+      preview.setAttribute('aria-label', uiText('workspace.learnerLink') + ' · ' + group.name);
+      const qr = card.querySelector('[data-group-qr]');
+      qr.onclick = () => showQR(full, qr, !data.enabled, group);
+      const copy = card.querySelector('[data-group-copy]');
+      copy.setAttribute('aria-label', uiText('workspace.copyLink'));
+      copy.onclick = () => copyLink(full, group.name, copy);
+    } else {
+      card.querySelector('.xc-group-code').remove();
+      card.querySelector('.xc-group-tools').remove();
+    }
+    return card;
+  }
   function showSharing() {
     const data = sharing.share;
     const host = $('learner-link'); host.replaceChildren();
@@ -1502,14 +1669,22 @@
       const allGroups = Array.isArray(data.groups) ? data.groups : [];
       // Archived and merged groups stay in the results; the results page brings them back.
       const groups = allGroups.filter(group => !group.archived && !group.mergedInto);
-      if (groupsCount) groupsCount.textContent = uiText('workspace.groupsCount', { count: groups.length, max: MAX_GROUPS });
+      const cards = workspace.course.deliveryMode !== 'presentation';
+      groupsHost.classList.toggle('xc-group-grid', cards && !!groups.length);
+      $('groups-help').textContent = cards ? uiText('workspace.groupCardsHelp') : uiText('workspace.groupsHelp');
+      if (groupsCount) groupsCount.textContent = uiText('workspace.groupsCount', { count: allGroups.length, max: MAX_GROUPS });
       if (addGroupBtn) {
-        addGroupBtn.disabled = groups.length >= MAX_GROUPS;
-        addGroupBtn.title = groups.length >= MAX_GROUPS ? uiText('workspace.groupsLimitReached') : '';
+        addGroupBtn.disabled = allGroups.length >= MAX_GROUPS;
+        addGroupBtn.title = allGroups.length >= MAX_GROUPS ? uiText('workspace.groupsLimitReached') : '';
       }
+      groupPreviewObserver?.disconnect();
       groupsHost.replaceChildren();
       if (!groups.length) {
         groupsHost.append(emptyState(uiText('workspace.noGroupsTitle'), uiText('workspace.noGroupsYet'), [], 'li'));
+      } else if (cards) {
+        for (const group of groups) groupsHost.append(groupCard(group, data));
+        showGroupPreviews(groupsHost);
+        void loadGroupCounts(groupsHost);
       } else {
         groups.forEach((group, index) => {
           const row = node('li', null, 'xc-group-item');
@@ -1602,6 +1777,7 @@
     const payload = { action: 'update_public', groupChange: change };
     if (autoCollect && !sharing?.share?.collectResponses) payload.collectResponses = true;
     const result = await api(shareEndpoint, payload);
+    if (change.add) sharing.counts = null;
     sharing.share = result.share;
     workspace.course.share = result.share;
     showCourseStatus(workspace.course);
@@ -1616,10 +1792,11 @@
     }
     const nameField = field(uiText('workspace.groupName'), 'name', 'text');
     const nameInput = nameField.lastChild;
-    nameInput.maxLength = 40;
+    nameInput.maxLength = 48;
     nameInput.placeholder = uiText('workspace.groupNamePlaceholder');
     if (existing) nameInput.value = existing.name || '';
-    const help = node('p', existing ? uiText('workspace.groupRenameHint') : uiText('workspace.groupCreateHint'), 'xc-dialog-hint');
+    const newGroupHelp = workspace.course.deliveryMode === 'presentation' ? uiText('workspace.groupCreateHint') : uiText('workspace.groupNewHelp');
+    const help = node('p', existing ? uiText('workspace.groupRenameHint') : newGroupHelp, 'xc-dialog-hint');
     dialog(
       existing ? uiText('workspace.editGroup') : uiText('workspace.addGroup'),
       [nameField, help],
@@ -1630,7 +1807,8 @@
         const change = existing
           ? { update: { slug: existing.slug, field: 'name', previous: existing.name, value: cleaned } }
           : { add: cleaned };
-        await saveGroups(change, existing ? uiText('workspace.groupUpdated') : uiText('workspace.groupAdded'), !existing);
+        await saveGroups(change, existing ? uiText('workspace.groupUpdated') : uiText('workspace.groupAdded'),
+          !existing && workspace.course.deliveryMode === 'presentation');
       },
     );
   }
@@ -2178,6 +2356,7 @@
     }, { once: true });
   }
   function bindControls() {
+    $('present')?.addEventListener('click', choosePresentationLanguage);
     const handlers = { member: () => memberDialog(), grant: grantDialog, group: () => groupDialog(), rotate: rotateDialog, team: teamDialog, trash: trashDialog };
     content.querySelectorAll('[data-xc-open]').forEach(button => button.addEventListener('click', handlers[button.dataset.xcOpen]));
     const coverEdit = $('cover-edit');

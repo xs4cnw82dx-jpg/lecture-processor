@@ -216,22 +216,25 @@
       }
 
       // An older translation is preserved as a suggestion until the current text is translated.
-      const { total = 0, translated = 0, needsReview = 0 } = course.languageCoverage?.[language] || {};
+      const { total = 0, translated = 0, needsReview = 0, drawingTotal = 0 } = course.languageCoverage?.[language] || {};
       const ready = Math.max(0, translated - needsReview);
       const missing = Math.max(0, total - ready);
       const unscheduledAction = course.deadlineOnly ? open.cloneNode(true) : null;
       if (missing) {
         open.href = href + '&filter=untranslated';
-        open.setAttribute('aria-label', [uiText('indexes.translate'), course.title, uiText('queue.remaining', { count: missing })].join(' · '));
+        const remaining = drawingTotal ? uiText('queue.remainingItems', { count: missing }) : uiText('queue.remaining', { count: missing });
+        open.setAttribute('aria-label', [uiText('indexes.translate'), course.title, remaining].join(' · '));
       } else {
         open.textContent = uiText('indexes.open');
         open.setAttribute('aria-label', open.textContent + ' · ' + course.title + ' · ' + languageNames[language]);
       }
+      const progressLabel = drawingTotal ? uiText('count.translatedItems', { ready: number(ready), count: total })
+        : uiText('count.translated', { ready: number(ready), count: total });
       const entry = {
         title, href, readOnly: course.role !== 'owner',
         ready: total > 0 && !missing, untranslated: missing,
         cells: [
-          name, direction(language, pending), total ? progress(ready, total, uiText('count.translated', { ready: number(ready), count: total }))
+          name, direction(language, pending), total ? progress(ready, total, progressLabel)
             : node('span', uiText('queue.noText'), 'ac-queue-quiet'),
           deadline(course, language, () => unschedule(entry, optionalCourse(title, name, language, unscheduledAction))), open,
         ],

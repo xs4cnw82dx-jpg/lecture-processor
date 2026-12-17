@@ -77,15 +77,28 @@
     return text.replace(/\\\r?\n/g, '\n').replace(/\\([!-\/:-@[-`{-~])/g, '$1').replace(/&#x20;|&#32;/g, ' ');
   }
 
+  // Two standalone answers are ambiguous. A nested SVG inside a single answer is fine.
+  function severalDrawings(source) {
+    var depth = 0, roots = 0;
+    var tags = new RegExp(START.source + '|<\\/svg\\s*>', 'ig'), tag;
+    while ((tag = tags.exec(source))) {
+      if (tag[0][1] === '/') depth = Math.max(0, depth - 1);
+      else {
+        if (!depth && ++roots > 1) return true;
+        if (!tag[0].endsWith('/>')) depth++;
+      }
+    }
+    return false;
+  }
+
   /* Only the drawing out of what someone pasted: AI models add ``` and sentences around it, notes inside it
      (<!-- -->) and characters such as & and &nbsp; that a drawing cannot hold as they are. */
   function extractSvg(text) {
-    var source = unescapeMarkdown(String(text || ''));
+    var source = unescapeMarkdown(String(text || '')).replace(/<!--[\s\S]*?-->/g, '');
     var found = START.exec(source);
     var end = source.toLowerCase().lastIndexOf('</svg>');
-    if (!found || end < found.index) return '';
+    if (!found || end < found.index || severalDrawings(source)) return '';
     return source.slice(found.index, end + 6)
-      .replace(/<!--[\s\S]*?-->/g, '')
       .replace(/&([a-zA-Z][a-zA-Z0-9]*);/g, function (all, name) {
         return XML_ENTITIES[name] ? all : ENTITIES[name] ? '&#' + ENTITIES[name] + ';' : '&amp;' + name + ';';
       })
@@ -93,11 +106,12 @@
       .trim();
   }
 
-  /* Why pasted text holds no drawing: 'missing' when there is no drawing at all, 'cut' when it stops before </svg>. */
+  /* Keep the whole reply intact if we cannot extract a single drawing. */
   function pasteProblem(text) {
-    var source = unescapeMarkdown(String(text || ''));
+    var source = unescapeMarkdown(String(text || '')).replace(/<!--[\s\S]*?-->/g, '');
     var found = START.exec(source);
     if (!found) return 'missing';
+    if (severalDrawings(source)) return 'several';
     return source.toLowerCase().lastIndexOf('</svg>') < found.index ? 'cut' : '';
   }
 
@@ -183,7 +197,10 @@
   var PROMPTS = {
     nl: {
       intro: 'Maak een SVG-tekening voor een presentatie over pijneducatie (xPED).',
-      animation: 'Voeg één rustige beweging toe met animate of animateTransform. Gebruik alleen attributeName (opacity, transform, cx, cy, x, y of r), type, from, to, dur (bijvoorbeeld 2s) en repeatCount="1". Zorg dat zonder beweging het volledige eindbeeld zichtbaar is.',
+      animation: 'Maak een SVG-animatie met één rustige beweging. Laat een zichtbaar onderdeel bewegen en zorg dat het eindbeeld ook zonder beweging begrijpelijk is.',
+      movement: 'Gebruik een echt <animate> of <animateTransform> binnen de vorm. Gebruik verschillende begin- en eindwaarden. Bijvoorbeeld <animate attributeName="opacity" from="0.3" to="1" dur="2s" repeatCount="1"/>. Geen CSS of JavaScript.',
+      language: 'Schrijf alle woorden, de titel en de beschrijving in het Nederlands.',
+      repair: 'Herstel je vorige antwoord. Geef één volledige SVG van <svg> tot </svg> met zichtbare vormen, zonder externe bestanden. Controleer of alle tags gesloten zijn.',
       still: 'Maak een stilstaande tekening zonder animatie.',
       subject: 'Wat de tekening laat zien: ',
       wide: 'Formaat: liggend, viewBox="0 0 1120 500". Letters minstens 20 groot.',
@@ -194,7 +211,7 @@
         'Gebruik alleen svg, g, path, circle, ellipse, rect, line, polyline, polygon, text, tspan, defs, linearGradient, radialGradient, stop, clipPath, mask, title, desc, animate en animateTransform.',
         'Geen script, style, class, image, use, filter, foreignObject, koppelingen of afbeeldingen van buiten.',
         'Zet woorden als bewerkbare tekst in <text> en <tspan>. Houd ruimte vrij rond de woorden en langs de randen.',
-        'Lettertype: font-family="General Sans, Arial, sans-serif". Hoogstens 12 woorden in de tekening, in het Nederlands.',
+        'Lettertype: font-family="General Sans, Arial, sans-serif". Hoogstens 12 woorden in de tekening.',
         'Zachte vormen, ronde hoeken en lichte schaduw met doorzichtige vormen. Vriendelijke figuren, niets engs.',
         'Zet een korte <title> en een <desc> van één zin bovenaan in de tekening.',
         'Hoogstens 40.000 tekens.',
@@ -203,7 +220,10 @@
     },
     de: {
       intro: 'Erstelle eine SVG-Zeichnung für eine Präsentation zur Schmerzedukation (xPED).',
-      animation: 'Füge eine ruhige Bewegung mit animate oder animateTransform ein. Verwende nur attributeName (opacity, transform, cx, cy, x, y oder r), type, from, to, dur (z. B. 2s) und repeatCount="1". Auch ohne Bewegung muss das vollständige Endbild sichtbar sein.',
+      animation: 'Erstelle eine SVG-Animation mit einer ruhigen Bewegung. Bewege ein sichtbares Element. Das Endbild muss auch ohne Bewegung verständlich sein.',
+      movement: 'Setze ein echtes <animate> oder <animateTransform> mit verschiedenen Start- und Endwerten in die Form. Beispiel <animate attributeName="opacity" from="0.3" to="1" dur="2s" repeatCount="1"/>. Kein CSS oder JavaScript.',
+      language: 'Schreibe alle Wörter, den Titel und die Beschreibung auf Deutsch.',
+      repair: 'Korrigiere deine letzte Antwort. Gib genau eine vollständige SVG von <svg> bis </svg> mit sichtbaren Formen ohne externe Dateien zurück. Prüfe, ob alle Tags geschlossen sind.',
       still: 'Erstelle eine statische Zeichnung ohne Animation.',
       subject: 'Was die Zeichnung zeigt: ',
       wide: 'Format: quer, viewBox="0 0 1120 500". Schrift mindestens 20 groß.',
@@ -214,7 +234,7 @@
         'Verwende nur svg, g, path, circle, ellipse, rect, line, polyline, polygon, text, tspan, defs, linearGradient, radialGradient, stop, clipPath, mask, title, desc, animate und animateTransform.',
         'Kein script, style, class, image, use, filter, foreignObject, keine Links und keine Bilder von außen.',
         'Setze Wörter als bearbeitbaren Text in <text> und <tspan>. Lasse Platz um die Wörter und an den Rändern.',
-        'Schrift: font-family="General Sans, Arial, sans-serif". Höchstens 12 Wörter in der Zeichnung, auf Deutsch.',
+        'Schrift: font-family="General Sans, Arial, sans-serif". Höchstens 12 Wörter in der Zeichnung.',
         'Weiche Formen, runde Ecken und leichte Schatten mit durchsichtigen Formen. Freundliche Figuren, nichts Beängstigendes.',
         'Setze oben in die Zeichnung einen kurzen <title> und eine <desc> mit einem Satz.',
         'Höchstens 40.000 Zeichen.',
@@ -223,22 +243,75 @@
     },
   };
 
-  /* The whole instruction, ready to paste into ChatGPT, Claude, Gemini or Copilot. */
+  function basePrompt(lang, animation) {
+    var words = PROMPTS[lang === 'de' ? 'de' : 'nl'];
+    return [words.intro, animation ? words.animation : words.still]
+      .concat(words.rules.map(function (rule) { return '- ' + rule; })).join('\n');
+  }
+
+  // The target language and dimensions always follow the output, including with a custom global prompt.
   function prompt(options) {
-    var words = PROMPTS[options && options.lang === 'de' ? 'de' : 'nl'];
-    var subject = String((options && options.subject) || '').trim();
-    return [words.intro, subject ? words.subject + subject : '', options && options.upright ? words.upright : words.wide,
-      options && options.animation ? words.animation : words.still]
-      .concat(words.rules.map(function (rule) { return '- ' + rule; }), words.answer)
-      .filter(Boolean).join('\n');
+    options = options || {};
+    var words = PROMPTS[options.lang === 'de' ? 'de' : 'nl'];
+    var subject = String(options.subject || '').trim();
+    var base = (options.prompts || {})[options.animation ? 'animation' : 'drawing'];
+    return [base || basePrompt(options.lang, options.animation), subject && words.subject + subject,
+      options.upright ? words.upright : words.wide, words.language, options.repair && words.repair,
+      options.animation && words.movement, words.answer].filter(Boolean).join('\n');
   }
 
   // How wide a drawing is shown, on the beamer and upright on a phone, and the smallest letters that stay readable
   // there. The instruction above asks for letters of 20 in a width of 1120 and 40 in a width of 720.
   var SHAPES = { wide: { width: 1168, needed: 20 }, upright: { width: 358, needed: 19 } };
 
-  var api = { PALETTE: PALETTE, SHAPES: SHAPES, normalise: normalise, extractSvg: extractSvg, pasteProblem: pasteProblem, colours: colours,
-    replaceColour: replaceColour, contrast: contrast, nameOf: nameOf, prompt: prompt };
+  // Test the cleaned drawing before offering playback. Keep these rules in sync with
+  // academy_drawing_library.has_motion, which indexes the wide and phone versions.
+  function plays(track) {
+    var parent = track.parentElement;
+    if (!parent || track.closest('defs, clipPath, mask, title, desc')) return false;
+    var get = function (key) { return (track.getAttribute(key) || '').trim(); };
+    var dur = /^(\d*\.?\d+)(?:ms|s)?$/.exec(get('dur'));
+    var repeat = get('repeatCount');
+    if (!dur || !(Number(dur[1]) > 0) || (repeat && repeat !== 'indefinite' && !(/^\d*\.?\d+$/.test(repeat) && Number(repeat) > 0))) return false;
+    var transform = track.localName === 'animateTransform';
+    var key = get('attributeName');
+    var type = get('type') || 'translate';
+    var sizes = { translate: [1, 2], scale: [1, 2], rotate: [1, 3], skewX: [1], skewY: [1] };
+    var shapes = { x: ['rect', 'text', 'tspan', 'svg'], y: ['rect', 'text', 'tspan', 'svg'], r: ['circle'],
+      cx: ['circle', 'ellipse'], cy: ['circle', 'ellipse'], rx: ['rect', 'ellipse'], ry: ['rect', 'ellipse'] };
+    var opacity = ['opacity', 'fill-opacity', 'stroke-opacity'].includes(key);
+    if (transform ? key !== 'transform' || !Object.hasOwn(sizes, type) :
+      !opacity && !(Object.hasOwn(shapes, key) && shapes[key].includes(parent.localName))) return false;
+    var initial = transform ? (type === 'scale' ? '1' : '0') : parent.getAttribute(key) || (opacity ? '1' : '0');
+    var values = get('values') ? get('values').replace(/;$/, '').split(';') : [get('from') || initial, get('to')];
+    var times = get('keyTimes').replace(/;$/, '').split(';').map(Number);
+    if (get('keyTimes') && (times.length !== values.length || times[0] !== 0 || times[times.length - 1] !== 1 ||
+        times.some(function (v, i) { return !Number.isFinite(v) || (i && v < times[i - 1]); }))) return false;
+    var frames = new Set();
+    return values.every(function (raw) {
+      var parts = raw.trim().split(/\s*,\s*|\s+/);
+      if (!(transform ? sizes[type] : [1]).includes(parts.length)) return false;
+      if (!parts.every(function (v) { return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(v) && Number.isFinite(Number(v)); })) return false;
+      var frame = parts.map(Number);
+      if (transform && parts.length === 1) {
+        if (type === 'scale') frame.push(frame[0]);
+        if (type === 'translate') frame.push(0);
+        if (type === 'rotate') frame.push(0, 0);
+      }
+      frames.add(frame.join(' '));
+      return true;
+    }) && frames.size > 1;
+  }
+
+  function hasMotion(markup) {
+    if (!markup || typeof DOMParser === 'undefined' || !markup.includes('<animate') || markup.includes('<!')) return false;
+    var doc = new DOMParser().parseFromString(markup, 'image/svg+xml');
+    return doc.documentElement.localName === 'svg' && !doc.querySelector('parsererror') &&
+      Array.from(doc.querySelectorAll('animate, animateTransform')).some(plays);
+  }
+
+  var api = { PALETTE: PALETTE, SHAPES: SHAPES, normalise: normalise, extractSvg: extractSvg, pasteProblem: pasteProblem, colours: colours, hasMotion: hasMotion,
+    replaceColour: replaceColour, contrast: contrast, nameOf: nameOf, prompt: prompt, basePrompt: basePrompt };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.XpedDrawingColors = api;
 })(typeof window !== 'undefined' ? window : this);

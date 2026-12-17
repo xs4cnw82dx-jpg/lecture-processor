@@ -7,7 +7,7 @@
   const pct = (count, total) => Number.isFinite(count) && total ? i18n.percent(100 * count / total) : '—';
   const duration = seconds => i18n.duration(seconds, 'compact');
   const { el } = root.Xped.dom;
-  const local = value => root.XpedElearningModel.getLocalized(value, i18n.language, state.expedition.defaultLanguage);
+  const local = value => root.XpedElearningModel.getLocalized(value, callbacks.reportLang || i18n.language, state.expedition.defaultLanguage);
   const host = document.getElementById('academy-station-report');
   const dialog = document.getElementById('academy-step-details');
   const target = document.getElementById('academy-time-target');
@@ -90,10 +90,135 @@
     data.createCaption().textContent = caption;
     rows.forEach(row => {
       const tr = data.tBodies[0].insertRow();
-      row.forEach(value => { tr.insertCell().textContent = value; });
+      row.forEach((value, index) => {
+        const cell = tr.insertCell();
+        cell.dataset.column = headers[index];
+        cell.textContent = value;
+      });
     });
     details.append(el('summary', '', uiText('report.viewTable')), data);
     return details;
+  }
+
+  const chosenShare = (count, total) => uiText('report.chosenShare', {
+    chosen: num(count), total: num(total), share: pct(count, total),
+  });
+  const pointsPerRespondent = points => points === 1 ? uiText('report.pointPerRespondent') :
+    uiText('report.pointsPerRespondent', { points: num(points) });
+
+  // Counts, not percentages: one respondent who chose five items should see five distinct scores.
+  function distribution(name, bins) {
+    const scores = table(bins.map((_, index) => uiText('report.scoreNumber', { score: index + 1 })));
+    scores.className = 'ac-score-distribution';
+    scores.createCaption().className = 'ac-sr';
+    scores.caption.textContent = uiText('report.distributionFor', { name });
+    const row = scores.tBodies[0].insertRow();
+    bins.forEach(count => {
+      const cell = row.insertCell();
+      cell.textContent = num(count);
+      if (count) cell.className = 'is-rated';
+    });
+    return scores;
+  }
+
+  function balanceResult(host, data, stats, detail) {
+    const sides = el('div', 'ac-balance-sides');
+    const tableRows = [];
+    for (const [side, points] of [['load', stats.avgLoad], ['resource', stats.avgResource]]) {
+      const heading = local(data[side + 'Label']) || root.XpedElearningModel.ui(callbacks.reportLang, side);
+      const factors = (data.factors || []).filter(factor =>
+        (factor.category === 'resource') === (side === 'resource') && stats.factors?.[factor.id]?.people
+      ).sort((a, b) => stats.factors[b.id].people - stats.factors[a.id].people || stats.factors[b.id].total - stats.factors[a.id].total);
+      const section = el('section', 'ac-balance-side');
+      section.dataset.side = side;
+      const summary = el('header');
+      summary.append(el(detail ? 'h5' : 'h3', '', heading));
+      if (Number.isFinite(points)) summary.append(el('span', '', pointsPerRespondent(points)));
+      section.append(summary);
+      for (const factor of factors) {
+        const entry = stats.factors[factor.id];
+        const name = local(factor.label);
+        const average = entry.total / entry.people;
+        const score = i18n.number(average, { maximumFractionDigits: 1 });
+        const share = chosenShare(entry.people, stats.count);
+        const row = el('div', 'el-chart-row');
+        const value = el('div', 'el-chart-value');
+        value.append(el('span', 'el-chart-share', share), ' ',
+          el('strong', 'el-chart-score', uiText('report.averageScoreOfFive', { score })));
+        row.append(el('span', 'el-chart-label', name), value);
+        // The overview encodes the average on a scale of five. The step shows the underlying votes.
+        const bins = stats.scoreDistribution?.[factor.id];
+        row.append(detail && bins ? distribution(name, bins) : root.XpedReportCharts.bar(average, '', 5));
+        section.append(row);
+        tableRows.push([name, heading, share, score]);
+      }
+      if (!factors.length) {
+        sides.classList.add('has-empty-side');
+        summary.append(el('p', 'ac-answer-note', uiText('report.noRatedItems')));
+      }
+      sides.append(section);
+    }
+    host.append(el('p', 'ac-answer-note', detail ? uiText('report.scoreDistribution') : uiText('report.scoreExplanation')), sides);
+    if (stats.sideRespondents < stats.count) {
+      host.append(el('p', 'ac-answer-note', uiText('report.incompleteSides', { count: stats.sideRespondents, total: stats.count })));
+    }
+    if (stats.ownFactors) host.append(el('p', 'ac-answer-note', uiText('report.ownFactors', { count: stats.ownFactors })));
+    if (!detail && tableRows.length) host.append(tableToggle(uiText('report.activity.balance_scale'),
+      [uiText('report.item'), uiText('report.side'), uiText('report.chosenBy'), uiText('report.itemAverage')], tableRows));
+  }
+
+  function planResult(host, data, stats, detail) {
+    const suggestions = new Map((data.suggestions || []).map(item => [item.id, local(item.label)]));
+    const questions = new Map((data.followUps || []).map(item => [item.id, local(item.label)]));
+    for (const id of Object.keys(stats.counts || {})) {
+      if (!suggestions.has(id)) suggestions.set(id, uiText('report.removedAction'));
+    }
+    const rows = el('div', 'el-chart-rows');
+    const tableRows = [];
+    for (const [id, name] of suggestions) {
+      const count = stats.counts?.[id] || 0;
+      const share = chosenShare(count, stats.count);
+      const row = el('div', 'el-chart-row');
+      row.append(el('span', 'el-chart-label', name), el('strong', 'el-chart-value', share),
+        root.XpedReportCharts.bar(count, '', stats.count));
+      rows.append(row);
+      tableRows.push([name, share]);
+    }
+    if (rows.childElementCount) host.append(rows);
+    if (!detail && tableRows.length) host.append(tableToggle(uiText('report.planV2'),
+      [uiText('report.action'), uiText('report.chosenBy')], tableRows));
+    if (!stats.sharedActions?.length) {
+      host.append(el('p', 'ac-answer-note', uiText('report.noSharedDetails')));
+      return;
+    }
+    const written = el('details', 'ac-shared-plans');
+    written.open = detail;
+    written.append(el('summary', '', uiText('report.sharedDetails', { count: stats.sharedActionCount })));
+    if (stats.sharedActions.length < stats.sharedActionCount) {
+      written.append(el('p', 'ac-answer-note', uiText('report.moreSharedDetails', { shown: stats.sharedActions.length })));
+    }
+    const actions = el('div', 'ac-action-responses');
+    for (const action of stats.sharedActions) {
+      const answer = el('section');
+      answer.setAttribute('translate', 'no');
+      answer.append(el(detail ? 'h5' : 'h3', '', action.custom || suggestions.get(action.actionId)));
+      if (action.custom) answer.append(el('small', '', uiText('report.ownAction')));
+      for (const entry of action.details) {
+        answer.append(el('strong', '', questions.get(entry.questionId) || uiText('report.removedQuestion')), el('p', '', entry.text));
+      }
+      actions.append(answer);
+    }
+    written.append(actions);
+    host.append(written);
+  }
+
+  function activity(block, stats, detail = false) {
+    const host = el('div', 'ac-activity-results');
+    host.setAttribute('translate', 'no');
+    if (!stats.count) host.append(el('p', 'ac-answer-note', uiText('report.noSharedAnswers')));
+    else if (block.type === 'balance_scale') balanceResult(host, block.data, stats, detail);
+    else planResult(host, block.data, stats, detail);
+    return host;
   }
 
   const dropLabel = uiText('report.stepDrop');
@@ -151,10 +276,10 @@
     const metrics = el('dl');
     const add = (k, v) => { metrics.append(el('dt', '', k), el('dd', '', v)); };
     add(uiText('report.reached'), num(current.reached) + ' / ' + num(state.summary.totalSessions) + ' (' + pct(current.reached, state.summary.totalSessions) + ')');
-    if (current.previousReached != null) add(dropLabel, drop(current));
+    if (callbacks.mode.self && current.previousReached) add(dropLabel, drop(current));
     if (callbacks.mode.self) add(uiText('report.continued'), num(current.continued) + ' / ' + num(current.ownReached ?? current.reached));
     if (callbacks.mode.self) add(uiText('Median active time'), current.time ? duration(current.time.median) + ' · P25–P75 ' + duration(current.time.p25) + '–' + duration(current.time.p75) + ' · n = ' + num(current.time.count) : '—');
-    add(uiText('report.correct'), num(current.correctAnswers) + ' / ' + num(current.gradedAnswers));
+    if (current.gradedAnswers > 0) add(uiText('report.correct'), num(current.correctAnswers) + ' / ' + num(current.gradedAnswers));
     if (callbacks.mode.live) add(uiText('report.roomTime'), duration(current.presentationSeconds));
     body.append(metrics);
     if (callbacks.mode.self) body.append(timeDistribution(current));
@@ -163,6 +288,16 @@
     if (results.length) {
       body.append(el('h3', '', uiText('Responses')));
       results.forEach(card => {
+        if (card.querySelector('.ac-activity-results')) {
+          const block = step.blocks.find(item => item.id === card.dataset.block);
+          const stats = state.blockStats[block.id];
+          const article = el('article', 'ac-activity-detail');
+          article.append(el('h4', '', card.querySelector('h2').textContent),
+            el('p', 'ac-answer-note', uiText('report.countPeople', { count: stats.count })),
+            activity(block, stats, true));
+          body.append(article);
+          return;
+        }
         const clone = card.cloneNode(true);
         clone.removeAttribute('id');
         clone.querySelectorAll('[id]').forEach(child => child.removeAttribute('id'));
@@ -437,7 +572,8 @@
   }
   function decorateQuestions() {
     for (const card of document.querySelectorAll('#el-resp-blocks > [data-step]')) {
-      const rows = Array.from(card.querySelectorAll('.el-chart-row'), r => [r.querySelector('.el-chart-label')?.textContent || '',r.querySelector('.el-chart-value')?.textContent || '']);
+      const rows = card.querySelector('.ac-activity-results') ? [] :
+        Array.from(card.querySelectorAll('.el-chart-row'), r => [r.querySelector('.el-chart-label')?.textContent || '',r.querySelector('.el-chart-value')?.textContent || '']);
       if (rows.length) card.append(tableToggle(card.querySelector('h2, h3')?.textContent || '',[uiText('report.answer'),uiText('report.answerShare')],rows));
       card.append(button(uiText('report.viewStep'), () => openStep(card.dataset.step)));
     }
@@ -452,5 +588,5 @@
     expanded.clear();
     state = null;
   }
-  root.Xped.reportDetails = { setData, renderProgress, decorateQuestions, openStep, reset };
+  root.Xped.reportDetails = { setData, renderProgress, decorateQuestions, openStep, activity, pointsPerRespondent, chosenShare, reset };
 })(window);

@@ -67,6 +67,14 @@ def test_the_session_keeps_the_language_the_beamer_presents_in(live_env):  # noq
     # A screen that does not say its language leaves the session's as it is.
     assert client.post(START.format('two-languages'), headers=_auth(), json={}).json['session']['language'] == 'de'
 
+    # The Studio's default applies only to a new meeting. Reopening on another screen keeps the choice.
+    reopened = client.post(START.format('two-languages'), headers=_auth(), json={'initialLanguage': 'nl'})
+    assert reopened.json['session']['code'] == code
+    assert reopened.json['session']['language'] == 'de'
+    fresh = client.post(START.format('two-languages'), headers=_auth(), json={'initialLanguage': 'nl', 'forceNew': True})
+    assert fresh.json['session']['code'] != code
+    assert fresh.json['session']['language'] == 'nl'
+
 
 def test_a_language_the_course_is_not_presented_in_becomes_its_own(live_env):  # noqa: F811
     client, db = live_env

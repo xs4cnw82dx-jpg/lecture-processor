@@ -58,6 +58,7 @@
   }
   function bold(size) { return '700 ' + size + 'px Nohemi, "General Sans", system-ui, sans-serif'; }
   function plain(size) { return '400 ' + size + 'px "General Sans", system-ui, sans-serif'; }
+  function sideHeading(size) { return '700 ' + size + 'px "General Sans", system-ui, sans-serif'; }
 
   // Every word is kept: a line that is too long continues below, also inside a very long word.
   function wrap(ctx, text, width) {
@@ -193,6 +194,7 @@
       artwork(content.answers.length && '/static/images/xped/xped-esther.png'),
       document.fonts && document.fonts.load && Promise.all([
         document.fonts.load('700 40px Nohemi'), document.fonts.load('400 38px "General Sans"'),
+        document.fonts.load('700 36px "General Sans"'),
       ]).catch(function () { reusable = false; }),
     ]);
     var pages = [];
@@ -250,7 +252,8 @@
           });
         }
         add(entry.title, bold(40), NAVY);
-        add(entry.text, plain(38), INK);
+        if (entry.planDetails) entry.text.split('\n').forEach(line => add(line, plain(38), INK));
+        else add(entry.text, plain(38), INK);
         add(entry.strong, bold(38), '#005b99');
         for (var start = 0; start < lines.length; start += capacity) {
           var piece = lines.slice(start, start + capacity);
@@ -309,7 +312,11 @@
     for (var balance of content.balances) await balancePages(balance);
     if (content.plan) {
       flow('plan', content.plan.heading || title(content.plan.items.length > 1 ? 'plans' : 'plan'),
-        content.plan.items.map(function (item) { return { text: item, mark: box }; }), planArt);
+        content.plan.items.map(function (item) {
+          var lines = item.split('\n');
+          if (lines.length === 1) return { text: item, mark: box };
+          return { title: lines.shift(), text: lines.join('\n'), mark: box, planDetails: true };
+        }), planArt);
     }
     if (content.help.length || content.note) {
       var contacts = content.help.map(function (item) { return { title: item.name, text: item.detail, strong: item.contact }; });
@@ -340,7 +347,7 @@
       var heads = ['load', 'resource'].map(function (side) {
         var size = 36, lines;
         do {
-          ctx.font = plain(size);
+          ctx.font = sideHeading(size);
           lines = wrap(ctx, titles[side], column - 40);
           if (lines.length <= 2 || size <= 24) break;
           size -= 2;
@@ -368,7 +375,7 @@
           var at = y + header;
           var labels = [];
           panel(ctx, x + (column - head.width) / 2, y, head.width, head.height, readable(tint[side + 'Text']));
-          ctx.font = plain(head.size);
+          ctx.font = sideHeading(head.size);
           ctx.fillStyle = '#ffffff';
           ctx.textAlign = 'center';
           head.lines.forEach(function (line, row) { ctx.fillText(line, x + column / 2, y + 5 + (row + .78) * (head.size + 6)); });
@@ -756,7 +763,14 @@
 
     if (content.plan) {
       var steps = el('ul', 'xs-print-steps');
-      content.plan.items.forEach(function (item) { steps.append(el('li', '', item)); });
+      content.plan.items.forEach(function (item) {
+        var lines = item.split('\n');
+        if (lines.length === 1) return steps.append(el('li', '', item));
+        var entry = el('li');
+        entry.append(el('strong', '', lines.shift()));
+        lines.forEach(line => entry.append(el('br'), line));
+        steps.append(entry);
+      });
       block('plan', content.plan.heading || titleOf(content, content.plan.items.length > 1 ? 'plans' : 'plan'), [steps]);
     }
 

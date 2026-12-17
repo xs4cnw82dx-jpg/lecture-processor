@@ -36,7 +36,9 @@ def _public_write_limit(runtime, address):
     allowed, retry = limiter.check_rate_limit(
         key='elearning:public-ip:' + address, limit=PUBLIC_WRITES_PER_ADDRESS, window_seconds=60, runtime=runtime,
     )
-    if not allowed:
+    if not allowed or request.endpoint == 'elearning.api_public_group_start':
+        # Starting a group carries no learner id, including when a whole class
+        # starts privately on the same connection. Keep the classroom ceiling.
         return allowed, retry
     body = service.request_json()
     session = body.get('sessionId') if isinstance(body, dict) else None
@@ -384,6 +386,18 @@ def api_public_expedition(share_token: str):
 @elearning_bp.route('/api/elearning/public/<share_token>/assets/<asset_id>', methods=['GET'])
 def api_public_asset(share_token: str, asset_id: str):
     return service.public_get_asset(get_runtime(), share_token, asset_id)
+
+
+def api_public_group_start(share_token: str):
+    return service.public_start_group(get_runtime(), share_token)
+
+
+@elearning_bp.record_once
+def _register_academy_group_start(setup):
+    # Keep the Academy-only route under this blueprint's public rate limits,
+    # error handling and no-store policy without adding a Lecture Processor API.
+    if setup.app.config.get('XPED_ACADEMY'):
+        setup.add_url_rule('/api/elearning/public/<share_token>/start', view_func=api_public_group_start, methods=['POST'])
 
 
 @elearning_bp.route('/api/elearning/public/<share_token>/responses', methods=['POST'])

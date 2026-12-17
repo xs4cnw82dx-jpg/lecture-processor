@@ -56,7 +56,7 @@
   function refreshSelect(select) {
     if (Xped.ux && Xped.ux.refreshEnhancedSelect) Xped.ux.refreshEnhancedSelect(select);
   }
-  function loc(value) { return Model.getLocalized(value, i18n.language, data.expedition.defaultLanguage || 'nl'); }
+  function loc(value) { return Model.getLocalized(value, options.language(), data.expedition.defaultLanguage || 'nl'); }
   function percent(value) { return i18n.number(value / 100, { style: 'percent', maximumFractionDigits: 0 }); }
 
   /* ---- Tabs ---- */
@@ -175,7 +175,8 @@
       var part = main;
       Array.from(card.children).forEach(function (node) {
         if (node.matches('button')) node.className = 'btn small';
-        if (node.matches('h2, button, details') || node.matches('.el-chart-note')) { side.append(node); return; }
+        if (node.matches('h2, button, .el-chart-note')) { side.append(node); return; }
+        if (node.matches('details')) { main.append(node); return; }
         // A question with parts, such as both sides of the balance, shows them next to each other.
         if (node.matches('h3')) { part = el('div', 'ac-q-part'); main.append(part); }
         part.append(node);
@@ -436,7 +437,9 @@
     if (block.type === 'balance_scale') {
       var words = [['load', 'avgLoad'], ['resource', 'avgResource']];
       var rows = words.map(function (side) {
-        return [uiText('report.averageOf', { name: loc(block.data[side[0] + 'Label']) || Model.ui(i18n.language, side[0]) })].concat(each(function (total) { return total[side[1]] === null ? null : i18n.number(total[side[1]], { maximumFractionDigits: 1 }); }));
+        return [loc(block.data[side[0] + 'Label']) || Model.ui(options.language(), side[0])].concat(each(function (total) {
+          return Number.isFinite(total[side[1]]) ? Xped.reportDetails.pointsPerRespondent(total[side[1]]) : null;
+        }));
       });
       // Per factor the average score from 1 to 5 of the people who gave it one, and how many they are.
       (block.data.factors || []).forEach(function (factor) {
@@ -444,7 +447,7 @@
           var entry = (total.factors || {})[factor.id] || {};
           var score = entry.people ? entry.total / entry.people : 0;
           var shown = score ? i18n.number(score, { maximumFractionDigits: 1 }) : '';
-          return { share: 20 * (score || 0), count: entry.people || 0, text: shown ? uiText('{value} / 5', { value: shown }) : '—',
+          return { share: 20 * (score || 0), count: entry.people || 0, respondents: total.count, text: shown ? uiText('{value} / 5', { value: shown }) : '—',
             spoken: shown ? uiText('report.averageScoreOfFive', { score: shown }) : '' };
         });
         if (cells.some(function (cell) { return cell && cell.count; })) rows.push([loc(factor.label)].concat(cells));
@@ -463,7 +466,10 @@
     }
     if (block.type === 'mini_plan') {
       return (block.data.suggestions || []).map(function (item) {
-        return [loc(item.label)].concat(each(function (total) { var people = (total.counts || {})[item.id] || 0; return { share: 100 * people / total.count, count: people }; }));
+        return [loc(item.label)].concat(each(function (total) {
+          var people = (total.counts || {})[item.id] || 0;
+          return { share: 100 * people / total.count, count: people, respondents: total.count };
+        }));
       });
     }
     return [];
@@ -497,13 +503,17 @@
               bar.value = cell.share;
               bar.setAttribute('aria-hidden', 'true');
               var amount = el('strong', '', cell.text === undefined ? percent(cell.share) : cell.text);
-              line.append(bar, amount);
+              line.append(bar);
+              if (!cell.respondents || cell.text) line.append(amount);
               // A screen reader hears the whole score, "Gemiddelde score 3,5 van 5", instead of "3,5 / 5".
               if (cell.spoken) {
                 amount.setAttribute('aria-hidden', 'true');
                 line.append(own(el('span', 'ac-sr', cell.spoken)));
               }
-              line.append(el('small', '', String(cell.count)));
+              if (cell.respondents) {
+                line.classList.add('has-respondents');
+                line.append(el('small', '', Xped.reportDetails.chosenShare(cell.count, cell.respondents)));
+              } else line.append(el('small', '', String(cell.count)));
             } else {
               line.classList.add('is-text');
               line.append(el('i', 'ac-series-dot'), own(el('strong', '', cell === null ? '—' : cell)));

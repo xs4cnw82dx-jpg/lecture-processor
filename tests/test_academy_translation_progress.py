@@ -94,13 +94,26 @@ def test_a_translator_added_by_email_sees_the_language_before_it_is_switched_on(
 
 def test_lecture_processor_keeps_the_course_summaries_it_already_stored():
     stored = {'revision': 4, '_summary': {'v': 1, 'revision': 4, 'languageCoverage': {}, 'outline': [], 'coverMedia': {}}}
-    for academy, version in ((False, 1), (True, 2)):
+    for academy, version in ((False, 1), (True, 3)):
         app = Flask('summaries')
         app.config['XPED_ACADEMY'] = academy
         with app.app_context():
             # Lecture Processor never refills older summaries, so its first version stays the current one.
             assert (studio.current_summary(stored) is not None) is (not academy)
             assert studio.course_summary({'revision': 1, 'defaultLanguage': 'nl', 'modules': []})['v'] == version
+
+
+def test_academy_refreshes_existing_coverage_that_includes_hidden_stations(academy):
+    eid = _course(academy.client, ['nl', 'de'])
+    path = 'elearning_expeditions/' + eid
+    exp = academy.store.get(path)
+    stale = exp['_summary']
+    stale['v'] = 2
+    stale['languageCoverage']['de']['total'] += 1
+    exp['modules'].append({**exp['modules'][0], 'id': 'unpublished', 'title': {'nl': 'Concept'},
+                           'visibleToLearners': False, 'steps': []})
+    academy.store.put(path, exp)
+    assert _listed(academy.client)[eid]['languageCoverage']['de']['total'] == 5
 
 
 def test_owner_can_track_a_translation_before_its_language_is_enabled(academy):
@@ -140,6 +153,30 @@ def test_translations_identify_courses_by_their_delivery_mode_and_cover(academy)
     item = _listed(client)[response.json['expedition']['id']]
     assert item['deliveryMode'] == 'presentation'
     assert item['coverMedia']['staticPath'] == cover['staticPath']
+
+
+def test_retired_profile_options_remain_in_history_but_do_not_delay_a_launch(academy):
+    client = academy.client
+    both = {'nl': 'Uitnodiging', 'de': 'Einladung'}
+    profile = {'id': 'blk_job', 'type': 'profile_form', 'data': {
+        'questions': [{'id': 'work', 'label': both}],
+        'options': [{'id': 'active', 'question': 'work', 'label': both},
+                    {'id': 'retired', 'question': 'work', 'label': {'nl': 'Vroeger'}, 'retired': True}],
+    }}
+    created = client.post(LIBRARY, headers=ADMIN, json={
+        'title': 'Uitnodiging', 'localizedTitle': both, 'enabledLanguages': ['nl', 'de'],
+        'startPage': {'title': both}, 'modules': [{'id': 'mod_a', 'title': both,
+            'steps': [{'id': 'first', 'title': both, 'blocks': [profile]}]}],
+    })
+    assert created.status_code == 201, created.json
+    course = created.json['expedition']
+    options = course['modules'][0]['steps'][0]['blocks'][0]['data']['options']
+    assert options[-1]['retired'] and options[-1]['label']['nl'] == 'Vroeger'
+    workspace = client.get(f"/api/academy/courses/{course['id']}/workspace", headers=ADMIN).json
+    keys = [field['key'] for field in workspace['translations']]
+    assert any('.options.active.' in key for key in keys)
+    assert not any('.options.retired.' in key for key in keys)
+    assert workspace['coverage']['de']['translated'] == workspace['coverage']['de']['total']
 
 
 def test_pending_work_reads_only_assigned_courses_together(academy, monkeypatch):

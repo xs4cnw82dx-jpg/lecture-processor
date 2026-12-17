@@ -19,6 +19,97 @@
     return { point: pick('endCards.pointPlaceholder'), help: pick('endCards.helpPlaceholder'), question: pick('endCards.exampleQuestion'), answer: pick('endCards.exampleAnswer') };
   }
 
+  // Example answers from this course, so the preview shows what a participant could get.
+  function example(exp, lang, data, one, sample) {
+    var Model = root.XpedElearningModel;
+    var loc = function (value) { return Model.getLocalized(value, lang, exp.defaultLanguage); };
+    var start = exp.startPage;
+    var blocks = [];
+    (exp.modules || []).filter(mod => mod.visibleToLearners !== false).forEach(function (mod) { (mod.steps || []).forEach(function (step) { blocks = blocks.concat(step.blocks || []); }); });
+    var balance = blocks.find(function (block) { return block.type === 'balance_scale'; }) || Model.createBlock('balance_scale');
+    // Scores from 1 to 5 for two of every three items, so the card shows balls of every size and the tips of this course.
+    var value = { _v: 2 };
+    (balance.data.factors || []).filter(function (factor) { return !factor.hidden; }).forEach(function (factor, index) { if (index % 3 !== 1) value[factor.id] = [5, 2, 4, 3, 1][index % 5]; });
+    var plan = blocks.find(function (block) { return block.type === 'mini_plan'; }) || Model.createBlock('mini_plan');
+    var actions = plan.data.suggestions.slice(0, one ? 1 : 2);
+    var examples = actions.map(item => loc(item.label)).filter(Boolean);
+    if (plan.data.planVersion === 2) {
+      const ids = actions.map(action => action.id);
+      const details = ids.flatMap(actionId => (plan.data.followUps || []).map(question => ({
+        actionId, questionId: question.id, text: sample.answer,
+      })));
+      examples = root.XpedMiniPlan.items(plan.data, { ids, details }, loc);
+    }
+    var question = blocks.find(function (block) { return block.type === 'reflection' || block.type === 'wordcloud'; });
+    var balanceWords = root.XpedBalance.words(lang);
+    return Object.assign(root.XpedSummaryCard.takeaway(start.takeaway === data ? start : { takeaway: data }, loc), {
+      title: Model.courseName(exp, lang), lang: lang,
+      balance: { sides: root.XpedBalance.sidesOf(balance.data, value, loc), colors: balance.data.colors, otherColor: balance.data.otherColor, style: root.XpedBalance.styleOf(balance.data),
+        tips: root.XpedBalance.tips(balance, value, loc, lang), titles: { load: loc(balance.data.loadLabel) || balanceWords.load, resource: loc(balance.data.resourceLabel) || balanceWords.resource } },
+      plan: { items: examples },
+      answers: [{ heading: (question && loc(question.data.prompt || question.data.question)) || sample.question, items: [sample.answer] }],
+    });
+  }
+
+  // Show the very same take-home picture as the editor, with sample answers only.
+  async function translate(host, exp, lang, key, uiText) {
+    const start = exp.startPage;
+    const Model = root.XpedElearningModel;
+    const loc = value => Model.getLocalized(value, lang, exp.defaultLanguage);
+    const sample = samples(lang, uiText);
+    const stage = el('div', 'ec-tr-preview');
+    host.replaceChildren(stage);
+    if (key.startsWith('startPage.feedback.')) {
+      stage.append(root.XpedParticipantFeedback.form({ startPage: start, lang, loc }));
+      if (key.endsWith('.thanks')) stage.append(el('p', 'xped-caption', loc(start.feedback.thanks)));
+      return;
+    }
+    if (key.startsWith('startPage.summary')) {
+      const summary = el('article', 'xped-card');
+      summary.append(el('h1', 'xped-step-title', loc(start.summaryTitle) || Model.ui(lang, 'summaryTitle')),
+        el('p', 'xped-caption', loc(start.summaryIntro) || Model.ui(lang, 'summarySubtitle')),
+        el('h2', '', loc(start.summaryPlanHeading) || Model.ui(lang, 'myMiniPlan')),
+        el('p', '', sample.answer), el('p', '', loc(start.summaryClosing)));
+      stage.append(summary);
+      return;
+    }
+    const data = start.takeaway || {};
+    const [, , item, field] = key.split('.');
+    const title = item === 'titles' ? field : '';
+    let kind = (data.points || []).some(point => point.id === item) ? 'points' : 'help';
+    if (item === 'titles') kind = title === 'plans' ? 'plan' : title === 'course' ? 'points' : title;
+    const content = example(exp, lang, data, title === 'plan', sample);
+    if (!content.points.length) content.points = [sample.point];
+    if (!content.help.length && !content.note) content.help = [{ name: sample.help, detail: '', contact: '' }];
+    if (title === 'plans') {
+      if (!content.plan.items.length) content.plan.items.push(sample.point);
+      if (content.plan.items.length < 2) content.plan.items.push(sample.answer);
+    }
+    if (title === 'plan' && !content.plan.items.length) content.plan.items.push(sample.answer);
+    const words = root.XpedSummaryCard.words(lang);
+    const heading = title === 'course' ? content.titles.course || content.title
+      : content.titles[title || kind] || words[title || kind];
+    stage.append(el('h2', 'xped-step-title', heading));
+    const previous = previews.get(exp) || { art: new Map(), previous: [] };
+    previews.set(exp, previous);
+    const cards = await root.XpedSummaryCard.makeCards(content, previous).catch(() => []);
+    if (!stage.isConnected) return;
+    previous.previous = cards;
+    const card = cards.find(entry => entry.kind === kind);
+    if (!card) {
+      stage.append(el('p', 'xped-caption', uiText('endCards.previewFailed')));
+      return;
+    }
+    const image = el('img');
+    image.alt = heading;
+    image.width = 1080;
+    image.height = 1350;
+    const url = URL.createObjectURL(card.blob);
+    image.onload = image.onerror = () => URL.revokeObjectURL(url);
+    image.src = url;
+    stage.append(image);
+  }
+
   /* options: exp, lang, editable, uiText, textField(label, value, onInput, multiline, key, limit), change(edit, label) */
   function render(host, options) {
     var Model = root.XpedElearningModel;
@@ -156,25 +247,6 @@
     page.append(section('answers', uiText('endCards.answersCard'), uiText('endCards.answersWhen'), [titleField('answers', uiText('endCards.cardTitle'))], []));
     host.replaceChildren(page);
 
-    // Example answers from this course, so the preview shows what a participant could get.
-    function example() {
-      var blocks = [];
-      (options.exp.modules || []).forEach(function (mod) { (mod.steps || []).forEach(function (step) { blocks = blocks.concat(step.blocks || []); }); });
-      var balance = blocks.find(function (block) { return block.type === 'balance_scale'; }) || Model.createBlock('balance_scale');
-      // Scores from 1 to 5 for two of every three items, so the card shows balls of every size and the tips of this course.
-      var value = { _v: 2 };
-      (balance.data.factors || []).filter(function (factor) { return !factor.hidden; }).forEach(function (factor, index) { if (index % 3 !== 1) value[factor.id] = [5, 2, 4, 3, 1][index % 5]; });
-      var plan = blocks.find(function (block) { return block.type === 'mini_plan'; }) || Model.createBlock('mini_plan');
-      var question = blocks.find(function (block) { return block.type === 'reflection' || block.type === 'wordcloud'; });
-      var balanceWords = root.XpedBalance.words(lang);
-      return Object.assign(root.XpedSummaryCard.takeaway(start.takeaway === data ? start : { takeaway: data }, loc), {
-        title: Model.courseName(options.exp, lang), lang: lang,
-        balance: { sides: root.XpedBalance.sidesOf(balance.data, value, loc), colors: balance.data.colors, otherColor: balance.data.otherColor, style: root.XpedBalance.styleOf(balance.data),
-          tips: root.XpedBalance.tips(balance, value, loc, lang), titles: { load: loc(balance.data.loadLabel) || balanceWords.load, resource: loc(balance.data.resourceLabel) || balanceWords.resource } },
-        plan: { items: plan.data.suggestions.slice(0, one ? 1 : 2).map(function (item) { return loc(item.label); }).filter(Boolean) },
-        answers: [{ heading: (question && loc(question.data.prompt || question.data.question)) || sample.question, items: [sample.answer] }],
-      });
-    }
     // Replacing the canvas (including undo, changing language or leaving the cards) releases
     // its object URLs. A later visit can use the same JPEGs with fresh URLs.
     var removal = new MutationObserver(function () {
@@ -187,7 +259,7 @@
 
     async function draw(mine) {
       if (!page.isConnected) return;
-      var content = example();
+      var content = example(options.exp, lang, data, one, sample);
       if (!content.points.length) content.points = [sample.point];
       if (!content.help.length && !content.note) content.help = [{ name: sample.help, detail: '', contact: '' }];
       var cards = await root.XpedSummaryCard.makeCards(content, preview).catch(function () { return []; });
@@ -271,5 +343,5 @@
     host.replaceChildren(page);
   }
 
-  root.XpedEndCards = { render, renderFeedback, TITLES };
+  root.XpedEndCards = { render, renderFeedback, translate, TITLES };
 })(window);

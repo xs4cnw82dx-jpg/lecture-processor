@@ -336,6 +336,7 @@
   });
   retry.addEventListener('click', loadResponses);
   window.Xped.reportGroups.init({
+    language: () => langSelect.value || i18n.language,
     id: expeditionId, client: client, groupName: groupName, query: filterQuery, reload: loadResponses, showPart: renderPart,
     showMeeting: function (id) { meetingFilter = id; activeGroups.clear(); setSelect(kindSelect, ''); loadResponses(); },
   });
@@ -403,7 +404,7 @@
     return charts.score(value, i18n.locale);
   }
   function chartRow(name, count, percent, good) {
-    return charts.row(name, count, percent, good, formatPercent);
+    return charts.row(name, count, percent, good, value => '(' + formatPercent(value) + ')');
   }
 
   // Filters live in the address, so a report view can be shared or reloaded.
@@ -1410,6 +1411,7 @@
           if (!agg) return;
           var statement = blk.type === 'myth_fact' && i18n.statementChoices(blk.data, reportLang, courseLang);
           var name = statement && blk.data.answerPair ? statement.map(option => option.label).join(' / ') : activityName(blk.type);
+          if (blk.type === 'mini_plan' && blk.data.planVersion === 2) name = uiText('report.planV2');
           if (blk.type === 'scale') name += ' (' + Model.scaleRange(blk.data) + ')';
           var position = uiText('report.position', { station: mIdx + 1, step: sIdx + 1 });
           var card = document.createElement('article');
@@ -1431,54 +1433,9 @@
             avg.textContent = uiText('report.averageScore', { score: i18n.number(agg.average, { maximumFractionDigits: 1 }) });
             card.appendChild(avg);
           }
-          if (blk.type === 'balance_scale' && (agg.avgLoad !== null || agg.avgResource !== null)) {
-            var balRow = document.createElement('div');
-            balRow.className = 'el-summary-balance-grid';
-            var lc = document.createElement('div');
-            lc.className = 'el-summary-balance-col';
-            var lt = document.createElement('strong');
-            lt.textContent = uiText('report.averageLoad', { value: agg.avgLoad !== null ? i18n.number(agg.avgLoad, { maximumFractionDigits: 1 }) : '—' });
-            lc.appendChild(lt);
-            var rc = document.createElement('div');
-            rc.className = 'el-summary-balance-col';
-            var rt = document.createElement('strong');
-            rt.textContent = uiText('report.averageResource', { value: agg.avgResource !== null ? i18n.number(agg.avgResource, { maximumFractionDigits: 1 }) : '—' });
-            rc.appendChild(rt);
-            balRow.appendChild(lc);
-            balRow.appendChild(rc);
-            card.appendChild(balRow);
-          }
-          // Removing an item can make the side totals unknown. Other scores still stand.
-          if (blk.type === 'balance_scale') {
-            ['load', 'resource'].forEach(function (side) {
-              // How many people gave each factor a score, and their average score from 1 to 5.
-              var chosen = (blk.data.factors || []).filter(function (factor) {
-                return (factor.category === 'resource') === (side === 'resource') && agg.factors && agg.factors[factor.id];
-              }).sort(function (a, b) {
-                return agg.factors[b.id].people - agg.factors[a.id].people || (agg.factors[b.id].total || 0) - (agg.factors[a.id].total || 0);
-              });
-              if (!chosen.length) return;
-              var sideName = document.createElement('h3');
-              sideName.setAttribute('translate', 'no');
-              sideName.textContent = Model.getLocalized(blk.data[side + 'Label'], reportLang, courseLang) || Model.ui(reportLang, side);
-              var factorRows = document.createElement('div');
-              factorRows.className = 'el-chart-rows';
-              chosen.forEach(function (factor) {
-                var entry = agg.factors[factor.id];
-                var row = chartRow(Model.getLocalized(factor.label, reportLang, courseLang), entry.people, Math.round(entry.people / Math.max(1, agg.count) * 100));
-                if (typeof entry.total === 'number') {
-                  var score = document.createElement('span');
-                  score.className = 'el-chart-score';
-                  score.textContent = uiText('report.averageScore', { score: i18n.number(entry.total / entry.people, { maximumFractionDigits: 1 }) });
-                  row.querySelector('.el-chart-value').append(' · ', score);
-                }
-                factorRows.appendChild(row);
-              });
-              card.append(sideName, factorRows);
-            });
-            if (agg.ownFactors) card.appendChild(chartNote(uiText('report.ownFactors', { count: agg.ownFactors })));
-          }
-          if (agg.counts) {
+          if (blk.type === 'balance_scale' || (blk.type === 'mini_plan' && blk.data.planVersion === 2)) {
+            card.append(window.Xped.reportDetails.activity(blk, agg));
+          } else if (agg.counts) {
             var isMulti = (blk.type === 'mcq' || blk.type === 'image_choice') && !!(blk.settings && blk.settings.allowMultiple);
             var denom = isMulti
               ? Math.max(1, agg.count || 1)
@@ -1640,6 +1597,7 @@
       const mode = timeMode(data, qs);
       lastAnalytics = { data, reportLang, courseLang, mode, ready: new Set() };
       window.Xped.reportDetails.setData(data, {
+        reportLang,
         mode,
         metricHelp,
         closeMetricTip,

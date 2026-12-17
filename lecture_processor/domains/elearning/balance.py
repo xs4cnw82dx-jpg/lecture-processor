@@ -113,15 +113,17 @@ def _points(factors, found, complete_only):
     return totals['load'], totals['resource']
 
 
-def aggregate(block: dict, values: list, *, complete_only=False) -> dict:
+def aggregate(block: dict, values: list, *, complete_only=False, distribution=False) -> dict:
     """What a group put on the scale.
 
     `avgLoad` and `avgResource` are the points per person per side, `factors` holds per factor the
     number of people who gave it a score and the sum of those scores, and `ownFactors` counts the
-    items people added themselves. What people typed is never part of it."""
+    items people added themselves. What people typed is never part of it. Only the author's
+    step report needs the number of people at each score and the denominator for side totals."""
     factors = _factors(block)
     ids = [factor['id'] for factor in factors]
     people, total = dict.fromkeys(ids, 0), dict.fromkeys(ids, 0)
+    buckets = {fid: [0] * MAX_SCORE for fid in ids} if distribution else {}
     load, resource, own, count = [], [], 0, 0
     for value in values:
         if not isinstance(value, dict):
@@ -131,13 +133,16 @@ def aggregate(block: dict, values: list, *, complete_only=False) -> dict:
         for fid in ids:
             if fid in found['factors']:
                 people[fid] += 1
-                total[fid] += found['factors'][fid]
+                score = found['factors'][fid]
+                total[fid] += score
+                if distribution:
+                    buckets[fid][score - 1] += 1
         own += len(found['own'])
         totals = _points(factors, found, complete_only)
         if totals is not None:
             load.append(totals[0])
             resource.append(totals[1])
-    return {
+    result = {
         'type': 'balance_scale',
         'count': count,
         'avgLoad': round(sum(load) / len(load), 1) if load else None,
@@ -145,3 +150,7 @@ def aggregate(block: dict, values: list, *, complete_only=False) -> dict:
         'factors': {fid: {'people': people[fid], 'total': total[fid]} for fid in ids if people[fid]},
         'ownFactors': own,
     }
+    if distribution:
+        result['scoreDistribution'] = {fid: buckets[fid] for fid in result['factors']}
+        result['sideRespondents'] = len(load)
+    return result

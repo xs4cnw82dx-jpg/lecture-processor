@@ -15,6 +15,22 @@
     <p id="acct-status" class="ac-notice" data-tone="info" role="status" aria-live="polite" hidden></p>
     <a class="btn" id="acct-signin" href="/inloggen?next=/instellingen" hidden>{{ xped_t('settings.signIn') }}</a>
     <div id="acct-controls" hidden>
+      <section id="acct-prompts" class="ac-setting-section" aria-labelledby="ac-prompts-title" hidden>
+        <h2 id="ac-prompts-title">{{ xped_t('settings.prompts.title') }}</h2>
+        <p>{{ xped_t('settings.prompts.help') }}</p>
+        {% for kind, name in [('drawing', xped_t('settings.prompts.drawing')), ('animation', xped_t('settings.prompts.animation'))] %}
+        <details class="ac-prompt" data-prompt-kind="{{ kind }}">
+          <summary>{{ name }}</summary>
+          <label for="acct-{{ kind }}">{{ xped_t('settings.prompts.base') }}</label>
+          <textarea id="acct-{{ kind }}" rows="10" maxlength="8000" spellcheck="false"></textarea>
+          <div class="acct-actions">
+            <button type="button" class="btn" data-reset>{{ xped_t('settings.prompts.reset') }}</button>
+            <button type="button" class="btn primary" data-save>{{ xped_t('settings.prompts.save') }}</button>
+          </div>
+          <p role="status" hidden></p>
+        </details>
+        {% endfor %}
+      </section>
       <section class="ac-setting-section" aria-labelledby="ac-account-title">
         <div class="ac-section-heading"><h2 id="ac-account-title">{{ xped_t('settings.account') }}</h2></div>
         <p id="acct-identity" translate="no"></p>
@@ -38,5 +54,6 @@
   </main>
   {% include '_academy_footer.html' %}
   {% include 'academy/runtime.html' %}
+  <script src="{{ academy_script('js/xped-drawing-colors.js') }}"></script>
   <script src="{{ academy_script('js/academy-account-data.js') }}"></script>
 {% endblock %}

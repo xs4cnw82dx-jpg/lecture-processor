@@ -456,7 +456,8 @@
             covRow.querySelectorAll('button').forEach(function (other) { other.setAttribute('aria-expanded', 'false'); });
             pill.setAttribute('aria-expanded', String(open));
             const counts = academyLocale
-              ? uiText('count.translated', { ready: academyLocale.number(ready), count: stat.total })
+              ? (stat.drawingTotal ? uiText('count.translatedItems', { ready: academyLocale.number(ready), count: stat.total })
+                : uiText('count.translated', { ready: academyLocale.number(ready), count: stat.total }))
               : stat.translated + uiText(' of ') + stat.total + uiText(' fields translated') + (stat.needsReview ? ' · ' + stat.needsReview + uiText(' need review') : '');
             coverageDetail.textContent = code.toUpperCase() + ' · ' + counts;
             coverageDetail.hidden = !open;

@@ -23,6 +23,10 @@
   var cohort = (params.get('cohort') || params.get('groep') || '').trim() || 'default';
   if (!/^[a-zA-Z0-9_.-]{1,48}$/.test(cohort)) cohort = 'default';
   var queryLang = params.get('lang') || '';
+  var courseURL = '/api/elearning/public/' + encodeURIComponent(shareToken)
+    + (academyPlayer && cohort !== 'default' ? '?cohort=' + encodeURIComponent(cohort) : '');
+  var groupStarted = false;
+  var checkingGroup = false;
 
   var mainEl = document.getElementById('el-player-main');
   var langHost = document.getElementById('el-player-lang-host');
@@ -88,37 +92,67 @@
     return !!(stepTimer && isSharing() && state.consent.measuresTime === true);
   }
 
-  var langDD = Icons.createDropdown({
+  var languagePicker = academyPlayer ? window.XpedParticipantLanguage.create(changeLanguage) : null;
+  var langDD = languagePicker ? null : Icons.createDropdown({
     leadingIcon: 'globe',
     align: 'right',
     ariaLabel: 'Language',
     items: [],
-    onChange: function (val) {
-      state.lang = val;
-      if (window.Xped && window.Xped.i18n) {
-        document.cookie = 'xped-course-language=' + val + '; Path=' + location.pathname + '; Max-Age=31536000; SameSite=Lax' +
-          (location.protocol === 'https:' ? '; Secure' : '');
-      }
-      saveLocalProgress();
-      if (window.Xped?.i18n && val !== window.Xped.i18n.language) {
-        reopenInLanguage(val);
-        return;
-      }
-      updateLangDropdown();
-      render();
-    },
+    onChange: changeLanguage,
   });
-  langDD.el.hidden = true;
-  langHost.appendChild(langDD.el);
+  if (langDD) langDD.el.hidden = true;
+  langHost.appendChild(languagePicker ? languagePicker.trigger : langDD.el);
 
-  function reopenInLanguage(language) {
+  // Stay in this step and this participation session. A language change neither restarts the group nor
+  // grants consent to share anything, even when local storage is unavailable.
+  function changeLanguage(language) {
+    if (state.lang === language) return;
+    state.lang = language;
+    if (academyPlayer && !phonePreview.open) {
+      document.cookie = 'xped-course-language=' + language + '; Path=' + location.pathname + '; Max-Age=31536000; SameSite=Lax' +
+        (location.protocol === 'https:' ? '; Secure' : '');
+      replaceLanguage(language);
+    }
+    saveLocalProgress();
+    var comment = mainEl.querySelector('.ac-step-comment');
+    var position = window.scrollY;
+    updateLangDropdown();
+    render();
+    if (comment) {
+      comment.changeLanguage(language);
+      mainEl.querySelector('.ac-step-comment')?.replaceWith(comment);
+    }
+    window.scrollTo({ top: position, behavior: 'instant' });
+  }
+
+  function replaceLanguage(language) {
     const destination = new URL(location.href);
     destination.searchParams.set('lang', language);
-    location.replace(destination);
+    history.replaceState(history.state, '', destination);
   }
 
   function updateLangDropdown() {
     var enabled = (state.exp && state.exp.enabledLanguages) || ['nl'];
+    if (languagePicker) {
+      var lang = state.lang;
+      languagePicker.update(enabled, lang);
+      document.documentElement.lang = lang;
+      var title = Model.getLocalized(state.exp.startPage?.title, lang, state.exp.defaultLanguage);
+      document.title = (title || state.exp.title || 'xPEDitie Pijn') + ' · ' + document.body.dataset.siteTitle;
+      var link = document.querySelector('.academy-player-footer a');
+      var privacy = new URL(link.href);
+      privacy.searchParams.set('lang', lang);
+      link.href = privacy;
+      link.textContent = uiText('Privacy');
+      progressFillEl.setAttribute('aria-label', uiText('Voortgang'));
+      homeBtn.querySelector('source').srcset = '/static/images/xped/logo_' + lang + '.svg';
+      homeBtn.querySelector('img').src = '/static/images/xped/logo_' + lang + '_light.svg';
+      document.getElementById('el-restart-title').textContent = uiText('learnerProgress.restartTitle');
+      document.getElementById('el-restart-description').firstChild.textContent = uiText('learnerProgress.restartBody') + ' ';
+      restartDialog.querySelector('[data-restart-sharing]').textContent = uiText('learnerProgress.restartSharing');
+      restartDialog.querySelector('[autofocus]').textContent = uiText('Cancel');
+      return;
+    }
     langDD.el.hidden = enabled.length <= 1;
     langDD.setItems(enabled.map(function (code) {
       return { value: code, label: Model.LANG_LABELS[code] || code.toUpperCase(), shortLabel: code.toUpperCase() };
@@ -405,7 +439,7 @@
         setConsent(null);
         state.exp.shareOptions = { collectResponses: false };
         try {
-          var current = await fetch('/api/elearning/public/' + encodeURIComponent(shareToken));
+          var current = await fetch(courseURL);
           if (current.ok) state.exp.shareOptions = (await current.json()).expedition.shareOptions;
         } finally { render(); }
       }
@@ -585,7 +619,12 @@
     state.lastStepIdx = position?.stepIndex ?? (legacy?.steps.length ? Math.min(state.lastStepIdx, legacy.steps.length - 1) : 0);
   }
 
+  // Keep the ordinary buttons, keyboard controls and phone preview on the same step
+  // while a participant fills in a plan. Extra questions are not course visits.
+  var planNavigation = [];
   function goBack() {
+    var review = planNavigation.slice().reverse().find(plan => plan.reviewing());
+    if (state.view === 'step' && review) return review.back();
     var mods = (state.exp && state.exp.modules) || [];
     state.navDir = 'prev';
     while (state.navHistory.length) {
@@ -606,6 +645,8 @@
   }
 
   function goNext() {
+    var selection = planNavigation.find(plan => plan.canAdvance());
+    if (state.view === 'step' && selection) return selection.next();
     refreshProgress();
     var mods = (state.exp && state.exp.modules) || [];
     var mod = mods[state.modIdx];
@@ -653,6 +694,9 @@
     if (shared.some(function (block) { return block.type === 'wordcloud'; })) messages.push('sharedWords');
     if (!messages.length) return null;
     body.textContent = messages.map(function (key) { return Model.ui(state.lang, key); }).join(' ');
+    if (academyPlayer && isSharing() && blocks.some(block => block.type === 'mini_plan' && block.data.planVersion === 2)) {
+      body.textContent += ' ' + uiText('takeHome.mini.consent');
+    }
     notice.append(heading, body);
     if (expanded && state.exp.shareOptions && state.exp.shareOptions.collectResponses && state.consent) {
       var edit = document.createElement('button');
@@ -755,6 +799,7 @@
   }
 
   function renderStep() {
+    planNavigation = [];
     mainEl.classList.add('is-step-view');
     var exp = state.exp;
     var lang = state.lang;
@@ -838,6 +883,7 @@
     stack.className = 'xped-blocks-stack';
     (step.blocks || []).forEach(function (blk) {
       var shownAnswer = academyPlayer ? JSON.stringify(state.answers[blk.id]) : null;
+      var replacedPlan = academyPlayer && window.XpedMiniPlan.incompatible(blk, state.answers[blk.id]);
       var conflict;
       var blockNode = Blocks.renderBlock(blk, {
         lang: lang,
@@ -845,9 +891,10 @@
         stepTitle: stTitle,
         interactive: true,
         stepHasAnswered: stepHasAnswered,
-        answers: state.answers,
+        answers: replacedPlan ? { ...state.answers, [blk.id]: undefined } : state.answers,
         collectResponses: canShareBlock(blk.id),
         sharedAnswer: sharesAnswer(blk),
+        registerPlanNavigation: plan => planNavigation.push(plan),
         onAnswer: function (bid, val) {
           if (academyPlayer) {
             if (!refreshProgress() || shownAnswer !== JSON.stringify(state.answers[bid])) {
@@ -861,9 +908,13 @@
           }
           if (sharesAnswer(blk)) state.peerDisclosureTypes[bid] = blk.type;
           else delete state.peerDisclosureTypes[bid];
+          var plan = academyPlayer && blk.type === 'mini_plan' && blk.data.planVersion === 2;
+          var localOnly = plan;
           if (canShareBlock(bid)) {
-            state.sharedAnswers[bid] = val;
-            if (academyPlayer) {
+            var shared = plan ? window.XpedMiniPlan.submission(blk.data, val, true) : val;
+            localOnly = plan && JSON.stringify(state.sharedAnswers[bid]) === JSON.stringify(shared);
+            state.sharedAnswers[bid] = shared;
+            if (academyPlayer && !localOnly) {
               // Only deliberate edits advance the revision. The clock also covers an edit made
               // before the first reply when browser storage missed an earlier save.
               state.answerRevision = Math.max(Date.now(), state.answerRevision + 1, state.savedRevision + 1);
@@ -877,7 +928,9 @@
             node.classList.toggle('xped-reveal-locked', !nowAnswered);
             node.classList.toggle('xped-reveal-unlocked', nowAnswered);
           });
-          scheduleSync(false);
+          if (plan) updateNextLabel();
+          if (localOnly) saveLocalProgress();
+          else scheduleSync(false);
         },
         fetchAggregate: isSharing() && exp.shareOptions.showPeerResults ? fetchAggregate : null,
         assetUrl: assetUrl, setMediaSource: phonePreview.setMediaSource || Blocks.setMediaSource,
@@ -909,7 +962,13 @@
     var nextBtn = document.createElement('button');
     nextBtn.type = 'button';
     nextBtn.className = 'xped-btn xped-btn-primary';
-    nextBtn.appendChild(document.createTextNode((isLastMod && isLastStep) ? Model.ui(lang, 'finish') : Model.ui(lang, 'next')));
+    var nextLabel = document.createTextNode('');
+    function updateNextLabel() {
+      var finish = isLastMod && isLastStep && !planNavigation.some(plan => plan.canAdvance());
+      nextLabel.textContent = Model.ui(lang, finish ? 'finish' : 'next');
+    }
+    updateNextLabel();
+    nextBtn.appendChild(nextLabel);
     nextBtn.appendChild(Icons.icon('arrowRight', 16));
     nextBtn.addEventListener('click', goNext);
 
@@ -1183,6 +1242,7 @@
     document.body.removeAttribute('data-active-domain');
     var exp = state.exp;
     var lang = state.lang;
+    var feedbackDraft = mainEl.querySelector('.ac-feedback')?.draft?.();
     mainEl.textContent = '';
 
     var card = RouteMap.renderSummaryCard(exp, state.answers, lang);
@@ -1203,6 +1263,7 @@
     if (isSharing() && exp.shareOptions.collectPilotFeedback) {
       if (academyPlayer) {
         window.XpedParticipantFeedback.attach(card, actions, {
+          draft: feedbackDraft,
           lang: lang, startPage: exp.startPage, sent: state.pilotSent,
           limitText: uiText('learnerProgress.feedbackLimit'),
           loc: function (field) { return Model.getLocalized(field, lang, exp.defaultLanguage); },
@@ -1333,7 +1394,7 @@
       homeHint.textContent = Model.ui(state.lang, 'returnHome');
     } else homeBtn.setAttribute('aria-label', Model.ui(state.lang, 'returnHome'));
     comfortTrigger.setAttribute('aria-label', 'Aa, ' + Model.ui(state.lang, 'readingComfort'));
-    langDD.trigger.setAttribute('aria-label', Model.ui(state.lang, 'language'));
+    if (langDD) langDD.trigger.setAttribute('aria-label', Model.ui(state.lang, 'language'));
     routeDialog.querySelector('form button').setAttribute('aria-label', Model.ui(state.lang, 'close'));
     var sizes = { sm: 'smallText', md: 'defaultText', lg: 'largeText' };
     document.querySelectorAll('[data-scale]').forEach(function (button) {
@@ -1345,8 +1406,44 @@
     if (cBtn) cBtn.textContent = Model.ui(state.lang, 'themeContrast');
   }
 
+  // Start, station links and keyboard navigation all leave the welcome page
+  // here. A page left open through a pause must still check before entering.
+  async function beginGroup() {
+    if (checkingGroup) return;
+    checkingGroup = true;
+    mainEl.setAttribute('aria-busy', 'true');
+    try {
+      const request = await fetch('/api/elearning/public/' + encodeURIComponent(shareToken) + '/start', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cohort }),
+      });
+      if (request.status === 410 || request.status === 404) {
+        window.location.reload(); // Same localized explanation as a fresh visit via the QR code.
+        return;
+      }
+      if (!request.ok || !(await request.json()).started) throw new Error();
+      groupStarted = true;
+    } catch (_error) {
+      state.view = 'start';
+      renderStartPage();
+      const message = document.createElement('p');
+      message.setAttribute('role', 'alert');
+      message.textContent = uiText('learnerError.groupRetry');
+      mainEl.prepend(message);
+      return;
+    } finally {
+      mainEl.removeAttribute('aria-busy');
+      checkingGroup = false;
+    }
+    showCurrentView();
+  }
+
   function render() {
     if (!state.exp) return;
+    if (academyPlayer && shareToken && cohort !== 'default' && state.exp.deliveryMode !== 'presentation'
+        && !groupStarted && state.view !== 'start') {
+      void beginGroup();
+      return;
+    }
     refreshProgress();
     if (state.view !== 'start' && state.exp.shareOptions && state.exp.shareOptions.collectResponses && !state.consent) state.view = 'consent';
     if (state.view !== 'consent') resumeQueuedResponse();
@@ -1466,7 +1563,7 @@
     comfortTrigger.addEventListener('click', function (e) {
       e.stopPropagation();
       var opening = !comfortDd.classList.contains('is-open');
-      langDD.setOpen(false);
+      if (langDD) langDD.setOpen(false);
       comfortDd.classList.toggle('is-open', opening);
       comfortTrigger.setAttribute('aria-expanded', opening ? 'true' : 'false');
     });
@@ -1552,7 +1649,7 @@
         data = { expedition: JSON.parse(prepared.textContent) };
         prepared.remove();
       } else {
-        resp = await fetch('/api/elearning/public/' + encodeURIComponent(shareToken));
+        resp = await fetch(courseURL);
         data = await resp.json().catch(function () { return {}; });
       }
       if (resp && !resp.ok) {
@@ -1566,6 +1663,10 @@
         var message = Model.ui(state.lang, 'notFound');
         if (resp.status === 410 && data.error_code !== 'link_expired') {
           message = data.error_code === 'link_paused' ? Model.ui(state.lang, 'pausedFallback') : (data.error || Model.ui(state.lang, 'pausedFallback'));
+        }
+        if (academyPlayer && data.error_code === 'group_paused') {
+          h1.textContent = uiText('learnerError.groupPaused');
+          message = uiText('learnerError.groupHelp');
         }
         p.textContent = message;
         errCard.append(h1, p);
@@ -1584,11 +1685,7 @@
       if (academyLocale) {
         const preferred = [queryLang, savedContentLanguage, academyLocale.language, 'nl', 'de'];
         state.lang = preferred.find(code => enabled.includes(code) && (code === 'nl' || code === 'de')) || 'nl';
-        // Older sessions saved the content language locally, before language cookies existed.
-        if (state.lang !== academyLocale.language) {
-          reopenInLanguage(state.lang);
-          return;
-        }
+        if (state.lang !== academyLocale.language && !phonePreview.open) replaceLanguage(state.lang);
       } else if (queryLang) {
         state.lang = Model.detectBrowserLanguage(enabled, state.exp.defaultLanguage, queryLang, navLangs);
       } else if (!state.hasSavedLanguage || enabled.indexOf(state.lang) < 0) {

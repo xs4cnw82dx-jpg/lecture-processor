@@ -561,7 +561,7 @@
     // Without a beamer here this screen starts it, and the beamer takes it over when it starts again.
     try {
       const { data } = await request(courseApi + '/live-sessions', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ language }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ initialLanguage: slideLanguage() }),
       });
       await adopt(data);
       render();

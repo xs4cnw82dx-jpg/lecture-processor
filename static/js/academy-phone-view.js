@@ -135,13 +135,15 @@
       const shares = data.expedition.shareOptions || {};
       return {
         code: CODE, status: at.view === 'summary' ? 'ended' : at.view === 'start' ? 'lobby' : 'active', title: data.expedition.title,
-        defaultLanguage: data.expedition.defaultLanguage, enabledLanguages: data.expedition.enabledLanguages, startPage: data.expedition.startPage || {},
+        language: options.language(), defaultLanguage: data.expedition.defaultLanguage,
+        enabledLanguages: data.expedition.enabledLanguages, startPage: data.expedition.startPage || {},
         categories: data.expedition.theme?.categories,
         slideIndex: at.view === 'start' ? 0 : at.slide, totalSlides: data.slides.length,
         currentSlide: slide, votingLocked: false, resultsVisible: false, revealCorrect: false,
         spotlightActive: false, isSpotlightHost: false, participantNum: 1, myAnswers: answers,
         // As in a real session: the welcome card says whether answers are kept for the course.
         storesAnswers: !!shares.collectResponses, collectionVersion: shares.collectResponses ? String(shares.collectionVersion || '1') : '',
+        hasDetailedPlan: data.slides.some(slide => slide.blocks?.some(block => block.type === 'mini_plan' && block.data?.planVersion === 2)),
         allowStepComments: !!shares.collectResponses && !!shares.allowStepComments,
         collectPilotFeedback: !!shares.collectResponses && !!shares.collectPilotFeedback,
       };

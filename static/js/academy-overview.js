@@ -435,7 +435,8 @@
       const wrap = actionable ? link('', translationUrl(course) + '&filter=untranslated', 'ao-cell')
         : node('span', null, 'ao-cell');
       if (actionable) {
-        wrap.setAttribute('aria-label', [code.toUpperCase(), uiText('queue.remaining', {count: remaining}), course.title].join(' · '));
+        const pending = coverage.drawingTotal ? uiText('queue.remainingItems', {count: remaining}) : uiText('queue.remaining', {count: remaining});
+        wrap.setAttribute('aria-label', [code.toUpperCase(), pending, course.title].join(' · '));
       }
       wrap.title = label;
       wrap.append(node('span',code.toUpperCase()),bar(ready,coverage.total,label));

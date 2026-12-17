@@ -380,7 +380,7 @@ def _waiting_languages(db, assigned):
             course = full or texts.get(studio._exp_path(eid))
             if course:
                 item['pendingLanguages'] = [target]
-                item['languageCoverage'] = model.compute_language_coverage(course, canonical_source=True, extra_languages=(target,))
+                item['languageCoverage'] = studio._coverage(course, extra_languages=(target,))
 
 
 def _translator_links(db, waiting):

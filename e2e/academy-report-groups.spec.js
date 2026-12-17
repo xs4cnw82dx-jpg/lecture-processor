@@ -153,6 +153,7 @@ test('Sharing preserves a report editor’s newer group and reports conflicting 
   } })).ok()).toBe(true);
   await page.goto(academyOrigin + path);
   await page.getByRole('link', { name: 'Delen en toegang', exact: true }).click();
+  await expect(page.getByRole('switch', { name: /Antwoorden verzamelen/ })).not.toBeChecked();
   await page.getByRole('button', { name: 'Groep toevoegen' }).click();
   const dialog = page.locator('#xc-dialog');
   await dialog.getByLabel('Groepsnaam').fill('Drenthe');
@@ -160,9 +161,10 @@ test('Sharing preserves a report editor’s newer group and reports conflicting 
   await dialog.getByRole('button', { name: 'Opslaan' }).click();
   const items = page.locator('#xc-groups li');
   await expect(items).toHaveCount(2);
-  await expect(page.getByRole('switch', { name: /Antwoorden verzamelen/ })).toBeChecked();
+  await expect(page.getByRole('switch', { name: /Antwoorden verzamelen/ })).not.toBeChecked();
   const row = items.filter({ hasText: 'Drenthe' });
-  await row.getByRole('button', { name: 'Bewerken' }).click();
+  await row.getByRole('button', { name: 'Opties voor Drenthe' }).click();
+  await row.getByRole('menuitem', { name: 'Bewerken' }).click();
   expect((await request.post(api + '/groups', { headers: editor, data: { update: {
     slug: 'drenthe', field: 'name', previous: 'Drenthe', value: 'Assen',
   } } })).ok()).toBe(true);
@@ -174,11 +176,14 @@ test('Sharing preserves a report editor’s newer group and reports conflicting 
   await page.reload();
   await expect(items.filter({ hasText: 'Assen' })).toBeVisible();
   const groningen = items.filter({ hasText: 'Groningen' });
-  await groningen.getByRole('button', { name: 'Verwijderen' }).click();
-  await groningen.getByRole('button', { name: 'Annuleren' }).click();
+  await groningen.getByRole('button', { name: 'Opties voor Groningen' }).click();
+  await groningen.getByRole('menuitem', { name: 'Verwijderen' }).click();
+  await dialog.getByRole('button', { name: 'Annuleren' }).click();
+  await expect(dialog).toBeHidden();
   await expect(groningen).toBeVisible();
-  await groningen.getByRole('button', { name: 'Verwijderen' }).click();
-  await groningen.getByRole('button', { name: 'Bevestigen' }).click();
+  await groningen.getByRole('button', { name: 'Opties voor Groningen' }).click();
+  await groningen.getByRole('menuitem', { name: 'Verwijderen' }).click();
+  await dialog.getByRole('button', { name: 'Bevestigen' }).click();
   await expect(groningen).toHaveCount(0);
   await expect(items.filter({ hasText: 'Assen' })).toBeVisible();
 });

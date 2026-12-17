@@ -14,7 +14,7 @@
       </div>
       <div class="ac-drawings-actions">
         <button type="button" class="btn" id="xd-new-folder" disabled>{{ xped_t('drawing.newFolder') }}</button>
-        <button type="button" class="btn primary" id="xd-new" disabled>{{ xped_t('drawing.new') }}</button>
+        <button type="button" class="btn primary" id="xd-new" disabled>{{ xped_t('drawing.newArtwork') }}</button>
       </div>
     </div>
     <div class="ac-notice xd-capacity" data-tone="warning" role="status" id="xd-capacity" hidden><p class="ac-notice-text"></p></div>
@@ -38,11 +38,18 @@
         <div class="xd-shelf-head">
           <h2 id="xd-shelf-title">{{ xped_t('drawing.all') }}</h2>
           <div class="xd-shelf-tools">
-            <button type="button" class="btn small ac-icon-btn" id="xd-folder-rename" aria-label="{{ xped_t('drawing.renameFolder') }}" title="{{ xped_t('drawing.renameFolder') }}" hidden>{{ icon('pencil', 16) }}</button>
+            <button type="button" class="btn small ac-icon-btn" id="xd-folder-rename" aria-label="{{ xped_t('drawing.editFolder') }}" title="{{ xped_t('drawing.editFolder') }}" hidden>{{ icon('pencil', 16) }}</button>
             <button type="button" class="btn small danger ac-icon-btn" id="xd-folder-remove" aria-label="{{ xped_t('drawing.removeFolder') }}" title="{{ xped_t('drawing.removeFolder') }}" hidden>{{ icon('trash', 16) }}</button>
             <label class="sr-only" for="xd-search">{{ xped_t('drawing.search') }}</label>
-            <span class="xd-search">{{ icon('search', 16) }}<input type="search" id="xd-search" placeholder="{{ xped_t('drawing.search') }}" autocomplete="off"></span>
+            <span class="xd-search">{{ icon('search', 16) }}<input type="search" id="xd-search" placeholder="{{ xped_t('drawing.searchHint') }}" autocomplete="off"></span>
           </div>
+        </div>
+        <div class="ac-segments xd-kinds" role="group" aria-label="{{ xped_t('drawing.kind') }}" id="xd-kinds">
+          {% for kind, label in [('all', xped_t('drawing.kind.all')), ('drawing', xped_t('drawing.kind.drawing')), ('animation', xped_t('drawing.kind.animation'))] %}
+          <button type="button" data-kind="{{ kind }}" aria-pressed="{{ 'true' if kind == 'all' else 'false' }}">
+            {{ label }}<span class="xd-tab-count"></span>
+          </button>
+          {% endfor %}
         </div>
         <p class="xd-help" id="xd-removed-help" hidden>{{ xped_t('drawing.removedHelp') }}</p>
         <div class="ac-empty" id="xd-empty" hidden>

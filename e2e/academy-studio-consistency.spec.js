@@ -53,6 +53,7 @@ test.describe('a laptop', () => {
     await page.keyboard.press('Enter');
     const editor = page.getByRole('dialog', { name: 'Nieuwe tekening' });
     await expect(editor).toBeVisible();
+    await editor.getByRole('button', { name: 'Ik heb al code' }).click();
     await editor.locator('.xd-code').evaluate(field => {
       field.value = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 500"><title>Eerste tekening</title>'
         + '<rect width="1120" height="500" fill="#FAF8F4"/><circle cx="560" cy="250" r="120" fill="#FFD617"/></svg>';

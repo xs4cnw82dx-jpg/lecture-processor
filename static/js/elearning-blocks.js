@@ -1449,7 +1449,8 @@
     if (preset === 'percentage') {
       var value = Math.min(100, Math.max(0, Number(data.percentage ?? 50)));
       cvStage.className = 'xped-chart';
-      var label = el('strong', 'xped-chart-number', new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 2 }).format(value / 100));
+      var format = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 2 });
+      var label = el('strong', 'xped-chart-number', format.format(value / 100));
       var bar;
       if (learnerControls()) {
         bar = barGraphic('xped-summary-bar', value);
@@ -1463,6 +1464,35 @@
       }
       bar.setAttribute('aria-label', Model.getLocalized(data.alt, lang, defLang) || cvt);
       cvStage.append(label, bar);
+      if (editable && learnerControls()) {
+        var problem = el('span', 'el-chart-problem', uiText('diagram.percentRange'));
+        problem.hidden = true;
+        problem.setAttribute('role', 'status');
+        cvStage.append(problem);
+        label.setAttribute('inputmode', 'decimal');
+        makeEditable(label, '0%', true, function (text) {
+          // Accept a typed number or a pasted percentage, including Dutch/German decimal commas.
+          var next = percentageOf(text.trim().replace(/%?$/, '%'));
+          var valid = next !== null && !/[.,]\d{3}/.test(text);
+          problem.hidden = valid;
+          label.setAttribute('aria-invalid', String(!valid));
+          if (!valid) return;
+          value = next;
+          bar.setAttribute('aria-valuenow', next);
+          bar.querySelector('rect').setAttribute('width', next + '%');
+          onEdit(block, 'percentage', next);
+        }, scope.notifyFocus);
+        label.spellcheck = false;
+        slideText(label, 'percentage', uiText('Percentage (0–100)'));
+        label.addEventListener('keydown', function (event) {
+          if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); label.blur(); }
+        });
+        label.addEventListener('blur', function () {
+          label.textContent = format.format(value / 100);
+          label.removeAttribute('aria-invalid');
+          problem.hidden = true;
+        });
+      }
     } else if (preset === 'alarm-dial') {
       var nsA = 'http://www.w3.org/2000/svg';
       var sA = function (tag, attrs) {
@@ -1604,7 +1634,18 @@
       makeEditable(cvCapEl, uiText('Optional visual caption…'), editable, function (v) { onEdit(block, 'caption', v); });
       wrap.appendChild(cvCapEl);
     }
-    if (preset === 'percentage' && !ctx.combineSources) {
+    if (preset === 'percentage' && editable && learnerControls()) {
+      // These are the diagram's own source fields. In the player the step's source list groups them.
+      var sources = el('div', 'el-chart-source');
+      var cite = field(el('span', '', Model.getLocalized(data.citation, lang, defLang)), data.citation);
+      var url = el('span', '', data.sourceUrl || '');
+      makeEditable(cite, uiText('diagram.citationHint'), true, function (v) { onEdit(block, 'citation', v); }, scope.notifyFocus);
+      makeEditable(url, uiText('Source URL or DOI'), true, function (v) { onEdit(block, 'sourceUrl', v); }, scope.notifyFocus);
+      url.spellcheck = false;
+      sources.append(el('strong', '', uiText('Source citation')),
+        slideText(cite, 'citation', uiText('Source citation')), slideText(url, 'sourceUrl', uiText('Source URL or DOI')));
+      wrap.append(sources);
+    } else if (preset === 'percentage' && !ctx.combineSources) {
       var citationText = Model.getLocalized(data.citation, lang, defLang);
       var source = Model.normalizeCitationLink(data.sourceUrl);
       if (citationText || source.url) {
@@ -2652,6 +2693,37 @@
     makeEditable(mpt, uiText('Mini-plan heading…'), editable, function (v) { onEdit(block, 'title', v); }, notifyFocus);
     if (editable || mpt.textContent.trim()) wrap.appendChild(mpt);
     appendCopy(wrap, 'intro', 'xped-caption', uiText('Short friendly instruction…'));
+    if (editable && scope.ctx.planEditor) {
+      scope.ctx.planEditor(wrap, block, function (item, key, placeholder, name) {
+        var node = el('span', 'el-plan-text', Model.getLocalized(item.label, lang, defLang));
+        field(node, item.label);
+        makeEditable(node, placeholder, true, function (text) { onEdit(block, key, text); }, notifyFocus);
+        return slideText(node, key, name);
+      });
+      return wrap;
+    }
+    if (scope.ctx.previewQuestion && data.planVersion === 2 && root.XpedMiniPlan) {
+      const prompt = data.followUps?.find(item => item.id === scope.ctx.previewQuestion);
+      if (prompt) {
+        const id = prompt.actionId || data.suggestions[0]?.id;
+        wrap.append(root.XpedMiniPlan.render({
+          data, lang, previewField: field,
+          existing: { screen: 'questions', ids: id ? [id] : [], custom: id ? [] : [Model.getLocalized(data.title, lang, defLang)] },
+          loc: value => Model.getLocalized(value, lang, defLang),
+        }));
+        return wrap;
+      }
+    }
+    if (interactive && !editable && data.planVersion === 2 && root.XpedMiniPlan) {
+      wrap.append(root.XpedMiniPlan.render({
+        data, lang, existing: answers[block.id] || {}, collecting: scope.ctx.collectResponses,
+        intro: wrap.querySelector('.xped-caption'),
+        loc: value => Model.getLocalized(value, lang, defLang),
+        onChange: value => onAnswer(block.id, value),
+        registerNavigation: scope.ctx.registerPlanNavigation,
+      }));
+      return wrap;
+    }
     var maxSel = data.maxSelect || 3;
     var planState = Model.normalizeMiniPlanAnswer(answers[block.id], data.suggestions, lang, defLang);
     var planCount = el('p', 'xped-caption xped-limit-meta');
@@ -3131,6 +3203,8 @@
      its limit (a group and key of Model.LIMITS; else entry.label) and whether the settings panel shows it (sync):
      the panel follows once typing pauses. A field that is not here is a text of the block's own data, kept per language. */
   var INLINE_EDIT = {
+    percentage: { action: true },
+    sourceUrl: { perLanguage: false, own: true },
     addOption: { action: true },
     addPin: { action: true },
     freeform: { action: true },
@@ -3146,6 +3220,8 @@
     videoUrl: { perLanguage: false, checked: true, limitKey: 'url' },
     'citation:': { perLanguage: true, list: 'items', key: 'citation', limit: ['entry', 'citation'], sync: true },
     'factorLabel:': { perLanguage: true, list: 'factors', key: 'label', sync: true },
+    'suggestionLabel:': { perLanguage: true, list: 'suggestions', key: 'label', sync: true },
+    'followUpLabel:': { perLanguage: true, list: 'followUps', key: 'label' },
     'pinLabel:': { perLanguage: true, list: 'pins', key: 'label', sync: true },
     'pinDetail:': { perLanguage: true, list: 'pins', key: 'detail', limit: ['entry', 'detail'], sync: true },
     'optionDetail:': { perLanguage: true, list: 'options', key: 'detail', limit: ['picture', 'detail'] },

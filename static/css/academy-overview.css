@@ -441,13 +441,49 @@
 
 /* ---- Hulp: contents, then one card per topic ---- */
 .ac-help-intro { max-width: 68ch; margin: -12px 0 var(--ac-space-5); color: var(--theme-muted-strong); }
-.ac-help-toc { margin-bottom: var(--ac-space-5); padding: var(--ac-space-4) var(--ac-space-5); border: 1px solid var(--ac-coast); border-radius: var(--ac-radius-surface); background: var(--ac-paper-detail); }
-.ac-help-toc h2 { margin: 0 0 8px; font-size: var(--ac-type-body); }
-.ac-help-toc ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 2px 24px; margin: 0; padding-inline-start: 1.3em; }
-.ac-help-toc a { display: inline-block; padding-block: 6px; color: var(--ac-pine); font-weight: 600; text-decoration: none; }
-.ac-help-toc a:hover { text-decoration: underline; }
-.ac-help-topics { display: grid; gap: var(--ac-space-4); }
-.ac-help-topic { scroll-margin-top: 84px; padding: var(--ac-space-5) var(--ac-space-6); border: 1px solid var(--ac-coast); border-radius: var(--ac-radius-surface); background: var(--theme-surface); }
+.ac-help-toc { container-type: inline-size; scroll-margin-top: 180px; }
+.ac-help-toc ol {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ac-space-4);
+  margin: 0; padding: 0; list-style: none;
+}
+.ac-help-toc li {
+  position: relative; display: grid; align-content: start; gap: 4px; padding: var(--ac-space-5);
+  background: var(--theme-surface); border: 1px solid var(--ac-coast); border-radius: var(--ac-radius-surface);
+  box-shadow: var(--ac-shadow-raised); color: var(--theme-muted-strong); font-size: 14px; line-height: 1.45;
+  transition: border-color var(--ac-motion-fast) ease, box-shadow var(--ac-motion-fast) ease;
+}
+.ac-help-glyph {
+  display: grid; place-items: center; width: 40px; height: 40px; margin-bottom: 8px;
+  border-radius: var(--ac-radius-control); color: var(--ac-selected-ink); background: var(--ac-selected);
+}
+.ac-help-toc li > svg { position: absolute; top: 30px; right: 18px; color: var(--theme-muted); }
+.ac-help-toc a { color: var(--theme-ink); font: 600 17px/1.35 var(--ac-font); text-decoration: none; }
+.ac-help-toc a::after { content: ''; position: absolute; inset: 0; border-radius: var(--ac-radius-surface); }
+.ac-help-toc li:is(:hover, :focus-within) { border-color: var(--ac-pine); box-shadow: var(--ac-shadow-popover); }
+.ac-help-toc li:is(:hover, :focus-within) a { color: var(--ac-pine); }
+@container (max-width: 770px) {
+  .ac-help-toc ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 540px) {
+  .ac-help-toc ol { grid-template-columns: 1fr; gap: var(--ac-space-3); }
+  .ac-help-toc li {
+    grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; padding: var(--ac-space-4);
+  }
+  .ac-help-glyph { grid-row: 1 / 3; margin-bottom: 0; }
+  .ac-help-toc a { font-size: 16px; }
+  .ac-help-toc li > svg { position: static; grid-area: 1 / 3 / 3; }
+}
+/* Existing links such as /hulp#tekeningen and browser history work without JavaScript. */
+.ac-help:has(.ac-help-topic:target) :is(.ac-help-toc, .ac-help-intro),
+.ac-help-topic:not(:target), .ac-help-topics:not(:has(:target)) { display: none; }
+.ac-help-topics { display: grid; max-width: 80ch; gap: var(--ac-space-3); }
+.ac-help-back {
+  display: inline-flex; align-items: center; justify-self: start; gap: 6px; min-height: var(--ac-control-h-md);
+  color: var(--ac-pine); font-weight: 600; text-decoration: none;
+}
+.ac-help-back svg { transform: rotate(180deg); }
+.ac-help-back:hover { text-decoration: underline; }
+.ac-help-topic { scroll-margin-top: 225px; padding: var(--ac-space-5) var(--ac-space-6); border: 1px solid var(--ac-coast); border-radius: var(--ac-radius-surface); background: var(--theme-surface); }
 .ac-help .ac-help-topic { max-width: none; margin-block: 0; }
 .ac-help-topic h2 { margin: 0 0 8px; }
 .ac-help-topic p { max-width: 72ch; margin: 0 0 10px; line-height: 1.6; }

@@ -285,9 +285,7 @@ def test_learners_and_the_live_session_see_the_version_of_each_language(academy)
         drawing_block('blk_builtin', code(straat['wide']), svgMarkupMobile=code(straat['phone'])),
         drawing_block('blk_older', code(older['previous'][0])),
         drawing_block('blk_own', WIDE, drawingOverrides={'de': {'svgMarkup': GERMAN}}),
-        drawing_block('blk_plain', WIDE),
-        # A built-in drawing with an upright drawing of the author's own keeps its drawings.
-        drawing_block('blk_mixed', code(straat['wide']), svgMarkupMobile=WIDE),
+        drawing_block('blk_plain', WIDE.replace('>Zon</text>', '>24</text>')),
     ]
     course, token = published(client, blocks)
     public = shown(client.get('/api/elearning/public/' + token).json['expedition'])
@@ -295,7 +293,7 @@ def test_learners_and_the_live_session_see_the_version_of_each_language(academy)
     # A course made with an earlier version of an improved drawing gets the German version of today.
     assert public['blk_older']['drawingOverrides']['de']['svgMarkup'] == code(entry(older['key'] + '-de')['wide'])
     assert public['blk_own']['drawingOverrides'] == {'de': {'svgMarkup': model.sanitize_svg_markup(GERMAN), 'svgMarkupMobile': ''}}
-    assert 'drawingOverrides' not in public['blk_plain'] and 'drawingOverrides' not in public['blk_mixed']
+    assert 'drawingOverrides' not in public['blk_plain']
     # The course itself keeps only what the author chose.
     stored = shown(client.get(f"{LIBRARY}/{course['id']}", headers=ADMIN).json['expedition'])
     assert 'drawingOverrides' not in stored['blk_builtin']
@@ -304,6 +302,45 @@ def test_learners_and_the_live_session_see_the_version_of_each_language(academy)
     assert started.status_code in (200, 201), started.json
     live = {block['id']: block['data'] for slide in started.json['slides'] for block in slide.get('blocks', [])}
     assert live['blk_builtin']['drawingOverrides']['de']['svgMarkup'] == code(german['wide'])
+
+
+def test_visible_drawing_words_count_once_until_the_last_phone_version_is_ready(academy):  # noqa: F811
+    client = academy.client
+    plain = WIDE.replace('>Zon</text>', '>24</text>')
+    course, token = published(client, [drawing_block('blk_zon', plain, svgMarkupMobile=WIDE),
+                                        drawing_block('blk_plain', plain)])
+    eid = course['id']
+
+    def check(missing):
+        expected = ['nl'] if missing else ['nl', 'de']
+        public = client.get('/api/elearning/public/' + token).json['expedition']
+        assert public['enabledLanguages'] == expected
+        view = client.get(f'/api/academy/courses/{eid}/workspace', headers=ADMIN).json
+        coverage = view['coverage']['de']
+        assert coverage['total'] - coverage['translated'] == missing
+        assert coverage['drawingTotal'] == 1 and coverage['drawingsTranslated'] == 1 - missing
+        assert view['course']['presentableLanguages'] == expected
+        listed = client.get('/api/academy/translations', headers=ADMIN).json['courses']
+        assert next(row for row in listed if row['id'] == eid)['languageCoverage']['de'] == coverage
+
+    check(1)
+    translated = submit_drawing(client, course, {'svgMarkup': plain, 'svgMarkupMobile': GERMAN})
+    assert translated.status_code == 200
+    check(0)
+
+
+def test_missing_drawing_translation_in_a_hidden_station_does_not_block_german(academy):  # noqa: F811
+    client = academy.client
+    course, token = published(client, [drawing_block('blk_mixed', code(entry('klap-op-straat')['wide']), svgMarkupMobile=WIDE)])
+    public = client.get('/api/elearning/public/' + token).json['expedition']
+    assert public['enabledLanguages'] == ['nl']
+    assert 'drawingOverrides' not in shown(public)['blk_mixed']
+
+    def hide(exp):
+        exp['modules'][0]['visibleToLearners'] = False
+        exp['modules'].append({'id': 'visible', 'title': {'nl': 'De zon', 'de': 'Die Sonne'}, 'steps': []})
+    edit(client, course['id'], hide)
+    assert client.get('/api/elearning/public/' + token).json['expedition']['enabledLanguages'] == ['nl', 'de']
 
 
 def test_a_course_without_its_german_translation_shows_learners_its_own_drawings(academy):  # noqa: F811
@@ -355,10 +392,11 @@ def test_author_and_invited_translator_compare_the_same_drawing_before_replacing
     url = f"{LIBRARY}/{course['id']}"
     link = translator_link(client, store, course)
     guest = client.get(url, headers=link).json['expedition']
-    first = {'svgMarkup': GERMAN, 'libraryId': 'tek_sonne'}
+    first = {'svgMarkup': GERMAN, 'libraryId': 'tek_sonne', 'libraryUpdatedAt': 1797546492.908488}
     second = {'svgMarkup': GERMAN.replace('Sonne', 'Goldene Sonne')}
     author = submit_drawing(client, course, first)
     assert author.status_code == 200
+    assert drawing_baseline(author.json['expedition'])['target']['libraryUpdatedAt'] == first['libraryUpdatedAt']
     # A different drawing can still be translated from the original revision.
     other = submit_drawing(client, guest, second, headers=link, block='blk_lucht')
     assert other.status_code == 200

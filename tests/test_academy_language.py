@@ -349,7 +349,10 @@ ONLY_ON_ONE_PAGE = {
             'builder.pictureDetailOf', 'builder.pictureNumber', 'builder.pointDetail', 'builder.pointTitle',
             'builder.profileQuestion', 'builder.styleHeading', 'builder.styleSmallHeading', 'builder.styleText',
             'builder.tableTitle', 'builder.writeParagraph',
+            'Percentage (0–100)', 'Source URL or DOI', 'Source citation', 'diagram.citationHint', 'diagram.percentRange',
         },
+        # The workspace uses the card captions but leaves undo and reusing a previous text to the editor.
+        'academy-translation.js': {'builder.previousText', 'builder.reuseText', 'builder.translationHistoryChanged'},
         # The sample answers of the editor's beamer preview.
         'academy-slide-view.js': {f'builder.sampleAnswer{number}' for number in range(1, 7)},
         # The suggestion for an animation the editor offers to copy.

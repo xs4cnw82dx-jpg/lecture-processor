@@ -13,6 +13,9 @@
   {% if retry %}
     {% set title = xped_t('learnerError.loadingTitle') %}
     {% set detail = xped_t('learnerError.loadingHelp') %}
+  {% elif academy_player_error.code == 'group_paused' %}
+    {% set title = xped_t('learnerError.groupPaused') %}
+    {% set detail = xped_t('learnerError.groupHelp') %}
   {% elif paused %}
     {% set title = xped_t('learnerError.pausedTitle') %}
     {% set detail = academy_player_error.message if academy_player_error.code == 'author_message' else xped_t('learnerError.pausedHelp') %}

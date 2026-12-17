@@ -141,16 +141,18 @@ test('a new drawing on a slide guides the author through the prompt and validate
   await page.locator('.el-step-row[data-step-id=stp_new]').click();
   const tools = page.locator('.el-drawing-tools');
   await expect(tools.getByRole('button', { name: 'Kies uit Tekeningen' })).toBeVisible();
-  await tools.getByRole('button', { name: 'SVG plakken' }).click();
+  await expect(tools.getByRole('button', { name: /SVG plakken|Met AI maken/ })).toHaveCount(0);
+  await tools.getByRole('button', { name: 'Tekening of animatie maken' }).click();
   const editor = page.getByRole('dialog', { name: 'Nieuwe tekening' });
   const field = editor.locator('.xd-code');
+  await editor.getByRole('button', { name: 'Ik heb al code' }).click();
   await expect(field).toBeFocused();
   await editor.getByRole('button', { name: 'Annuleren' }).click();
-  await expect(tools.getByRole('button', { name: 'Met AI maken' })).toBeVisible();
+  await expect(tools.getByRole('button', { name: 'Tekening of animatie maken' })).toBeVisible();
   await page.getByRole('button', { name: 'Tekening of animatie toevoegen' }).press('Enter');
   await expect(editor.getByRole('button', { name: 'Kies uit Tekeningen' })).toBeVisible();
   await editor.getByRole('button', { name: 'Animatie', exact: true }).click();
-  await editor.getByLabel('Wat moet de tekening laten zien?').fill('De zon komt op');
+  await editor.getByLabel('Wat wil je laten bewegen?').fill('De zon komt op');
   await editor.getByRole('button', { name: 'Kopieer de opdracht' }).click();
   await expect(field).toBeFocused();
   const prompt = await page.evaluate(() => window.copied);
@@ -162,11 +164,11 @@ test('a new drawing on a slide guides the author through the prompt and validate
   await expect(editor.locator('.xd-stage > svg')).toHaveCount(0);
   const animated = wide.replace('r="95"/>', 'r="95"><animate attributeName="cy" from="400" to="147" dur="2s"/></circle>');
   await field.fill('Hier is je antwoord.\n```svg\n' + animated + '\n```');
-  await expect(editor.locator('.xd-code-status')).toContainText('Tekening herkend');
+  await expect(editor.locator('.xd-code-status')).toContainText('Animatie herkend');
   await editor.getByRole('button', { name: 'Opnieuw afspelen' }).click();
   await expect(editor.locator('.xd-stage svg animate')).toHaveCount(1);
   await editor.getByRole('button', { name: 'Telefoon', exact: true }).click();
-  await expect(editor.locator('.xd-prompt')).toContainText('720 900');
+  await expect(editor.locator('.xd-prompt-box .xd-prompt')).toContainText('720 900');
   await field.fill('<svg><text x="20"');
   await editor.getByRole('button', { name: 'Dia', exact: true }).click();
   const apply = editor.getByRole('button', { name: 'Op de dia zetten' });
@@ -264,7 +266,7 @@ test.describe('a narrow touch screen', () => {
     }
     await editor.getByRole('button', { name: 'Smartphone', exact: true }).tap();
     await editor.getByRole('button', { name: 'Kopie fürs Smartphone erstellen' }).tap();
-    await editor.locator('details.xd-step > summary').nth(1).tap();
+    await expect(editor.locator('.xd-code')).toBeVisible();
     await editor.locator('.xd-code').fill('<svg viewBox="0 0 300 500"><path d="M10 10h10v15h-10z"><animate attributeName="opacity" from="0" to="1" dur="1s"/></path></svg>');
     await expect(editor).toContainText('Als Formen gezeichnete Buchstaben');
     await expect(editor.locator('.xd-stage animate')).toHaveCount(0);

@@ -24,7 +24,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 
 from lecture_processor.domains.account import lifecycle
 from lecture_processor.domains.books.model import BookError
-from lecture_processor.domains.elearning import balance, model, reporting
+from lecture_processor.domains.elearning import balance, mini_plan, model, reporting
 from lecture_processor.domains.rate_limit import limiter
 from lecture_processor.domains.shared import sanitize_csv_cell, sanitize_csv_row
 from lecture_processor.repositories.elearning_repo import DOCUMENT_LIMIT, ElearningStore, document_size
@@ -89,11 +89,11 @@ _PUBLIC_VIEW_ENTRIES = 48
 PUBLIC_VIEW_SECONDS = 30
 _public_lock = Lock()
 PUBLIC_STAMP_FIELDS = ('id', 'revision', 'updated_at', 'share', 'deleted', 'copying', 'trashedAt', '_statisticsReset',
-                       'defaultLanguage')
+                       'defaultLanguage', 'deliveryMode')
 PEER_STAMP_FIELDS = (*PUBLIC_STAMP_FIELDS, '_peerWithdrawalVersion')
 # Academy 2: a reflection's helper note, which learners never see, is no longer counted as a text to translate.
 # Lecture Processor keeps 1: it counts that note and never refills older summaries.
-SUMMARY_VERSION = 2
+SUMMARY_VERSION = 3
 LP_SUMMARY_VERSION = 1
 
 
@@ -423,8 +423,19 @@ def _outline(modules) -> list:
     } for module in modules or []]
 
 
-def _coverage(exp) -> dict:
-    return model.compute_language_coverage(exp, canonical_source=bool(current_app.config.get('XPED_ACADEMY')))
+def _coverage(exp, *, extra_languages=(), include_repeated_choices=False) -> dict:
+    academy = bool(current_app.config.get('XPED_ACADEMY'))
+    coverage = model.compute_language_coverage(exp, canonical_source=academy, extra_languages=extra_languages,
+                                               include_repeated_choices=include_repeated_choices)
+    if academy:
+        from lecture_processor.services import academy_drawing_library
+        for lang, stats in coverage.items():
+            ready, total = academy_drawing_library.drawing_progress(exp, lang)
+            if total:
+                stats.update(drawingsTranslated=ready, drawingTotal=total)
+                stats['translated'] += ready
+                stats['total'] += total
+    return coverage
 
 
 def course_summary(exp: dict) -> dict:
@@ -488,7 +499,7 @@ def quick_edit_summary(course: dict, changes: dict):
         if set(before) != set(summary['languageCoverage']):
             return None
         for lang, stats in summary['languageCoverage'].items():
-            for key in stats:
+            for key in before[lang]:
                 stats[key] += after[lang][key] - before[lang][key]
     return summary
 
@@ -1102,8 +1113,22 @@ def sharing(runtime, expedition_id: str, *, admin=False):
         _require_studio_admin(runtime)
     if request.method != 'POST':
         db, exp, role, _, _ = access(runtime, expedition_id, required='owner' if admin else 'edit',
-                                     course_fields=('share',))
+                                     course_fields=('id', 'share', 'deliveryMode', '_statisticsReset'))
         academy = current_app.config.get('XPED_ACADEMY')
+        if academy and request.args.get('groupCounts') == '1':
+            if role != 'owner':
+                raise model.ElearningError('You do not have access to this expedition.', 403)
+            # One projection for all groups. Use the report's current statistics generation,
+            # legacy meeting detection and merges, without reading any participant answers.
+            counts = Counter()
+            slugs = {group['slug'] for group in model.normalize_cohort_groups((exp.get('share') or {}).get('groups'))
+                     if not group.get('mergedInto') and not group.get('archived')}
+            if exp.get('deliveryMode') != 'presentation' and slugs:
+                rows = db.stream('elearning_responses', *reporting.response_scope(exp), limit=None,
+                                 fields=_MEETING_FIELDS)
+                counts.update(row['cohort'] for row in reporting.iter_placed_rows(exp, rows)
+                              if not row['meeting'] and row['cohort'] in slugs)
+            return jsonify(groupCounts=dict(counts))
         if academy:
             # Revoked links are kept for Undo. Stream past them so every active link stays manageable.
             links = db.stream('elearning_grants', 'expedition_id', expedition_id, limit=None) if role == 'owner' else ()
@@ -1151,7 +1176,8 @@ def sharing(runtime, expedition_id: str, *, admin=False):
                 share['allowStepComments'] = bool(body['allowStepComments'])
             if current_app.config.get('XPED_ACADEMY') and ('groupChange' in body or 'groups' in body):
                 group_changes = body.get('groupChange', {'groups': body.get('groups')})
-                changes, _ = _apply_group_changes(unit, exp, expedition_id, group_changes)
+                changes, _ = _apply_group_changes(unit, exp, expedition_id, group_changes,
+                                                  allow_pause=exp.get('deliveryMode') != 'presentation')
                 share.update(changes)
             elif 'groups' in body:
                 share['groups'] = model.normalize_cohort_groups(body['groups'], strict=True)
@@ -1775,7 +1801,7 @@ def _public_course(exp):
                          if not group.get('archived') and not group.get('mergedInto')]
 
     # Check every visible choice, even when the original question belongs to a hidden station.
-    coverage = model.compute_language_coverage(public, canonical_source=True, include_repeated_choices=True)
+    coverage = _coverage(public, include_repeated_choices=True)
     available = [lang for lang in ('nl', 'de') if lang in coverage and coverage[lang]['total']
                  and coverage[lang]['translated'] == coverage[lang]['total'] and not coverage[lang]['needsReview']]
     if not available:
@@ -1805,8 +1831,64 @@ def _public_course(exp):
     return public
 
 
+GROUP_RETURN_SECONDS = 365 * 24 * 60 * 60
+
+
+def _paused_link(slug, by_slug):
+    return any(by_slug[key].get('paused') for key in reporting.cohort_path(slug, by_slug))
+
+
+def _group_pauses(groups):
+    """Track both the owner's setting and the effect a merge has on printed links."""
+    by_slug = {group['slug']: group for group in groups}
+    return {slug: bool(by_slug[slug].get('paused')) for slug in by_slug if _paused_link(slug, by_slug)}
+
+
+def _check_group_start(exp, token, cohort, *, starting=False):
+    """A first-party return marker belongs to this link and group, never to an answer or consent."""
+    if not current_app.config.get('XPED_ACADEMY') or exp.get('deliveryMode') == 'presentation' or not cohort:
+        return None
+    groups = model.normalize_cohort_groups((exp.get('share') or {}).get('groups'))
+    by_slug = {group['slug']: group for group in groups}
+    if cohort not in by_slug:
+        return None
+    # A printed link follows its report destination's pause, but its own pause
+    # and return marker still belong to the original link after a merge.
+    paused = _paused_link(cohort, by_slug)
+    if not paused and not starting:
+        return None
+    # Neither the share token nor a potentially identifying group name belongs in a cookie.
+    key = hashlib.sha256(f'{token}:{cohort}'.encode()).hexdigest()[:20]
+    name = 'xped_gr_' + key
+    signer = URLSafeTimedSerializer(current_app.secret_key, salt='academy-group-start-v1')
+    if paused:
+        try:
+            returning = signer.loads(request.cookies.get(name, ''), max_age=GROUP_RETURN_SECONDS) == key
+        except BadData:
+            returning = False
+        if not returning:
+            raise model.ElearningError('This group is paused for new participants.', 410, code='group_paused')
+        return None
+    return name, signer.dumps(key)
+
+
+def public_start_group(runtime, share_token: str):
+    """Called on Start, never on a page view. Private progress stays entirely on the device."""
+    cohort = str(payload().get('cohort') or '').strip()
+    if not _COHORT_RE.fullmatch(cohort):
+        raise model.ElearningError('Invalid group.', 400)
+    _, exp = _resolve_public_expedition(runtime, share_token, fields=PUBLIC_STAMP_FIELDS)
+    marker = _check_group_start(exp, share_token, cohort, starting=True)
+    response = jsonify(started=True)
+    if marker:
+        response.set_cookie(*marker, max_age=GROUP_RETURN_SECONDS, httponly=True, samesite='Lax',
+                            secure=request.is_secure or current_app.config.get('SESSION_COOKIE_SECURE', False))
+    return response
+
+
 def public_payload(runtime, share_token: str) -> dict:
     db, exp = _resolve_public_expedition(runtime, share_token, fields=PUBLIC_STAMP_FIELDS)
+    _check_group_start(exp, share_token, (request.args.get('cohort') or request.args.get('groep') or '').strip())
     return _public_view(db, exp, 'public')
 
 
@@ -1867,6 +1949,8 @@ def _balance_answer(data, value):
 
 
 def _learner_answer(block, value):
+    if mini_plan.incompatible(block, value):
+        return None
     kind = block['type']
     data = block.get('data') or {}
     if kind == 'reflection' and isinstance(value, str):
@@ -1935,6 +2019,8 @@ def _learner_answer(block, value):
         count = data.get('maxWords', 3)
         return [v.strip()[:40] for v in value if isinstance(v, str) and v.strip()][:count]
     if kind == 'mini_plan':
+        if data.get('planVersion') == 2:
+            return mini_plan.shared_answer(data, value)
         max_select = data.get('maxSelect', 3)
         valid_ids = {item['id'] for item in data.get('suggestions', []) if isinstance(item, dict) and item.get('id')}
         if isinstance(value, dict):
@@ -1957,6 +2043,8 @@ def _learner_answer(block, value):
 
 def _no_answer(kind, answer):
     """Nothing chosen or written, for example after unticking every choice: the answer is taken back."""
+    if kind == 'mini_plan' and isinstance(answer, dict) and 'shareDetails' in answer:
+        return not (answer['ids'] or answer['custom'])
     return (answer == [] and kind in ('mcq', 'image_choice')) or _empty_text_answer(kind, answer)
 
 
@@ -2068,6 +2156,10 @@ def public_submit_response(runtime, share_token: str):
         doc_id = f"{scope}__{session_id}"
         path = 'elearning_responses/' + doc_id
         old = tx.get(path) or {}
+        # Older open players may already have a saved session from before return
+        # markers were issued. A pause must not interrupt that same submission.
+        if not old:
+            _check_group_start(exp, share_token, cohort)
         if old and (old.get('cohort') or 'default') != cohort:
             raise model.ElearningError('Start a new response session for this pilot group.', 409)
         if old and old.get('consentVersion') != options['collectionVersion']:
@@ -2511,7 +2603,10 @@ def get_responses(runtime, expedition_id: str):
                     bid = blk['id']
                     values = [r['answers'][bid] for r in rows if bid in (r.get('answers') or {})]
                     if academy and blk['type'] == 'balance_scale':
-                        agg = balance.aggregate(blk, values, complete_only=True)
+                        agg = balance.aggregate(blk, values, complete_only=True, distribution=True)
+                    elif academy and blk['type'] == 'mini_plan' and blk['data'].get('planVersion') == 2:
+                        # The peer route uses _aggregate_block and must never receive written plans.
+                        agg = reporting.plan_results(values)
                     else:
                         agg = _aggregate_block(blk, values)
                     if blk['type'] == 'reflection':
@@ -2641,7 +2736,7 @@ def _edit_one_group(groups, change):
     if not isinstance(change, dict):
         raise _group_conflict()
     field = change.get('field')
-    defaults = {'name': '', 'archived': False, 'mergedInto': ''}
+    defaults = {'name': '', 'archived': False, 'mergedInto': '', 'paused': False}
     if not isinstance(field, str) or field not in defaults:
         raise _group_conflict()
     if 'previous' not in change or type(change.get('value')) is not type(defaults[field]):
@@ -2737,7 +2832,7 @@ def _remove_group_links(unit, scope, slug, links):
     return links
 
 
-def _apply_group_changes(unit, exp, expedition_id, body):
+def _apply_group_changes(unit, exp, expedition_id, body, *, allow_pause=False):
     """Apply group and meeting edits to the state currently held by the course."""
     if not isinstance(body, dict):
         raise _group_conflict()
@@ -2781,6 +2876,12 @@ def _apply_group_changes(unit, exp, expedition_id, body):
                 raise model.ElearningError('Unlink the meetings and split merged groups before removing this group.', 409)
             links = _remove_group_links(unit, reporting.response_scope({**exp, 'id': expedition_id}), slug, links)
             groups = [g for g in groups if g['slug'] != slug]
+    if not allow_pause:
+        # Report editors can manage labels and meetings but cannot change access,
+        # even by posting a legacy full group list.
+        prior = model.normalize_cohort_groups(share.get('groups'))
+        if _group_pauses(prior) != _group_pauses(groups):
+            raise model.ElearningError('Only the expedition owner can change this setting.', 403)
     return {'groups': groups, 'meetings': links}, added
 
 
@@ -2789,8 +2890,10 @@ def update_groups(runtime, expedition_id: str):
     body = payload()
 
     def change(unit):
-        _, exp, _, _, _ = access(runtime, expedition_id, 'edit', unit=unit, course_fields=('id', 'share', '_statisticsReset'))
-        changes, added = _apply_group_changes(unit, exp, expedition_id, body)
+        _, exp, role, _, _ = access(runtime, expedition_id, 'edit', unit=unit,
+                                    course_fields=('id', 'share', '_statisticsReset', 'deliveryMode'))
+        changes, added = _apply_group_changes(unit, exp, expedition_id, body,
+                                              allow_pause=role == 'owner' and exp.get('deliveryMode') != 'presentation')
         unit.update_fields(_exp_path(expedition_id), {'share': {**(exp.get('share') or {}), **changes}})
         return jsonify(**changes, **({'added': added} if added else {}))
 
