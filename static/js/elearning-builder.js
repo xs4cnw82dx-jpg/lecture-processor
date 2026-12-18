@@ -792,14 +792,22 @@
   }
 
   function syncReviewFlags(expedition) {
-    // The server owns review decisions. Update only that metadata, even if the
-    // author has typed more text since this particular write was submitted.
+    // The server owns review decisions. Keep anything typed since this write was submitted.
     var serverRows = Model.extractTranslationRows(expedition, state.trSource, state.trTarget);
     var flags = new Map(serverRows.map(function (row) { return [row.key, row.locObj._review]; }));
     Model.extractTranslationRows(state.exp, state.trSource, state.trTarget).forEach(function (row) {
       var review = flags.get(row.key);
       if (review) row.locObj._review = Object.assign({}, review);
       else delete row.locObj._review;
+      // Restoring an original can also restore its missing template translation.
+      if (academyUi && row.key.startsWith('startPage.feedback.')) {
+        var key = row.key.split('.')[2];
+        var target = state.exp.defaultLanguage === 'nl' ? 'de' : 'nl';
+        var preset = window.XpedEndCards.feedbackValue(state.exp, key, target, row.locObj[target]);
+        if (!row.locObj[target] && preset && expedition.startPage.feedback?.[key]?.[target] === preset) {
+          row.locObj[target] = preset;
+        }
+      }
     });
   }
 
@@ -9742,10 +9750,19 @@
     translateRowsEl.querySelectorAll('.el-tr-row').forEach(function (node) {
       var row = byKey.get(node.dataset.fieldKey);
       var status = row?.status || 'untranslated';
-      // Saving the original can retire the reference. Keep the active textarea and its selection intact.
-      if (reverse && !row?.source.trim()) {
-        emptyTranslationSource(node.querySelector('.el-tr-source > div'), node.querySelector('.el-tr-copy'));
-        node.querySelector('.ac-term-suggestions')?.remove();
+      // Saving the original can retire or restore the reference. Keep the focused textarea intact.
+      if (reverse) {
+        var source = node.querySelector('.el-tr-source > div');
+        var copy = node.querySelector('.el-tr-copy');
+        if (!row?.source.trim()) {
+          emptyTranslationSource(source, copy);
+          node.querySelector('.ac-term-suggestions')?.remove();
+        } else if (source.classList.contains('ac-tr-empty')) {
+          source.classList.remove('ac-tr-empty');
+          source.removeAttribute('lang');
+          source.textContent = row.source;
+          copy.hidden = copy.disabled = false;
+        }
       }
       updateTranslationBadge(node, node.querySelector('.el-tr-status, .el-status-inline'), status);
       if (state.trFilter !== 'all' && status !== state.trFilter && !node.contains(document.activeElement)) node.remove();
@@ -9975,12 +9992,22 @@
 
         var rowExp = state.exp;
         var targetLang = state.trTarget;
+        var feedbackKey = academyUi && row.key.startsWith('startPage.feedback.') && row.key.split('.')[2];
+        var resetFeedback = false;
+        if (feedbackKey) ta.addEventListener('blur', function () {
+          if (resetFeedback && !ta.value.trim()) ta.value = window.XpedEndCards.feedbackValue(state.exp, feedbackKey, targetLang, '');
+          resetFeedback = false;
+        });
         function updateLocalizedText(value, event) {
           var activeRow = rowExp === state.exp ? row : Model.extractTranslationRows(
             state.exp, state.trSource, state.trTarget, academyUi ? new Set([row.key]) : null
           ).find(function (item) { return item.key === row.key; });
           if (academyUi) {
             if (!activeRow || targetLang !== state.trTarget) return;
+            if (feedbackKey) {
+              resetFeedback = !value.trim();
+              if (resetFeedback) value = window.XpedEndCards.feedbackValue(state.exp, feedbackKey, targetLang, '');
+            }
             translationEdits.edit(activeRow, value, event);
             if (suggestion) suggestion.hidden = true;
             var status = value.trim() ? 'translated' : 'untranslated';
@@ -10045,7 +10072,7 @@
         });
         copySrc.addEventListener('click', function () {
           var prevVal = ta.value;
-          ta.value = row.source;
+          ta.value = academyUi ? srcPrimary.textContent : row.source;
           updateLocalizedText(ta.value);
           focusContext();
           scheduleTranslateAutosave();

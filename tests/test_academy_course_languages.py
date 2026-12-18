@@ -45,6 +45,80 @@ def _import_sheet(client, eid, target, rows):
     assert saved.status_code == 200 and saved.json['appliedCount'] == 1
 
 
+@pytest.mark.parametrize('source,target', [('nl', 'de'), ('de', 'nl')])
+def test_feedback_defaults_are_editable_in_both_languages_before_the_first_edit(academy, source, target):
+    client = academy.client
+    eid, public = _publish(client, source=source)
+    path = f'elearning_expeditions/{eid}'
+    course = academy.store.get(path)
+    initial = course['startPage']['feedback']
+    assert set(initial) == {'title', 'intro', 'clarity', 'engagement', 'comment', 'thanks'}
+    assert initial['title']['nl'] == 'Hoe was deze expeditie voor jou?'
+    assert initial['title']['de'] == 'Wie war diese Expedition für Sie?'
+    assert all(field['nl'] and field['de'] for field in initial.values())
+
+    # Older courses can have missing, empty or partially customized form fields.
+    legacy = {'title': {source: ' '}, 'thanks': {target: 'Danke!'}}
+    course['startPage']['feedback'] = legacy
+    academy.store.put(path, course)
+    workspace = client.get(f'/api/academy/courses/{eid}/workspace', headers=ADMIN).json
+    rows = {r['key']: r for r in workspace['translations'] if r['key'].startswith('startPage.feedback.')}
+    assert len(rows) == 6 and all(r['status'] == 'translated' for r in rows.values())
+    assert rows['startPage.feedback.title']['source'] == initial['title'][source]
+    assert rows['startPage.feedback.thanks']['target'] == 'Danke!'
+    assert academy.store.get(path)['startPage']['feedback'] == legacy
+    assert client.get(public).json['expedition']['enabledLanguages'] == ['nl', 'de']
+
+    sheet = _sheet(client, eid, source, target)
+    title = next(row for row in sheet if row['field_key'] == 'startPage.feedback.title')
+    assert title[source] == initial['title'][source] and title['target_' + target] == initial['title'][target]
+    title['target_' + target] = 'Uw indruk?'
+    _import_sheet(client, eid, target, sheet)
+    saved = client.get(public).json['expedition']['startPage']['feedback']
+    assert saved['title'] == {source: initial['title'][source], target: 'Uw indruk?'}
+    assert saved['thanks'][target] == 'Danke!'
+
+
+def test_feedback_defaults_preserve_gaps_and_reviews_for_custom_texts(academy):
+    client = academy.client
+    eid, public = _publish(client, start={'feedback': {
+        'title': {'nl': 'Uw indruk?'},
+        'intro': {'nl': 'Start.', 'de': 'Anfang.', '_review': {'de': True}},
+    }})
+    workspace = client.get(f'/api/academy/courses/{eid}/workspace', headers=ADMIN).json
+    rows = {r['key']: r for r in workspace['translations']}
+    assert rows['startPage.feedback.title']['status'] == 'untranslated'
+    assert rows['startPage.feedback.intro']['status'] == 'needs_review'
+    assert client.get(public).json['expedition']['enabledLanguages'] == ['nl']
+    saved = edit(client, eid, lambda course: course['startPage']['feedback']['title'].update(nl=''))
+    assert saved['startPage']['feedback']['title']['de'] == 'Wie war diese Expedition für Sie?'
+    assert '_review' not in saved['startPage']['feedback']['title']
+    assert saved['startPage']['feedback']['intro']['_review'] == {'de': True}
+
+
+def test_resetting_feedback_only_clears_a_review_for_a_matching_template_pair(academy):
+    client = academy.client
+    eid, public = _publish(client, start={'feedback': {'comment': {'de': 'Wie war es?'}}})
+
+    def translate(values):
+        form = client.get(f'{LIBRARY}/{eid}', headers=ADMIN).json['expedition']['startPage']['feedback']
+        originals = {'startPage.feedback.' + field: {'source': form[field]['nl'], 'target': form[field]['nl'],
+                                                  'reference': form[field]['de']} for field in values}
+        response = client.post(f'{LIBRARY}/{eid}/translations', headers=ADMIN, json={
+            'targetLanguage': 'nl', 'originals': {'text': originals},
+            'textUpdates': {'startPage.feedback.' + field: text for field, text in values.items()}})
+        assert response.status_code == 200, response.json
+        return response.json['expedition']['startPage']['feedback']
+
+    changed = translate({'title': 'Uw indruk', 'comment': 'Wat vond u ervan?'})
+    assert changed['title']['_review'] == changed['comment']['_review'] == {'de': True}
+    assert client.get(public).json['expedition']['enabledLanguages'] == ['nl']
+    restored = translate({'title': '', 'comment': ''})
+    assert restored['title']['nl'] == 'Hoe was deze expeditie voor jou?' and '_review' not in restored['title']
+    assert restored['comment']['de'] == 'Wie war es?' and restored['comment']['_review'] == {'de': True}
+    assert client.get(public).json['expedition']['enabledLanguages'] == ['nl']
+
+
 @pytest.mark.parametrize('source,target,older_sheet', [('de', 'nl', False), ('nl', 'de', False), ('de', 'nl', True)])
 def test_translation_sheet_includes_the_source_and_imports_the_edited_target(academy, source, target, older_sheet):
     client = academy.client
@@ -137,7 +211,7 @@ def test_translator_can_finish_a_draft_while_the_language_stays_off(academy, met
     assert draft['enabledLanguages'] == ['nl']
     listed, = client.get('/api/academy/translations', headers=ADMIN).json['courses']
     assert listed['pendingLanguages'] == ['de']
-    assert listed['languageCoverage']['de'] == {'total': 2, 'translated': 2, 'needsReview': 0}
+    assert listed['languageCoverage']['de'] == {'total': 8, 'translated': 8, 'needsReview': 0}
     for path, headers in ((public, {}), (url + '/participant-view', ADMIN)):
         course = client.get(path, headers=headers).json['expedition']
         assert course['enabledLanguages'] == ['nl']

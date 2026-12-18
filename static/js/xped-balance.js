@@ -448,13 +448,15 @@
     ]);
   }
 
+  // From 64% for a score of one to the full radius for five.
+  function ballSize(item) { return 0.55 + 0.09 * scoreFor(item); }
+
   /* Let the balls come to rest, like real ones: the first lie on the dish, the next ones each settle in the
      lowest hollow between two others. Nothing floats, and all balls fit because they shrink when needed. */
   function settle(items, half, drop, largest) {
     var wall = half - 12;
     for (var size = largest; size >= 6; size -= 0.5) {
-      // A ball's radius follows the score: 0.64 of the largest for a 1, the largest for a 5.
-      var rest = items.map(function (item) { return { item: item, r: size * (0.55 + 0.09 * scoreFor(item)) }; });
+      var rest = items.map(function (item) { return { item: item, r: size * ballSize(item) }; });
       var lying = [], end = 0;
       while (rest.length) {
         var next = lying.length ? end + 2 * Math.sqrt(lying[lying.length - 1].r * rest[0].r) : rest[0].r;
@@ -470,9 +472,9 @@
         if (!spot || spot.y - rest[0].r < drop * 0.2) break;
         lying.push(Object.assign(rest.shift(), spot));
       }
-      if (!rest.length) return lying;
+      if (!rest.length || size === 6) break;
     }
-    return lying;
+    return { positions: lying, scale: size / largest };
   }
 
   /* The lowest place where a ball rests on two others, with its weight between them. */
@@ -499,7 +501,9 @@
     var group = shape('g', {});
     var earlier = (options.earlier && options.earlier[side]) || null;
     var now = {};
-    settle(items, box.half, box.drop, box.ball).forEach(function (ball) {
+    var stack = settle(items, box.half, box.drop, box.ball);
+    group.ballScale = stack.scale;
+    stack.positions.forEach(function (ball) {
       var was = earlier && earlier[ball.item.key];
       var from = was || { x: ball.x, y: Math.min(ball.y - 40, box.drop * 0.2), r: ball.r };
       now[ball.item.key] = { x: ball.x, y: ball.y, r: ball.r };
@@ -606,6 +610,9 @@
     })).join(' '));
 
     svg.places = {};
+    // Older saved cards have no item IDs. The shrink factor belongs to the whole dish.
+    var scales = {};
+    svg.ballSize = function (side, item) { return scales[side] * ballSize(item); };
     // Overige has the colour the author chose for it.
     var paint = function (group) { return 'url(#' + id + groupOf(group) + ')'; };
     paint.ring = function (group) { return ringed(group, options.otherColor); };
@@ -641,6 +648,7 @@
       var place = function (angle) { return round(center + direction * arm * Math.cos(angle * Math.PI / 180)) + ' ' + round(y + direction * arm * Math.sin(angle * Math.PI / 180)); };
       var half = box.half, drop = box.drop;
       var stack = balls(sides[side], box, paint, { earlier: options.earlier, still: calm }, side);
+      scales[side] = stack.ballScale;
       svg.places[side] = stack.places;
       var group = shape('g', { class: 'xped-balance-dish is-' + side, transform: 'translate(' + place(now) + ')' });
       if (!still) move(group, 'transform', place(before), place(now), { type: 'translate' });
@@ -791,18 +799,44 @@
     // A browser does not scroll to a focused item that is on the screen but under the scale; this does, for the
     // keyboard. A mouse or a finger gives the focus before its click lands: moving the page then would let the
     // click miss the item, so nothing would happen.
-    panels.addEventListener('focusin', function (event) { if (keyboardFocus(event.target)) clearOfHead(event.target); });
+    panels.addEventListener('focusin', function (event) {
+      if (event.target !== view.returningFocus && keyboardFocus(event.target)) clearOfHead(event.target);
+    });
     function keyboardFocus(node) {
       try { return node.matches(':focus-visible'); } catch (_) { return true; }
     }
-    function clearOfHead(node) {
+    function clearOfHead(node, closing) {
       if (editing) return;
       // On a phone held sideways only the advice stays at the top.
       var pinned = getComputedStyle(head).display === 'contents' ? advice : head;
       if (!pinned || pinned.hidden || getComputedStyle(pinned).position !== 'sticky') return;
       var cover = pinned.getBoundingClientRect().bottom + (advice && !advice.hidden ? 8 : 12);
       var top = node.getBoundingClientRect().top;
-      if (top < cover) root.scrollBy(0, top - cover);
+      // The pressed button is below this tile, so it is already visible. After removing a
+      // score, scrollIntoView may still use the old, taller header's scroll margin.
+      if (top >= cover) return !!closing;
+      var height = closing && closing.getBoundingClientRect().height;
+      if (!height || !root.ResizeObserver) {
+        root.scrollBy(0, top - cover);
+        return true;
+      }
+      // On a short phone the tile may be behind the scale. Reveal it at the same pace
+      // as the panel shrinks so the row below never moves down and then up. Stop
+      // immediately if the participant scrolls or focuses something else.
+      var from = root.scrollY, expected = from;
+      var to = Math.max(0, from + top - cover);
+      var observer = new root.ResizeObserver(function (entries) {
+        if (document.activeElement !== node || Math.abs(root.scrollY - expected) > 1) {
+          observer.disconnect();
+          return;
+        }
+        var left = Math.min(1, entries[0].contentRect.height / height);
+        expected = Math.round(to + (from - to) * left);
+        root.scrollTo(root.scrollX, expected);
+        if (!left) observer.disconnect();
+      });
+      observer.observe(closing);
+      return true;
     }
     view.clearOfHead = clearOfHead;
 
@@ -864,9 +898,10 @@
           advice.hidden = !tip;
           advice.textContent = tip;
           advice.scrollTop = 0;
-          // A taller header must leave the selected tile and its score buttons in view, including on iOS.
+          // A taller header must leave an open tile and its score buttons in view. On closing,
+          // giveFocus already accounts for the new height while revealing the tile.
           root.requestAnimationFrame(function () {
-            var target = panels.querySelector('.xb-tile.is-open, .xb-chip:focus, .xb-tile:focus');
+            var target = panels.querySelector('.xb-tile.is-open, .xb-chip:focus');
             if (target && target.isConnected) clearOfHead(target);
           });
         }
@@ -1032,22 +1067,31 @@
       old.node.classList.remove('is-open');
       var gone = function () { old.node.remove(); };
       if (calm()) { gone(); return; }
-      old.node.addEventListener('transitionend', function (event) { if (event.target === old.node) gone(); });
+      old.node.addEventListener('transitionend', function (event) {
+        if (event.target === old.node && event.propertyName === 'grid-template-rows') gone();
+      });
       setTimeout(gone, 320);
     }
-    function close(giveBack) {
+    function close(giveBack, byPointer) {
       if (!sheet) return;
       var was = sheet;
       sheet = null;
       expanded(was.tile, false);
       dismiss(was);
-      if (giveBack && was.tile.node.isConnected) giveFocus(was.tile.node);
+      if (giveBack && was.tile.node.isConnected) giveFocus(was.tile.node, byPointer && was.node.isConnected ? was.node : null);
     }
+    // Keyboard activation (including Escape) must expose the focus immediately, even
+    // in browsers that do not apply :focus-visible after switching input methods.
+    function done(event) { close(true, event.detail > 0); }
     // The focus goes back to a tile, which then comes out from under the scale if it was hidden there.
-    function giveFocus(node) {
-      node.focus({ preventScroll: true });
-      if (node.scrollIntoView) node.scrollIntoView({ block: 'nearest' });
-      clearOfHead(node);
+    function giveFocus(node, closing) {
+      // Focus can still look keyboard-driven after a tap. Handle this return here only,
+      // so focusin cannot jump ahead of the closing animation.
+      view.returningFocus = node;
+      try { node.focus({ preventScroll: true }); } finally { view.returningFocus = null; }
+      if (!clearOfHead(node, closing) && node.scrollIntoView) {
+        node.scrollIntoView({ block: 'nearest', behavior: closing ? 'smooth' : 'auto' });
+      }
     }
     // The small point of the panel stands under the middle of the tapped tile, in twelfths of the row.
     function pointAt(state) {
@@ -1099,7 +1143,7 @@
         full.dataset.tone = 'info';
         full.setAttribute('role', 'status');
         full.append(el('p', 'ac-notice-text', text.ownFull));
-        var ready = button('xped-btn-primary xb-done', text.done, function () { close(true); });
+        var ready = button('xped-btn-primary xb-done', text.done, done);
         actions.append(ready);
         body.append(full, actions);
         state.focus = ready;
@@ -1187,30 +1231,31 @@
           var made = tile({ kind: 'own', item: item, side: side, group: entry.group, name: name });
           state.tile.node.before(made.node);
           close(false);
-          giveFocus(made.node);
           changed();
+          giveFocus(made.node);
         });
         body.append(actions);
         return;
       }
 
-      var remove = button('xped-btn-secondary xb-remove', text.remove, function () {
+      var remove = button('xped-btn-secondary xb-remove', text.remove, function (event) {
         if (entry.kind === 'factor') {
           delete value[entry.factor.id];
           paintTile(state.tile);
-          close(true);
+          changed();
+          done(event);
         } else {
           own.splice(own.indexOf(entry.item), 1);
           var next = parts[side].groups[entry.group].querySelector('.xb-tile.is-add');
           close(false);
           state.tile.node.remove();
+          changed();
           if (next) giveFocus(next);
         }
-        changed();
       });
       // Only something with a score, or an item of one's own, can be taken away.
       remove.hidden = editing || !now && entry.kind !== 'own';
-      actions.append(remove, button('xped-btn-primary xb-done', text.done, function () { close(true); }));
+      actions.append(remove, button('xped-btn-primary xb-done', text.done, done));
       body.append(actions);
     }
 

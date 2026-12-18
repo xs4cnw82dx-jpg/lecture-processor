@@ -474,6 +474,19 @@ test('a drawing changed while a colleague saved lands in the course, and one tha
   expect((await stored(request, academyOrigin, course.id)).startPage.title.de).toBe('Zeichnungen');
 });
 
+test('resetting a custom feedback question restores both template languages without reloading', async ({ academyPage: page, academyOrigin, request }) => {
+  const course = await createCourse(request, academyOrigin, 'Eigen vraag', [], draft => {
+    draft.startPage.feedback = {title: {nl: 'Eigen vraag?'}};
+  });
+  await openStep(page, academyOrigin, course);
+  await page.locator('#el-nav-feedback').click();
+  const original = page.locator('.ec-feedback [data-field-key="startPage.feedback.title"]');
+  await expect(original).toHaveValue('Eigen vraag?');
+  await original.clear();
+  await page.locator('#el-mode-tab-translate').click();
+  await expect(page.locator('.el-tr-row[data-field-key="startPage.feedback.title"] textarea')).toHaveValue('Wie war diese Expedition für Sie?');
+});
+
 test('authors can edit and try the feedback page without activating collection or sending a response', async ({ academyPage: page, academyOrigin, request }) => {
   const course = await createCourse(request, academyOrigin, 'Einde');
   await openStep(page, academyOrigin, course);
@@ -484,6 +497,13 @@ test('authors can edit and try the feedback page without activating collection o
   const button = page.locator('#el-nav-end-cards + #el-nav-feedback');
   await button.click();
   const heading = page.getByLabel('Titel', { exact: true }).and(page.locator('.ec-feedback input'));
+  const fields = page.locator('.ec-feedback-fields').locator('input, textarea');
+  await expect(fields).toHaveCount(6);
+  expect(await fields.evaluateAll(nodes => nodes.map(field => field.value))).toEqual([
+    'Hoe was deze expeditie voor jou?', 'Je kiest zelf welke vragen je beantwoordt.',
+    'Hoe duidelijk vond je de uitleg?', 'Hoe goed hield de expeditie je aandacht vast?',
+    'Wat ging goed en wat kan beter?', 'Bedankt voor je feedback!',
+  ]);
   await heading.fill('Wat neem je mee?');
   await page.getByLabel('Bedankje', { exact: true }).fill('Dank voor je tijd!');
   await page.getByRole('button', { name: 'Formulier bekijken' }).click();
@@ -497,4 +517,9 @@ test('authors can edit and try the feedback page without activating collection o
   await page.reload();
   await button.click();
   await expect(heading).toHaveValue('Wat neem je mee?');
+  await heading.clear();
+  await heading.blur();
+  await expect(heading).toHaveValue('Hoe was deze expeditie voor jou?');
+  await expect.poll(async () => (await stored(request, academyOrigin, course.id)).startPage.feedback.title.nl)
+    .toBe('Hoe was deze expeditie voor jou?');
 });

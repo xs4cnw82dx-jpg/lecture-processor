@@ -15,7 +15,7 @@ const pythonCommand = existsSync('.venv/bin/python')
 // xPED Academy specs run as their own project so CI can shard them separately.
 const academySpecs = /(?:^|[\\/])(?:academy|xped)-[^\\/]*\.spec\.js$/;
 // Academy specs that guard behaviour Safari has handled differently also run in WebKit.
-const academyWebkitSpecs = /(?:^|[\\/])academy-(?:safari-parity|beamer-media|beamer-room|learner-phone-details|live-phone|live-phone-states|presenter-notes|editor-flow)\.spec\.js$/;
+const academyWebkitSpecs = /(?:^|[\\/])academy-(?:safari-parity|balance-motion|balance-card|beamer-media|beamer-room|learner-phone-details|live-phone|live-phone-states|presenter-notes|editor-flow)\.spec\.js$/;
 
 process.env.PHYSIO_COMPANION_URL = `${physioBaseUrl}/physio`;
 process.env.PHYSIO_COMPANION_OWNER_TOKEN = physioOwnerToken;

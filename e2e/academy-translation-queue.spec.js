@@ -196,7 +196,7 @@ test('the translation list opens only unfinished texts and updates on return', a
   const back = page.getByRole('link', {name:'Terug naar Vertalingen'});
   const remaining = page.getByRole('button', {name:'Te vertalen', exact:true});
   await remaining.click();
-  await expect(row).toContainText('1 van 2 teksten vertaald');
+  await expect(row).toContainText('7 van 8 teksten vertaald');
   // Covers load as the row comes into view. A long worklist can put this course below the fold.
   await row.scrollIntoViewIfNeeded();
   await expect.poll(() => row.locator('img').evaluateAll(images => images.some(image => image.naturalWidth > 0))).toBe(true);
@@ -212,7 +212,7 @@ test('the translation list opens only unfinished texts and updates on return', a
   await expect(remaining).toHaveAttribute('aria-pressed', 'true');
   await expect(row).toHaveCount(0);
   await page.getByRole('button', {name:'Vertaald', exact:true}).click();
-  await expect(row).toContainText('2 van 2 teksten vertaald');
+  await expect(row).toContainText('8 van 8 teksten vertaald');
   await row.getByRole('link',{name:/Openen · Op weg naar werk/}).click();
   await expect(field).toHaveValue('Erster Schritt');
   await expect(page.locator('[data-field-key="startPage.title"] textarea')).toHaveValue('Hallo');
@@ -244,7 +244,7 @@ test('one remaining count covers blank and older text, and keeps the original wh
   const api = academyOrigin + '/api/elearning/expeditions/' + id;
   await page.goto(academyOrigin + '/vertalingen');
   const row = page.getByRole('row').filter({ hasText: title });
-  await expect(row).toContainText('0 van 2 teksten vertaald');
+  await expect(row).toContainText('6 van 8 teksten vertaald');
   await row.getByRole('link', {name:/2 teksten te vertalen/}).click();
   await expect(page.locator('.el-tr-row')).toHaveCount(2);
   const field = page.locator('[data-field-key="startPage.title"]');
@@ -254,7 +254,7 @@ test('one remaining count covers blank and older text, and keeps the original wh
   await field.getByRole('button', {name:'Vorige vertaling gebruiken'}).click();
   expect((await saved).ok()).toBeTruthy();
   await page.getByRole('link', {name:'Terug naar Vertalingen'}).click();
-  await expect(row).toContainText('1 van 2 teksten vertaald');
+  await expect(row).toContainText('7 van 8 teksten vertaald');
   await row.getByRole('link', {name:/1 tekst te vertalen/}).click();
   await expect(page.locator('.el-tr-row')).toHaveCount(1);
   await expect(page.locator('[data-field-key="startPage.subtitle"] textarea')).toHaveValue('');

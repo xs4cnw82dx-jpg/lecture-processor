@@ -30,6 +30,30 @@ test('the translation tab links to the correct card, including a help descriptio
   await expect(field).toHaveValue('Rufen Sie uns an');
 });
 
+test('all six feedback texts can be translated and previewed before editing the form', async ({academyPage: page, academyOrigin, request}) => {
+  const course = await makeCourse(request, academyOrigin);
+  await page.setViewportSize({width: 1490, height: 900});
+  await page.goto(course + '#vertalingen');
+  await page.locator('#xc-review-only').uncheck();
+  const section = page.locator('#xc-translation-rows').getByRole('region', {name:'Feedback'});
+  await expect(section.getByRole('link')).toHaveCount(6);
+  await section.getByRole('link', {name:/Hoe was deze expeditie voor jou/}).click();
+  const field = page.locator('[data-field-key="startPage.feedback.title"] textarea');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('Wie war diese Expedition für Sie?');
+  const heading = page.locator('#el-tr-preview-stage .ac-feedback').getByRole('heading');
+  await expect(heading).toHaveText('Wie war diese Expedition für Sie?');
+  const saved = async () => (await (await request.get(course.replace('/expedities/', '/api/elearning/expeditions/'), {headers})).json())
+    .expedition.startPage.feedback.title.de;
+  await field.fill('Ihre Meinung?');
+  await expect(heading).toHaveText('Ihre Meinung?');
+  await expect.poll(saved).toBe('Ihre Meinung?');
+  await field.clear();
+  await field.blur();
+  await expect(field).toHaveValue('Wie war diese Expedition für Sie?');
+  await expect.poll(saved).toBe('Wie war diese Expedition für Sie?');
+});
+
 test('authors preview singular and plural German cards, with each question in its own context', async ({academyPage: page, academyOrigin, request}) => {
   const course = await makeCourse(request, academyOrigin);
   await page.setViewportSize({width: 1490, height: 900});

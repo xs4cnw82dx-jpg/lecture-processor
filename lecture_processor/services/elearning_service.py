@@ -91,9 +91,9 @@ _public_lock = Lock()
 PUBLIC_STAMP_FIELDS = ('id', 'revision', 'updated_at', 'share', 'deleted', 'copying', 'trashedAt', '_statisticsReset',
                        'defaultLanguage', 'deliveryMode')
 PEER_STAMP_FIELDS = (*PUBLIC_STAMP_FIELDS, '_peerWithdrawalVersion')
-# Academy 2: a reflection's helper note, which learners never see, is no longer counted as a text to translate.
+# Academy 4 includes the six preset feedback texts in translation progress on older courses.
 # Lecture Processor keeps 1: it counts that note and never refills older summaries.
-SUMMARY_VERSION = 3
+SUMMARY_VERSION = 4
 LP_SUMMARY_VERSION = 1
 
 
@@ -367,6 +367,8 @@ def access(runtime, expedition_id: str, required: str = 'translate', unit=None, 
         exp = db.get(path)
         if model.course_unavailable(exp):
             raise model.ElearningError('This expedition is unavailable.', 404)
+        if current_app.config.get('XPED_ACADEMY'):
+            exp = model.with_feedback_defaults(exp)
     return db, exp, role, who, grant_lang
 
 
@@ -425,6 +427,8 @@ def _outline(modules) -> list:
 
 def _coverage(exp, *, extra_languages=(), include_repeated_choices=False) -> dict:
     academy = bool(current_app.config.get('XPED_ACADEMY'))
+    if academy:
+        exp = model.with_feedback_defaults(exp)
     coverage = model.compute_language_coverage(exp, canonical_source=academy, extra_languages=extra_languages,
                                                include_repeated_choices=include_repeated_choices)
     if academy:
@@ -698,6 +702,7 @@ def create_expedition(runtime):
         if current_app.config.get('XPED_ACADEMY'):
             normalized['defaultLanguage'] = 'de' if raw.get('defaultLanguage') == 'de' else 'nl'
             normalized['enabledLanguages'] = ['nl', 'de']
+            normalized = model.with_feedback_defaults(normalized)
     eid = model.new_id('exp')
     share_token = 'xped-' + secrets.token_urlsafe(12).replace('-', '').replace('_', '')[:14]
     ts = now()
@@ -1795,6 +1800,7 @@ def _public_course(exp):
     public = model.sanitize_public_expedition(exp)
     if not current_app.config.get('XPED_ACADEMY'):
         return public
+    public = model.with_feedback_defaults(public)
     # Learners need the names of current groups only; archived and merged groups stay with the author.
     options = public.get('shareOptions') or {}
     options['groups'] = [{'slug': group['slug'], 'name': group['name']} for group in options.get('groups') or []

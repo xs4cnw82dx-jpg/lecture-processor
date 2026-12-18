@@ -171,6 +171,25 @@ def test_feedback_history_names_each_edit_and_ignores_blank_fields_on_an_older_c
     assert versions_api(client, eid).json['currentDetail'] is None
 
 
+def test_feedback_history_distinguishes_template_defaults_from_an_explicit_translation(academy, monkeypatch):  # noqa: F811
+    client = academy.client
+    at(monkeypatch, 2026, 12, 8, 10)
+    initial = make_course(client)
+    legacy = deepcopy(initial)
+    del legacy['startPage']['feedback']
+    assert not versions.content_changed(legacy, initial)
+    assert versions.compare(legacy, initial)['groups'] == []
+    title = {'nl': 'Hoe was de expeditie voor u?', 'de': ''}
+    first = save(client, initial['id'], lambda course: course['startPage']['feedback'].update(title=title))['expedition']
+    at(monkeypatch, 2026, 12, 8, 11)
+    target = initial['startPage']['feedback']['title']['de']
+    second = save(client, initial['id'], lambda course: course['startPage']['feedback']['title'].update(de=target))['expedition']
+    assert versions.content_changed(first, second)
+    assert versions_api(client, initial['id']).json['currentDetail']['groups'] == [
+        {'kind': 'feedback', 'changes': [{'type': 'translation', 'language': 'de', 'count': 1}]}
+    ]
+
+
 def test_feedback_history_preserves_literal_questions_and_ignores_blank_languages(academy, monkeypatch):  # noqa: F811
     client = academy.client
     at(monkeypatch, 2026, 12, 8, 10)

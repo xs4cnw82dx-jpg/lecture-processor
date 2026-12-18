@@ -16,6 +16,7 @@ from xml.etree import ElementTree as ET
 # The four groups of a balance item, kept next to VALID_DOMAINS, which stations and callouts also use.
 from lecture_processor.domains.elearning.balance import BALANCE_GROUPS as BALANCE_GROUPS, group_of, side_of
 from lecture_processor.domains.shared import sanitize_csv_cell, sanitize_csv_row
+from lecture_processor.locales import academy as academy_text
 
 SCHEMA_VERSION = 1
 SUPPORTED_LANGUAGES = ('nl', 'en', 'de')
@@ -488,6 +489,51 @@ def normalize_localized(raw: object, max_len: int = 4000, default_lang: str = 'n
     if review:
         result['_review'] = review
     return result
+
+
+def feedback_default(field, lang):
+    if lang not in academy_text.LANGUAGES:
+        return ''
+    return academy_text.catalog(lang)['activity']['takeHome.feedback' + field.capitalize()]
+
+
+def _fill_feedback_text(field, loc, source):
+    """Include the built-in translation only when it matches the original question."""
+    preset = feedback_default(field, source)
+    if not str(loc.get(source) or '').strip():
+        loc[source] = preset
+    if loc[source] == preset:
+        for lang in academy_text.LANGUAGES:
+            if not str(loc.get(lang) or '').strip():
+                loc[lang] = feedback_default(field, lang)
+    return loc
+
+
+def _feedback_fields(raw, source, *, normalize):
+    data = raw if isinstance(raw, dict) else {}
+    fields = {}
+    for field in FEEDBACK_FIELDS:
+        loc = data.get(field)
+        # An older stored translation must survive without reapplying current authoring limits.
+        loc = normalize_localized(loc, 300, source) if normalize or not isinstance(loc, dict) else loc.copy()
+        fields[field] = _fill_feedback_text(field, loc, source)
+    return fields
+
+
+def with_feedback_defaults(course):
+    """Give older Academy courses the same form as new ones, without writing on read."""
+    start = course.get('startPage') or {}
+    fields = _feedback_fields(start.get('feedback'), normalize_lang(course.get('defaultLanguage')), normalize=False)
+    return {**course, 'startPage': {**start, 'feedback': fields}}
+
+
+def _review_after_source_edit(key, loc, review):
+    """Resetting both texts to their original pair needs no translator review."""
+    if review and key.startswith('startPage.feedback.'):
+        field = key.split('.')[-1]
+        if all(loc.get(lang) == feedback_default(field, lang) for lang in academy_text.LANGUAGES):
+            for lang in academy_text.LANGUAGES:
+                review.pop(lang, None)
 
 
 def _plain_text(value: object, default_lang: str) -> object:
@@ -1559,12 +1605,8 @@ def normalize_expedition_payload(raw: object, academy=False) -> dict:
     for key, limit in START_PAGE_OWN_TEXTS.items():
         if key in raw_start:
             start_page[key] = normalize_localized(raw_start[key], limit, default_lang)
-    if academy and isinstance(raw_start.get('feedback'), dict):
-        feedback = raw_start['feedback']
-        start_page['feedback'] = {
-            key: normalize_localized(feedback[key], 300, default_lang)
-            for key in FEEDBACK_FIELDS if key in feedback
-        }
+    if academy:
+        start_page['feedback'] = _feedback_fields(raw_start.get('feedback'), default_lang, normalize=True)
     if isinstance(raw_start.get('takeaway'), dict):
         start_page['takeaway'] = _normalize_takeaway(raw_start['takeaway'], default_lang)
 
@@ -2036,6 +2078,8 @@ def mark_translations_for_review(previous_exp: dict, next_exp: dict, edited_lang
                 for other in SUPPORTED_LANGUAGES:
                     if other != basis and loc.get(other, '').strip():
                         review[other] = True
+                if source:
+                    _review_after_source_edit(key, loc, review)
         if review:
             loc['_review'] = review
         else:
@@ -2216,12 +2260,23 @@ def apply_translation_patch(
         updated.setdefault('enabledLanguages', ['nl']).append(tgt)
 
     field_index = {key: loc for key, _, loc in _walk_localized_fields(updated)}
+    source = updated.get('defaultLanguage') if canonical_source else None
     for key, raw_value in (text_updates or {}).items():
         if key not in field_index:
             raise ElearningError(f'Unknown translation field: {key}', 400)
         loc = field_index[key]
         value = str(raw_value or '').replace('\r\n', '\n').replace('\r', '\n')
-        set_localized_text(loc, tgt, value, source_lang=updated.get('defaultLanguage') if canonical_source else None)
+        feedback = source and key.startswith('startPage.feedback.')
+        if feedback and tgt == source and not value.strip():
+            value = feedback_default(key.split('.')[-1], source)
+        edited_source = tgt == source and loc.get(tgt) != value
+        set_localized_text(loc, tgt, value, source_lang=source)
+        if feedback:
+            _fill_feedback_text(key.split('.')[-1], loc, source)
+            if edited_source:
+                _review_after_source_edit(key, loc, loc.get('_review'))
+                if not loc.get('_review'):
+                    loc.pop('_review', None)
         if canonical_source and reviews and reviews.get(key):
             loc.setdefault('_review', {})[tgt] = True
 

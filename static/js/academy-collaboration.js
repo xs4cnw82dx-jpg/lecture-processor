@@ -776,18 +776,21 @@
     const { isCardField } = window.XpedTranslation;
     const byKey = new Map(workspace.translations.map(row => [row.key, row]));
     const cards = rows.filter(row => isCardField(row.key));
-    const other = rows.filter(row => !isCardField(row.key));
+    const feedback = rows.filter(row => row.key.startsWith('startPage.feedback.'));
+    const other = rows.filter(row => !isCardField(row.key) && !row.key.startsWith('startPage.feedback.'));
     if (other.length) translationTable(list, other, byKey);
-    if (cards.length || !$('review-only').checked) {
+    function sectionFor(group, title, id) {
       const section = node('section', null, 'xc-tr-cards');
-      const heading = node('h3', uiText('endCards.title'));
-      heading.id = 'xc-tr-cards-title';
+      const heading = node('h3', uiText(title));
+      heading.id = id;
       section.setAttribute('aria-labelledby', heading.id);
       section.append(heading);
-      if (cards.length) translationTable(section, cards, byKey);
+      if (group.length) translationTable(section, group, byKey);
       else section.append(node('p', uiText('endCards.defaults')));
       list.append(section);
     }
+    if (cards.length || !$('review-only').checked) sectionFor(cards, 'endCards.title', 'xc-tr-cards-title');
+    if (feedback.length) sectionFor(feedback, 'feedbackEditor.title', 'xc-tr-feedback-title');
   }
   function translationTable(list, rows, byKey) {
     const sourceLang = (workspace.course.defaultLanguage || 'nl').toUpperCase();
@@ -921,11 +924,7 @@
         profile_form: uiText('workspace.history.block.profile_form'), data_table: uiText('workspace.history.block.data_table'),
         custom_visual: uiText('workspace.history.block.custom_visual'),
       },
-      feedbackFields: {
-        title: uiText('feedbackEditor.field.title'), intro: uiText('feedbackEditor.field.intro'),
-        clarity: uiText('feedbackEditor.field.clarity'), engagement: uiText('feedbackEditor.field.engagement'),
-        comment: uiText('feedbackEditor.field.comment'), thanks: uiText('feedbackEditor.field.thanks'),
-      },
+      feedbackFields: window.XpedTranslation.feedbackLabels(),
       fields: {
         title: uiText('workspace.history.field.title'), heading: uiText('workspace.history.field.heading'),
         headline: uiText('workspace.history.field.heading'), body: uiText('workspace.history.field.body'),
