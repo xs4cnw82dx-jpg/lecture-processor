@@ -46,7 +46,8 @@ def test_a_translator_link_lists_a_language_that_is_not_switched_on_yet_with_the
     assert not any(key.endswith('.helperNote') for key in keys)
     done = sum(row['status'] == 'translated' for row in texts)
     assert workspace['coverage']['de'] == {'translated': done, 'needsReview': 0, 'total': len(keys)}
-    assert (done, len(keys)) == (3, 5)
+    assert sum(key.startswith('startPage.feedback.') for key in keys) == 6
+    assert (done, len(keys)) == (9, 11)
     # Without a translator link the course waits on the course page only.
     listed = _listed(client)[eid]
     assert 'pendingLanguages' not in listed and 'de' not in listed['languageCoverage']
@@ -66,7 +67,7 @@ def test_a_revoked_link_or_a_switched_on_language_is_not_marked_as_waiting(acade
                        json={'action': 'revoke_grant', 'grantId': grant}).status_code == 200
     listed = _listed(client)
     assert 'pendingLanguages' not in listed[waiting] and 'pendingLanguages' not in listed[live]
-    assert listed[live]['languageCoverage']['de']['total'] == 5
+    assert listed[live]['languageCoverage']['de']['total'] == 11
 
 
 def test_the_editor_and_the_server_leave_out_the_same_unshown_text():
@@ -89,12 +90,12 @@ def test_a_translator_added_by_email_sees_the_language_before_it_is_switched_on(
         'action': 'add_member', 'email': 'vertaler@example.test', 'role': 'translate'}).status_code == 200
     listed = {course['id']: course for course in client.get('/api/academy/translations', headers=who('vertaler')).json['courses']}
     assert listed[eid]['pendingLanguages'] == ['de']
-    assert listed[eid]['languageCoverage']['de'] == {'translated': 3, 'needsReview': 0, 'total': 5}
+    assert listed[eid]['languageCoverage']['de'] == {'translated': 9, 'needsReview': 0, 'total': 11}
 
 
 def test_lecture_processor_keeps_the_course_summaries_it_already_stored():
     stored = {'revision': 4, '_summary': {'v': 1, 'revision': 4, 'languageCoverage': {}, 'outline': [], 'coverMedia': {}}}
-    for academy, version in ((False, 1), (True, 3)):
+    for academy, version in ((False, 1), (True, 4)):
         app = Flask('summaries')
         app.config['XPED_ACADEMY'] = academy
         with app.app_context():
@@ -108,12 +109,13 @@ def test_academy_refreshes_existing_coverage_that_includes_hidden_stations(acade
     path = 'elearning_expeditions/' + eid
     exp = academy.store.get(path)
     stale = exp['_summary']
-    stale['v'] = 2
-    stale['languageCoverage']['de']['total'] += 1
+    del exp['startPage']['feedback']
+    stale['v'] = 3
+    stale['languageCoverage']['de']['total'] = 6
     exp['modules'].append({**exp['modules'][0], 'id': 'unpublished', 'title': {'nl': 'Concept'},
                            'visibleToLearners': False, 'steps': []})
     academy.store.put(path, exp)
-    assert _listed(academy.client)[eid]['languageCoverage']['de']['total'] == 5
+    assert _listed(academy.client)[eid]['languageCoverage']['de']['total'] == 11
 
 
 def test_owner_can_track_a_translation_before_its_language_is_enabled(academy):

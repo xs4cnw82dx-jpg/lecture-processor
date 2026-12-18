@@ -146,7 +146,7 @@ def test_editing_published_course_preserves_source_and_requires_review_of_stale_
     assert offered() == [source]
     card = client.get(api, headers=auth).json['expeditions'][0]['languageCoverage']
     assert card[source]['needsReview'] == 0 and card[source]['translated'] == card[source]['total']
-    assert card[target]['translated'] == 1 < card[target]['total']
+    assert card[target]['translated'] == 7 < card[target]['total']  # title plus six feedback defaults
 
     # A historical source flag must not hide the course while an author is still translating it.
     path = 'elearning_expeditions/' + course['id']

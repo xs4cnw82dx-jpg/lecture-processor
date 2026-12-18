@@ -14,7 +14,7 @@ import json
 import re
 import zlib
 
-from lecture_processor.domains.elearning.model import FEEDBACK_FIELDS
+from lecture_processor.domains.elearning.model import FEEDBACK_FIELDS, feedback_default
 from lecture_processor.domains.elearning.reporting import ZONE
 
 # An edit day runs from 02:00 to 02:00 Amsterdam time, so work late in the evening counts with its evening.
@@ -68,8 +68,8 @@ def content(course: dict) -> dict:
     return {key: course[key] for key in CONTENT_FIELDS if key in course}
 
 
-def _feedback_texts(feedback):
-    """Feedback is plain text. A blank entry in any language falls back to the form's defaults."""
+def _feedback_texts(feedback, source):
+    """Omit template wording. A custom original needs an explicit translation, even if it matches the preset."""
     written = {}
     if isinstance(feedback, dict):
         for field in FEEDBACK_FIELDS:
@@ -77,6 +77,8 @@ def _feedback_texts(feedback):
             if isinstance(value, dict):
                 texts = {lang: value[lang].strip() for lang in _ALL_LANGUAGES
                          if isinstance(value.get(lang), str) and value[lang].strip()}
+                if texts.get(source, '') in ('', feedback_default(field, source)):
+                    texts = {lang: text for lang, text in texts.items() if text != feedback_default(field, lang)}
                 if texts:
                     written[field] = texts
     return written
@@ -88,7 +90,7 @@ def _edited_content(course):
     start = data.get('startPage') or {}
     if isinstance(start.get('feedback'), dict):
         data['startPage'] = start.copy()
-        written = _feedback_texts(data['startPage'].pop('feedback'))
+        written = _feedback_texts(data['startPage'].pop('feedback'), course.get('defaultLanguage', 'nl'))
         if written:
             data['startPage']['feedback'] = written
     return data
@@ -381,12 +383,14 @@ class _Comparison:
         return rows + _translation_rows(counter)
 
     def feedback(self, before, after):
-        before, after = _feedback_texts(before), _feedback_texts(after)
+        before, after = _feedback_texts(before, self.source), _feedback_texts(after, self.source)
         counter, rows = Counter(), []
         for field in FEEDBACK_FIELDS:
             old, new = before.get(field, {}), after.get(field, {})
             for lang in self.others:
-                if old.get(lang) != new.get(lang):
+                # Changing just the original does not also count as editing its preset translation.
+                fallback = '' if old.get(self.source) and new.get(self.source) else feedback_default(field, lang)
+                if old.get(lang, fallback) != new.get(lang, fallback):
                     counter[lang] += 1
             left, right = old.get(self.source, ''), new.get(self.source, '')
             if left == right:

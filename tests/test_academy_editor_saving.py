@@ -217,7 +217,7 @@ def test_feedback_text_follows_the_course_and_its_translation_without_changing_c
     assert saved.status_code == 200
     stored = client.get(url, headers=auth_headers()).json['expedition']
     form = stored['startPage']['feedback']
-    assert set(form) == {'title'} and form['title']['de'] == 'Ihr Eindruck'
+    assert set(form) == set(model.FEEDBACK_FIELDS) and form['title']['de'] == 'Ihr Eindruck'
     assert stored['share']['collectPilotFeedback'] == exp['share']['collectPilotFeedback']
     csv = client.get(url + '/translations/export.csv?source=nl&target=de', headers=auth_headers())
     assert csv.status_code == 200 and 'startPage.feedback.title' in csv.text and 'Ihr Eindruck' in csv.text

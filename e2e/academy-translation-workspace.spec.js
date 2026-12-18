@@ -82,6 +82,8 @@ test('reversing keeps coverage about the translation and omits blank references 
 
 test('the first translation enables the reverse view without leaving the field', async ({ academyPage: page, academyOrigin, request }) => {
   const draft = Model.createExpeditionPreset('blank', 'Nieuw', 'nl', { academy: true });
+  draft.startPage.feedback = Object.fromEntries(['title', 'intro', 'clarity', 'engagement', 'comment', 'thanks']
+    .map(field => [field, { nl: 'Eigen tekst' }]));
   for (const row of Model.extractTranslationRows(draft, 'nl', 'de')) row.locObj.de = '';
   const made = await request.post(academyOrigin + '/api/elearning/expeditions', { headers, data: draft });
   const { id } = (await made.json()).expedition;
@@ -139,6 +141,10 @@ test('a translator can write over a previous suggestion only in the assigned lan
   await expect(row.locator('textarea')).toHaveValue('Hallo');
   await expect(page.getByRole('button', { name: 'Talen omwisselen' })).toHaveCount(0);
   await expect(page.locator('#el-tr-open-edit, .el-tr-status, .el-tr-review').filter({ visible: true })).toHaveCount(0);
+  const feedback = page.locator('.el-tr-row[data-field-key^="startPage.feedback."]');
+  await expect(feedback).toHaveCount(6);
+  await expect(feedback.first().getByRole('textbox', {name:'Titel (DE)'})).toHaveValue('Wie war diese Expedition für Sie?');
+  await expect(feedback.last().getByRole('textbox', {name:'Bedankje (DE)'})).toHaveValue('Vielen Dank für Ihre Rückmeldung!');
   const old = page.locator('.el-tr-row').filter({ hasText: 'Unterwegs' });
   await expect(old.locator('textarea')).toHaveValue('');
   await old.locator('textarea').fill('Auf dem Weg');
@@ -437,6 +443,24 @@ test('full and live previews use current text in both languages and keep the sel
   await expect(preview.locator('.xp-slide-counter')).toHaveText('2 / 2');
   await expect(preview).toContainText('Tweede stap');
   await expect(preview).not.toContainText('OLD');
+});
+
+test('resetting a feedback original in reverse restores its translated reference and copy action', async ({ academyPage: page, academyOrigin, request }) => {
+  const draft = Model.createExpeditionPreset('blank', 'Terugzetten', 'nl', { academy: true });
+  draft.startPage.feedback = {title: {nl: 'Eigen vraag?'}};
+  const made = await request.post(academyOrigin + '/api/elearning/expeditions', {headers, data: draft});
+  const {id} = (await made.json()).expedition;
+  await page.goto(academyOrigin + '/expedities/' + id + '/bewerken?modus=vertalen&filter=alle&taal=nl');
+  await page.getByRole('checkbox', {name:'Alle originelen tonen'}).check();
+  const row = page.locator('.el-tr-row[data-field-key="startPage.feedback.title"]');
+  const field = row.locator('textarea');
+  await expect(row.locator('.el-tr-source')).toContainText('Nog geen vertaling');
+  await field.clear();
+  await field.blur();
+  await expect(field).toHaveValue('Hoe was deze expeditie voor jou?');
+  await expect(row.locator('.el-tr-source')).toHaveText('Wie war diese Expedition für Sie?');
+  await row.locator('.el-tr-copy').click();
+  await expect(field).toHaveValue('Wie war diese Expedition für Sie?');
 });
 
 test('reverse editing retires an outdated reference and copy action on save without losing the text', async ({ academyPage: page, academyOrigin, request }) => {

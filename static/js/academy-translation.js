@@ -7,10 +7,20 @@
     return key.startsWith('startPage.takeaway.') || key.startsWith('startPage.summary');
   }
 
+  function feedbackLabels() {
+    const uiText = root.Xped.i18n.t;
+    return {
+      title: uiText('feedbackEditor.field.title'), intro: uiText('feedbackEditor.field.intro'),
+      clarity: uiText('feedbackEditor.field.clarity'), engagement: uiText('feedbackEditor.field.engagement'),
+      comment: uiText('feedbackEditor.field.comment'), thanks: uiText('feedbackEditor.field.thanks'),
+    };
+  }
+
   // Give shared questions and action-specific questions the same names in both translation views.
   function translationCaption(row, byKey) {
     const uiText = root.Xped.i18n.t;
     var key = row.key;
+    if (key.startsWith('startPage.feedback.')) return feedbackLabels()[key.split('.')[2]];
     if (key.includes('.followUps.')) {
       if (!row.actionId) return uiText('endCards.sharedQuestion');
       var action = byKey.get(key.split('.followUps.')[0] + '.suggestions.' + row.actionId + '.label');
@@ -222,5 +232,5 @@
     return { edit, move, syncButtons, hasHistory, clear: () => history.clear() };
   }
 
-  root.XpedTranslation = { isCardField, translationCaption, create, original, apply, fields, previousText, preview };
+  root.XpedTranslation = { isCardField, feedbackLabels, translationCaption, create, original, apply, fields, previousText, preview };
 })(window);

@@ -69,14 +69,64 @@
       if (line) lines.push(line);
       line = word;
       while (ctx.measureText(line).width > width) {
-        var fits = line.length - 1;
-        while (fits > 1 && ctx.measureText(line.slice(0, fits) + '-').width > width) fits -= 1;
-        lines.push(line.slice(0, fits) + '-');
-        line = line.slice(fits);
+        // A pasted string may fill many lines. Find each break without measuring
+        // every possible prefix or splitting a character in half.
+        var chars = Array.from(line);
+        if (chars.length === 1) break;
+        var fits = 1, high = chars.length - 1;
+        while (fits < high) {
+          var mid = Math.ceil((fits + high) / 2);
+          if (ctx.measureText(chars.slice(0, mid).join('') + '-').width <= width) fits = mid;
+          else high = mid - 1;
+        }
+        lines.push(chars.slice(0, fits).join('') + '-');
+        line = chars.slice(fits).join('');
       }
     });
     if (line) lines.push(line);
     return lines;
+  }
+
+  // Fit the names to the space beneath the scale, allowing a little extra air between
+  // items on the shorter side without spreading a short list across the whole card.
+  function balanceLayout(ctx, columns, titles, width, available) {
+    for (var size = 38; size >= 30; size -= 2) {
+      var space = 42 - (38 - size) * 3;
+      var heading = size + 10;
+      var height;
+      do {
+        ctx.font = sideHeading(heading);
+        columns.forEach(function (col) { col.title = wrap(ctx, titles[col.side], width); });
+        height = Math.max(columns[0].title.length, columns[1].title.length);
+        if (height <= 2 || heading <= 26) break;
+        heading -= 2;
+      } while (true);
+      var header = space + height * (heading + 6) + Math.round(size * 1.4);
+      var leading = size + 6, indent = Math.round(size * 1.4);
+      var minGap = size - 24;
+      ctx.font = plain(size);
+      columns.forEach(function (col) {
+        col.lines = 0;
+        col.rows = col.items.map(function (item) {
+          var lines = wrap(ctx, item.label, width - indent);
+          col.lines += lines.length;
+          return { item: item, lines: lines };
+        });
+      });
+      var room = available - header;
+      function longest(gap) {
+        return Math.max.apply(null, columns.map(function (col) {
+          return col.lines * leading + Math.max(0, col.rows.length - 1) * gap;
+        }));
+      }
+      if (longest(minGap) > room && size > 30) continue;
+      var target = Math.min(room, longest(24));
+      columns.forEach(function (col) {
+        var gap = Math.floor((target - col.lines * leading) / Math.max(1, col.rows.length - 1));
+        col.gap = Math.max(minGap, Math.min(44, gap));
+      });
+      return { size: size, heading: heading, leading: leading, indent: indent, space: space, header: header };
+    }
   }
 
   function panel(ctx, x, y, w, h, color) {
@@ -337,82 +387,83 @@
       var figure = Balance.figure(sides, { variant: 'scale', lang: content.lang, colors: balance.colors, otherColor: balance.otherColor });
       var drawing = await image('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(figure)));
       if (!drawing) reusable = false;
-      var rest = { load: Balance.byColour(sides.load), resource: Balance.byColour(sides.resource) };
-      var column = (ROOM - 40) / 2;
-      var continued = {};
-      // Centre the labels above their lists. Wrap longer titles within their own column on every card.
-      var lineHeight = 42, lastBaseline = BOTTOM + 8;
+      var column = ROOM / 2 - 28;
       var tint = Balance.sideColours(balance.colors);
-      var firstCard = page(title('balance'), 'balance');
-      var heads = ['load', 'resource'].map(function (side) {
-        var size = 36, lines;
-        do {
-          ctx.font = sideHeading(size);
-          lines = wrap(ctx, titles[side], column - 40);
-          if (lines.length <= 2 || size <= 24) break;
-          size -= 2;
-        } while (size > 0);
-        var width = Math.max.apply(null, lines.map(function (line) { return ctx.measureText(line).width; }));
-        return { side: side, lines: lines, size: size, width: width + 40, height: lines.length * (size + 6) + 10 };
+      var current = page(title('balance'), 'balance');
+      var top = TOP;
+      if (drawing) {
+        var high = 326;
+        var across = high * drawing.naturalWidth / drawing.naturalHeight;
+        panel(ctx, LEFT, top, ROOM, high, '#082f4a');
+        ctx.drawImage(drawing, (WIDTH - across) / 2, top, across, high);
+        top += high;
+      }
+
+      // Choose one type size for both columns. At the smallest readable size, continue on
+      // another card. The same headings and line breaks carry over to the next picture.
+      var columns = ['load', 'resource'].map(function (side, index) {
+        return { side: side, x: LEFT + index * (ROOM - column), items: Balance.byColour(sides[side]) };
       });
-      var header = Math.max(heads[0].height, heads[1].height) + 4;
-      var capacity = Math.floor((lastBaseline - TOP - header) / lineHeight);
-      var start = true;
-      while (start || rest.load.length || rest.resource.length) {
-        var current = start ? firstCard : page(title('balance'), 'balance');
-        var y = TOP;
-        if (start && drawing) {
-          var high = 326;
-          var across = high * drawing.naturalWidth / drawing.naturalHeight;
-          panel(ctx, LEFT, y, ROOM, high, '#082f4a');
-          ctx.drawImage(drawing, (WIDTH - across) / 2, y, across, high);
-          y += high + 12;
-        }
-        start = false;
-        heads.forEach(function (head, index) {
-          var side = head.side;
-          var x = LEFT + index * (column + 40);
-          var at = y + header;
-          var labels = [];
-          panel(ctx, x + (column - head.width) / 2, y, head.width, head.height, readable(tint[side + 'Text']));
-          ctx.font = sideHeading(head.size);
-          ctx.fillStyle = '#ffffff';
-          ctx.textAlign = 'center';
-          head.lines.forEach(function (line, row) { ctx.fillText(line, x + column / 2, y + 5 + (row + .78) * (head.size + 6)); });
-          ctx.textAlign = 'left';
-          ctx.font = plain(34);
-          while (rest[side].length) {
-            var item = rest[side][0];
-            var lines = continued[side] || wrap(ctx, item.label, column - 44);
-            var room = Math.floor((lastBaseline - at) / lineHeight);
-            // Move a whole label to the next card if it will fit there. Larger labels must make progress here.
-            if (room <= 0 || (lines.length > room && lines.length <= capacity)) break;
-            if (!continued[side]) {
-              var radius = 5 + Balance.scoreFor(item) * 2;
-              var group = Balance.groupFor(item);
+      var layout = balanceLayout(ctx, columns, titles, column, BOTTOM - top);
+      var capacity = Math.floor((BOTTOM - TOP - layout.header) / layout.leading);
+      do {
+        var firstLine = top + layout.header;
+        var rule = firstLine - layout.size;
+        var end = rule;
+        columns.forEach(function (col) {
+          ctx.font = sideHeading(layout.heading);
+          ctx.fillStyle = NAVY;
+          col.title.forEach(function (line, i) {
+            ctx.fillText(line, col.x, rule - layout.size * 0.72 - (col.title.length - 1 - i) * (layout.heading + 6));
+          });
+          ctx.fillStyle = tint[col.side + 'Text'];
+          ctx.fillRect(col.x, rule, 120, 4);
+
+          var labels = [], at = firstLine;
+          ctx.font = plain(layout.size);
+          while (col.rows.length) {
+            var row = col.rows[0];
+            var room = Math.floor((BOTTOM - at) / layout.leading);
+            // Start the first item under the scale even when it needs another page.
+            // Keep later items together if they fit in a fresh column.
+            if (room <= 0 || (labels.length && row.lines.length > room && row.lines.length <= capacity)) break;
+            var baseline = at + layout.size * 0.88;
+            if (!row.continued) {
+              var radius = layout.size * 0.42 * figure.ballSize(col.side, row.item);
+              var group = Balance.groupFor(row.item);
+              var cx = col.x + layout.size * 0.44, cy = baseline - layout.size * 0.33;
               ctx.beginPath();
-              ctx.arc(x + 16, at + 30, radius, 0, Math.PI * 2);
+              ctx.arc(cx, cy, radius, 0, Math.PI * 2);
               ctx.fillStyle = Balance.colour(group, balance.otherColor);
               ctx.fill();
               if (Balance.ringed(group, balance.otherColor)) {
                 ctx.beginPath();
-                ctx.arc(x + 16, at + 30, radius * 0.55, 0, Math.PI * 2);
-                ctx.lineWidth = 3;
+                ctx.arc(cx, cy, radius * 0.55, 0, Math.PI * 2);
+                ctx.lineWidth = Math.min(3, radius * 0.3);
                 ctx.strokeStyle = '#ffffff';
                 ctx.stroke();
               }
             }
-            var piece = lines.slice(0, room);
-            ctx.fillStyle = INK;
-            piece.forEach(function (line) { at += lineHeight; ctx.fillText(line, x + 44, at); });
-            labels.push(!continued[side] && lines.length <= room ? item.label : piece.join(' '));
-            continued[side] = lines.length > room ? lines.slice(room) : null;
-            if (continued[side]) break;
-            rest[side].shift();
+            var piece = row.lines.splice(0, room);
+            ctx.fillStyle = NAVY;
+            piece.forEach(function (line, i) {
+              ctx.fillText(line, col.x + layout.indent, baseline + i * layout.leading);
+            });
+            labels.push(!row.continued && !row.lines.length ? row.item.label : piece.join(' '));
+            at += piece.length * layout.leading;
+            end = Math.max(end, at);
+            if (row.lines.length) { row.continued = true; break; }
+            col.rows.shift();
+            at += col.gap;
           }
-          if (labels.length) current.text.push(titles[side] + ': ' + labels.join(', '));
+          if (labels.length) current.text.push(titles[col.side] + ': ' + labels.join(', '));
         });
-      }
+        ctx.fillStyle = LINE;
+        ctx.fillRect(WIDTH / 2 - 1, top + layout.space + 8, 2, end - top - layout.space);
+        if (!columns.some(function (col) { return col.rows.length; })) break;
+        current = page(title('balance'), 'balance');
+        top = TOP;
+      } while (true);
       await tipPage(postsOf(balance));
     }
 
@@ -547,7 +598,7 @@
   };
   var SVG = 'http://www.w3.org/2000/svg';
 
-  /* The white labels on a card or paper need a contrast of 4.5 to 1. Keep the hue of a light tag. */
+  /* The white labels on paper need a contrast of 4.5 to 1. Keep the hue of a light tag. */
   function luminance(rgb) {
     return rgb.map(function (c) { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); })
       .reduce(function (sum, c, index) { return sum + c * [0.2126, 0.7152, 0.0722][index]; }, 0);

@@ -285,15 +285,21 @@
     if (this.closest('[data-pane="outline"]')) root.scrollTo({ top: 0, behavior: 'instant' });
   });
 
+  // A blank original restores the template. A custom original still needs its own translation.
+  function feedbackValue(exp, key, lang, text) {
+    if (text?.trim()) return text;
+    const word = 'takeHome.feedback' + key[0].toUpperCase() + key.slice(1);
+    const source = exp.defaultLanguage;
+    const original = exp.startPage.feedback?.[key]?.[source];
+    if (lang !== source && original?.trim() && original !== root.Xped.i18n.tIn(source, word)) return '';
+    return root.Xped.i18n.tIn(lang, word);
+  }
+
   // The participant form is a sandbox here. Opening it never opts a course into data collection.
   function renderFeedback(host, { exp, lang, uiText, textField, editable, change }) {
     const Model = root.XpedElearningModel;
     const start = exp.startPage;
-    const labels = {
-      title: uiText('feedbackEditor.field.title'), intro: uiText('feedbackEditor.field.intro'),
-      clarity: uiText('feedbackEditor.field.clarity'), engagement: uiText('feedbackEditor.field.engagement'),
-      comment: uiText('feedbackEditor.field.comment'), thanks: uiText('feedbackEditor.field.thanks'),
-    };
+    const labels = root.XpedTranslation.feedbackLabels();
     const page = el('div', 'ec-page ec-feedback');
     const header = el('div', 'ec-feedback-heading');
     const intro = el('div', 'ec-intro');
@@ -306,25 +312,27 @@
     const preview = el('div', 'ec-feedback-preview');
     preview.hidden = true;
 
-    function group(title, keys) {
+    function group(title, keys, wrapQuestions = false) {
       const area = el('section', 'ec-course');
       area.append(el('h3', '', title));
       keys.forEach(key => {
-        const value = start.feedback?.[key]?.[lang] || '';
-        const field = textField(labels[key], value, next => change(() => {
+        const value = () => feedbackValue(exp, key, lang, start.feedback?.[key]?.[lang]);
+        const field = textField(labels[key], value(), next => change(() => {
           if (!start.feedback) start.feedback = {};
-          start.feedback[key] = Model.setLocalized(start.feedback[key], lang, next);
-        }), key === 'intro', 'startPage.feedback.' + key, 300);
+          start.feedback[key] = Model.setLocalized(start.feedback[key], lang, feedbackValue(exp, key, lang, next));
+        }), key === 'intro' || wrapQuestions, 'startPage.feedback.' + key, 300);
         const input = field.querySelector('input, textarea');
+        if (wrapQuestions) input.rows = 2;
         input.readOnly = !editable;
-        const word = 'takeHome.feedback' + key[0].toUpperCase() + key.slice(1);
-        input.placeholder = root.Xped.i18n.tIn(lang, word);
+        input.addEventListener('blur', () => {
+          if (!input.value.trim()) input.value = value();
+        });
         area.append(field);
       });
       fields.append(area);
     }
     group(uiText('feedbackEditor.opening'), ['title', 'intro']);
-    group(uiText('feedbackEditor.questions'), ['clarity', 'engagement', 'comment']);
+    group(uiText('feedbackEditor.questions'), ['clarity', 'engagement', 'comment'], root.matchMedia('(max-width: 600px)').matches);
     group(uiText('feedbackEditor.after'), ['thanks']);
     fields.prepend(el('p', 'xped-caption', uiText('feedbackEditor.default')));
     toggle.addEventListener('click', () => {
@@ -343,5 +351,5 @@
     host.replaceChildren(page);
   }
 
-  root.XpedEndCards = { render, renderFeedback, translate, TITLES };
+  root.XpedEndCards = { render, renderFeedback, feedbackValue, translate, TITLES };
 })(window);

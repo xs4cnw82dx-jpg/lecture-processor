@@ -1114,7 +1114,7 @@
     "feedbackEditor.title": "Feedback",
     "feedbackEditor.enabled": "Na de eindkaarten kunnen deelnemers feedback geven.",
     "feedbackEditor.disabled": "Feedback staat uit. Je kunt de vragen alvast voorbereiden.",
-    "feedbackEditor.default": "Laat een veld leeg om de voorbeeldtekst te gebruiken.",
+    "feedbackEditor.default": "Pas de teksten aan of wis een tekst om de standaardtekst terug te zetten.",
     "feedbackEditor.collection": "Zet eerst antwoorden verzamelen aan bij Delen en toegang.",
     "feedbackEditor.privacy": "Alleen deelnemers die hun antwoorden delen, zien de vragen.",
     "feedbackEditor.preview": "Formulier bekijken",

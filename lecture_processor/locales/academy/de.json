@@ -1114,7 +1114,7 @@
     "feedbackEditor.title": "Feedback",
     "feedbackEditor.enabled": "Nach den Abschlusskarten können Teilnehmende Feedback geben.",
     "feedbackEditor.disabled": "Feedback ist ausgeschaltet. Sie können die Fragen schon vorbereiten.",
-    "feedbackEditor.default": "Lassen Sie ein Feld leer, um den Beispieltext zu verwenden.",
+    "feedbackEditor.default": "Passen Sie die Texte an oder löschen Sie den Inhalt eines Feldes, um den Standardtext wiederherzustellen.",
     "feedbackEditor.collection": "Aktivieren Sie zuerst die Antworterfassung unter Teilen und Zugriff.",
     "feedbackEditor.privacy": "Nur wer Antworten teilt, sieht die Fragen.",
     "feedbackEditor.preview": "Formular ansehen",
