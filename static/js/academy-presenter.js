@@ -69,6 +69,8 @@
     polling: false,
     pollInFlight: false,
     pollFailures: 0,
+    pollAfter: 1500,
+    retryAt: 0,
     // Questions to the server in a row that got no answer, and whether a click failed for want of a connection.
     misses: 0,
     offlineFeedback: false,
@@ -212,11 +214,11 @@
       if (msg.type === 'hello') broadcastNotes();
       if (msg.type !== 'change' || msg.code !== state.session.code) return;
       // The projector knows its page boundaries. Ask for confirmation on the screen that sent Next.
-      var stale = msg.position && msg.position !== View.stepPosition(state.session, currentSlide(), state.slideNode?.motionAction());
-      var finish = msg.step && !stale && navigateSlide(msg.step, true);
-      channel.postMessage({ type: 'ack', id: msg.id, code: state.session.code, confirmEnd: finish });
+      var stale = msg.position && msg.position !== position();
+      // Take responsibility immediately, even when checking for votes takes longer than the fallback timer.
+      channel.postMessage({ type: 'ack', id: msg.id, code: state.session.code });
       if (stale) return broadcastNotes();
-      if (msg.step) return;
+      if (msg.step) return navigateSlide(msg.step, msg);
       if (msg.showQR) {
         if (qrDialog.open) clearQrModal();
         else openQrModal();
@@ -321,6 +323,7 @@
 
   function resetSessionWork() {
     state.generation++;
+    pendingNext = null;
     leader = false;
     if (releaseLead) releaseLead();
     releaseLead = null;
@@ -402,6 +405,8 @@
     }
     state.sending = null;
     state.busy = false;
+    if (saved) resumeNext();
+    else pendingNext = null;
     if (state.restartAfterSave) {
       state.restartAfterSave = false;
       if (state.session && state.session.status === 'ended') startAgain();
@@ -585,19 +590,27 @@
     }
   }
 
+  function respectPause(resp) {
+    if (resp.status === 429) state.retryAt = Date.now() + (Number(resp.headers.get('Retry-After')) || 3) * 1000;
+  }
+
   async function pollState() {
     if (!state.session || state.busy || state.pollInFlight) return true;
+    if (Date.now() < state.retryAt) return false;
     var generation = state.generation;
     var seq = ++state.requestSeq;
     state.pollInFlight = true;
     try {
       var headers = {};
       if (state.etag) headers['If-None-Match'] = state.etag;
+      if (!doc.hidden) headers.Prefer = 'wait=2';
       var resp = await state.client.authFetch(
         '/api/elearning/live-sessions/' + encodeURIComponent(state.session.code) + '/presenter-state',
         { headers: headers, cache: 'no-store' },
       );
       if (generation !== state.generation) return true;
+      respectPause(resp);
+      state.pollAfter = Math.max(100, Number(resp.headers.get('X-Poll-After')) * 1000 || 1500);
       if (resp.status === 304) {
         noteConnection(true);
         heartbeat();
@@ -650,7 +663,8 @@
       return;
     }
     // Background tabs and failing networks poll less often.
-    var delay = doc.hidden ? 10000 : Math.min(15000, 1500 * Math.pow(2, state.pollFailures));
+    var delay = doc.hidden ? 10000 : state.pollFailures ? Math.min(15000, 1500 * Math.pow(2, state.pollFailures)) : state.pollAfter;
+    delay = Math.max(delay, state.retryAt - Date.now());
     var generation = state.generation;
     state.pollTimer = setTimeout(async function () {
       var ok = await pollState();
@@ -664,6 +678,7 @@
     stopPolling();
     state.polling = true;
     state.pollFailures = 0;
+    state.pollAfter = 100;
     scheduleNextPoll();
   }
 
@@ -681,13 +696,75 @@
   doc.addEventListener('visibilitychange', function () { if (!doc.hidden) pollNow(); });
   window.addEventListener('online', pollNow);
 
+  function position() {
+    return View.stepPosition(state.session, currentSlide(), state.slideNode?.motionAction());
+  }
+
+  // A poll or a slide change started before this press can miss a phone's first vote.
+  // Check again after queued changes settle, without waiting for that earlier poll.
+  var pendingNext = null;
+  function stillHere(press) {
+    return press === pendingNext && press.intent === state.intent && state.session?.status === 'active'
+      && press.position === position() && !state.waiting && !endDialog.open;
+  }
+  async function refreshForNext(press) {
+    if (Date.now() < state.retryAt) throw said(uiText('presenter.updateFailed'));
+    var seq = ++state.requestSeq;
+    var tag = Object.keys(state.aggregates).length && state.etag;
+    var resp = await offlineSaid(state.client.authFetch(
+      '/api/elearning/live-sessions/' + encodeURIComponent(state.session.code) + '/presenter-state',
+      { cache: 'no-store', headers: tag ? { 'If-None-Match': tag } : {} },
+    ));
+    if (!stillHere(press)) return;
+    respectPause(resp);
+    if (resp.status === 401 || resp.status === 403) return signInAgain();
+    if (!resp.ok && !(tag && resp.status === 304)) throw said(uiText('presenter.updateFailed'));
+    var data = resp.status === 304 ? null : await resp.json();
+    if (!stillHere(press) || seq < state.appliedSeq) return;
+    if (resp.status !== 304 && (data?.session?.code !== state.session.code || !data.aggregates)) throw said(uiText('presenter.updateFailed'));
+    noteConnection(true);
+    if (!data) state.appliedSeq = seq;
+    else {
+      state.etag = resp.headers.get('ETag') || '';
+      applyPresenterState(data, seq);
+    }
+  }
+  async function resumeNext() {
+    var press = pendingNext;
+    if (!press || press.checking || state.busy) return;
+    press.checking = true;
+    try {
+      if (!stillHere(press)) return;
+      if (state.slideNode?.needsVoteCheck()) await refreshForNext(press);
+      if (stillHere(press)) takeStep(1, press.fromNotes);
+    } catch (error) {
+      if (!stillHere(press)) return;
+      noteConnection(false);
+      window.Xped.ux.toast(error.said ? error.message : uiText('presenter.updateFailed'), { type: 'error', scope: 'presenter-save' });
+      if (error.offline) state.offlineFeedback = true;
+    } finally {
+      if (pendingNext === press) pendingNext = null;
+    }
+  }
   function navigateSlide(delta, fromNotes) {
     if (!state.session || state.session.status === 'ended' || endDialog.open) return;
+    if (delta > 0 && pendingNext && stillHere(pendingNext)) {
+      if (fromNotes && pendingNext.fromNotes) pendingNext.fromNotes = fromNotes;
+      return;
+    }
+    pendingNext = null;
     if (delta > 0 && state.slideNode?.motionAction() === 'play') return playMotion();
+    if (delta > 0 && state.slideNode?.needsVoteCheck()) {
+      pendingNext = { position: position(), intent: state.intent, fromNotes: fromNotes };
+      return resumeNext();
+    }
+    takeStep(delta, fromNotes);
+  }
+  function takeStep(delta, fromNotes) {
     var patch = View.step(state.session, state.slides.length, state.slideNode, delta, !leader);
     if (!patch) {
       if (delta < 0 || !currentSlide()) return;
-      if (fromNotes) return true;
+      if (fromNotes) return channel.postMessage({ type: 'confirmEnd', id: fromNotes.id, code: fromNotes.code, position: fromNotes.position });
       return askEnd(true);
     }
     if ('currentSlideIndex' in patch) state.slideDir = delta < 0 ? 'prev' : 'next';

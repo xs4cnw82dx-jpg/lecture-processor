@@ -94,9 +94,9 @@ test('unticking every choice on a phone takes its answer back, on the phone and 
     let full = 0;
     await phone.route(pollUrl, async route => {
       const response = await route.fetch({ headers: { ...route.request().headers(), 'if-none-match': '' } });
+      await route.fulfill({ response, headers: { ...response.headers(), etag: '"volledig-' + (full + 1) + '"' } });
       full++;
-      await route.fulfill({ response, headers: { ...response.headers(), etag: '"volledig-' + full + '"' } });
-    });
+    }, { times: 2 });
     let sent = 0;
     phone.on('request', req => { if (req.method() === 'POST' && req.url().endsWith('/answer')) sent++; });
     await expect.poll(() => full, { timeout: 20_000 }).toBeGreaterThanOrEqual(2);

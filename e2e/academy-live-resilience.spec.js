@@ -322,6 +322,9 @@ for (const outcome of ['arrives', 'fails']) {
     const chosen = (slide + 2) + ' / ' + total;
     await expect(counter).toHaveText(chosen);
     const navigationReply = page.waitForResponse(res => res.url() === roomUrl && navigation(res.request()));
+    // Observe the first fresh read from the instant of the refusal. Waiting
+    // until the counter has settled can miss that response on a fast network.
+    const nextRead = outcome === 'fails' && page.waitForResponse(response => response.url() === roomUrl + '/presenter-state');
     answer();
     expect((await navigationReply).status()).toBe(outcome === 'arrives' ? 200 : 500);
     const server = async () => (await (await request.get(roomUrl + '/presenter-state', { headers: AUTH })).json()).session;
@@ -336,8 +339,7 @@ for (const outcome of ['arrives', 'fails']) {
     expect(await server()).toMatchObject({ currentSlideIndex: slide + 1, currentStepId: live.slides[slide - 1].stepId });
     const room = (slide + 1) + ' / ' + total;
     await expect(counter).toHaveText(room);
-    const poll = await page.waitForResponse(response => /\/presenter-state$/.test(new URL(response.url()).pathname) && !response.url().includes('slides=1'));
-    expect(poll.status()).toBe(200);
+    expect((await nextRead).status()).toBe(200);
     await expect(counter).toHaveText(room);
     const lines = await page.evaluate(() => window.counterLines);
     expect(lines.filter((line, index) => line !== lines[index - 1])).toEqual([chosen, room]);

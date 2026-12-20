@@ -392,7 +392,7 @@
 }
 .xl-viewer-body[data-more~="start"] { --xl-fade-start: rgb(0 0 0 / .2); }
 .xl-viewer-body[data-more~="end"] { --xl-fade-end: rgb(0 0 0 / .2); }
-@media (orientation: landscape) { .xl-viewer-image { width: 100%; } }
+.xl-viewer.is-landscape .xl-viewer-image { width: 100%; }
 
 /* Equal-weight 2-option Ended Screen */
 .xl-ended-actions { display: grid; gap: 12px; width: 100%; }

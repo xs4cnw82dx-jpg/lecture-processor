@@ -79,12 +79,13 @@
       // The encrypted save request is ASCII. Larger copies exceed the browser's
       // keepalive quota and must still save while the editor is open.
       keepalive: action === 'save' && data.length <= 65536,
-      signal: action === 'save' || action === 'delete' ? root.AbortSignal?.timeout?.(20000) : undefined,
+      signal: ['save', 'delete', 'read'].includes(action) ? root.AbortSignal?.timeout?.(20000) : undefined,
       headers: { 'Content-Type': 'application/json' }, body: data,
     });
     const result = await response.json();
     if (!response.ok) {
       const error = new Error(response.status === 429 ? 'wait' : result.error);
+      error.status = response.status;
       error.retryAfter = result.retryAfter || Number(response.headers.get('Retry-After')) || 60;
       throw error;
     }
@@ -181,9 +182,20 @@
       input.setSelectionRange(position, position);
     });
     input.oncopy = input.oncut = event => { if (!visible) event.preventDefault(); };
+    // A tap on Show can arrive before Safari finishes delivering the last
+    // hardware keystroke. Leave the active field and its keyboard in place,
+    // including when the participant checks the other code. Tab still moves
+    // focus to the button, whose keyboard activation remains native.
+    toggle.onmousedown = event => {
+      if (event.button === 0 && form.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') {
+        event.preventDefault();
+      }
+    };
     toggle.onclick = () => {
+      const { selectionStart, selectionEnd, selectionDirection } = input;
       visible = !visible;
       render();
+      if (document.activeElement === input) input.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
       toggle.textContent = visible ? uiText('privateScale.hide') : uiText('privateScale.show');
     };
     row.append(input, toggle);
@@ -336,20 +348,35 @@
     };
   }
 
-  // Seal each change while the page is active. Only the newest encrypted copy
-  // waits for the debounce. Each write must use its predecessor's revision.
+  // The picker commits scores and complete personal items, never keystrokes.
+  // Send as soon as encryption finishes. While a write is in flight, keep
+  // only the newest change to send with its predecessor's confirmed revision.
   function saveQueue(auth, revision, report) {
-    let timer, pending, failure;
+    let pending, failure, unconfirmed;
     let busy = false;
     let disconnected = false;
 
+    // A connection can break after the server commits the change. On retry
+    // only accept our exact ciphertext at the next revision. Reading does
+    // not renew the link or replace newer edits still waiting on this device.
+    async function checkReceipt() {
+      const stored = await request('read', auth);
+      if (stored.revision !== revision) {
+        if (stored.revision !== revision + 1 || stored.envelope !== unconfirmed.value) throw new Error('conflict');
+        revision = stored.revision;
+        if (pending === unconfirmed) pending = null;
+      }
+      unconfirmed = null;
+    }
+
     async function write(remove = false) {
-      clearTimeout(timer);
       if (busy || (!remove && (!pending || failure))) return;
       busy = true;
       disconnected = false;
       report?.(remove ? 'removing' : 'saving');
+      let sending;
       try {
+        if (unconfirmed) await checkReceipt();
         if (remove) {
           const result = await request('delete', { ...auth, revision });
           if (!result.deleted) throw new Error('failed');
@@ -358,14 +385,18 @@
         while (pending) {
           const current = pending;
           const envelope = current.value || await current.ready;
+          if (current !== pending) continue;
           if (!envelope) throw new Error('failed');
+          sending = current;
           const saved = await request('save', { ...auth, revision, envelope });
           if (saved.revision !== revision + 1) throw new Error('failed');
+          sending = null;
           revision = saved.revision;
           if (pending === current) pending = null;
         }
         failure = null;
       } catch (reason) {
+        if (sending && (!reason.status || reason.status >= 500)) unconfirmed = sending;
         failure = reason;
         disconnected = !remove && reason instanceof TypeError;
       }
@@ -376,16 +407,19 @@
     return {
       get dirty() { return !!pending; },
       get failure() { return failure; },
-      queue(encryption, retry = false) {
+      queue(seal, retry = false) {
+        if (retry && failure?.message === 'conflict') return;
         if (retry || (!pending && failure?.message !== 'conflict')) failure = null;
-        const next = {};
-        next.ready = encryption.then(value => (next.value = value), () => null);
-        pending = next;
+        if (!retry || !pending?.value) {
+          const next = {};
+          next.ready = seal().then(value => (next.value = value), () => null);
+          pending = next;
+        }
         if (busy || failure) return;
         if (retry) { write(); return; }
         report('pending');
-        clearTimeout(timer);
-        timer = setTimeout(write, 650);
+        const current = pending;
+        current.ready.then(() => { if (pending === current) write(); });
       },
       flush: () => write(),
       reconnect() {
@@ -456,8 +490,13 @@
     // state on lock, on a change of link and before the browser caches a page.
     let editor;
     root.addEventListener('beforeunload', event => {
-      if (editor?.dirty) { event.preventDefault(); event.returnValue = true; }
+      if (!editor?.dirty) return;
+      // Start before the browser suspends JS, even if the participant stays.
+      editor.flush();
+      event.preventDefault();
+      event.returnValue = true;
     });
+    document.addEventListener('freeze', () => editor?.flush());
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) editor?.flush();
     });
@@ -522,6 +561,7 @@
       root.scrollTo(0, 0);
       let closing = false;
       const queue = saveQueue(auth, revision, report);
+      const seal = () => encrypt(key, copy);
       const progress = { automatic: uiText('privateScale.automatic'), pending: uiText('privateScale.pending'),
         saving: uiText('privateScale.saving'), saved: uiText('privateScale.saved'), removing: uiText('privateScale.busy') };
       editor = queue;
@@ -537,7 +577,7 @@
           own: data.allowLearnerPersonalize,
           onChange(value) {
             item.value = value;
-            queue.queue(encrypt(key, copy));
+            queue.queue(seal);
             prepareImage(item);
           },
         }));
@@ -566,7 +606,7 @@
         closing = close.disabled = true;
         queue.flush();
       };
-      retry.onclick = () => queue.queue(encrypt(key, copy), true);
+      retry.onclick = () => queue.queue(seal, true);
       remove.onclick = () => { if (root.confirm(uiText('privateScale.confirm'))) queue.remove(); };
 
       function report(state, reason) {

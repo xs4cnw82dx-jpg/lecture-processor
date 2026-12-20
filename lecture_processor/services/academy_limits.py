@@ -21,6 +21,8 @@ from lecture_processor.domains.rate_limit import limiter
 from lecture_processor.runtime.container import get_runtime
 
 WINDOW_SECONDS = 60
+# Leave room for reconnects, old clients and jitter below the venue limit.
+PHONE_READS_PER_SECOND = 120
 # Requests per address per minute, in separate buckets so phones never use up the presenter's share.
 GET_LIMITS = {
     # 150 phones that each load 60 pictures in the same minute.
@@ -181,6 +183,8 @@ class AcademyLimits:
         self.share_links = LookupGuard()
         self.live_codes = LookupGuard()
         self.requests = WindowCounter(WINDOW_SECONDS)
+        self.poll_lock = threading.Lock()
+        self.next_poll = 0.0
         self.private_creations = WindowCounter(24 * 3600)
         self.private_network_key = secrets.token_bytes(32)
 
@@ -252,6 +256,23 @@ def limit_private_creation():
 def _live_code():
     raw = (request.view_args or {}).get('code', '')
     return re.sub(r'[^A-Za-z0-9]', '', str(raw)).upper()
+
+
+def phone_poll_delay(fast, regular):
+    """Space the next reads across all classrooms, without queuing a server thread.
+
+    Each reply reserves one slot in a shared schedule. A burst smoothly
+    lengthens the suggested interval, up to the original classroom pace.
+    Keep the venue's last third of reads for normal polling and reconnects.
+    """
+    limits = _limits()
+    if limits.requests.wait('live:' + address(), GET_LIMITS['live'] * 2 // 3):
+        return regular
+    with limits.poll_lock:
+        now = _clock()
+        limits.next_poll = min(now + regular, max(now, limits.next_poll) + 1 / PHONE_READS_PER_SECOND)
+        pressure = limits.next_poll - now
+    return min(regular, max(fast, round(pressure, 1)))
 
 
 def _limit_reads():

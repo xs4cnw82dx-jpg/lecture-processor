@@ -242,6 +242,17 @@ test('a wide drawing on an upright phone says that it slides sideways, and turne
     await expect(hint).toBeHidden();
     await expect(body).toHaveAttribute('data-more', '');
     await expect(viewer).not.toHaveAttribute('aria-describedby');
+    const overflow = () => body.evaluate(node => node.scrollWidth - node.clientWidth);
+    await expect.poll(overflow).toBeLessThanOrEqual(1);
+    // Turning back must restore the readable width. Turn again while scrolled to the right.
+    await page.setViewportSize({ width: 390, height: 664 });
+    await expect(hint).toBeVisible();
+    await expect.poll(overflow).toBeGreaterThan(1);
+    await body.evaluate(node => { node.scrollLeft = node.scrollWidth; });
+    await expect(body).toHaveAttribute('data-more', 'start');
+    await page.setViewportSize({ width: 664, height: 390 });
+    await expect.poll(overflow).toBeLessThanOrEqual(1);
+    await expect(hint).toBeHidden();
     await page.getByRole('button', { name: 'Sluiten' }).tap();
     await expect(viewer).toBeHidden();
   } finally { await context.close(); }
