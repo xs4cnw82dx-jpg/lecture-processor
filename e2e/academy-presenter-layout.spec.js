@@ -6,7 +6,8 @@ const text = nl => ({ nl, de: nl, en: '' });
 async function present(page, origin, request, select, starter = 'wij-teams-live') {
   const { expedition: course } = await (await request.get(origin + '/api/academy/starters/' + starter, { headers: AUTH })).json();
   const all = course.modules.flatMap(module => module.steps);
-  course.modules = [{ ...course.modules[0], steps: select(all) }];
+  const steps = select(all, course);
+  course.modules = [{ ...course.modules[0], steps }];
   const { expedition } = await (await request.post(origin + '/api/elearning/expeditions', { headers: AUTH, data: course })).json();
   const url = origin + '/expedities/' + expedition.id;
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -45,6 +46,24 @@ async function postAnswers(request, phone, count) {
   }
 }
 
+test('station, slide and scan headings keep their emphasis on the projector and notes screen', async ({ academyPage: page, academyOrigin, request }) => {
+  const formatted = (nl, style) => ({ nl, _format: { nl: [{ start: 0, end: nl.indexOf(' '), style }] } });
+  const { openNotes } = await present(page, academyOrigin, request, (steps, course) => {
+    course.modules[0].title = formatted('Eerste station', 4);
+    course.startPage.scanToJoin = formatted('Scan met je telefoon', 2);
+    const slide = steps.find(step => step.id === 'stp_9');
+    slide.title = formatted('Belangrijke vraag', 1);
+    return [slide];
+  });
+  const notes = await openNotes();
+  await expect(notes.locator('#xpn-next-title strong')).toHaveText('Belangrijke');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#xp-station-pill u')).toHaveText('Eerste');
+  await expect(notes.locator('#xpn-slide-title strong')).toHaveText('Belangrijke');
+  await page.keyboard.press('q');
+  await expect(page.locator('#xp-qr-dialog-title em')).toHaveText('Scan');
+});
+
 test('both Next buttons reach all three parts of the final slide', async ({ academyPage: page, academyOrigin, request }) => {
   const { openNotes } = await present(page, academyOrigin, request,
     steps => [steps.find(step => step.blocks.some(block => block.type === 'bps_triad'))], 'bedrijven-fysiek');
@@ -56,11 +75,16 @@ test('both Next buttons reach all three parts of the final slide', async ({ acad
     const part = 'Deel ' + (index + 1) + ' van 3';
     await expect(page.locator('.xp-slide-part')).toHaveText(part);
     await expect(notes.locator('#xpn-now .xp-slide-part')).toHaveText(part);
-    for (const control of [next, remote]) await expect(control).toBeEnabled({ enabled: index < 2 });
+    for (const control of [next, remote]) await expect(control).toBeEnabled();
   }
+  await remote.click();
+  await expect(notes.locator('#xpn-end-dialog')).toBeVisible();
+  await expect(page.locator('#xp-end-dialog')).toBeHidden();
+  await notes.keyboard.press('Escape');
+  await expect(notes.locator('#xpn-end-dialog')).toBeHidden();
   await notes.locator('#xpn-prev').click();
-  await expect(next).toBeEnabled();
-  await expect(remote).toBeEnabled();
+  await expect(page.locator('.xp-slide-part')).toHaveText('Deel 2 van 3');
+  for (const control of [next, remote]) await expect(control).not.toHaveAttribute('aria-haspopup', 'dialog');
 });
 
 test('the last slide can still turn through pages of written answers', async ({ academyPage: page, academyOrigin, request }) => {
@@ -69,9 +93,10 @@ test('the last slide can still turn through pages of written answers', async ({ 
   const next = page.locator('#xp-btn-next');
   const remote = notes.locator('#xpn-next');
   await next.click();
-  await expect(next).toBeDisabled();
+  await expect(next).toHaveAttribute('aria-haspopup', 'dialog');
   await postAnswers(request, phone, 30);
-  await page.locator('#xp-btn-results').click();
+  await expect(page.locator('.xp-vote-pill')).toHaveText('30 antwoorden', { timeout: 8000 });
+  await next.click();
   const label = page.locator('.xp-slide-part');
   await expect(label).toHaveText(/^Antwoorden 1–\d+ van 30$/, { timeout: 8000 });
   for (let i = 0; i < 8; i++) {
@@ -83,8 +108,9 @@ test('the last slide can still turn through pages of written answers', async ({ 
     await expect(label).not.toHaveText(before);
   }
   await expect(label).toHaveText(/–30 van 30$|^Antwoord 30 van 30$/);
-  await expect(next).toBeDisabled();
-  await expect(remote).toBeDisabled();
+  for (const control of [next, remote]) await expect(control).toHaveAttribute('aria-haspopup', 'dialog');
+  await next.click();
+  await expect(page.locator('#xp-end-dialog')).toBeVisible();
 });
 
 for (const timing of ['before', 'after']) {
@@ -103,24 +129,21 @@ for (const timing of ['before', 'after']) {
     await page.locator('#xp-btn-results').click();
     await expect(page.locator('.xp-answer-card:visible')).toHaveCount(9);
     await expect.poll(starts).toEqual([0]);
-    await expect(next).toBeDisabled();
-    await expect(remote).toBeDisabled();
+    for (const control of [next, remote]) await expect(control).toHaveAttribute('aria-haspopup', 'dialog');
 
     await page.locator('#xp-btn-notes').click();
     await expect(page.locator('.xp-slide-part')).toHaveText('Antwoorden 1–6 van 9');
-    await expect(next).toBeEnabled();
+    await expect(next).not.toHaveAttribute('aria-haspopup', 'dialog');
     await expect.poll(starts).toEqual([0, 6]);
     await remote.click();
     for (const label of [page.locator('.xp-slide-part'), notes.locator('#xpn-now .xp-slide-part')]) {
       await expect(label).toHaveText('Antwoorden 7–9 van 9');
     }
-    await expect(next).toBeDisabled();
-    await expect(remote).toBeDisabled();
+    for (const control of [next, remote]) await expect(control).toHaveAttribute('aria-haspopup', 'dialog');
     await page.locator('#xp-btn-notes').click();
     await expect.poll(starts).toEqual([0]);
     await page.setViewportSize({ width: 1280, height: 950 });
-    await expect(next).toBeEnabled();
-    await expect(remote).toBeEnabled();
+    for (const control of [next, remote]) await expect(control).not.toHaveAttribute('aria-haspopup', 'dialog');
   });
 }
 
@@ -130,6 +153,8 @@ test('a new question quietly clears the previous answer count', async ({ academy
   await page.locator('#xp-btn-next').click();
   await postAnswers(request, phone, 2);
   await expect(status).toHaveText('2 deelnemers, 2 antwoorden', { timeout: 10000 });
+  await page.locator('#xp-btn-next').click();
+  await expect(page.locator('.xp-answer-card')).toHaveCount(2);
   await page.locator('#xp-btn-next').click();
   await expect(page.locator('#xp-slide-counter')).toHaveText('2 / 2');
   await expect(status).toBeEmpty();
@@ -189,6 +214,8 @@ test('a new slide starts at the top of the notes, a count update keeps the readi
     await expect(notes.locator('#xpn-counts')).toHaveText(new RegExp('^' + (index + 1) + ' '), { timeout: 8000 });
     for (const box of boxes) await expect(box).toHaveJSProperty('scrollTop', 220);
     await notes.locator('#xpn-next').click();
+    await expect(page.locator('.xp-bar-row.is-correct')).toBeVisible();
+    await notes.locator('#xpn-next').click();
     await expect(page.locator('#xp-slide-counter')).toHaveText((index + 2) + ' / 3');
     for (const box of boxes) await expect.soft(box).toHaveJSProperty('scrollTop', 0);
   }
@@ -209,13 +236,13 @@ for (const pictures of [false, true]) {
     await page.locator('#xp-btn-results').click();
     const row = page.locator('[data-option="opt_9_b"]');
     const stage = page.locator('#xp-stage');
-    expect(await stage.ariaSnapshot()).not.toContain('Juist antwoord');
+    expect(await stage.ariaSnapshot()).not.toContain('Juiste antwoord');
     await page.locator('#xp-btn-reveal').click();
     await expect(row).toHaveClass(/is-correct/);
-    expect(await row.ariaSnapshot()).toContain('Juist antwoord');
-    expect((await stage.ariaSnapshot()).match(/Juist antwoord/g)).toHaveLength(1);
+    expect(await row.ariaSnapshot()).toContain('Juiste antwoord');
+    expect((await stage.ariaSnapshot()).match(/Juiste antwoord/g)).toHaveLength(1);
     await page.locator('#xp-btn-results').click();
-    expect(await stage.ariaSnapshot()).not.toContain('Juist antwoord');
+    expect(await stage.ariaSnapshot()).not.toContain('Juiste antwoord');
   });
 }
 
@@ -245,6 +272,8 @@ test('a missing picture has a readable alternative and leaves later pictures rea
   });
   await expect.poll(() => fetched.slice(), { timeout: 7000 }).toEqual(['ast_picture_3', 'ast_picture_4', 'ast_picture_5']);
   for (let i = 0; i < 3; i++) await page.locator('#xp-btn-next').click();
+  await expect(page.locator('.xp-bar-row.is-correct')).toBeVisible();
+  await page.locator('#xp-btn-next').click();
   await expect(page.getByText(alternative, { exact: true })).toBeVisible();
   await expect(page.locator('#xp-stage img')).toHaveCount(0);
   await page.locator('#xp-btn-next').click();

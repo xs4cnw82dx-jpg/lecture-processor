@@ -376,7 +376,9 @@ def _presenter_notes(exp: dict, languages=()) -> dict:
             texts = {lang: (value.get(lang) or '') if lang in shown else '' for lang in model.SUPPORTED_LANGUAGES}
             if any(text.strip() for text in texts.values()):
                 review = {lang: True for lang, flag in (value.get('_review') or {}).items() if flag and texts.get(lang, '').strip()}
-                return {**texts, **({'_review': review} if review else {})}
+                formatting = {lang: ranges for lang, ranges in (value.get('_format') or {}).items()
+                              if ranges and texts.get(lang, '').strip()}
+                return {**texts, **({'_review': review} if review else {}), **({'_format': formatting} if formatting else {})}
             value = ''
         return value or step.get('authorNotes', '')
     return {step['id']: notes(step) for mod in exp.get('modules') or [] for step in mod.get('steps') or []}

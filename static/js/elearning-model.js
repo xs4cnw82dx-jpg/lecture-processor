@@ -130,7 +130,7 @@
       rightLead: 'Klopt helemaal',
       wrongMythLead: 'Toelichting',
       yourAnswer: 'Jouw keuze',
-      correctChoice: 'Juist antwoord',
+      correctChoice: 'Juiste antwoord',
       incorrectChoice: 'Onjuist antwoord',
       peerResults: 'Zo antwoordden anderen (anoniem)',
       responsesCount: '{n} reacties',
@@ -1372,6 +1372,7 @@
   function setLocalized(map, lang, value) {
     var out = (map && typeof map === 'object') ? Object.assign({ nl: '', en: '', de: '' }, map) : { nl: '', en: '', de: '' };
     out[lang] = String(value || '');
+    root.XpedInlineEditor?.write(out, map, lang);
     return out;
   }
 

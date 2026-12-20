@@ -475,7 +475,7 @@
 .xl-info-caption { margin: 0; color: var(--xl-ink); font-size: 16px; line-height: 1.5; }
 .xl-table-title { margin: 0; color: var(--xl-navy); font-size: 17px; line-height: 1.35; overflow-wrap: break-word; }
 .xl-table-row { display: flex; flex-wrap: wrap; gap: 8px 12px; width: 100%; padding-top: 12px; border-top: 1px solid var(--xl-line); }
-.xl-table-row strong { flex: 1 1 100%; color: var(--xl-navy); font-size: 16px; line-height: 1.35; }
+.xl-table-row > strong { flex: 1 1 100%; color: var(--xl-navy); font-size: 16px; line-height: 1.35; }
 /* The columns share the row; a column whose name does not fit goes to the next line instead of running into the
    next one. Only a word longer than the whole row breaks. */
 .xl-table-row span { flex: 1 1 0; max-width: 100%; color: var(--xl-muted); font-size: 15px; line-height: 1.35; overflow-wrap: break-word; }

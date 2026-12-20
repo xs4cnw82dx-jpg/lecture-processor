@@ -10,10 +10,13 @@ from google.api_core.exceptions import GoogleAPICallError
 from lecture_processor.blueprints.academy_language import LANGUAGES, learner_language
 from lecture_processor.domains.elearning.model import ElearningError
 from lecture_processor.runtime.container import get_runtime
-from lecture_processor.services import academy_private_balances as copies, elearning_service as studio
+from lecture_processor.services import academy_limits, academy_private_balances as copies, elearning_service as studio
 
 private_balances = Blueprint('private_balances', __name__)
 API = '/api/academy/private-balances'
+# A single link can include all the scales in a course plus the participant's
+# own items. Allow 1,020,000 encrypted bytes within one storage document.
+_MAX_ENVELOPE_CHARS = 1_360_000
 _FIELDS = {
     'create': {'grant', 'proof', 'envelope'},
     'read': {'handle', 'proof'},
@@ -92,7 +95,7 @@ def _validate_and_decode(data, action):
         return False
     if 'envelope' in data:
         text = data['envelope']
-        if not isinstance(text, str) or not 64 <= len(text) <= 1_360_000:
+        if not isinstance(text, str) or not 64 <= len(text) <= _MAX_ENVELOPE_CHARS:
             return False
         try:
             data['envelope'] = base64.b64decode(text, validate=True)
@@ -105,7 +108,7 @@ def _validate_and_decode(data, action):
 def operate(action):
     if action not in _FIELDS:
         return jsonify(error='invalid'), 404
-    request.max_content_length = 1_370_000 if action in ('create', 'save') else 1024
+    request.max_content_length = _MAX_ENVELOPE_CHARS + 10_000 if action in ('create', 'save') else 1024
     if not request.is_json or request.headers.get('Sec-Fetch-Site') == 'cross-site':
         return jsonify(error='denied'), 403
     data = studio.payload()
@@ -116,6 +119,9 @@ def operate(action):
         grant = data['grant']
         if not isinstance(grant, str) or len(grant) > 256 or not copies.allowed(grant):
             return jsonify(error='denied'), 403
+        refused = academy_limits.limit_private_creation()
+        if refused is not None:
+            return refused
         result, status = copies.create(store, data['proof'], data['envelope'])
     else:
         result, status = copies.access(store, action, **data)

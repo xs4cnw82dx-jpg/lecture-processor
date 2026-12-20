@@ -58,6 +58,8 @@ test('a remote presenter can advance without revealing the previous question on 
     await page.keyboard.press('a');
     await expect(remote.locator('#xpn-results')).toBeVisible();
     await remote.locator('#xpn-next').tap();
+    await expect(remote.locator('#xpn-now .xp-bar-row.is-correct')).toBeVisible();
+    await remote.locator('#xpn-next').tap();
     const state = async () => (await request.get(phone + '?sid=lrn_remote_test')).json();
     await expect.poll(async () => (await state()).slideIndex).toBe(2);
     pending.release();
@@ -68,6 +70,55 @@ test('a remote presenter can advance without revealing the previous question on 
     pending.release();
     await device.close();
   }
+});
+
+test('a duplicate Next from the notes window cannot skip a manually started reveal', async ({ academyPage: page, academyOrigin, request }) => {
+  const { open, phone } = await meeting(page, academyOrigin, request);
+  const notes = await open('/presentator');
+  await expect(notes.locator('#xpn-qr')).toBeVisible();
+  await page.keyboard.press('PageDown');
+  await page.locator('#xp-btn-results').click();
+  await expect(notes.locator('#xpn-results')).toHaveAttribute('aria-pressed', 'true');
+  // Both presses leave this window before the projector can send the new state back.
+  await notes.locator('#xpn-next').evaluate(button => { button.click(); button.click(); });
+  await expect(page.locator('.xp-bar-row.is-correct')).toBeVisible();
+  const room = async () => (await request.get(phone + '?sid=lrn_dupe_01')).json();
+  await expect.poll(room).toMatchObject({ slideIndex: 1, resultsVisible: true, votingLocked: true });
+  // Hiding the results after a reveal leaves the votes closed and the answer already discussed.
+  await page.locator('#xp-btn-results').click();
+  await expect.poll(room).toMatchObject({ slideIndex: 1, resultsVisible: false, votingLocked: true });
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(room).toMatchObject({ slideIndex: 2, resultsVisible: false, votingLocked: false });
+});
+
+test('an older reply cannot reopen a graded question on a remote control', async ({ academyPage: page, academyOrigin, request, browser }) => {
+  const { open, live, phone } = await meeting(page, academyOrigin, request);
+  await Promise.all([page.waitForResponse(live), page.keyboard.press('PageDown')]);
+  const sessionId = 'lrn_older_vote';
+  await request.get(phone + '?sid=' + sessionId);
+  const result = await request.post(phone + '/answer', { data: { sessionId, blockId: 'blk_3_1', value: 'myth' } });
+  expect(result.ok()).toBe(true);
+  const device = await browser.newContext({ viewport: { width: 375, height: 812 } });
+  try {
+    const remote = await open('/presentator', device);
+    await expect(remote.locator('#xpn-results')).toContainText('(1)');
+    const showingVotes = req => req.postDataJSON().resultsVisible && !req.postDataJSON().revealCorrect;
+    const held = await holdReply(remote, live, showingVotes);
+    try {
+      await remote.keyboard.press('ArrowRight');
+      await held.ready;
+      // The next poll confirms the totals first. The presenter can already show the answer.
+      await expect(remote.locator('#xpn-results')).toHaveAttribute('aria-pressed', 'true');
+      await remote.keyboard.press('ArrowRight');
+      const lock = remote.locator('#xpn-lock');
+      await expect(lock).toHaveAttribute('aria-pressed', 'true');
+      const late = remote.waitForResponse(response => response.url() === live && showingVotes(response.request()));
+      held.release();
+      await (await late).finished();
+      await expect(lock).toHaveAttribute('aria-pressed', 'true');
+      await expect(remote.locator('#xpn-now .xp-bar-row.is-correct')).toBeVisible();
+    } finally { held.release(); }
+  } finally { await device.close(); }
 });
 
 for (const action of ['reveal', 'lock', 'reveal after advancing']) {
@@ -87,9 +138,9 @@ for (const action of ['reveal', 'lock', 'reveal after advancing']) {
     try {
       await page.keyboard.press('PageDown');
       await first;
-      if (later) await page.keyboard.press('ArrowRight');
+      if (later) await page.keyboard.press('End');
       for (const key of action === 'lock' ? ['l'] : ['r', 'a']) await page.keyboard.press(key);
-      if (!later) await page.keyboard.press('ArrowRight');
+      if (!later) await page.keyboard.press('End');
       await expect(page.locator('#xp-slide-counter')).toHaveText('2 / 2');
     } finally { release(); }
 

@@ -106,6 +106,9 @@ for (const roomLanguage of ['nl', 'de']) {
       await expect(phone.getByRole('heading', { name: chosen.plan })).toBeVisible();
       await expect(second.getByRole('heading', { name: original.plan })).toBeVisible();
       await expect(beamer.locator('#xp-stage')).toContainText(original.plan);
+      await expect(beamer.locator('#xp-btn-results')).toContainText('(1)', { timeout: 8000 });
+      await beamer.locator('#xp-btn-next').click();
+      await expect(beamer.locator('[data-option="walk"] .xp-bar-val')).toHaveText('1');
       await beamer.locator('#xp-btn-next').click();
       await expect(phone.getByRole('heading', { name: chosen.reflect })).toBeVisible({ timeout: 8000 });
       await expect(second.getByRole('heading', { name: original.reflect })).toBeVisible({ timeout: 8000 });
@@ -126,6 +129,38 @@ for (const roomLanguage of ['nl', 'de']) {
     } finally { await Promise.all(phones.map(context => context.close())); }
   });
 }
+
+test('a step accepted just before a reload still appears on the translated live card', async ({ page, academyOrigin, request }) => {
+  const course = await createCourse(request, academyOrigin);
+  const started = await request.post(course.api + '/live-sessions', { headers, data: { initialLanguage: 'de' } });
+  const { session } = await started.json();
+  const room = academyOrigin + '/api/elearning/live-sessions/' + session.code;
+  await request.patch(room, { headers, data: { currentSlideIndex: 1 } });
+  await page.goto(academyOrigin + '/doe-mee/' + session.code);
+  await page.getByRole('button', { name: 'Mitmachen' }).click();
+  // The room counts the vote, but the phone reloads before it sees the reply.
+  let release, accepted;
+  const held = new Promise(resolve => { release = resolve; });
+  const recorded = new Promise(resolve => { accepted = resolve; });
+  await page.route('**/answer', async route => {
+    const response = await route.fetch();
+    accepted(response.ok());
+    await held;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  try {
+    await page.getByText('Spazieren gehen', { exact: true }).click();
+    await choose(page, 'nl');
+    expect(await recorded).toBe(true);
+    await page.reload();
+  } finally { release(); }
+  await expect(page.getByRole('checkbox', { name: 'Wandelen' })).toBeChecked();
+  await expect(page.locator('#xl-status-retry')).toBeHidden();
+  await request.patch(room, { headers, data: { status: 'ended' } });
+  await expect(page.locator('.xs-card img[alt*="Wandelen"]')).toHaveCount(1, { timeout: 10000 });
+  await choose(page, 'de');
+  await expect(page.locator('.xs-card img[alt*="Spazieren gehen"]')).toHaveCount(1);
+});
 
 test('a bilingual self-paced participant stays on the same step, with the same private draft and group URL', async ({
   page, request, academyOrigin,

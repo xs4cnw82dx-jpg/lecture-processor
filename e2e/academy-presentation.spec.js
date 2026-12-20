@@ -833,7 +833,7 @@ test('a later choice on the same setting cancels a delayed failure retry', async
 
 test('a presenter retry expires when another slide is chosen', async ({ academyPage: page, academyOrigin, request }) => {
   const { code, goTo, slideWith } = await startSession(page, academyOrigin, request);
-  await goTo(slideWith('myth_fact'));
+  await goTo(slideWith('scale'));
   const url = academyOrigin + '/api/elearning/live-sessions/' + code;
   let fail = true;
   await page.route(url, route => {
@@ -1623,6 +1623,8 @@ test('a clicker used after clicking fullscreen leaves Space available for the ne
   await page.clock.fastForward(4000);
   await expect(page.locator('#xp-dock')).toBeHidden({ timeout: 1000 });
   await expect(page.locator('#xp-stage')).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(page.locator('.xp-bar-row.is-correct')).toBeVisible();
   await page.keyboard.press('Space');
   await expect(page.locator('#xp-slide-counter')).toHaveText(/^6 \//);
   expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(true);

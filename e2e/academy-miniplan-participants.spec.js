@@ -78,18 +78,23 @@ async function switchTo(page, language) {
   await expect(page.locator('html')).toHaveAttribute('lang', language);
 }
 
-async function personalCard(page, detail) {
-  await expect(page.locator('.xs-card img[alt*="' + detail + '"]')).toHaveCount(1, { timeout: 12000 });
+async function personalCard(page, question, detail) {
+  const picture = page.locator('.xs-card img[alt*="' + detail + '"]');
+  await expect(picture).toHaveCount(1, { timeout: 12000 });
+  const pair = question + '\n  • ' + detail;
+  expect(await picture.getAttribute('alt')).toContain(pair);
   // Capture what would go to the clipboard without copying the synthetic writing to the host.
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
     value: { writeText: async text => { window.copiedPlan = text; } },
   }));
   await page.getByRole('button', { name: 'Meer opties' }).click();
   await page.getByRole('menuitem', { name: 'Kopieer als tekst' }).click();
-  await expect.poll(() => page.evaluate(() => window.copiedPlan)).toContain(detail);
+  await expect.poll(() => page.evaluate(() => window.copiedPlan)).toContain(pair);
   await page.evaluate(() => { window.print = () => {}; });
   await page.getByRole('button', { name: 'Bewaar als PDF' }).click();
-  await expect(page.locator('.xs-print-steps')).toContainText(detail);
+  const paper = page.locator('.xs-print-steps');
+  await expect(paper.getByText(question, { exact: true })).toHaveCount(1);
+  await expect(paper.getByText(detail, { exact: true })).toHaveCount(1);
 }
 
 test('self-paced plans stay private across reload, edits, and personal image, copy and print', async ({ page, academyOrigin, request }) => {
@@ -135,7 +140,7 @@ test('self-paced plans stay private across reload, edits, and personal image, co
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
   await next(page);
-  await personalCard(page, 'Mijn tijd');
+  await personalCard(page, 'Hoe laat naar bed?', 'Mijn tijd');
   await expect(page.locator('.xs-print-steps')).toContainText('Mijn hulp');
   await expect(page.locator('.xs-print-steps')).not.toContainText('Mijn park');
   expect(JSON.stringify(sent)).not.toContain('Mijn ');
@@ -360,8 +365,8 @@ test('two live participants keep different private cards and the projector recei
     await mine.getByRole('button', { name: 'Afronden' }).click();
     await expect(mine.locator('.xp-mini-item').first()).toContainText('Mijn park');
     await room.patch({ status: 'ended' });
-    await personalCard(mine, 'Mijn park');
-    await personalCard(theirs, 'De brug');
+    await personalCard(mine, 'Welke route?', 'Mijn park');
+    await personalCard(theirs, 'Welke route?', 'De brug');
     await expect(mine.locator('.xs-print-steps')).not.toContainText('Samen koken');
     await expect(theirs.locator('.xs-print-steps')).not.toContainText('Mijn park');
   } finally { await Promise.all(phones.map(context => context.close())); }

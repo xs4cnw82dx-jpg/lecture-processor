@@ -9,7 +9,8 @@
   <title>{{ xped_t('privateScale.title') }} · {{ xped_t('presenter.brandTitle') }}</title>
   <link rel="stylesheet" href="{{ academy_stylesheet('live_join') }}">
 </head>
-<body class="xl-live-body xped-surface-scope" data-xped-theme="xped-warm-sand">
+<body class="xl-live-body xped-surface-scope" data-xped-theme="xped-warm-sand"
+      data-card-zip-src="{{ url_for('static', filename='js/academy-card-zip.min.js') }}">
   <header class="xl-live-header">
     <div class="xl-live-brand">
       <img src="{{ url_for('static', filename='images/xped/xped-beeldmerk-kleur-96.webp') }}" alt="" class="xl-live-logo">
@@ -22,6 +23,7 @@
   <script defer src="{{ academy_script('js/academy-live-appearance.js') }}"></script>
   <script defer src="{{ academy_script('js/elearning-icons.js') }}"></script>
   <script defer src="{{ academy_script('js/xped-balance.js') }}"></script>
+  <script defer src="{{ academy_script('js/academy-summary-card.js') }}"></script>
   <script defer src="{{ academy_script('js/academy-private-balance.js') }}"></script>
 </body>
 </html>

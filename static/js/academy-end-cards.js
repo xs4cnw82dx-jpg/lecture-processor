@@ -38,16 +38,17 @@
       const details = ids.flatMap(actionId => (plan.data.followUps || []).map(question => ({
         actionId, questionId: question.id, text: sample.answer,
       })));
-      examples = root.XpedMiniPlan.items(plan.data, { ids, details }, loc);
+      examples = root.XpedMiniPlan.items(plan.data, { ids, details }, loc, lang, exp.defaultLanguage);
     }
     var question = blocks.find(function (block) { return block.type === 'reflection' || block.type === 'wordcloud'; });
     var balanceWords = root.XpedBalance.words(lang);
-    const content = Object.assign(root.XpedSummaryCard.takeaway(start.takeaway === data ? start : { takeaway: data }, loc), {
+    const prompt = question && (question.data.prompt || question.data.question);
+    const content = Object.assign(root.XpedSummaryCard.takeaway(start.takeaway === data ? start : { takeaway: data }, loc, lang, exp.defaultLanguage), {
       title: Model.courseName(exp, lang), lang: lang,
       balance: { sides: root.XpedBalance.sidesOf(balance.data, value, loc), colors: balance.data.colors, otherColor: balance.data.otherColor, style: root.XpedBalance.styleOf(balance.data),
         tips: root.XpedBalance.tips(balance, value, loc, lang), titles: { load: loc(balance.data.loadLabel) || balanceWords.load, resource: loc(balance.data.resourceLabel) || balanceWords.resource } },
       plan: { items: examples },
-      answers: [{ heading: (question && loc(question.data.prompt || question.data.question)) || sample.question, items: [sample.answer] }],
+      answers: [{ heading: loc(prompt) || sample.question, headingRuns: root.XpedInline.runs(prompt, lang, exp.defaultLanguage), items: [sample.answer] }],
     });
     if (!content.points.length) content.points = [sample.point];
     return content;
@@ -63,15 +64,16 @@
     host.replaceChildren(stage);
     if (key.startsWith('startPage.feedback.')) {
       stage.append(root.XpedParticipantFeedback.form({ startPage: start, lang, loc }));
-      if (key.endsWith('.thanks')) stage.append(el('p', 'xped-caption', loc(start.feedback.thanks)));
+      if (key.endsWith('.thanks')) stage.append(root.XpedInline.paint(el('p', 'xped-caption', loc(start.feedback.thanks)), start.feedback.thanks, lang, exp.defaultLanguage));
       return;
     }
     if (key.startsWith('startPage.summary')) {
       const summary = el('article', 'xped-card');
-      summary.append(el('h1', 'xped-step-title', loc(start.summaryTitle) || Model.ui(lang, 'summaryTitle')),
-        el('p', 'xped-caption', loc(start.summaryIntro) || Model.ui(lang, 'summarySubtitle')),
-        el('h2', '', loc(start.summaryPlanHeading) || Model.ui(lang, 'myMiniPlan')),
-        el('p', '', sample.answer), el('p', '', loc(start.summaryClosing)));
+      const line = (tag, cls, value, fallback) => root.XpedInline.paint(el(tag, cls, loc(value) || fallback), value, lang, exp.defaultLanguage);
+      summary.append(line('h1', 'xped-step-title', start.summaryTitle, Model.ui(lang, 'summaryTitle')),
+        line('p', 'xped-caption', start.summaryIntro, Model.ui(lang, 'summarySubtitle')),
+        line('h2', '', start.summaryPlanHeading, Model.ui(lang, 'myMiniPlan')),
+        el('p', '', sample.answer), line('p', '', start.summaryClosing));
       stage.append(summary);
       return;
     }
@@ -111,7 +113,7 @@
     stage.append(image);
   }
 
-  /* options: exp, lang, editable, uiText, textField(label, value, onInput, multiline, key, limit), change(edit, label) */
+  /* options: exp, lang, editable, uiText, textField(label, value, onInput, multiline, key, limit, localized), change(edit, label) */
   function render(host, options) {
     var Model = root.XpedElearningModel;
     var uiText = options.uiText;
@@ -140,7 +142,7 @@
     function field(label, entry, key, multiline, placeholder) {
       var box = options.textField(label, (entry[key] && entry[key][lang]) || '', function (value) {
         change(function () { entry[key] = Model.setLocalized(entry[key], lang, value); });
-      }, multiline, '', Model.textLimit('takeaway', key));
+      }, multiline, '', Model.textLimit('takeaway', key), entry[key]);
       var input = box.querySelector('input, textarea');
       input.disabled = !options.editable;
       if (placeholder) input.placeholder = placeholder;
@@ -355,7 +357,7 @@
         const field = textField(labels[key], value(), next => change(() => {
           if (!start.feedback) start.feedback = {};
           start.feedback[key] = Model.setLocalized(start.feedback[key], lang, feedbackValue(exp, key, lang, next));
-        }), key === 'intro' || wrapQuestions, 'startPage.feedback.' + key, 300);
+        }), key === 'intro' || wrapQuestions, 'startPage.feedback.' + key, 300, start.feedback?.[key]);
         const input = field.querySelector('input, textarea');
         if (wrapQuestions) input.rows = 2;
         input.readOnly = !editable;

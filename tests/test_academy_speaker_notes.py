@@ -160,8 +160,10 @@ def test_the_history_shows_no_change_when_plain_notes_get_languages_and_counts_t
 def test_the_presenter_gets_the_notes_in_the_languages_the_slides_are_shown_in(live_env, german_offered):
     client, db = live_env
     title = both('Een', 'Eins') if german_offered else {'nl': 'Een'}
+    formatting = {'nl': [{'start': 0, 'end': 6, 'style': 4}], 'de': [{'start': 0, 'end': 8, 'style': 2}]}
     course = model.normalize_expedition_payload({**draft(), 'modules': [{'id': 'station', 'title': both('Een', 'Eins'), 'steps': [
-        {'id': 'one', 'title': title, 'presenterNotes': {'nl': 'Vertel.', 'de': 'Erzählen.', '_review': {'de': True}}},
+        {'id': 'one', 'title': title, 'presenterNotes': {'nl': 'Vertel.', 'de': 'Erzählen.', '_review': {'de': True},
+                                                        '_format': formatting}},
         {'id': 'two', 'title': both('Twee', 'Zwei'), 'presenterNotes': 'Oude notitie.'},
         {'id': 'three', 'title': both('Drie', 'Drei'), 'authorNotes': 'Alleen deze notitie.'}]}]})
     course['modules'][0]['steps'][1]['presenterNotes'] = 'Oude notitie.'
@@ -172,6 +174,7 @@ def test_the_presenter_gets_the_notes_in_the_languages_the_slides_are_shown_in(l
     assert created.json['expedition']['enabledLanguages'] == (['nl', 'de'] if german_offered else ['nl'])
     # German notes come with German slides only, with the mark that they are to be checked.
     first = {'nl': 'Vertel.', 'en': '', 'de': 'Erzählen.', '_review': {'de': True}} if german_offered else {'nl': 'Vertel.', 'en': '', 'de': ''}
+    first['_format'] = formatting if german_offered else {'nl': formatting['nl']}
     assert [slide['presenterNotes'] for slide in created.json['slides']] == [first, 'Oude notitie.', 'Alleen deze notitie.']
     code = created.json['session']['code']
     client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'currentSlideIndex': 1})

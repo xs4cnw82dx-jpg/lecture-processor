@@ -1,6 +1,7 @@
 """The shared library of drawings: what authors keep, sort, change, remove and put back."""
 import json
 from pathlib import Path
+from xml.etree import ElementTree as ET
 
 import pytest
 
@@ -355,8 +356,28 @@ def test_text_offsets_are_limited_to_numeric_positions_on_academy_text(library):
     assert model.sanitize_svg_markup(code) == original
 
 
+def test_drawing_emphasis_accepts_only_the_academy_text_settings(library):
+    client, _ = library
+    code = ('<svg viewBox="0 0 300 200"><text x="10" y="12" font-style="italic" text-decoration="underline">Een '
+            '<tspan font-style="normal" text-decoration="none">woord</tspan>'
+            '<tspan font-style="oblique" text-decoration="underline overline">!</tspan>'
+            '<tspan font-style="url(#x)" text-decoration="var(--line)">?</tspan></text>'
+            '<rect font-style="italic" text-decoration="underline" width="100" height="100"/></svg>')
+    result = client.post(API, json={'title': 'Nadruk', 'svgMarkup': code}, headers=headers())
+    assert result.status_code == 201
+    text, shape = ET.fromstring(result.json['drawing']['svgMarkup'])
+    assert text.get('font-style') == 'italic' and text.get('text-decoration') == 'underline'
+    assert text[0].get('font-style') == 'normal' and text[0].get('text-decoration') == 'none'
+    for node in (text[1], text[2], shape):
+        assert node.get('font-style') is None and node.get('text-decoration') is None
+    assert result.json['removed'] == ['font-style', 'text-decoration']
+    assert 'font-style=' not in model.sanitize_svg_markup(code)
+    assert 'text-decoration=' not in model.sanitize_svg_markup(code)
+
+
 def test_academy_positions_survive_slide_and_translation_saves_without_changing_shared_defaults():
-    code = WIDE.replace('Zon</text>', 'Zon<tspan x="560" dy="32">aan zee</tspan></text>')
+    code = WIDE.replace('Zon</text>', 'Zon<tspan x="560" dy="32" font-style="italic" '
+                        'text-decoration="underline">aan zee</tspan></text>')
     raw = {'id': 'b1', 'type': 'custom_visual', 'data': {'preset': 'custom-svg', 'svgMarkup': code}}
     pictures = {'id': 'b2', 'type': 'image_cards', 'data': {'options': [{'id': 'opt', 'svgMarkup': code}]}}
     course = {'title': 'Zon', 'defaultLanguage': 'nl', 'enabledLanguages': ['nl', 'de'], 'modules': [{
@@ -374,3 +395,5 @@ def test_academy_positions_survive_slide_and_translation_saves_without_changing_
         for markup in (visual['data']['svgMarkup'], cards['data']['options'][0]['svgMarkup'],
                        german['svgMarkup'], german['svgMarkupMobile']):
             assert ('dy="32"' in markup) == academy
+            assert ('font-style="italic"' in markup) == academy
+            assert ('text-decoration="underline"' in markup) == academy

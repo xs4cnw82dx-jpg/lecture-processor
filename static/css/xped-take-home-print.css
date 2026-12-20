@@ -109,10 +109,15 @@
   .xs-print .xs-print-footnote { margin-top: 2.5mm; color: var(--xs-paper-muted); font-size: 9pt; }
 
   /* My steps, with a box to tick on paper */
+  .xs-print [data-part="plan"] .xs-print-heading { break-after: avoid; }
   .xs-print .xs-print-steps { list-style: none; }
-  .xs-print .xs-print-steps li { position: relative; min-height: 5.4mm; padding: 0.2mm 0 0 9mm; font-size: 11pt; }
+  .xs-print .xs-print-steps li { position: relative; min-height: 5.4mm; padding: 0.2mm 0 0 9mm; font-size: 11pt; overflow-wrap: anywhere; }
   .xs-print .xs-print-steps li + li { margin-top: 2.4mm; }
   .xs-print .xs-print-steps li::before { content: ""; position: absolute; left: 0.4mm; top: 0.6mm; width: 4.6mm; height: 4.6mm; border: 0.5mm solid var(--xped-navy-ink); border-radius: 1mm; }
+  .xs-print .xp-mini-lead, .xs-print .xp-mini-detail { break-inside: avoid; }
+  .xs-print .xp-mini-detail { margin-block-start: 1.5mm; }
+  .xs-print .xp-mini-detail dt { break-after: avoid; color: var(--xs-paper-muted); }
+  .xs-print .xp-mini-detail dd::marker { color: var(--xs-paper-blue); }
 
   /* Where to find help */
   .xs-print .xs-print-help { border-color: transparent; background: var(--xs-paper-sand); }

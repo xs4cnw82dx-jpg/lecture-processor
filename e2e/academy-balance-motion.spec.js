@@ -6,7 +6,9 @@ test.use({ viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true
 test.beforeEach(async ({ academyPage: page, academyOrigin, request }) => {
   const headers = { Authorization: 'Bearer academy-preview-token' };
   const draft = Model.createExpeditionPreset('blank', 'Balans', 'nl');
-  draft.modules[0].steps[0].blocks = [Model.createBlock('balance_scale')];
+  const block = Model.createBlock('balance_scale');
+  block.data.overloadTip.nl = block.data.overloadTip.nl.repeat(4);
+  draft.modules[0].steps[0].blocks = [block];
   const api = academyOrigin + '/api/elearning';
   const { expedition } = await (await request.post(api + '/expeditions', { headers, data: draft })).json();
   const { session } = await (await request.post(api + '/expeditions/' + expedition.id + '/live-sessions', { headers, data: {} })).json();
@@ -57,7 +59,7 @@ for (const input of ['touch', 'keyboard']) {
     const tile = page.getByRole('button', { name: 'Slecht slapen, 4 van 5' });
     const done = panel.getByRole('button', { name: 'Klaar' });
     await done.evaluate(async button => {
-      // Let the sticky advice settle after selecting a score.
+      // Let the scale settle after selecting a score.
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const target = document.querySelector('.xb-tile.is-open');
       const head = document.querySelector('.xb-head');
@@ -80,5 +82,70 @@ for (const input of ['touch', 'keyboard']) {
     await expect(panel).toHaveCount(0);
     await expect.poll(() => tile.evaluate(target =>
       target.getBoundingClientRect().top >= document.querySelector('.xb-head').getBoundingClientRect().bottom)).toBe(true);
+  });
+}
+
+test('switching sides moves the selection and slides the new options in, unless motion is reduced', async ({ academyPage: page }) => {
+  const tabs = page.getByRole('tablist');
+  const frames = await tabs.evaluate(list => {
+    const [load, resource] = list.querySelectorAll('button');
+    const left = load.getBoundingClientRect().left;
+    const right = resource.getBoundingClientRect().left;
+    resource.click();
+    const panel = document.getElementById(resource.getAttribute('aria-controls'));
+    const move = node => node.getAnimations({ subtree: true }).find(animation =>
+      animation.effect.getKeyframes().some(frame => frame.transform));
+    const highlight = move(list);
+    const options = move(panel);
+    if (!highlight || !options) return null;
+    const sample = (animation, time) => {
+      animation.pause();
+      animation.currentTime = animation.effect.getTiming().duration * time;
+      return animation.effect.target.getBoundingClientRect().left;
+    };
+    const middle = sample(highlight, 0.5);
+    const start = sample(options, 0);
+    const end = sample(options, 1);
+    highlight.finish();
+    options.finish();
+    return { left, middle, right, start, end };
+  });
+  expect(frames).not.toBeNull();
+  expect(frames.middle).toBeGreaterThan(frames.left + 4);
+  expect(frames.middle).toBeLessThan(frames.right - 4);
+  expect(frames.start).toBeGreaterThan(frames.end);
+  await expect(page.getByRole('tabpanel')).toHaveAccessibleName(/^Belastbaarheid/);
+  await expect(page.locator('.xb-sheet')).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.getByRole('tab', { name: /^Belastbaarheid/ }).press('ArrowLeft');
+  await expect(page.getByRole('tab', { name: /^Belasting/ })).toBeFocused();
+  await expect(page.getByRole('tabpanel')).toHaveAccessibleName(/^Belasting/);
+  expect(await page.locator('.xb-tabs, .xb-panel.is-active').evaluateAll(nodes =>
+    nodes.flatMap(node => node.getAnimations({ subtree: true })).length)).toBe(0);
+});
+
+for (const [width, height] of [[1280, 720], [844, 390], [568, 320]]) {
+  test('guidance stays below all choices at ' + width + '×' + height, async ({ academyPage: page }) => {
+    await page.setViewportSize({ width, height });
+    const sheet = page.locator('.xb-sheet.is-open');
+    await sheet.getByRole('radio', { name: '5' }).tap();
+    await page.getByRole('tab', { name: /^Belastbaarheid/ }).tap();
+    await page.locator('.xb-panel.is-active .xb-tile').first().tap();
+    await sheet.getByRole('radio', { name: '1' }).tap();
+    await expect(page.locator('.xb-advice')).toBeHidden();
+    await expect.poll(() => sheet.evaluate(node => {
+      const tile = document.querySelector('.xb-tile.is-open').getBoundingClientRect();
+      const scale = document.querySelector('.xb-head').getBoundingClientRect();
+      const status = document.querySelector('.xl-status').getBoundingClientRect();
+      return tile.top >= Math.max(0, scale.bottom) && node.getBoundingClientRect().bottom <= (status.top || innerHeight);
+    })).toBe(true);
+    await sheet.getByRole('button', { name: 'Klaar' }).tap();
+    const advice = page.locator('.xb-advice');
+    await expect(advice).toBeVisible();
+    await advice.scrollIntoViewIfNeeded();
+    expect(await advice.evaluate(node => {
+      const last = document.querySelector('.xb-panels').getBoundingClientRect();
+      return node.getBoundingClientRect().top > last.bottom && node.scrollHeight <= node.clientHeight;
+    })).toBe(true);
   });
 }

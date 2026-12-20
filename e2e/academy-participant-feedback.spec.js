@@ -60,13 +60,23 @@ async function rate(page, number) {
   await page.locator('.xb-sheet.is-open').getByRole('radio', { name: String(number), exact: true }).tap();
 }
 
+async function expectScoreControlsInView(page) {
+  await expect.poll(() => page.locator('.xb-sheet.is-open').evaluate(sheet => {
+    const controls = sheet.querySelectorAll('input, button:not([hidden])');
+    return [...controls].every(node => {
+      const { x, width, top, bottom } = node.getBoundingClientRect();
+      return [top + 4, bottom - 4].every(y => node.contains(document.elementFromPoint(x + width / 2, y)));
+    });
+  })).toBe(true);
+}
+
 test.describe('participant phones', () => {
   test.use({ viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
 
   for (const live of [true, false]) {
     const mode = live ? 'live' : 'self-paced';
 
-    test(mode + ' advice follows changed and cleared scores before the cards', async ({ academyPage: page, academyOrigin, request }) => {
+    test(mode + ' advice waits for both sides and a closed score panel, then follows changed and cleared scores', async ({ academyPage: page, academyOrigin, request }) => {
       const lang = live ? 'nl' : 'de';
       await page.emulateMedia({ colorScheme: live ? 'light' : 'dark' });
       const course = await create(request, academyOrigin, { lang });
@@ -74,22 +84,39 @@ test.describe('participant phones', () => {
       await expect(page.locator('.xb-intro')).toContainText(live ? '1 tot 5' : '1 bis 5');
       const advice = page.locator('.xb-advice');
       const activeTile = page.locator('.xb-panel.is-active .xb-tile:not(.is-add)').first();
+      const done = page.locator('.xb-sheet.is-open .xb-done');
       await activeTile.tap();
       await expect(advice).toBeHidden();
       await rate(page, 4);
-      await expect(advice).toHaveText(heavy[lang]);
-      await expect(advice).toBeInViewport({ ratio: 1 });
+      await expect(advice).toBeHidden();
+      await expectScoreControlsInView(page);
       await expect(page.locator('.xb-sheet.is-open').getByRole('radio', { name: '4' })).toBeFocused();
-      const orange = await advice.evaluate(node => getComputedStyle(node).backgroundColor);
+      await done.tap();
+      await expect(advice).toBeHidden();
       await page.locator('.xb-tab').last().tap();
       await activeTile.tap();
       await rate(page, 4);
+      await expect(advice).toBeHidden();
+      await expectScoreControlsInView(page);
+      await done.tap();
       await expect(advice).toHaveText(even[lang]);
+      await expect(advice).toBeVisible();
+      await advice.scrollIntoViewIfNeeded();
       await expect(advice).toBeInViewport({ ratio: 1 });
-      expect(await advice.evaluate(node => getComputedStyle(node).backgroundColor)).not.toBe(orange);
+      expect(await advice.evaluate(node => node.getBoundingClientRect().top >
+        document.querySelector('.xb-panels').getBoundingClientRect().bottom)).toBe(true);
+      const balanced = await advice.evaluate(node => getComputedStyle(node).backgroundColor);
+      await activeTile.tap();
+      await expect(advice).toBeHidden();
       await rate(page, 1);
+      await expect(advice).toBeHidden();
+      await page.keyboard.press('Escape');
       await expect(advice).toHaveText(heavy[lang]);
+      await expect(advice).toBeVisible();
+      expect(await advice.evaluate(node => getComputedStyle(node).backgroundColor)).not.toBe(balanced);
+      await activeTile.tap();
       await page.locator('.xb-sheet.is-open .xb-remove').tap();
+      await expect(advice).toBeHidden();
       await page.locator('.xb-tab').first().tap();
       await activeTile.tap();
       await page.locator('.xb-sheet.is-open .xb-remove').tap();
@@ -232,8 +259,14 @@ test.describe('participant phones', () => {
     await course.open(page, true);
     const chip = page.locator('.xb-panel.is-active .xb-chip').first();
     await chip.tap();
+    await expect(page.locator('.xb-advice')).toBeHidden();
+    await page.getByRole('tab', { name: /^Belastbaarheid/ }).tap();
+    await chip.tap();
+    await expect(page.locator('.xb-advice')).toHaveText(even.nl);
+    await page.getByRole('tab', { name: /^Belasting/ }).tap();
+    await chip.tap();
     await expect(page.locator('.xb-advice')).toHaveText(heavy.nl);
-    for (let n = 0; n < 3; n++) await chip.tap();
+    for (let n = 0; n < 2; n++) await chip.tap();
     await expect(page.locator('.xb-advice')).toBeHidden();
   });
 

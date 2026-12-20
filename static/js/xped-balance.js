@@ -748,7 +748,7 @@
     var editing = !!options.editable;
     var id = 'xb-' + Math.random().toString(36).slice(2, 8);
     var labels = { load: options.loc(data.loadLabel) || text.load, resource: options.loc(data.resourceLabel) || text.resource };
-    var view = { id: id, labels: labels, parts: {}, active: 'load' };
+    var view = { id: id, labels: labels, parts: {}, active: null, participant: !editing && !!academyWords() };
 
     var box = view.box = el('div', 'xb-picker' + (styleOf(data) === 'classic' ? ' is-classic' : '') + (editing ? ' is-editing' : ''));
     box.id = id;
@@ -765,27 +765,38 @@
     var tabs = el('div', 'xb-tabs');
     tabs.setAttribute('role', 'tablist');
     head.append(scale, tabs);
-    // Both Academy players use the same balance. Keep the guidance beside the scale while the items scroll.
-    var advice;
+    var panels = el('div', 'xb-panels');
+    var advice, tipKey = '', shownTip = '';
     var hint = el('p', 'xb-intro', intro);
-    if (!editing && academyWords()) {
+    var choices = box;
+    if (view.participant) {
+      // End the sticky area at the last choice so a long reflection can use the whole screen.
+      choices = el('div', 'xb-choices');
       advice = el('div', 'xb-advice xped-feedback-box');
       box.advice = advice;
       advice.setAttribute('role', 'status');
       advice.setAttribute('aria-atomic', 'true');
       advice.hidden = true;
-      head.append(advice);
-      if (root.ResizeObserver) new root.ResizeObserver(function () {
-        if (advice.scrollHeight > advice.clientHeight) advice.tabIndex = 0;
-        else advice.removeAttribute('tabindex');
-      }).observe(advice);
+      box.append(choices, advice);
       if (styleOf(data) === 'scores') {
         hint.textContent = text.chooseScore;
         hint.classList.add('xb-tap-hint');
       }
     }
-    var panels = el('div', 'xb-panels');
-    box.append(edge, head, hint, panels);
+    choices.append(edge, head, hint, panels);
+    view.updateAdvice = function () {
+      if (!advice) return;
+      // A score still moves the scale immediately. Wait to announce the advice until editing is done.
+      var key = tipKey && !panels.querySelector('.xb-sheet, .xb-panel.is-active .xb-add[open]') ? tipKey : '';
+      if (key === shownTip) return;
+      shownTip = key;
+      var message = key ? options.loc(data[key]) : '';
+      advice.hidden = !message;
+      advice.classList.toggle('is-gentle', key === 'overloadTip');
+      advice.classList.toggle('is-correct', key === 'balancedTip');
+      advice.textContent = message;
+      if (message) root.XpedInline?.paint(advice, data[key], options.lang, options.defaultLang);
+    };
     // The scale and the tabs stay at the top while the items scroll; a shadow shows that they stick.
     if (root.IntersectionObserver) {
       new root.IntersectionObserver(function (entries) {
@@ -806,14 +817,10 @@
       try { return node.matches(':focus-visible'); } catch (_) { return true; }
     }
     function clearOfHead(node, closing) {
-      if (editing) return;
-      // On a phone held sideways only the advice stays at the top.
-      var pinned = getComputedStyle(head).display === 'contents' ? advice : head;
-      if (!pinned || pinned.hidden || getComputedStyle(pinned).position !== 'sticky') return;
-      var cover = pinned.getBoundingClientRect().bottom + (advice && !advice.hidden ? 8 : 12);
+      if (editing || getComputedStyle(head).position !== 'sticky') return;
+      var cover = head.getBoundingClientRect().bottom + 12;
       var top = node.getBoundingClientRect().top;
-      // The pressed button is below this tile, so it is already visible. After removing a
-      // score, scrollIntoView may still use the old, taller header's scroll margin.
+      // The pressed button is below this tile, so it is already visible.
       if (top >= cover) return !!closing;
       var height = closing && closing.getBoundingClientRect().height;
       if (!height || !root.ResizeObserver) {
@@ -849,7 +856,9 @@
       tab.setAttribute('aria-controls', id + '-' + side);
       var counter = el('span', 'xb-count');
       // The space lets a screen reader say 'Belasting 2'; the layout ignores it.
-      tab.append(el('span', 'xb-tab-name', labels[side]), ' ', counter);
+      var tabName = el('span', 'xb-tab-name', labels[side]);
+      root.XpedInline?.paint(tabName, data[side + 'Label'], options.lang, options.defaultLang);
+      tab.append(tabName, ' ', counter);
       tab.addEventListener('click', function () { view.select(side); });
       tab.addEventListener('keydown', function (event) {
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
@@ -869,7 +878,22 @@
       view.parts[side] = { tab: tab, count: counter, panel: panel, heading: heading };
     });
 
+    // Measure both tabs: custom names can give them unequal widths or place them on separate rows.
+    function tabFrame(node) {
+      var track = tabs.getBoundingClientRect(), rect = node.getBoundingClientRect();
+      var style = getComputedStyle(node);
+      return {
+        transform: 'translate(' + (rect.left - track.left) + 'px, ' + (rect.top - track.top) + 'px)',
+        width: rect.width + 'px', height: rect.height + 'px', backgroundColor: style.backgroundColor, opacity: style.opacity,
+      };
+    }
     view.select = function (side) {
+      if (side === view.active) return;
+      var moving = tabs.querySelector('.xb-highlight');
+      var animate = view.active && view.participant && tabs.isConnected && tabs.animate && !calm();
+      // A second tap can reverse the slide partway through.
+      var from = animate && tabFrame(moving || view.parts[view.active].tab);
+      if (moving) moving.remove();
       if (onSelect) onSelect(side);
       view.active = side;
       SIDES.forEach(function (other) {
@@ -878,6 +902,23 @@
         view.parts[other].tab.tabIndex = on ? 0 : -1;
         view.parts[other].panel.classList.toggle('is-active', on);
       });
+      view.updateAdvice();
+      if (animate) {
+        var target = view.parts[side];
+        var to = tabFrame(target.tab);
+        var highlight = el('span', 'xb-highlight');
+        highlight.setAttribute('aria-hidden', 'true');
+        tabs.prepend(highlight);
+        var timing = { duration: 280, easing: 'cubic-bezier(.36, 0, .2, 1)' };
+        // Soften the fill while it crosses the two labels, which both use the normal ink mid-slide.
+        var slide = highlight.animate([from, { offset: .22, opacity: .32 }, { offset: .78, opacity: .32 }, to],
+          Object.assign({ fill: 'both' }, timing));
+        slide.onfinish = slide.oncancel = function () { highlight.remove(); };
+        target.panel.animate([
+          { opacity: 0, transform: side === 'resource' ? 'translateX(20px)' : 'translateX(-20px)' },
+          { opacity: 1, transform: 'none' },
+        ], timing);
+      }
     };
 
     // The scale of an answer; it moves from how it hung before.
@@ -892,21 +933,9 @@
       angle = next;
       status.textContent = sentence(sides, options.lang);
       if (advice) {
-        var heavier = sides.loadPoints > sides.resourcePoints;
-        var tip = sides.loadPoints + sides.resourcePoints ? options.loc(heavier ? data.overloadTip : data.balancedTip) : '';
-        if (tip !== advice.textContent) {
-          advice.hidden = !tip;
-          advice.textContent = tip;
-          advice.scrollTop = 0;
-          // A taller header must leave an open tile and its score buttons in view. On closing,
-          // giveFocus already accounts for the new height while revealing the tile.
-          root.requestAnimationFrame(function () {
-            var target = panels.querySelector('.xb-tile.is-open, .xb-chip:focus');
-            if (target && target.isConnected) clearOfHead(target);
-          });
-        }
-        advice.classList.toggle('is-gentle', !!tip && heavier);
-        advice.classList.toggle('is-correct', !!tip && !heavier);
+        var both = sides.loadPoints && sides.resourcePoints;
+        tipKey = both ? (sides.loadPoints > sides.resourcePoints ? 'overloadTip' : 'balancedTip') : '';
+        view.updateAdvice();
       }
       view.parts.load.count.textContent = String(sides.load.length);
       view.parts.resource.count.textContent = String(sides.resource.length);
@@ -971,6 +1000,7 @@
       var made = { node: node, entry: entry };
       mark(node, entry.group, tone);
       made.name = el('span', 'xb-tile-name', entry.name);
+      root.XpedInline?.paint(made.name, entry.factor?.label, options.lang, options.defaultLang);
       if (add) node.append(made.name);
       else {
         made.dot = mark(el('span', 'xb-dot xb-badge'), entry.group, tone);
@@ -1042,6 +1072,7 @@
         after.after(node);
       }
       sheet = { node: node, tile: made, after: after };
+      view.updateAdvice();
       fillSheet(sheet);
       pointAt(sheet);
       expanded(made, true);
@@ -1053,9 +1084,26 @@
       var target = sheet.focus;
       if (target) target.focus({ preventScroll: true });
       var shown = sheet;
-      setTimeout(function () {
-        if (sheet === shown && node.isConnected && node.scrollIntoView) node.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
-      }, calm() || keep ? 0 : 240);
+      setTimeout(function () { reveal(shown); }, calm() || keep ? 0 : 240);
+    }
+    // A browser can consider the whole panel visible even when the sticky scale or the
+    // live status covers a button. Leave room for both and keep the tile in view if it fits.
+    function reveal(state) {
+      var node = state.node;
+      if (sheet !== state || !node.isConnected) return;
+      var behavior = calm() ? 'instant' : 'smooth';
+      if (!view.participant) {
+        if (node.scrollIntoView) node.scrollIntoView({ block: 'nearest', behavior: behavior });
+        return;
+      }
+      var style = getComputedStyle(node);
+      var top = parseFloat(style.scrollMarginTop);
+      var bottom = root.innerHeight - parseFloat(style.scrollMarginBottom);
+      var panel = node.getBoundingClientRect();
+      var tile = state.tile.node.getBoundingClientRect();
+      var start = panel.bottom - tile.top <= bottom - top ? tile.top : panel.top;
+      var distance = Math.min(start - top, Math.max(0, panel.bottom - bottom));
+      if (Math.abs(distance) > 1) root.scrollBy({ top: distance, behavior: behavior });
     }
     function expanded(made, on) {
       made.node.classList.toggle('is-open', on);
@@ -1065,7 +1113,11 @@
       old.node.removeAttribute('id');
       old.node.inert = true;
       old.node.classList.remove('is-open');
-      var gone = function () { old.node.remove(); };
+      var gone = function () {
+        if (!old.node.parentNode) return;
+        old.node.remove();
+        if (!sheet) view.updateAdvice();
+      };
       if (calm()) { gone(); return; }
       old.node.addEventListener('transitionend', function (event) {
         if (event.target === old.node && event.propertyName === 'grid-template-rows') gone();
@@ -1132,6 +1184,7 @@
         ? fill(text.addTitle, { side: labels[side], group: groupName(entry.group, text) })
         : (entry.kind === 'factor' && loc(entry.factor.question)) || text[side + 'Question']);
       heading.id = key + '-title';
+      root.XpedInline?.paint(heading, entry.factor?.question, options.lang, options.defaultLang);
       top.append(dot, heading);
       body.setAttribute('role', 'group');
       body.setAttribute('aria-labelledby', heading.id);
@@ -1179,7 +1232,13 @@
       ends.id = key + '-ends';
       var low = (entry.kind === 'factor' && loc(entry.factor.lowLabel)) || text[side + 'Low'];
       var high = (entry.kind === 'factor' && loc(entry.factor.highLabel)) || text[side + 'High'];
-      ends.append(el('span', '', '1 · ' + low), el('span', '', MAX_SCORE + ' · ' + high));
+      function endpoint(n, value, map) {
+        var label = el('span', '', value);
+        root.XpedInline?.paint(label, map, options.lang, options.defaultLang);
+        label.prepend(n + ' · ');
+        return label;
+      }
+      ends.append(endpoint(1, low, entry.factor?.lowLabel), endpoint(MAX_SCORE, high, entry.factor?.highLabel));
       var scoreError = el('p', 'ac-notice ac-notice-inline');
       scoreError.dataset.tone = 'error';
       scoreError.id = key + '-score-error';
@@ -1205,6 +1264,7 @@
           paintTile(state.tile);
           remove.hidden = false;
           changed();
+          if (view.participant) root.requestAnimationFrame(function () { reveal(state); });
         });
         option.append(radio, el('span', 'xb-score-number', String(n)));
         scores.append(option);
@@ -1302,6 +1362,7 @@
       var dot = mark(el('span', 'xb-dot'), group, tone);
       dot.setAttribute('aria-hidden', 'true');
       var label = el('span', 'xb-chip-name', name);
+      root.XpedInline?.paint(label, factor?.label, options.lang, options.defaultLang);
       var bars = el('span', 'xb-bars');
       bars.setAttribute('aria-hidden', 'true');
       bars.append(el('i'), el('i'), el('i'));
@@ -1434,6 +1495,7 @@
         if (details.open) input.focus();
       });
       details.append(summary, form);
+      details.addEventListener('toggle', view.updateAdvice);
       // With six items of one's own the form makes way for a note.
       var full = el('div', 'ac-notice xb-own-full');
       full.dataset.tone = 'info';

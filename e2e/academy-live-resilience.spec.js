@@ -208,6 +208,8 @@ for (const [name, change, shift] of [
       }
       const state = async () => (await (await request.get(academyOrigin + '/api/elearning/live-sessions/' + live.code + '/presenter-state', { headers: AUTH })).json()).session;
       expect(await state()).toMatchObject({ currentSlideIndex: slide + shift, currentStepId: shown });
+      await second.keyboard.press('ArrowRight');
+      await expect(second.locator('.xp-bar-row.is-correct')).toBeVisible();
       // The next slide is the one after it in the edited course, whichever beamer the presenter uses.
       await second.keyboard.press('ArrowRight');
       await expect(first.locator('#xp-slide-counter')).toHaveText((slide + shift + 1) + ' / ' + (live.slides.length + shift));
@@ -276,7 +278,7 @@ for (const outcome of ['arrives', 'fails']) {
     const live = await liveCourse(request, academyOrigin);
     const slide = live.index('myth_fact');
     const total = live.slides.length + 1;
-    await live.patch({ currentSlideIndex: slide });
+    await live.patch({ currentSlideIndex: slide, resultsVisible: true, revealCorrect: true });
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(academyOrigin + '/expedities/' + live.expedition.id + '/presenteren');
     const counter = page.locator('#xp-slide-counter');

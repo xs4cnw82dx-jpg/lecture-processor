@@ -63,6 +63,10 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
+/* The Academy typefaces ship upright faces only. Enable slant for authored
+   emphasis and keep bold distinguishable inside an already heavy heading. */
+em, i, .el-fmt-btn.ac-mark-i, .xped-custom-svg-art [font-style="italic"] { font-synthesis: style; }
+strong.ac-emphasis { font-weight: bolder; -webkit-text-stroke: .025em currentColor; }
 /* Items 85 and 86: shared motion durations and one focus ring for author pages and the learner player. */
 :root {
   --ac-motion-fast: 120ms;

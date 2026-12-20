@@ -58,7 +58,7 @@
     return defaults.map(([id, fallback]) => {
       const field = data.answerPair === 'custom' && data[id + 'Label'];
       const custom = field && [lang, courseLang, 'nl', 'de', 'en'].map(code => field[code]?.trim()).find(Boolean);
-      return { id, label: custom || fallback, isCorrect: id === (data.correctAnswer || 'myth') };
+      return { id, label: custom || fallback, ...(custom && { localizedMap: field }), isCorrect: id === (data.correctAnswer || 'myth') };
     });
   }
   function selectLabels() {
@@ -157,6 +157,34 @@
     if (className) node.className = className;
     if (text !== undefined && text !== null) node.textContent = String(text);
     return node;
+  }
+
+  // Use the phone's exact reveal for the sample on the author's slide. The sample never submits a choice.
+  function answerFeedback({ lang, courseLang, explanation, text, choiceLabels, exact }) {
+    const roomText = tIn.bind(null, has('statement.explanationLead', lang) ? lang : language);
+    const tone = !choiceLabels.length ? 'is-neutral' : exact ? 'is-correct' : 'is-gentle';
+    const box = el('div', 'xped-feedback-box ' + tone);
+    box.append(el('strong', 'xped-feedback-lead', choiceLabels.length && exact ? roomText('statement.rightLead') : roomText('statement.explanationLead')));
+    if (text) {
+      const body = el('p', 'xped-feedback-text', text);
+      root.XpedInline?.paint(body, explanation, lang, courseLang);
+      box.append(body);
+    }
+    // A picture choice can have no written label.
+    const named = choiceLabels.filter(choice => choice.label);
+    if (named.length) {
+      const [before, after] = roomText('statement.yourChoice').split('{choice}');
+      const caption = el('p', 'xped-caption xl-your-choice', before);
+      named.forEach(({ label, localizedMap }, index) => {
+        const answer = el('span', '', label);
+        root.XpedInline?.paint(answer, localizedMap, lang, courseLang);
+        if (index) caption.append(', ');
+        caption.append(answer);
+      });
+      if (after) caption.append(after);
+      box.append(caption);
+    }
+    return box;
   }
   // Match the layered folder in the study library. A folder keeps its tint across filters and renames.
   function folderIcon(id, color) {
@@ -285,5 +313,5 @@
   root.Xped.learnerPath = token => '/start/' + encodeURIComponent(token);
   root.Xped.translatorPath = token => '/vertalen/' + encodeURIComponent(token);
   root.Xped.i18n = Object.freeze({ language, locale, copy, t, tIn, has, statementChoices, courseStatus, number, date, relative, percent, translationPercent, meetingLabels, duration, searchKey, localizeCalendars, selectLabels, validationMessage, theme: () => selectedTheme, setLanguage, setTheme });
-  root.Xped.dom = Object.freeze({ el, folderIcon });
+  root.Xped.dom = Object.freeze({ el, folderIcon, answerFeedback });
 })(window);

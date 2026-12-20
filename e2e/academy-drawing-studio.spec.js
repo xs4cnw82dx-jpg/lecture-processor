@@ -74,6 +74,80 @@ test('the text before, inside and after a styled word stays separately editable 
   expect(saved.svgMarkup).toContain('font-family="Georgia');
 });
 
+test('drawing emphasis stays on the selected words after editing, saving and reopening', async ({ academyPage: page, academyOrigin, request }, info) => {
+  const drawing = await createDrawing(request, academyOrigin, 'Nadruk ' + Date.now());
+  const editor = await openDrawing(page, academyOrigin, drawing.title);
+  const label = editor.locator('.xd-stage svg text').first();
+  const sun = label.locator('tspan').filter({ hasText: 'zon' });
+  const input = editor.locator('.xd-inline-text');
+  const controls = editor.getByRole('group', { name: 'Tekstopmaak' });
+  const bold = controls.getByRole('button', { name: 'Vet', exact: true });
+  const italic = controls.getByRole('button', { name: 'Cursieve tekst' });
+  const underline = controls.getByRole('button', { name: 'Onderstreepte tekst' });
+  await sun.click();
+  await expect(underline).toHaveAttribute('aria-pressed', 'false');
+  await input.press('ControlOrMeta+b');
+  await expect(bold).toHaveAttribute('aria-pressed', 'false');
+  await input.press('ControlOrMeta+i');
+  await input.press('ControlOrMeta+u');
+  await expect(input).toBeFocused();
+  await expect(italic).toHaveAttribute('aria-pressed', 'true');
+  await expect(underline).toHaveAttribute('aria-pressed', 'true');
+  await input.press('Enter');
+  await bold.click();
+  await expect(sun).toHaveCSS('font-weight', '700');
+  await expect(sun).toHaveCSS('font-style', 'italic');
+  await expect(sun).toHaveCSS('font-synthesis', 'style');
+  await expect(sun).toHaveCSS('text-decoration-line', 'underline');
+  await expect(label).toHaveCSS('font-style', 'normal');
+  await page.mouse.move(0, 0);
+  await editor.locator('.xd-picked').screenshot({ path: info.outputPath('drawing-emphasis.png') });
+  // The drawing code and other unrelated fields retain their own keyboard behaviour.
+  expect(await editor.locator('.xd-code').evaluate(code => code.dispatchEvent(
+    new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ctrlKey: true, key: 'u' })))).toBe(true);
+  await editor.getByRole('button', { name: 'Opslaan', exact: true }).click();
+  await expect(editor).toBeHidden();
+  await openDrawing(page, academyOrigin, drawing.title);
+  await sun.click();
+  for (const button of [bold, italic, underline]) await expect(button).toHaveAttribute('aria-pressed', 'true');
+  await italic.click();
+  await underline.click();
+  await expect(sun).toHaveCSS('font-style', 'normal');
+  await expect(sun).toHaveCSS('text-decoration-line', 'none');
+  await expect(sun).toHaveCSS('font-weight', '700');
+});
+
+test('pasted drawing emphasis stays on words and the list shortcut changes just one word group', async ({ academyPage: page, academyOrigin, request }) => {
+  const drawing = await createDrawing(request, academyOrigin, 'Woorden ' + Date.now());
+  const editor = await openDrawing(page, academyOrigin, drawing.title);
+  await editor.locator('.xd-paste > summary').click();
+  await editor.locator('.xd-code').fill('<svg viewBox="0 0 640 160"><rect width="25" height="25" text-decoration="underline"/>'
+    + '<text x="50" y="95" font-size="52" font-style="italic" text-decoration="underline">De '
+    + '<tspan font-style="oblique" text-decoration="overline">zon</tspan> komt op</text></svg>');
+  const work = editor.locator('.xd-stage svg');
+  await expect(editor.locator('.xd-notes')).toContainText('font-style');
+  await expect(editor.locator('.xd-notes')).toContainText('text-decoration');
+  await expect(work.locator('text')).toHaveCSS('font-style', 'italic');
+  await expect(work.locator('rect[text-decoration], tspan[font-style], tspan[text-decoration]')).toHaveCount(0);
+  await editor.locator('.xd-texts summary').click();
+  const line = editor.locator('.xd-texts input').nth(1);
+  await line.click();
+  await page.keyboard.press('ControlOrMeta+u');
+  await page.keyboard.press('ControlOrMeta+i');
+  await expect(line).toBeFocused();
+  await expect(line).toBeInViewport();
+  await expect(work.locator('text')).toHaveText('De zon komt op');
+  await expect(editor.locator('.xd-notes')).not.toContainText('overlappen');
+  const words = work.locator('tspan');
+  await expect(words).toHaveCount(3);
+  await expect(words.nth(1)).toHaveCSS('font-style', 'normal');
+  await expect(words.nth(1)).toHaveCSS('text-decoration-line', 'none');
+  for (const index of [0, 2]) {
+    await expect(words.nth(index)).toHaveCSS('font-style', 'italic');
+    await expect(words.nth(index)).toHaveCSS('text-decoration-line', 'underline');
+  }
+});
+
 test('enlargement uses the rendered size of each run, previews layout risks and can be undone per output', async ({ academyPage: page, academyOrigin, request }) => {
   const drawing = await createDrawing(request, academyOrigin, 'Leesbaarheid ' + Date.now(), wide.replace('1140', '1147'));
   const editor = await openDrawing(page, academyOrigin, drawing.title);
@@ -200,9 +274,13 @@ test('a new drawing on a slide guides the author through the prompt and validate
   await expect(adjust.locator('.xd-inline-text')).toBeFocused();
   await expect(adjust.locator('.xd-inline-text')).toHaveValue('zon');
   await adjust.locator('.xd-inline-text').fill('Sonne');
+  await adjust.locator('.xd-inline-text').press('ControlOrMeta+i');
+  await adjust.locator('.xd-inline-text').press('ControlOrMeta+u');
   await adjust.getByRole('button', { name: 'Op de dia zetten' }).click();
   await expect.poll(async () => (await stored()).drawingOverrides?.de?.svgMarkup || '').toContain('Sonne');
   const translated = await stored();
+  expect(translated.drawingOverrides.de.svgMarkup).toContain('font-style="italic"');
+  expect(translated.drawingOverrides.de.svgMarkup).toContain('text-decoration="underline"');
   expect(translated.svgMarkup).toEqual(saved.svgMarkup);
   expect(translated.svgMarkupMobile).toEqual(saved.svgMarkupMobile);
   expect(translated.drawingOverrides.de.svgMarkupMobile).toEqual(saved.svgMarkupMobile);
@@ -211,11 +289,12 @@ test('a new drawing on a slide guides the author through the prompt and validate
 test('the learner sees the same mixed weights and line breaks on both outputs', async ({ academyPage: page, academyOrigin, request }) => {
   const title = 'Op zee ' + Date.now();
   const api = academyOrigin + '/api/elearning/expeditions';
+  const emphasize = svg => svg.replace('<tspan ', '<tspan font-style="italic" text-decoration="underline" ');
   const result = await request.post(api, {
     headers: AUTH, data: { title, defaultLanguage: 'nl', enabledLanguages: ['nl'], modules: [{
       id: 'mod_sea', title: { nl: title }, steps: [{
         id: 'stp_sea', title: { nl: title }, blocks: [{ id: 'blk_sea', type: 'custom_visual',
-          data: { preset: 'custom-svg', svgMarkup: wide, svgMarkupMobile: phone, alt: { nl: 'Zon en zee' } } }],
+          data: { preset: 'custom-svg', svgMarkup: emphasize(wide), svgMarkupMobile: emphasize(phone), alt: { nl: 'Zon en zee' } } }],
       }],
     }] },
   });
@@ -230,10 +309,15 @@ test('the learner sees the same mixed weights and line breaks on both outputs', 
   await expect(label).toHaveText('De zon komt op');
   await expect(label).toHaveCSS('font-weight', '400');
   await expect(label.locator('tspan')).toHaveCSS('font-weight', '700');
+  await expect(label.locator('tspan')).toHaveCSS('font-style', 'italic');
+  await expect(label.locator('tspan')).toHaveCSS('font-synthesis', 'style');
+  await expect(label.locator('tspan')).toHaveCSS('text-decoration-line', 'underline');
   await page.setViewportSize({ width: 375, height: 750 });
   await expect(label).toHaveText('Zonen zee');
   await expect(label.locator('tspan')).toHaveAttribute('dy', '48');
   await expect(label.locator('tspan')).toHaveAttribute('dx', '2');
+  await expect(label.locator('tspan')).toHaveCSS('font-style', 'italic');
+  await expect(label.locator('tspan')).toHaveCSS('text-decoration-line', 'underline');
 });
 
 test.describe('a narrow touch screen', () => {
@@ -258,6 +342,8 @@ test.describe('a narrow touch screen', () => {
     await editor.locator('.xd-stage svg tspan').first().tap();
     await editor.locator('.xd-inline-text').fill('Sonne');
     await editor.locator('.xd-inline-text').press('Enter');
+    await editor.getByRole('button', { name: 'Kursiv', exact: true }).tap();
+    await editor.getByRole('button', { name: 'Unterstrichen', exact: true }).tap();
     for (const theme of ['light', 'dark']) {
       await page.evaluate(value => document.documentElement.dataset.theme = value, theme);
       await editor.locator('.xd-picked').scrollIntoViewIfNeeded();
@@ -277,6 +363,8 @@ test.describe('a narrow touch screen', () => {
     expect(all.find(item => item.id === drawing.id).svgMarkup).toEqual(drawing.svgMarkup);
     const copy = all.find(item => item.title === title + ' (Kopie)');
     expect(copy.svgMarkup).toContain('Sonne');
+    expect(copy.svgMarkup).toContain('font-style="italic"');
+    expect(copy.svgMarkup).toContain('text-decoration="underline"');
     expect(copy.svgMarkupMobile).toContain('<animate ');
     expect(copy.language).toBe('de');
   });

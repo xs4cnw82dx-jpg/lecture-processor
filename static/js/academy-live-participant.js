@@ -108,6 +108,14 @@
     }
     return '';
   }
+  function authored(tag, className, value, shown = loc(value)) {
+    var node = el(tag, className, shown);
+    if (!value?._format) return node;
+    var text = loc(value);
+    var lang = displayLanguage(), course = state.course.defaultLanguage;
+    if (text === shown) return window.XpedInline.paint(node, value, lang, course);
+    return window.XpedInline.excerpt(node, text, window.XpedInline.runs(value, lang, course));
+  }
   // Follow the presenter until this participant chooses. Only this meeting remembers that choice.
   function displayLanguage() {
     var course = state.course;
@@ -605,17 +613,18 @@
   }
   function cardEntryIn(blk, value, slide, language, stepTitle, grant) {
     function loc(val) { return locIn(val, language); }
-    var heading = loc(blk.data.question || blk.data.statement || blk.data.prompt || blk.data.title);
+    const prompt = blk.data.question || blk.data.statement || blk.data.prompt || blk.data.title;
+    var heading = loc(prompt);
     function labels(ids, list) {
       return (list || []).filter(function (item) { return ids.includes(item.id); }).map(function (item) { return loc(item.label); });
     }
     var items = [];
     if (blk.type === 'reflection') items = [String(value || '')];
-    else if (isDetailedPlan(blk)) {
+    else if (blk.type === 'mini_plan') {
       if (blk.settings?.saveToSummary === false) return null;
-      items = window.XpedMiniPlan.items(blk.data, value, loc);
+      items = isDetailedPlan(blk) ? window.XpedMiniPlan.items(blk.data, value, loc, language, state.course.defaultLanguage)
+        : labels(value.ids || [], blk.data.suggestions).concat(value.custom || []);
     }
-    else if (blk.type === 'mini_plan') items = labels(value.ids || [], blk.data.suggestions).concat(value.custom || []);
     else if (blk.type === 'mcq' || blk.type === 'image_choice') items = labels([].concat(value), blk.data.options);
     else if (blk.type === 'scale') items = [String(value)];
     else if (blk.type === 'wordcloud') items = value;
@@ -636,6 +645,7 @@
     items = items.filter(Boolean);
     if (!items.length) return null;
     var entry = { slide: slide, kind: blk.type, heading: heading, items: items };
+    if (prompt?._format) entry.headingRuns = window.XpedInline.runs(prompt, language, state.course.defaultLanguage);
     // The copied text names the ends of the scale, so "3" means something on its own.
     if (blk.type === 'scale') {
       entry.ends = { min: Number(blk.data.min != null ? blk.data.min : 0), max: Number(blk.data.max != null ? blk.data.max : 10),
@@ -822,7 +832,7 @@
     var notice = state.data.storesAnswers ? uiText('live.storedNotice') : uiText('live.noNameNotice');
     if (state.data.hasDetailedPlan) notice = state.data.storesAnswers ? uiText('live.storedPlanNotice') : uiText('live.planNotice');
     card.append(
-      el('h1', 'xl-title', courseTitle()),
+      authored('h1', 'xl-title', start.title, courseTitle()),
       anonymousLine(),
       el('p', 'xl-privacy-line', notice),
       button('xped-btn xped-btn-primary xl-cta-btn', uiText('live.joinNow'), function () {
@@ -875,22 +885,22 @@
     }
     function add(choice, className) {
       var look = kind === 'pictures' ? 'xped-picture-card' : kind === 'pills' ? 'xped-profile-option' : 'xped-option-btn';
-      var btn = el('button', 'xl-choice-btn ' + look + (className ? ' ' + className : ''));
+      var label = choice.localizedMap || choice.label;
+      var btn = authored('button', 'xl-choice-btn ' + look + (className ? ' ' + className : ''), kind === 'pills' ? label : null);
       btn.type = 'button';
       btn.dataset.option = choice.id;
       btn.setAttribute('role', multiple ? 'checkbox' : 'radio');
       if (!multiple) btn.tabIndex = -1;
-      if (kind === 'pills') btn.textContent = choice.label;
-      else if (kind === 'pictures') {
+      if (kind === 'pictures') {
         var art = el('span', 'xped-picture-art');
         if (choice.art) art.append(choice.art);
         var copy = el('span', 'xped-picture-copy');
-        copy.append(el('strong', 'xped-picture-label', choice.label));
-        if (choice.detail) copy.append(el('span', 'xped-picture-detail', choice.detail));
+        copy.append(authored('strong', 'xped-picture-label', label));
+        if (loc(choice.detail)) copy.append(authored('span', 'xped-picture-detail', choice.detail));
         btn.append(mark('xped-picture-mark'), art, copy);
-      } else {
-        var words = el('span', 'xl-choice-text xped-option-label', choice.label);
-        if (choice.detail) words.append(el('small', 'xped-option-detail', choice.detail));
+      } else if (kind !== 'pills') {
+        var words = authored('span', 'xl-choice-text xped-option-label', label, choice.localizedMap ? choice.label : undefined);
+        if (loc(choice.detail)) words.append(authored('small', 'xped-option-detail', choice.detail));
         btn.append(words, mark('xped-option-mark'));
       }
       btn.addEventListener('click', function () { onChange(choice.id); });
@@ -939,12 +949,12 @@
     var choices = blk.type === 'myth_fact'
       ? statementChoices(blk)
       : (blk.data.options || []).map(function (option) {
-        return { id: option.id, label: loc(option.label), detail: loc(option.detail), art: blk.type === 'image_choice' ? optionPicture(option) : null };
+        return { id: option.id, label: option.label, detail: option.detail, art: blk.type === 'image_choice' ? optionPicture(option) : null };
       });
     var selected = existing === undefined ? [] : [].concat(existing);
     var box = el('div', 'xl-control');
-    var hint = multiple ? uiText('live.multiHint') : loc(blk.data.subtitle);
-    if (hint) box.append(el('p', 'xl-hint', hint));
+    if (multiple) box.append(el('p', 'xl-hint', uiText('live.multiHint')));
+    else if (loc(blk.data.subtitle)) box.append(authored('p', 'xl-hint', blk.data.subtitle));
     var list = choiceList(choices, selected, multiple, async function (id) {
       var before = selected;
       if (!multiple) selected = [id];
@@ -986,7 +996,7 @@
     var given = existing && typeof existing === 'object' ? Object.assign({}, existing) : {};
     var box = el('div', 'xl-control');
     var intro = introWithoutAnonymous(loc(blk.data.intro));
-    if (intro) box.append(el('p', 'xl-info-text', intro));
+    if (intro) box.append(authored('p', 'xl-info-text', blk.data.intro, intro));
     // Right above the questions about someone's background, as on the join screen.
     box.append(anonymousLine());
     var count = el('p', 'xl-hint');
@@ -996,10 +1006,9 @@
     }
     (blk.data.questions || []).forEach(function (question) {
       var group = el('div', 'xl-profile-question xped-profile-question');
-      group.append(el('h3', '', loc(question.label)));
+      group.append(authored('h3', '', question.label));
       if (question.multiple) group.append(el('p', 'xl-hint', uiText('live.multiHint')));
-      var choices = (blk.data.options || []).filter(function (option) { return option.question === question.id && !option.retired; })
-        .map(function (option) { return { id: option.id, label: loc(option.label) }; });
+      var choices = (blk.data.options || []).filter(function (option) { return option.question === question.id && !option.retired; });
       var list = choiceList(choices, given[question.id] || [], question.multiple, function (id) {
         var now = given[question.id] || [];
         var next = !question.multiple ? [id] : now.includes(id) ? now.filter(function (other) { return other !== id; }) : now.concat(id);
@@ -1019,10 +1028,12 @@
   }
 
   // Authors often type the number themselves ("0 = nog niet"), so it is added only when it is missing (Model.scaleEndLabel).
-  function scaleEnd(value, label) {
-    var text = String(label || '').trim();
-    if (!text) return String(value);
-    return new RegExp('^' + value + '(?!\\d)').test(text) ? text : value + ' · ' + text;
+  function scaleEnd(value, field) {
+    var text = loc(field).trim();
+    if (!text) return el('span', '', String(value));
+    var label = authored('span', '', field, text);
+    if (!new RegExp('^' + value + '(?!\\d)').test(text)) label.prepend(value + ' · ');
+    return label;
   }
 
   function scaleControl(blk, existing) {
@@ -1030,7 +1041,7 @@
     var max = Number(blk.data.max != null ? blk.data.max : 10);
     var box = el('div', 'xl-control');
     var ends = el('div', 'xl-scale-ends xped-scale-labels');
-    ends.append(el('span', '', scaleEnd(min, loc(blk.data.minLabel))), el('span', '', scaleEnd(max, loc(blk.data.maxLabel))));
+    ends.append(scaleEnd(min, blk.data.minLabel), scaleEnd(max, blk.data.maxLabel));
     if (max - min <= 10) {
       // Numbers to tap: nobody has to aim with a small slider. More than six stand in two even rows.
       var current = existing;
@@ -1184,20 +1195,20 @@
   /* Suggestions and the participant's own steps are rows in one list. An own step that is unticked stays
      on this screen, so it can be ticked again; only ticked steps are sent. */
   function planControl(blk, existing) {
+    const keep = value => {
+      const entry = cardEntry(blk, value, state.data.slideIndex);
+      if (entry) state.kept[blk.id] = entry;
+      else delete state.kept[blk.id];
+    };
     if (isDetailedPlan(blk)) {
       let shown = state.planDrafts[blk.id];
       const current = shown || existing || {};
       if (!planCollecting()) current.shareDetails = false;
-      const keep = value => {
-        const entry = cardEntry(blk, value, state.data.slideIndex);
-        if (entry) state.kept[blk.id] = entry;
-        else delete state.kept[blk.id];
-      };
       keep(current);
       let previous = window.XpedMiniPlan.submission(blk.data, current, planCollecting());
       return window.XpedMiniPlan.render({
-        data: blk.data, existing: current, collecting: planCollecting(), lang: displayLanguage(), loc,
-        intro: loc(blk.data.intro) ? el('p', 'xl-hint', loc(blk.data.intro)) : null,
+        data: blk.data, existing: current, collecting: planCollecting(), lang: displayLanguage(), defaultLang: state.course.defaultLanguage, loc,
+        intro: loc(blk.data.intro) ? authored('p', 'xl-hint', blk.data.intro) : null,
         onChange(value) {
           // A storage event can arrive just after this input. Check synchronously too.
           if (!checkRecord() || state.planDrafts[blk.id] !== shown) return;
@@ -1213,6 +1224,16 @@
           remember();
         },
       });
+    }
+    // A reload can interrupt the successful reply. The room then knows this
+    // phone's choice even though the phone still has a retry for it.
+    const confirmed = state.data.myAnswers?.[blk.id];
+    if (confirmed && !window.XpedMiniPlan.incompatible(blk, confirmed)) {
+      keep(confirmed);
+      const retry = state.unsent[blk.id]?.value;
+      const choices = value => JSON.stringify([value.ids, value.custom]);
+      if (retry && !state.pending[blk.id] && choices(confirmed) === choices(retry)) delete state.unsent[blk.id];
+      remember();
     }
     var suggestions = blk.data.suggestions || [];
     var most = Number(blk.data.maxSelect) || 3;
@@ -1241,7 +1262,7 @@
       draw();
       return save();
     }
-    var list = choiceList(suggestions.map(function (item) { return { id: item.id, label: loc(item.label) }; }), ids, true, toggle);
+    var list = choiceList(suggestions, ids, true, toggle);
     function addOwn(text) {
       var entry = { id: 'own:' + own.length, text: text, on: true };
       own.push(entry);
@@ -1297,7 +1318,7 @@
 
   function rankingControl(blk, existing) {
     var labels = {};
-    (blk.data.items || []).forEach(function (item) { labels[item.id] = loc(item.label); });
+    (blk.data.items || []).forEach(function (item) { labels[item.id] = item.label; });
     var order = Array.isArray(existing) && existing.length ? existing.slice() : Object.keys(labels);
     var box = el('div', 'xl-control');
     var list = el('div', 'xl-rank-list xped-options-grid');
@@ -1329,10 +1350,10 @@
         var down = arrow('is-down', 'chevronDown', '↓', function () { move(index, 1); });
         up.disabled = index === 0;
         down.disabled = index === order.length - 1;
-        up.setAttribute('aria-label', uiText('live.moveUp', { item: labels[id] || '' }));
-        down.setAttribute('aria-label', uiText('live.moveDown', { item: labels[id] || '' }));
+        up.setAttribute('aria-label', uiText('live.moveUp', { item: loc(labels[id]) }));
+        down.setAttribute('aria-label', uiText('live.moveDown', { item: loc(labels[id]) }));
         var words = el('div', 'el-btn-row');
-        words.append(el('span', 'xl-rank-num xped-rank-pos', String(index + 1)), el('span', 'xl-rank-text', labels[id] || ''));
+        words.append(el('span', 'xl-rank-num xped-rank-pos', String(index + 1)), authored('span', 'xl-rank-text', labels[id]));
         var buttons = el('div', 'el-btn-row');
         buttons.append(up, down);
         row.append(words, buttons);
@@ -1353,8 +1374,8 @@
   function renderQuestion(blk) {
     var card = el('section', 'xl-card xl-question-card');
     card.dataset.blockId = blk.id;
-    var text = loc(blk.data.question || blk.data.statement || blk.data.prompt || blk.data.title);
-    if (text) card.append(el('h2', 'xl-question-title', text));
+    var question = blk.data.question || blk.data.statement || blk.data.prompt || blk.data.title;
+    if (loc(question)) card.append(authored('h2', 'xl-question-title', question));
     // Closing the answers disables every control at once, without drawing the question again.
     var fields = el('fieldset', 'xl-fields');
     var unsent = state.unsent[blk.id];
@@ -1389,37 +1410,88 @@
           btn.querySelector('.xped-option-label, .xped-picture-copy').append(el('span', 'xped-option-key' + (good ? '' : ' sr-only'), good ? uiText('live.rightAnswer') : uiText('live.wrongAnswer')));
         }
       });
-      var label = function (id) {
-        if (blk.type === 'myth_fact') return statementChoices(blk).find(item => item.id === id)?.label || '';
-        var option = (blk.data.options || []).find(function (item) { return item.id === id; });
-        return option ? loc(option.label) : '';
-      };
       var exact = mine.length === right.length && mine.every(function (id) { return right.includes(id); });
       var explanation = loc(blk.data.explanation);
-      var shown = on && (explanation || mine.length) ? [explanation].concat(mine).join('|') : '';
+      var shown = on && (explanation || mine.length) ? JSON.stringify([explanation, blk.data.explanation?._format, mine, exact]) : '';
       var old = card.querySelector('.xl-explanation');
       if (old && old.dataset.shown === shown) return;
       if (old) old.remove();
       if (!shown) return;
-      var box = el('div', 'xl-explanation xped-feedback-box ' + (!mine.length ? 'is-neutral' : exact ? 'is-correct' : 'is-gentle'));
+      var choiceLabels = mine.map(function (id) {
+        if (blk.type === 'myth_fact') return statementChoices(blk).find(item => item.id === id);
+        var option = (blk.data.options || []).find(function (item) { return item.id === id; });
+        return option && { label: loc(option.label), localizedMap: option.label };
+      }).filter(Boolean);
+      var box = window.Xped.dom.answerFeedback({
+        lang: displayLanguage(), courseLang: state.course.defaultLanguage,
+        explanation: blk.data.explanation, text: explanation,
+        choiceLabels, exact,
+      });
+      box.classList.add('xl-explanation');
       box.dataset.shown = shown;
-      box.append(el('strong', 'xped-feedback-lead', mine.length && exact ? uiText('live.rightLead') : uiText('live.explanationLead')));
-      if (explanation) box.append(el('p', 'xped-feedback-text', explanation));
-      if (mine.length) box.append(el('p', 'xped-caption xl-your-choice', uiText('live.yourChoice', { choice: mine.map(label).filter(Boolean).join(', ') })));
       card.append(box);
     });
   }
 
   /* ---- A slide without a question: its message in short, and its pictures ---- */
   function firstSentences(text, max) {
-    var plain = String(text || '').replace(/[#*_>]+/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim();
-    var sentences = plain.match(/[^.!?]+[.!?]+["”’)]*\s*|[^.!?]+$/g) || [];
+    var sentences = text.trim().match(/[^.!?]+[.!?]+["”’)]*\s*|[^.!?]+$/g) || [];
     var out = '';
     for (var i = 0; i < sentences.length && i < 3; i++) {
-      if (out && (out + sentences[i]).length > max) break;
+      if (out && (out + sentences[i]).replace(/\s+/g, ' ').length > max) break;
       out += sentences[i];
     }
     return out.trim();
+  }
+
+  // Rich text uses the editor's Markdown subset. The phone needs only its words and emphasis,
+  // with no links, headings or lists inside the short paragraph.
+  function richSummary(source) {
+    var text = '', runs = [];
+    function append(words, style) {
+      if (style && words) runs.push({ start: text.length, end: text.length + words.length, style });
+      text += words;
+    }
+    function read(input, style) {
+      var tokens = /\\([\\*[\]#.•()-])|\*\*((?:\\.|[^*\\\n]|\*(?!\*))+?)\*\*|\[([iu])\](.+?)\[\/\3\]|\[((?:\\.|[^\]\\\n])+)\]\((?:\\.|[^\\)\n])*\)/gi;
+      var last = 0;
+      for (var part of input.matchAll(tokens)) {
+        append(input.slice(last, part.index), style);
+        if (part[1]) append(part[1], style);
+        if (part[2]) read(part[2], style | 1);
+        if (part[3]) read(part[4], style | (part[3].toLowerCase() === 'i' ? 2 : 4));
+        if (part[5]) read(part[5], style);
+        last = part.index + part[0].length;
+      }
+      append(input.slice(last), style);
+    }
+    read(source.replace(/^[ \t]*(?:#{2,3}|\*)[ \t]+/gm, ''), 0);
+    var shown = firstSentences(text, 260);
+    return shown && window.XpedInline.excerpt(el('p', 'xl-info-text', shown), text, runs);
+  }
+
+  function phoneSummary(slide) {
+    if (loc(slide.phoneText)) return authored('p', 'xl-info-text', slide.phoneText);
+    for (var block of slide.blocks || []) {
+      var data = block.data;
+      if (block.type === 'richtext') {
+        var summary = richSummary(loc(data.body));
+        if (summary) return summary;
+      }
+      if (block.type === 'callout') {
+        var opening = firstSentences(loc(data.body), 260);
+        if (opening) return authored('p', 'xl-info-text', data.body, opening);
+      }
+      if (block.type === 'stat_highlight') {
+        var line = authored('p', 'xl-info-text', data.headline);
+        if (data.value) {
+          var number = el('span', '', data.value);
+          window.XpedInline?.shared(number, data, 'value');
+          line.prepend(number, line.textContent ? ' · ' : '');
+        }
+        if (line.textContent) return line;
+      }
+    }
   }
 
   function openDrawing(source, alt) {
@@ -1461,18 +1533,15 @@
   function renderInfoSlide(slide) {
     var blocks = slide.blocks || [];
     var card = el('section', 'xl-card xl-info-card');
-    card.append(el('h1', 'xl-title', loc(slide.title) || uiText('live.lookAtScreenTitle')));
+    card.append(authored('h1', 'xl-title', slide.title, loc(slide.title) || uiText('live.lookAtScreenTitle')));
     // The author's own text for the phone comes before the first sentences of the slide.
-    var text = loc(slide.phoneText) || blocks.map(function (blk) {
-      if (blk.type === 'richtext' || blk.type === 'callout') return firstSentences(loc(blk.data.body), 260);
-      if (blk.type === 'stat_highlight') return [blk.data.value, loc(blk.data.headline)].filter(Boolean).join(' · ');
-      return '';
-    }).find(Boolean);
-    if (text) card.append(el('p', 'xl-info-text', text));
+    var summary = phoneSummary(slide);
+    var text = summary?.textContent;
+    if (summary) card.append(summary);
     // The sentence under a picture on the big screen belongs to the picture on the phone as well.
     function caption(blk) {
       var words = loc(blk.data.caption);
-      if (words && words !== text) card.append(el('p', 'xl-info-caption', words));
+      if (words && words !== text) card.append(authored('p', 'xl-info-caption', blk.data.caption));
     }
     blocks.forEach(function (blk) {
       if (blk.type === 'image') {
@@ -1496,8 +1565,8 @@
         (blk.data.options || []).forEach(function (option) {
           var row = el('div', 'xl-picture-row');
           var art = optionPicture(option);
-          var copy = el('span', 'xl-choice-text', loc(option.label));
-          if (loc(option.detail)) copy.append(el('small', '', loc(option.detail)));
+          var copy = authored('span', 'xl-choice-text', option.label);
+          if (loc(option.detail)) copy.append(authored('small', '', option.detail));
           if (art) row.append(art);
           row.append(copy);
           card.append(row);
@@ -1506,13 +1575,15 @@
       if (blk.type === 'data_table') {
         // What the numbers stand for, as the big screen says above its table.
         var heading = loc(blk.data.title);
-        if (heading && heading !== loc(slide.title) && heading !== text) card.append(el('h2', 'xl-table-title', heading));
+        if (heading && heading !== loc(slide.title) && heading !== text) card.append(authored('h2', 'xl-table-title', blk.data.title));
         (blk.data.rows || []).forEach(function (line) {
           var row = el('div', 'xl-table-row');
-          row.append(el('strong', '', loc(line.label)));
+          row.append(authored('strong', '', line.label));
           (blk.data.columns || []).forEach(function (column, index) {
-            var cell = el('span', '', loc(column.label));
-            cell.append(el('b', '', (line.values || [])[index] || ''));
+            var cell = authored('span', '', column.label);
+            var value = el('b', '', (line.values || [])[index] || '');
+            window.XpedInline?.shared(value, line, 'cell-' + column.id);
+            cell.append(value);
             row.append(cell);
           });
           card.append(row);
@@ -1572,7 +1643,8 @@
      as scores; the first change sends the new kind of answer. */
   function balanceControl(blk, existing) {
     return window.XpedBalance.picker({
-      data: blk.data, value: existing, lang: displayLanguage(), loc: loc, own: blk.data.allowLearnerPersonalize !== false,
+      data: blk.data, value: existing, lang: displayLanguage(), defaultLang: state.course.defaultLanguage, loc: loc,
+      own: blk.data.allowLearnerPersonalize !== false,
       // Several quick taps send one answer.
       onChange: function (value) { answer(blk, value, { wait: 350 }); },
     });
@@ -1601,7 +1673,7 @@
       return /[?!.:…]$/.test(clean) ? clean : clean + ':';
     };
     var parts = [closingTitle(), list(points || [])].concat(kept.map(function (entry) {
-      var body = list(entry.items);
+      var body = list(entry.kind === 'mini_plan' ? entry.items.map(window.XpedMiniPlan.itemText) : entry.items);
       if (entry.balance && Balance) {
         body = ['load', 'resource'].filter(function (side) { return (entry.balance.sides[side] || []).length; }).map(function (side) {
           return label(entry.balance.titles[side]) + '\n' + list(Balance.byColour(entry.balance.sides[side]).map(function (item) {
@@ -1664,14 +1736,14 @@
     var panelBox = actionsBox.querySelector('.xl-ended-panel');
     var kept = keptAnswers();
     var last = function (kind) { return kept.filter(function (entry) { return entry.kind === kind; }).pop() || null; };
-    var plan = last('mini_plan');
+    var steps = kept.filter(entry => entry.kind === 'mini_plan').flatMap(entry => entry.items);
     var balance = last('balance_scale');
     var startPage = state.course.startPage || {};
     var content = {
       title: closingTitle(), lang: displayLanguage(), balance: balance && balance.balance,
       privateBalances: kept.map(entry => entry.privateScale).filter(Boolean),
-      plan: plan && { items: plan.items },
-      answers: kept.filter(function (entry) { return entry !== plan && entry !== balance; }).map(function (entry) {
+      plan: steps.length ? { items: steps } : null,
+      answers: kept.filter(function (entry) { return entry.kind !== 'mini_plan' && entry !== balance; }).map(function (entry) {
         if (entry.kind === 'balance_scale') return { kind: entry.kind, heading: entry.heading, items: entry.items, balance: entry.balance };
         if (!entry.ends) return entry;
         var range = entry.ends.min + '–' + entry.ends.max;
@@ -1798,7 +1870,7 @@
     };
     loadSummaryCard().then(function (maker) {
       if (!panelBox.isConnected) return;
-      Object.assign(content, maker.takeaway(startPage, loc));
+      Object.assign(content, maker.takeaway(startPage, loc, content.lang, state.course.defaultLanguage));
       if (!content.points.length) content.points = [uiText('live.defaultTakeaway')];
       var panel = maker.panel(content, [copy], actionsBox, { card: actionsBox.parentElement, beforePictures: beforePictures });
       actionsBox.querySelector(':scope > .xs-panel[hidden]')?.remove();

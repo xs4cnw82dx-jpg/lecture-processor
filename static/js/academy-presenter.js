@@ -211,15 +211,18 @@
       if (!state.session || !leader) return;
       if (msg.type === 'hello') broadcastNotes();
       if (msg.type !== 'change' || msg.code !== state.session.code) return;
-      channel.postMessage({ type: 'ack', id: msg.id, code: state.session.code });
+      // The projector knows its page boundaries. Ask for confirmation on the screen that sent Next.
+      var stale = msg.position && msg.position !== View.stepPosition(state.session, currentSlide(), state.slideNode?.motionAction());
+      var finish = msg.step && !stale && navigateSlide(msg.step, true);
+      channel.postMessage({ type: 'ack', id: msg.id, code: state.session.code, confirmEnd: finish });
+      if (stale) return broadcastNotes();
+      if (msg.step) return;
       if (msg.showQR) {
         if (qrDialog.open) clearQrModal();
         else openQrModal();
       }
       else if (msg.restart) startAgain();
       else if (msg.motion) playMotion();
-      // This screen knows how its slide is divided, so it takes the step itself.
-      else if (msg.step) navigateSlide(msg.step);
       else {
         if ('currentSlideIndex' in msg.patch) state.slideDir = msg.patch.currentSlideIndex < state.session.currentSlideIndex ? 'prev' : 'next';
         patchSession(msg.patch);
@@ -678,11 +681,15 @@
   doc.addEventListener('visibilitychange', function () { if (!doc.hidden) pollNow(); });
   window.addEventListener('online', pollNow);
 
-  function navigateSlide(delta) {
-    if (!state.session || state.session.status === 'ended') return;
+  function navigateSlide(delta, fromNotes) {
+    if (!state.session || state.session.status === 'ended' || endDialog.open) return;
     if (delta > 0 && state.slideNode?.motionAction() === 'play') return playMotion();
     var patch = View.step(state.session, state.slides.length, state.slideNode, delta, !leader);
-    if (!patch) return;
+    if (!patch) {
+      if (delta < 0 || !currentSlide()) return;
+      if (fromNotes) return true;
+      return askEnd(true);
+    }
     if ('currentSlideIndex' in patch) state.slideDir = delta < 0 ? 'prev' : 'next';
     patchSession(patch);
   }
@@ -809,6 +816,7 @@
 
     // After the end the header names the course, not the last slide.
     stationPillEl.textContent = isEnded ? courseTitle() : slide ? (loc(slide.moduleTitle) || state.expedition.title) : slides.roomText('presenter.brandTitle');
+    window.XpedInline.paint(stationPillEl, isEnded ? state.expedition?.startPage?.title : slide?.moduleTitle, presentedLanguage(), courseLang());
     stationPillEl.dataset.domain = slide && !isEnded ? (slide.domain || 'general') : 'general';
     // A code that appears is shown for a moment and then steps aside (see tuckCodeLater).
     var codeShown = !(idx === 0 || isEnded);
@@ -876,7 +884,8 @@
     // The final slide can have another part or page of answers. Only the rendered slide knows.
     var action = state.slideNode?.motionAction();
     slides.motionControl(btnMotion, action);
-    btnNext.disabled = state.session.status === 'ended' || (action !== 'play' && !View.step(state.session, state.slides.length, state.slideNode, 1, !leader));
+    var next = View.step(state.session, state.slides.length, state.slideNode, 1, !leader);
+    slides.nextControl(btnNext, next, action, endDialog);
     // The answer can be hidden, withdrawn or moved off screen while its dialog is open.
     if (expandedCard && (!state.session.resultsVisible || (state.session.hiddenReflections || []).includes(expandedCard.id)
       || !expandedCard.stillShown())) clearCard();
@@ -888,7 +897,7 @@
     var notes = shown.text || (slide ? uiText('presenter.noNotesForSlide') : uiText('presenter.lobbyNotes'));
     if (shown.text) notesBody.lang = shown.lang;
     else notesBody.removeAttribute('lang');
-    View.showNotes(notesBody, notes, state.session);
+    View.showNotes(notesBody, notes, state.session, null, slide?.presenterNotes?._format?.[shown.lang]);
   }
 
   /* The bar is one row. When the buttons need more room than there is, labels make way step by step and
@@ -1061,6 +1070,7 @@
   function clearProjection() {
     clearCard();
     clearQrModal();
+    if (endDialog.open) endDialog.close();
     notesDrawer.hidden = true;
     btnNotes.setAttribute('aria-pressed', 'false');
     notesBody.replaceChildren();
@@ -1070,7 +1080,9 @@
   function openQrModal() {
     if (!state.session || state.session.status === 'ended') return;
     // The room reads this dialog, so it speaks the language of the slides.
-    doc.getElementById('xp-qr-dialog-title').textContent = slides.scanHeading();
+    var title = doc.getElementById('xp-qr-dialog-title');
+    title.textContent = slides.scanHeading();
+    window.XpedInline.paint(title, state.expedition?.startPage?.scanToJoin, presentedLanguage(), courseLang());
     qrDialogBody.replaceChildren.apply(qrDialogBody, slides.joinParts(state.session.code));
     if (!qrDialog.open) qrDialog.showModal();
   }
@@ -1195,20 +1207,20 @@
     }
   }, true);
   // Ending stops the session for everyone in the room, so it always asks first.
-  btnEnd.addEventListener('click', function () { if (!endDialog.open) endDialog.showModal(); });
+  function askEnd(fromNext) {
+    if (!state.session || state.session.status === 'ended' || endDialog.open) return;
+    endDialog.toggleAttribute('data-from-next', fromNext);
+    endDialog.showModal();
+  }
+  btnEnd.addEventListener('click', function () { askEnd(false); });
   doc.getElementById('xp-end-confirm').addEventListener('click', function () {
+    if (!endDialog.open || endDialog.hasAttribute('data-closing')) return;
     Icons.closeDialogAnimated(endDialog);
     patchSession({ status: 'ended' });
   });
 
   doc.addEventListener('keydown', function (event) {
-    if (!state.session || doc.querySelector('dialog[open]') || event.defaultPrevented) return;
-    // Browser shortcuts such as Ctrl+R or Cmd+L must never change the session for the room.
-    if (event.metaKey || event.ctrlKey || event.altKey || typeof event.key !== 'string') return;
-    if (event.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) return;
-    // Typing in an open list searches that list.
-    if (doc.querySelector('.app-select-menu.visible')) return;
-    if (event.key === ' ' && event.target && event.target.closest && event.target.closest('button, a, summary')) return;
+    if (!state.session || !View.presenterShortcut(event)) return;
     if (event.key === 'ArrowRight' || event.key === 'PageDown' || event.key === ' ') { event.preventDefault(); navigateSlide(1); }
     else if (event.key === 'ArrowLeft' || event.key === 'PageUp') { event.preventDefault(); navigateSlide(-1); }
     else if (event.key === 'Home') { event.preventDefault(); jumpTo(1); }
