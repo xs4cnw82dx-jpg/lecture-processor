@@ -358,6 +358,7 @@ test('a numeric code stays masked during corrections, range replacement and past
   await field.press('ArrowLeft');
   await field.press('Backspace');
   await expect(field).toHaveValue('•••');
+  await field.press('x');
   await field.press('4');
   await button(page, 'Toon').click();
   await expect(field).toHaveValue(code);
@@ -367,6 +368,9 @@ test('a numeric code stays masked during corrections, range replacement and past
   await page.keyboard.insertText('53');
   await button(page, 'Toon').click();
   await expect(field).toHaveValue('0536');
+  await field.press('Home');
+  await field.press('Delete');
+  await expect(field).toHaveValue('536');
   await field.fill('0789');
   await button(page, 'Verberg').click();
   await expect(field).toHaveValue('••••');

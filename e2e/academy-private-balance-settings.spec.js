@@ -63,7 +63,7 @@ test('a regular author never sees or requests global link controls', async ({ pa
     expect(requests).toEqual([]);
   } finally {
     // The preview service reuses this editor for other courses on the same worker.
-    expect((await authorAccess('revoke')).ok()).toBeTruthy();
+    expect.soft((await authorAccess('revoke')).ok(), 'Revoke the preview editor’s temporary role').toBeTruthy();
   }
 });
 

@@ -84,6 +84,24 @@ for (const truth of [false, true]) {
   });
 }
 
+test('a classic mini-plan with written steps needs Show results even when some votes are preset choices', async ({ academyPage: page, academyOrigin, request }) => {
+  const { goTo, code } = await present(page, academyOrigin, request, course => {
+    const plan = course.modules.flatMap(module => module.steps).find(step => step.id === 'stp_15');
+    course.modules = [{ ...course.modules[0], steps: [plan] }];
+  });
+  await goTo(1);
+  const own = 'Samen met mijn buurvrouw een blokje om';
+  await answerAs(request, academyOrigin, code, 'blk_15_1', [['lrn_plan_01', { ids: ['sug_wandelen'], custom: [own] }]]);
+  await expect(page.locator('.xp-vote-pill')).toHaveText('1 antwoord');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#xp-end-dialog')).toBeVisible();
+  await expect(page.locator('.xp-answer-card')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.locator('#xp-btn-results').click();
+  await expect(page.locator('.xp-answer-card')).toContainText(own);
+  await expect(page.locator('[data-option="sug_wandelen"] .xp-bar-val')).toHaveText('1');
+});
+
 test('the last unanswered mini-plan offers confirmation with every forward control and keeps phones connected until confirmed', async ({ academyPage: page, academyOrigin, request }) => {
   const { goTo, code } = await present(page, academyOrigin, request, course => {
     const plan = course.modules.flatMap(module => module.steps).find(step => step.id === 'stp_15');

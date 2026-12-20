@@ -1470,7 +1470,7 @@
         readyPictures(node);
         node.dataset.kind = POLLS.includes(block.type) ? 'poll' : MEDIA.includes(block.type) ? 'media' : 'text';
         if (node.classList.contains('is-freeform-image')) node.dataset.kind = 'free';
-        items.push({ id: block.id, node: node });
+        items.push({ id: block.id, node: node, closesOnReveal: hasRightAnswer(block) });
       });
       frame.append(content);
 
@@ -1747,17 +1747,26 @@
 
       frame.layoutSlide = layoutSlide;
       frame.partCount = function () { return Math.max(1, parts.length); };
-      // Only questions on the part in view can add a step. The server counts only shareable responses.
-      // Showing scores keeps voting open. Showing the correct answer closes just the graded questions.
+      // Both controls apply to the whole slide. Written cards, including ones that could arrive
+      // while the results are open, require an explicit press of Show results.
+      function needsManualResults(block) {
+        return block.type === 'reflection' || block.type === 'wordcloud'
+          || (block.type === 'mini_plan' && block.data.planVersion !== 2
+            && (block.data.allowCustom !== false || seen.aggregates[block.id]?.goals?.length));
+      }
       frame.nextReveal = function () {
-        if (seen.session.revealCorrect) return null;
+        if (seen.session.revealCorrect || (!seen.session.resultsVisible && blocks.some(needsManualResults))) return null;
         var here = polls.filter(function (poll) { return poll.node.isConnected; });
         if (!seen.session.resultsVisible && here.some(function (poll) {
           var results = seen.aggregates[poll.id];
           return results?.count > 0 || results?.baseline?.count > 0;
         })) return { resultsVisible: true };
-        if (here.some(function (poll) { return poll.graded; })) return { resultsVisible: true, revealCorrect: true };
-        return null;
+        if (!here.some(function (poll) { return poll.graded; })) return null;
+        // Revealing the key would also close every graded question still to come on this slide.
+        if (parts.slice(part + 1).some(function (later) {
+          return later.items.some(function (item) { return item.closesOnReveal; });
+        })) return null;
+        return { resultsVisible: true, revealCorrect: true };
       };
       // Pages of written answers in the part shown now, while the results are shown.
       frame.pageCount = function () { return paged() ? pages.length : 1; };
@@ -1807,18 +1816,48 @@
   /* Speaker notes in parts. A line that starts with a word in capitals and a colon ("DOEL:", "WAT JE ZEGT:")
      starts a part with that word as its lead; other lines belong to the part above them. */
   var NOTE_LEAD = /^([A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ0-9 '’&/-]{1,38}):\s*(.*)$/;
-  function noteParts(text) {
+  function noteParts(text, spans) {
     var parts = [];
-    String(text || '').replace(/\r\n?/g, '\n').split('\n').forEach(function (line) {
-      var lead = NOTE_LEAD.exec(line.trim());
+    // Keep source offsets while folding paragraph breaks. Repeated lines cannot be located by their text.
+    for (var match of String(text || '').matchAll(/([^\r\n]*)(?:\r\n?|\n|$)/g)) {
+      var line = match[1];
+      var start = match.index;
+      var clean = line.trim();
+      var lead = NOTE_LEAD.exec(clean);
       var last = parts[parts.length - 1];
-      if (lead) parts.push({ lead: lead[1].trim(), text: lead[2] });
-      else if (!line.trim()) { if (last) last.text += '\n'; }
-      else if (last) last.text += (last.text && !last.text.endsWith('\n') ? '\n' : '') + line;
-      else parts.push({ lead: '', text: line });
+      if (!clean) {
+        if (last?.text) last.text += '\n';
+        continue;
+      }
+      if (lead || !last?.text) {
+        start += line.length - line.trimStart().length;
+        line = line.trimStart();
+      }
+      if (lead || !last) {
+        last = { lead: lead ? lead[1].trim() : '', text: '' };
+        if (spans) {
+          last.leadStart = start;
+          last.runs = [];
+        }
+        parts.push(last);
+      }
+      if (lead) {
+        line = lead[2];
+        start += clean.length - line.length;
+      } else if (last.text && !last.text.endsWith('\n')) last.text += '\n';
+      var shift = last.text.length - start;
+      for (var run of spans || []) {
+        var from = Math.max(start, run.start);
+        var to = Math.min(start + line.length, run.end);
+        if (from < to) last.runs.push({ start: from + shift, end: to + shift, style: run.style });
+      }
+      last.text += line;
+    }
+    parts.forEach(function (part) {
+      part.text = part.text.trimEnd();
+      for (var run of part.runs || []) run.end = Math.min(run.end, part.text.length);
     });
-    return parts.map(function (part) { return { lead: part.lead, text: part.text.trim() }; })
-      .filter(function (part) { return part.lead || part.text; });
+    return parts;
   }
   /* Start each slide at the top even if the script repeats. Count updates leave the reading position alone. */
   function showNotes(host, text, session, scroller, spans) {
@@ -1828,19 +1867,20 @@
     host.dataset.slide = slide;
     host.dataset.notes = text;
     host.dataset.emphasis = emphasis;
-    var cursor = 0;
-    function formatted(node) {
-      var start = text.indexOf(node.textContent, cursor);
-      if (start >= 0) {
-        root.XpedInline?.excerpt(node, text, spans, start);
-        cursor = start + node.textContent.length;
-      }
-      return node;
-    }
-    host.replaceChildren.apply(host, noteParts(text).map(function (part) {
+    host.replaceChildren.apply(host, noteParts(text, spans).map(function (part) {
       var paragraph = el('p', 'xp-note');
-      if (part.lead) paragraph.append(formatted(el('strong', 'xp-note-lead', part.lead + ':')), part.text ? ' ' : '');
-      if (part.text) paragraph.append(formatted(el('span', '', part.text)));
+      if (part.lead) {
+        var joined = !spans?.length || text[part.leadStart + part.lead.length] === ':';
+        var lead = el('strong', 'xp-note-lead', part.lead + (joined ? ':' : ''));
+        if (spans?.length) root.XpedInline?.excerpt(lead, text, spans, part.leadStart);
+        if (!joined) lead.append(':');
+        paragraph.append(lead, part.text ? ' ' : '');
+      }
+      if (part.text) {
+        var body = el('span', '', part.text);
+        if (part.runs?.length) root.XpedInline?.draw(body, part.text, part.runs);
+        paragraph.append(body);
+      }
       return paragraph;
     }));
     host.scrollTop = 0;

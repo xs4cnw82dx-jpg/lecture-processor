@@ -249,8 +249,10 @@
   function writeShared(owner, key, value) {
     const field = fields.get(document.activeElement);
     if (!field?.shared || field.map !== owner || field.lang !== key) return;
-    const skip = field.text.length - field.text.trimStart().length;
-    const runs = spans(field.marks.slice(skip, skip + value.trim().length));
+    // Figures and cells are trimmed on save. Story names preserve whitespace.
+    const stored = key === 'speakerName' ? value : value.trim();
+    const skip = Math.max(0, field.text.indexOf(stored));
+    const runs = spans(field.marks.slice(skip, skip + stored.length));
     if (runs.length) (owner._format ??= {})[key] = runs;
     else if (owner._format) {
       delete owner._format[key];

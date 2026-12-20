@@ -144,6 +144,27 @@
     let visible = false;
     let digits = '';
     const render = () => { input.value = visible ? digits : '•'.repeat(digits.length); };
+    // On iOS with a hardware keyboard a keydown immediately after switching
+    // fields can arrive without a native edit. Handle these keys once, keeping
+    // the same input path as the touch keypad, paste and assistive technology.
+    input.addEventListener('keydown', event => {
+      if (event.defaultPrevented || event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
+      const digit = /^[0-9]$/.test(event.key);
+      if (!digit && event.key !== 'Backspace' && event.key !== 'Delete') return;
+      event.preventDefault();
+      let start = input.selectionStart, end = input.selectionEnd;
+      if (start === end) {
+        if (digit && digits.length >= input.maxLength) return;
+        if (event.key === 'Backspace') start = Math.max(0, start - 1);
+        if (event.key === 'Delete') end = Math.min(digits.length, end + 1);
+        if (!digit && start === end) return;
+      }
+      input.setRangeText(digit ? event.key : '', start, end, 'end');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    input.addEventListener('beforeinput', event => {
+      if (event.data && /[^0-9]/.test(event.data)) event.preventDefault();
+    });
     input.addEventListener('input', () => {
       // After a native edit the caret follows the inserted text. Dots on
       // either side represent the unchanged prefix and suffix of the code.

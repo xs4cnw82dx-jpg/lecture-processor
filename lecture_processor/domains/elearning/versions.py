@@ -68,6 +68,14 @@ def content(course: dict) -> dict:
     return {key: course[key] for key in CONTENT_FIELDS if key in course}
 
 
+def _emphasis(data, key):
+    """Ranges belong to the displayed field or language. Table cells share one values row in history."""
+    formats = data.get('_format') if isinstance(data, dict) else None
+    if not isinstance(formats, dict) or not formats:
+        return None
+    return formats if key == 'values' else formats.get(key)
+
+
 def _feedback_texts(feedback, source):
     """Omit template wording. A custom original needs an explicit translation, even if it matches the preset."""
     written = {}
@@ -79,6 +87,8 @@ def _feedback_texts(feedback, source):
                          if isinstance(value.get(lang), str) and value[lang].strip()}
                 if texts.get(source, '') in ('', feedback_default(field, source)):
                     texts = {lang: text for lang, text in texts.items() if text != feedback_default(field, lang)}
+                if isinstance(value.get('_format'), dict) and value['_format']:
+                    texts['_format'] = value['_format']
                 if texts:
                     written[field] = texts
     return written
@@ -282,7 +292,7 @@ class _Comparison:
 
     def translations(self, before, after, counter):
         for lang in self.others:
-            if plain(before.get(lang)) != plain(after.get(lang)):
+            if plain(before.get(lang)) != plain(after.get(lang)) or _emphasis(before, lang) != _emphasis(after, lang):
                 counter[lang] += 1
 
     # Fields ----------------------------------------------------------------------------------------
@@ -292,10 +302,13 @@ class _Comparison:
         rows, unseen = [], True
         keys = list(after) + [key for key in before if key not in after]
         for key in keys:
-            if key in _IGNORED or key in skip:
+            if key == '_format' or key in _IGNORED or key in skip:
                 continue
             old, new = before.get(key), after.get(key)
             if old == new:
+                # Shared text stores its ranges beside the field. A word change already gets a text row.
+                if key in ('speakerName', 'value', 'values') and _emphasis(before, key) != _emphasis(after, key):
+                    rows.append({**scope, 'field': key, 'type': 'format'})
                 continue
             if _is_localized(old) or _is_localized(new):
                 rows += self.text_change(old or {}, new or {}, {**scope, 'field': key}, counter)
@@ -334,7 +347,7 @@ class _Comparison:
         before, after = self.source_text(raw_old), self.source_text(raw_new)
         if before != after:
             return [{**scope, 'type': 'text', 'words': words(before, after)}]
-        if raw_old != raw_new:
+        if raw_old != raw_new or _emphasis(old, self.source) != _emphasis(new, self.source):
             return [{**scope, 'type': 'format'}]
         return []
 
@@ -390,10 +403,10 @@ class _Comparison:
             for lang in self.others:
                 # Changing just the original does not also count as editing its preset translation.
                 fallback = '' if old.get(self.source) and new.get(self.source) else feedback_default(field, lang)
-                if old.get(lang, fallback) != new.get(lang, fallback):
+                if old.get(lang, fallback) != new.get(lang, fallback) or _emphasis(old, lang) != _emphasis(new, lang):
                     counter[lang] += 1
             left, right = old.get(self.source, ''), new.get(self.source, '')
-            if left == right:
+            if left == right and _emphasis(old, self.source) == _emphasis(new, self.source):
                 continue
             if left.split() == right.split():
                 rows.append({'type': 'format', 'group': 'feedback', 'field': field})

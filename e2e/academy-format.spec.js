@@ -95,7 +95,7 @@ test('typing with a shortcut, switching it off and later editing preserve the st
 
 test('story names, shared figures and individual table cells retain emphasis and their plain values', async ({academyPage: page, academyOrigin, request}) => {
   const story = Model.createBlock('story');
-  story.data.speakerName = 'Els de Wit';
+  story.data.speakerName = ' Els de Wit';
   const table = Model.createBlock('data_table');
   table.data.rows[0].values = ['Iedere dag', '9%'];
   const figure = Model.createBlock('stat_highlight');
@@ -103,7 +103,7 @@ test('story names, shared figures and individual table cells retain emphasis and
   const stored = await open(page, academyOrigin, request, [story, figure, table]);
   const name = page.locator('#el-canvas-card .xped-story-meta > strong');
   const percent = page.locator('#el-canvas-card .xped-stat-value');
-  await select(name, 0, 3);
+  await select(name, 1, 4);
   await page.keyboard.press('Meta+u');
   await expect(name.locator('u')).toHaveText('Els');
   await select(percent, 0, 3);
@@ -141,4 +141,46 @@ test('speaker notes keep their own emphasis when the author changes language', a
   await expect.poll(async () => (await stored()).presenterNotes?._format).toEqual({
     nl: [{start:0,end:22,style:4}], de:[{start:0,end:9,style:2}]
   });
+});
+
+test('editing a translation retires just its old emphasis across author saves and undo', async ({academyPage: page, academyOrigin, request}) => {
+  const block = Model.createBlock('mcq');
+  const nl = [{start:0, end:3, style:2}];
+  block.data.question = {nl:'Wat kies jij?', de:'Hallo Welt', _format:{nl, de:[{start:6, end:10, style:1}]}};
+  const stored = await open(page, academyOrigin, request, [block]);
+  const question = async () => (await stored()).blocks[0].data.question;
+  expect((await question())._format).toEqual(block.data.question._format);
+  await page.locator('#el-exp-title').fill('Nieuwe naam');
+  await page.locator('#el-mode-tab-translate').click();
+  const field = page.locator('[data-field-key$=".question"] textarea').first();
+  await expect(field).toHaveValue('Hallo Welt');
+  await field.fill('Guten Tag allerseits');
+  await expect.poll(async () => (await question()).de).toBe('Guten Tag allerseits');
+  await page.locator('#el-mode-tab-edit').click();
+  await page.locator('#el-exp-title').fill('Nog een naam');
+  await expect(page.locator('#el-save-state')).toHaveText('Opgeslagen');
+  expect((await question())._format).toEqual({nl});
+  await page.locator('#el-undo-btn').click();
+  await page.locator('#el-undo-btn').click();
+  await expect(page.locator('#el-exp-title')).toHaveValue('Opmaak');
+  await expect(page.locator('#el-save-state')).toHaveText('Opgeslagen');
+  expect(await question()).toMatchObject({de:'Guten Tag allerseits'});
+  expect((await question())._format).toEqual({nl});
+});
+
+test('duplicating a long step keeps emphasis on the original words only', async ({academyPage: page, academyOrigin, request}) => {
+  await open(page, academyOrigin, request);
+  const title = page.locator('#el-canvas-card .xped-step-title');
+  await title.fill('  ' + 'W'.repeat(298));
+  await select(title, 0, 300);
+  await page.keyboard.press('Meta+u');
+  await expect(title.locator('u')).toHaveCount(1);
+  await page.locator('.el-step-row').first().click({button:'right'});
+  await page.getByRole('menuitem', {name:'Stap dupliceren'}).click();
+  await expect(title).toHaveText('W'.repeat(292) + ' (kopie)');
+  await expect(title.locator('u')).toHaveText('W'.repeat(292));
+  await expect(page.locator('#el-save-state')).toHaveText('Opgeslagen');
+  await page.reload();
+  await page.locator('.el-step-row').filter({hasText:'(kopie)'}).click();
+  await expect(title.locator('u')).toHaveText('W'.repeat(292));
 });

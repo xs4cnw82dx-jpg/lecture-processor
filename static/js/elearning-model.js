@@ -1376,6 +1376,16 @@
     return out;
   }
 
+  // The translation workspace writes plain strings, so old character positions
+  // are no longer meaningful after a replacement. Review-only edits keep them.
+  function replaceTranslationText(map, lang, text) {
+    if (map[lang] !== text && map._format?.[lang]) {
+      delete map._format[lang];
+      if (!Object.keys(map._format).length) delete map._format;
+    }
+    map[lang] = text;
+  }
+
   // Academy uses formal German in learner-facing guidance, including the author preview.
   var ACADEMY_LEARNER_DE = {
     courseHighlights: 'Was Sie erwartet',
@@ -2427,6 +2437,7 @@
     getLocalized: getLocalized,
     ownLocalized: ownLocalized,
     setLocalized: setLocalized,
+    replaceTranslationText: replaceTranslationText,
     notesIn: notesIn,
     bindEditableText: bindEditableText,
     markUntranslated: markUntranslated,

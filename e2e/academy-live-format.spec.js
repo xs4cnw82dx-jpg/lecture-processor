@@ -36,6 +36,36 @@ async function present(room, request, academyOrigin, course) {
   return { patch, join: academyOrigin + '/doe-mee/' + code, stage: room.locator('#xp-stage') };
 }
 
+test('speaker notes keep emphasis on the intended occurrence across paragraph breaks', async ({ academyPage: room, academyOrigin, request }) => {
+  const nl = 'Eerste alinea.\n\nTweede alinea met nadruk.\nDOEL: Herhaal.\n\nHerhaal.\n  DOEL : Herhaal.';
+  const repeated = nl.indexOf('\n\nHerhaal.') + 2;
+  const presenterNotes = marked(nl, 'nadruk', 2);
+  presenterNotes._format.nl.push(
+    { start: repeated, end: repeated + 'Herhaal'.length, style: 4 },
+    ...marked(nl, 'DOEL', 2)._format.nl,
+    ...marked(nl, 'Herhaal', 1)._format.nl,
+  );
+  const course = await save(request, academyOrigin, [{
+    title: { nl: 'Spreektekst' }, blocks: [Model.createBlock('mcq')], presenterNotes,
+  }]);
+  const { patch } = await present(room, request, academyOrigin, course);
+  await patch({ currentSlideIndex: 1 });
+  const parts = room.locator('#xp-notes-body .xp-note');
+  await expect(parts).toHaveCount(3, { timeout: 8000 });
+  await expect(parts.first().locator('em')).toHaveText('nadruk');
+  await expect(parts.nth(1).locator('u')).toHaveText('Herhaal');
+  const before = await parts.nth(1).locator('u').evaluate(node => {
+    const range = document.createRange();
+    range.selectNodeContents(node.closest('p'));
+    range.setEndBefore(node);
+    return range.toString();
+  });
+  expect(before).toBe('DOEL: Herhaal.\n');
+  await expect(parts.nth(1).locator('em')).toHaveCount(0);
+  await expect(parts.last().locator('.xp-note-lead em')).toHaveText('DOEL');
+  await expect(parts.last().locator('span strong')).toHaveText('Herhaal');
+});
+
 test('the room and the phone show the same emphasis in a question, answers and explanation', async ({ academyPage: room, academyOrigin, request, browser }) => {
   const question = Model.createBlock('mcq');
   Object.assign(question.data, {

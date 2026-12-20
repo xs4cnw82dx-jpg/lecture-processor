@@ -87,7 +87,78 @@ test('both Next buttons reach all three parts of the final slide', async ({ acad
   for (const control of [next, remote]) await expect(control).not.toHaveAttribute('aria-haspopup', 'dialog');
 });
 
-test('the last slide can still turn through pages of written answers', async ({ academyPage: page, academyOrigin, request }) => {
+// Six options give each poll its own part on the projector.
+const gradedQuestion = id => ({
+  id, type: 'mcq', data: {
+    question: text(id === 'first' ? 'Wat helpt vandaag?' : 'Wat helpt morgen?'), graded: true,
+    options: Array.from({ length: 6 }, (_, index) => ({
+      id: id + index, label: text('Keuze ' + (index + 1)), isCorrect: index === 1,
+    })),
+  },
+});
+
+test('Next keeps later graded questions open until their part has been presented', async ({ academyPage: page, academyOrigin, request }) => {
+  const { openNotes, phone } = await present(page, academyOrigin, request, () => [{
+    id: 'stp_split', title: text('Twee vragen'),
+    blocks: [gradedQuestion('first'), gradedQuestion('second')],
+  }]);
+  const notes = await openNotes();
+  const sessionId = 'lrn_both_parts';
+  const state = async () => (await request.get(phone + '?sid=' + sessionId)).json();
+  const answer = async blockId => {
+    const sent = await request.post(phone + '/answer', { data: { sessionId, blockId, value: blockId + '0' } });
+    expect(sent.ok()).toBe(true);
+    await expect(page.locator('.xp-vote-pill')).toHaveText('1 antwoord');
+  };
+  await page.locator('#xp-btn-next').click();
+  await expect(page.locator('.xp-slide-part')).toHaveText('Deel 1 van 2');
+  await expect.poll(state).toMatchObject({ slideIndex: 1 });
+  await answer('first');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('[data-option="first0"] .xp-bar-val')).toHaveText('1');
+  await expect(notes.locator('#xpn-results')).toHaveAttribute('aria-pressed', 'true');
+  await notes.locator('#xpn-next').click();
+  await expect(page.locator('.xp-slide-part')).toHaveText('Deel 2 van 2');
+  const open = await state();
+  expect(open).toMatchObject({ resultsVisible: true, votingLocked: false, revealCorrect: false, closedQuestions: [] });
+  expect(open.currentSlide.blocks[1].data.options[1]).not.toHaveProperty('isCorrect');
+  await answer('second');
+  await expect(page.locator('[data-option="second0"] .xp-bar-val')).toHaveText('1');
+  await expect(page.locator('.xp-bar-row.is-correct')).toHaveCount(0);
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.xp-bar-row.is-correct')).toHaveAttribute('data-option', 'second1');
+  await expect.poll(state).toMatchObject({ revealCorrect: true, closedQuestions: ['first', 'second'] });
+});
+
+test('Next leaves manually hidden words and the other results on their slide private', async ({ academyPage: page, academyOrigin, request }) => {
+  const { openNotes, phone } = await present(page, academyOrigin, request, () => [{
+    id: 'stp_mixed', title: text('Twee vragen'),
+    blocks: [gradedQuestion('first'), { id: 'words', type: 'wordcloud', data: { question: text('Wat helpt?') } }],
+  }]);
+  const notes = await openNotes();
+  const sessionId = 'lrn_hidden_words';
+  const state = async () => (await request.get(phone + '?sid=' + sessionId)).json();
+  await page.locator('#xp-btn-next').click();
+  await expect.poll(state).toMatchObject({ slideIndex: 1 });
+  for (const [blockId, value] of [['words', ['wandelen']], ['first', 'first0']]) {
+    expect((await request.post(phone + '/answer', { data: { sessionId, blockId, value } })).ok()).toBe(true);
+  }
+  await expect(page.locator('.xp-vote-pill')).toHaveText('1 antwoord');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.xp-slide-part')).toHaveText('Deel 2 van 2');
+  await expect(page.locator('.xp-answer-card')).toHaveCount(0);
+  await page.locator('#xp-btn-results').click();
+  await expect(page.locator('.xp-answer-card')).toContainText('wandelen');
+  await page.locator('#xp-btn-results').click();
+  await expect(page.locator('.xp-answer-card')).toHaveCount(0);
+  await expect(notes.locator('#xpn-results')).toHaveAttribute('aria-pressed', 'false');
+  await notes.locator('#xpn-next').click();
+  await expect(notes.locator('#xpn-end-dialog')).toBeVisible();
+  await expect(page.locator('.xp-answer-card')).toHaveCount(0);
+  expect(await state()).toMatchObject({ resultsVisible: false, revealCorrect: false, closedQuestions: [] });
+});
+
+test('the last slide only pages through written answers after a manual reveal', async ({ academyPage: page, academyOrigin, request }) => {
   const { openNotes, phone } = await present(page, academyOrigin, request, () => [reflection()]);
   const notes = await openNotes();
   const next = page.locator('#xp-btn-next');
@@ -97,6 +168,10 @@ test('the last slide can still turn through pages of written answers', async ({ 
   await postAnswers(request, phone, 30);
   await expect(page.locator('.xp-vote-pill')).toHaveText('30 antwoorden', { timeout: 8000 });
   await next.click();
+  await expect(page.locator('#xp-end-dialog')).toBeVisible();
+  await expect(page.locator('.xp-answer-card')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.locator('#xp-btn-results').click();
   const label = page.locator('.xp-slide-part');
   await expect(label).toHaveText(/^Antwoorden 1–\d+ van 30$/, { timeout: 8000 });
   for (let i = 0; i < 8; i++) {
@@ -147,14 +222,12 @@ for (const timing of ['before', 'after']) {
   });
 }
 
-test('a new question quietly clears the previous answer count', async ({ academyPage: page, academyOrigin, request }) => {
+test('a new question quietly clears the previous answer count without projecting written answers', async ({ academyPage: page, academyOrigin, request }) => {
   const { phone } = await present(page, academyOrigin, request, steps => [reflection(), steps.find(step => step.id === 'stp_9')]);
   const status = page.locator('#xp-live-status');
   await page.locator('#xp-btn-next').click();
   await postAnswers(request, phone, 2);
   await expect(status).toHaveText('2 deelnemers, 2 antwoorden', { timeout: 10000 });
-  await page.locator('#xp-btn-next').click();
-  await expect(page.locator('.xp-answer-card')).toHaveCount(2);
   await page.locator('#xp-btn-next').click();
   await expect(page.locator('#xp-slide-counter')).toHaveText('2 / 2');
   await expect(status).toBeEmpty();

@@ -705,7 +705,7 @@
         if (!snap) return;
         Model.extractTranslationRows(snap, state.trSource, langCode, includeEmpty).forEach(function (row) {
           if ((!textKeys || textKeys.has(row.key)) && latestRowsByKey.has(row.key)) {
-            row.locObj[langCode] = latestRowsByKey.get(row.key).locObj[langCode];
+            Model.replaceTranslationText(row.locObj, langCode, latestRowsByKey.get(row.key).locObj[langCode]);
             var live = latestRowsByKey.get(row.key).locObj._review || {};
             if (live[langCode]) (row.locObj._review ||= {})[langCode] = true;
             else if (row.locObj._review) delete row.locObj._review[langCode];
@@ -8649,12 +8649,21 @@
   var COPY_MARK = { nl: ' (kopie)', de: ' (Kopie)', en: ' (copy)' };
   function copyTitle(title, limit) {
     var named = typeof title === 'string' ? { nl: title } : Object.assign({}, title);
+    var formats = {};
     Object.keys(COPY_MARK).forEach(function (lang) {
       var text = typeof named[lang] === 'string' ? named[lang].trim() : '';
       if (!text) return;
       var mark = COPY_MARK[lang];
-      named[lang] = Array.from(text).slice(0, Math.max(0, limit - mark.length)).join('').trimEnd() + mark;
+      var skip = named[lang].length - named[lang].trimStart().length;
+      var kept = Array.from(text).slice(0, Math.max(0, limit - mark.length)).join('').trimEnd();
+      var spans = named._format?.[lang]?.map(function (span) {
+        return { start: Math.max(0, span.start - skip), end: Math.min(kept.length, span.end - skip), style: span.style };
+      }).filter(function (span) { return span.start < span.end; });
+      if (spans?.length) formats[lang] = spans;
+      named[lang] = kept + mark;
     });
+    if (Object.keys(formats).length) named._format = formats;
+    else delete named._format;
     return named;
   }
 
@@ -9169,7 +9178,7 @@
     Model.extractTranslationRows(course, state.trSource, target, pending).forEach(function (row) {
       if (!Object.hasOwn(state.trPendingTexts, row.key)) return;
       if (academyUi) window.XpedTranslation.apply(row, target, state.trPendingTexts[row.key], state.trPendingReviews[row.key]);
-      else row.locObj[target] = state.trPendingTexts[row.key];
+      else Model.replaceTranslationText(row.locObj, target, state.trPendingTexts[row.key]);
     });
     Model.extractMediaTranslationRows(course, target).forEach(function (row) {
       if (!Object.hasOwn(state.trPendingMedia, row.blockId) || isDrawingTranslation(row.blockId)) return;
@@ -10079,7 +10088,7 @@
             }
             return;
           }
-          if (activeRow) activeRow.locObj[targetLang] = value;
+          if (activeRow) Model.replaceTranslationText(activeRow.locObj, targetLang, value);
           state.trPendingTexts[row.key] = value;
         }
         function focusContext() {

@@ -367,6 +367,15 @@ def _kept_title(raw: dict, stored: object) -> str:
     return safe_text(start_title, 200).strip() or UNTITLED_COURSE[lang]
 
 
+def _merge_legacy_text(stored, incoming):
+    """Keep translations from older tabs, excluding marks for words that changed."""
+    merged = {**stored, **incoming}
+    if '_format' not in incoming and isinstance(stored.get('_format'), dict):
+        merged['_format'] = {lang: spans for lang, spans in stored['_format'].items()
+                             if merged.get(lang) == stored.get(lang)}
+    return merged
+
+
 def validate_authored_expedition(raw: object, stored: object = None, *, unique_ids=False, keep_title=False,
                                  academy=False) -> dict:
     """Check a save against the authoring limits. Drawing code the stored course already holds is kept as it is.
@@ -380,9 +389,8 @@ def validate_authored_expedition(raw: object, stored: object = None, *, unique_i
             raw = {**raw, 'title': _kept_title(raw, stored)}
         # Older authoring clients send only the plain course title when editing a step.
         if isinstance(raw, dict) and isinstance(stored, dict) and isinstance(raw.get('title'), str):
-            titles = dict(stored.get('localizedTitle') or {})
-            if isinstance(raw.get('localizedTitle'), dict):
-                titles.update(raw['localizedTitle'])
+            incoming = raw.get('localizedTitle')
+            titles = _merge_legacy_text(stored.get('localizedTitle') or {}, incoming if isinstance(incoming, dict) else {})
             raw = {**raw, 'localizedTitle': titles}
         if isinstance(raw, dict) and isinstance(stored, dict):
             raw = _with_stored_notes(raw, stored)
@@ -414,7 +422,7 @@ def _with_stored_notes(raw: dict, stored: dict) -> dict:
     def step_copy(step):
         if isinstance(step, dict) and isinstance(step.get('presenterNotes'), str) and isinstance(step.get('id'), str) \
                 and step['id'] in stored_notes:
-            return {**step, 'presenterNotes': {**stored_notes[step['id']], lang: step['presenterNotes']}}
+            return {**step, 'presenterNotes': _merge_legacy_text(stored_notes[step['id']], {lang: step['presenterNotes']})}
         return step
 
     return {**raw, 'modules': [
@@ -1673,6 +1681,10 @@ def normalize_expedition_payload(raw: object, academy=False) -> dict:
     else:
         plain_title = safe_text(title_raw, 200).strip() or 'Untitled Expedition'
         title_loc = normalize_localized(raw.get('localizedTitle'), 200, default_lang)
+        if title_loc[default_lang] != plain_title and '_format' in title_loc:
+            title_loc['_format'].pop(default_lang, None)
+            if not title_loc['_format']:
+                del title_loc['_format']
         title_loc[default_lang] = plain_title
 
     raw_glossary = raw.get('glossary') if isinstance(raw.get('glossary'), list) else []
