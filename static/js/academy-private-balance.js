@@ -123,11 +123,9 @@
     const label = el('label', '', caption);
     const row = el('div', 'xp-private-input');
     const input = el('input');
-    // Two password fields can invite a generated login password on iPhones.
-    // Prefer a masked numeric text field, keeping native masking as a fallback.
-    const masked = root.CSS?.supports('-webkit-text-security', 'disc');
-    input.type = masked ? 'text' : 'password';
-    input.classList.toggle('is-masked', !!masked);
+    // Safari offers to generate an account password even for a text field
+    // with -webkit-text-security. Keep the digits local to this field.
+    input.type = 'text';
     input.id = 'xp-pin-' + form.querySelectorAll('input').length;
     input.autocomplete = 'off';
     input.spellcheck = false;
@@ -135,7 +133,7 @@
     input.setAttribute('autocorrect', 'off');
     input.required = true;
     input.inputMode = 'numeric';
-    input.pattern = '[0-9]{4}';
+    input.minLength = 4;
     input.maxLength = 4;
     label.htmlFor = input.id;
     label.id = input.id + '-label';
@@ -144,17 +142,33 @@
     toggle.setAttribute('aria-controls', input.id);
     toggle.setAttribute('aria-describedby', label.id);
     let visible = false;
+    let digits = '';
+    const render = () => { input.value = visible ? digits : '•'.repeat(digits.length); };
+    input.addEventListener('input', () => {
+      // After a native edit the caret follows the inserted text. Dots on
+      // either side represent the unchanged prefix and suffix of the code.
+      const text = input.value;
+      const caret = input.selectionStart ?? text.length;
+      const left = visible ? 0 : text.slice(0, caret).match(/^•*/)[0].length;
+      const right = visible ? 0 : text.length - caret;
+      const entered = visible ? text : text.slice(left, caret);
+      if (left + right <= digits.length && /^[0-9]*$/.test(entered) && text.length <= 4) {
+        digits = digits.slice(0, left) + entered + digits.slice(digits.length - right);
+      }
+      render();
+      const position = Math.min(digits.length, caret);
+      input.setSelectionRange(position, position);
+    });
     input.oncopy = input.oncut = event => { if (!visible) event.preventDefault(); };
     toggle.onclick = () => {
       visible = !visible;
-      if (masked) input.classList.toggle('is-masked', !visible);
-      else input.type = visible ? 'text' : 'password';
+      render();
       toggle.textContent = visible ? uiText('privateScale.hide') : uiText('privateScale.show');
     };
     row.append(input, toggle);
     field.append(label, row);
     form.append(field);
-    return input;
+    return { input, get value() { return digits; } };
   }
 
   function codeForm(box, lang, creating, submit) {
@@ -175,8 +189,8 @@
       field.setAttribute('aria-describedby', error.id);
       field.oninput = () => {
         error.textContent = '';
-        code.removeAttribute('aria-invalid');
-        if (confirmation) confirmation.removeAttribute('aria-invalid');
+        code.input.removeAttribute('aria-invalid');
+        if (confirmation) confirmation.input.removeAttribute('aria-invalid');
       };
     }
     const caption = creating ? uiText('privateScale.make') : uiText('privateScale.unlock');
@@ -186,12 +200,13 @@
     form.onsubmit = async event => {
       event.preventDefault();
       if (send.disabled) return;
-      const invalid = [code, confirmation].find(input => input && !/^[0-9]{4}$/.test(input.value));
+      const invalid = [code, confirmation].find(field => field && !/^[0-9]{4}$/.test(field.value));
       if (invalid || (confirmation && code.value !== confirmation.value)) {
         error.textContent = invalid ? uiText('privateScale.digits') : uiText('privateScale.mismatch');
-        (invalid || confirmation).setAttribute('aria-invalid', 'true');
-        (invalid || confirmation).focus();
-        (invalid || confirmation).select();
+        const field = (invalid || confirmation).input;
+        field.setAttribute('aria-invalid', 'true');
+        field.focus();
+        field.select();
         return;
       }
       error.textContent = '';
@@ -203,7 +218,7 @@
         error.textContent = explain(reason, lang, uiText);
         for (const control of form.elements) control.disabled = false;
         send.textContent = caption;
-        if (reason.message === 'code') { code.focus(); code.select(); }
+        if (reason.message === 'code') { code.input.focus(); code.input.select(); }
       }
     };
     box.append(form);

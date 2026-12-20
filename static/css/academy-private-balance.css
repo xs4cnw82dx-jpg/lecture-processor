@@ -63,7 +63,6 @@
   font-weight: 700;
   letter-spacing: .45em;
 }
-.xp-private-input input.is-masked { -webkit-text-security: disc; }
 .xp-private-input button { flex: 0 0 auto; white-space: nowrap; }
 .xp-private-input button, .xp-private-link, .xp-private-remove, .xp-private-stack summary {
   background: none;

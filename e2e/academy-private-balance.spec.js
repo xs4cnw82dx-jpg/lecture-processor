@@ -60,16 +60,17 @@ async function maskedCode(field) {
   await expect(field).toHaveAttribute('type', 'text');
   await expect(field).toHaveAttribute('autocomplete', 'off');
   await expect(field).toHaveAttribute('inputmode', 'numeric');
-  await expect(field).toHaveCSS('-webkit-text-security', 'disc');
+  // iOS also treats a text box with the browser's password mask as an account password.
+  await expect(field).toHaveCSS('-webkit-text-security', 'none');
   await field.focus();
   await field.page().keyboard.insertText(code);
+  await expect(field).toHaveValue('••••');
   const toggle = field.locator('..').getByRole('button');
   await toggle.click();
   await expect(field).toHaveCSS('-webkit-text-security', 'none');
   await expect(field).toHaveValue(code);
   await toggle.click();
-  await expect(field).toHaveCSS('-webkit-text-security', 'disc');
-  await expect(field).toHaveValue(code);
+  await expect(field).toHaveValue('••••');
 }
 
 async function createLink(page, verify = false) {
@@ -92,7 +93,7 @@ async function createLink(page, verify = false) {
     await dialog.locator('[type=submit]').click();
     await expect(fields.last()).toBeFocused();
     await expect(dialog.getByRole('status')).toContainText('verschillen');
-    await expect(fields.first()).toHaveValue(code);
+    await expect(fields.first()).toHaveValue('••••');
     await fields.last().fill(code);
     await expect(dialog.locator('#xp-private-code-error')).toBeEmpty();
     await expect(fields.last()).not.toHaveAttribute('aria-invalid', 'true');
@@ -346,22 +347,34 @@ test('failed close keeps edits in memory for retry, then pagehide flushes and lo
   await expect(button(page, 'Slecht slapen, 1 van 5')).toBeVisible();
 });
 
-test('browsers without text masking use a native masked field until the participant chooses Show', async ({
+test('a numeric code stays masked during corrections, range replacement and paste', async ({
   academyPage: page, academyOrigin,
 }) => {
-  await page.addInitScript(() => {
-    const supports = CSS.supports.bind(CSS);
-    CSS.supports = (property, value) => property !== '-webkit-text-security' && supports(property, value);
-  });
   await page.goto(academyOrigin + '/mijn-weegschaal?lang=nl#' + 'a'.repeat(22) + '.' + 'b'.repeat(43));
   const field = page.getByLabel('Je code van 4 cijfers', { exact: true });
-  await field.fill(code);
-  await expect(field).toHaveAttribute('type', 'password');
+  await field.pressSequentially('01a26');
+  await expect(field).toHaveValue('••••');
+  await field.press('ArrowLeft');
+  await field.press('ArrowLeft');
+  await field.press('Backspace');
+  await expect(field).toHaveValue('•••');
+  await field.press('4');
   await button(page, 'Toon').click();
-  await expect(field).toHaveAttribute('type', 'text');
   await expect(field).toHaveValue(code);
   await button(page, 'Verberg').click();
-  await expect(field).toHaveAttribute('type', 'password');
+  await expect(field).toHaveValue('••••');
+  await field.evaluate(input => { input.focus(); input.setSelectionRange(1, 3); });
+  await page.keyboard.insertText('53');
+  await button(page, 'Toon').click();
+  await expect(field).toHaveValue('0536');
+  await field.fill('0789');
+  await button(page, 'Verberg').click();
+  await expect(field).toHaveValue('••••');
+  await field.fill('');
+  await page.keyboard.insertText(code);
+  await expect(field).toHaveValue('••••');
+  await button(page, 'Toon').click();
+  await expect(field).toHaveValue(code);
 });
 
 test('downloaded pictures match the edited scale with its custom labels, colours and personal choices', async ({
