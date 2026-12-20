@@ -178,8 +178,8 @@ details.xd-step:not([open]) { gap: 0; }
 }
 
 [data-product="academy"] dialog.el-dialog.xd-dialog:has(.xd-editor):modal { margin-block: min(4vh, 30px) auto; max-height: calc(100dvh - min(8vh, 60px)); }
-.xd-editor .xd-popover[popover] { position: fixed; inset: auto; margin: 0; height: auto; max-height: calc(100dvh - 24px); overflow: auto; color: var(--theme-ink); }
-.xd-editor .xd-popover .xd-palette { grid-template-columns: repeat(auto-fit, minmax(36px, 1fr)); gap: 4px; }
+.xd-popover[popover] { position: fixed; inset: auto; margin: 0; height: auto; max-height: calc(100dvh - 24px); overflow: auto; color: var(--theme-ink); }
+.xd-popover[popover] .xd-palette { grid-template-columns: repeat(auto-fit, minmax(36px, 1fr)); gap: 4px; }
 
 /* The output switch applies to the whole drawing, including a prompt or pasted code. */
 [data-product="academy"] .xd-editor .el-field { min-width: 0; margin: 0; }

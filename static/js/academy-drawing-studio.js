@@ -361,7 +361,7 @@
     openPopover = { node: pop, anchor: anchor, outside: outside };
     anchor.setAttribute('aria-expanded', 'true');
     // Keep the palette available when the dialog is scrolled or nearly full.
-    if (anchor.closest('.xd-editor') && pop.showPopover) {
+    if (anchor.closest('.xd-editor, .ec-point') && pop.showPopover) {
       pop.setAttribute('popover', 'manual');
       pop.showPopover();
       openPopover.place = function () {
@@ -2038,7 +2038,7 @@
   }
 
   root.XpedDrawingStudio = { editor: editor, editOnCanvas: editOnCanvas, openEditor: openEditor, pick: pick, keep: keep, card: card, swatchButton: swatchButton,
-    closePopover: closePopover, library: library, full: full, colourName: colourName, palette: palette, render: render,
+    chooseColour: choose, closePopover: closePopover, library: library, full: full, colourName: colourName, palette: palette, render: render,
     LANGUAGES: LANGUAGES, SECTION_NAMES: SECTION_NAMES, languageOf: languageOf, sections: sections, watchVersions: watchVersions,
     versionPending: versionPending, makeLinkedVersion: makeLinkedVersion, compareTranslations: compareTranslations };
 })(window);

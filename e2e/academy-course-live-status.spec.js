@@ -10,8 +10,8 @@ async function presentationCourse(request, origin, deliveryMode = 'presentation'
   const { expedition } = await (await request.post(origin + '/api/elearning/expeditions', { headers: AUTH, data: { ...starter, deliveryMode } })).json();
   return expedition;
 }
-async function endElsewhere(request, origin, code) {
-  expect((await request.patch(origin + '/api/elearning/live-sessions/' + code, { headers: AUTH, data: { status: 'ended' } })).ok()).toBe(true);
+async function endElsewhere(request, origin, code, headers = AUTH) {
+  expect((await request.patch(origin + '/api/elearning/live-sessions/' + code, { headers, data: { status: 'ended' } })).ok()).toBe(true);
 }
 function statusQuestions(page) {
   const asked = [];
@@ -34,8 +34,8 @@ async function afterEarlierQuestions(page) {
   expect(await page.evaluate(async () => (await fetch('/healthz')).ok)).toBe(true);
 }
 // A session started elsewhere, such as on the presenter's laptop in the room.
-async function startElsewhere(request, origin, course) {
-  const started = await request.post(origin + '/api/elearning/expeditions/' + course.id + '/live-sessions', { headers: AUTH, data: {} });
+async function startElsewhere(request, origin, course, headers = AUTH) {
+  const started = await request.post(origin + '/api/elearning/expeditions/' + course.id + '/live-sessions', { headers, data: {} });
   expect(started.ok()).toBe(true);
   return (await started.json()).session.code;
 }
@@ -393,4 +393,62 @@ test('a co-author sees that a colleague presents without a stop button, a transl
     await editorContext.close();
     await translatorContext.close();
   }
+});
+
+test('a Studio admin can stop just one colleague while presenting in a different room', async ({ academyPage: page, academyOrigin, request }) => {
+  const course = await presentationCourse(request, academyOrigin);
+  await share(request, academyOrigin, course, EDITOR.email, 'edit');
+  await share(request, academyOrigin, course, TRANSLATOR.email, 'edit');
+  const own = await startElsewhere(request, academyOrigin, course);
+  const first = await startElsewhere(request, academyOrigin, course, { Authorization: 'Bearer ' + EDITOR.token });
+  const second = await startElsewhere(request, academyOrigin, course, { Authorization: 'Bearer ' + TRANSLATOR.token });
+  await page.goto(academyOrigin + '/expedities/' + course.id);
+  const rooms = page.locator('#xc-live');
+  await expect(rooms.getByRole('button', { name: 'Presentatie stoppen' })).toHaveCount(3);
+  const chosen = rooms.locator('.xc-live').filter({ hasText: spaced(first) });
+  const stop = chosen.getByRole('button', { name: 'Presentatie stoppen' });
+  await expect(stop).toHaveAccessibleDescription(/Een collega.*Gestart.*\d\d:\d\d/);
+  await stop.click();
+  const dialog = page.getByRole('dialog', { name: 'Presentatie stoppen?' });
+  await expect(dialog).toContainText(course.title);
+  await expect(dialog).toContainText(spaced(first));
+  await expect(dialog).toContainText(/Gestart.*\d\d:\d\d/);
+  await expect(dialog).toContainText('Je stopt de presentatie van je collega.');
+  await expect(dialog).toContainText('Deelnemers krijgen hun meeneemkaart');
+  await expect(dialog.getByRole('button', { name: 'Annuleren' })).toBeFocused();
+  await dialog.getByRole('button', { name: 'Annuleren' }).click();
+  await expect(stop).toBeFocused();
+  await stop.click();
+  await dialog.getByRole('button', { name: 'Stoppen', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('De presentatie is gestopt.')).toBeVisible();
+  await expect(chosen).toHaveCount(0);
+  await expect(rooms).toContainText(spaced(own));
+  await expect(rooms).toContainText(spaced(second));
+  await expect(page.getByRole('link', { name: 'Ga verder met presenteren' })).toBeFocused();
+  await page.reload();
+  await expect(rooms.getByRole('button', { name: 'Presentatie stoppen' })).toHaveCount(2);
+  await expect(rooms).not.toContainText(spaced(first));
+});
+
+test('an admin confirmation never transfers to a colleague’s replacement presentation', async ({ academyPage: page, academyOrigin, request }) => {
+  const course = await presentationCourse(request, academyOrigin);
+  await share(request, academyOrigin, course, EDITOR.email, 'edit');
+  const editor = { Authorization: 'Bearer ' + EDITOR.token };
+  const first = await startElsewhere(request, academyOrigin, course, editor);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(academyOrigin + '/expedities/' + course.id);
+  await page.getByRole('button', { name: 'Presentatie stoppen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Presentatie stoppen?' });
+  await expect(dialog).toContainText(spaced(first));
+  await endElsewhere(request, academyOrigin, first, editor);
+  const replacement = await startElsewhere(request, academyOrigin, course, editor);
+  const patches = [];
+  page.on('request', req => { if (req.method() === 'PATCH') patches.push(req.url()); });
+  await dialog.getByRole('button', { name: 'Stoppen', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('De presentatie was al gestopt.')).toBeVisible();
+  await expect(page.locator('#xc-live')).toContainText(spaced(replacement));
+  await expect(page.getByRole('link', { name: 'Presenteren', exact: true })).toBeFocused();
+  expect(patches).toEqual([]);
 });

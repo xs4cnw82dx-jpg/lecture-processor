@@ -139,7 +139,8 @@ for (const touch of [false, true]) {
       const pictures = page.locator('.xs-keep input');
       await expect(pictures).toHaveCount(2);
       const save = page.locator('.xs-save');
-      const label = await save.textContent();
+      await expect(save).toHaveText('Bewaar de afbeeldingen');
+      const hint = page.locator('.xs-zip-hint');
       const press = () => touch ? save.tap() : save.click();
       const downloads = [];
       page.on('download', file => downloads.push(file));
@@ -150,13 +151,13 @@ for (const touch of [false, true]) {
         expect(file.suggestedFilename()).toBe('xped.zip');
         const zip = require('fflate').unzipSync(await require('node:fs/promises').readFile(await file.path()));
         expect(Object.keys(zip).sort()).toEqual(names);
-        expect(label).toContain('2 kaarten als ZIP');
+        await expect(hint).toContainText('2 kaarten in één zipbestand');
       } else {
         await expect.poll(() => downloads.map(item => item.suggestedFilename()).sort()).toEqual(names);
       }
       const received = downloads.length;
       await pictures.first().uncheck();
-      await expect(save).not.toContainText('ZIP');
+      await expect(hint).toBeHidden();
       const [single] = await Promise.all([page.waitForEvent('download'), press()]);
       expect(single.suggestedFilename()).toBe('xped-2.jpg');
       expect(await single.failure()).toBeNull();
@@ -170,7 +171,7 @@ for (const touch of [false, true]) {
           } });
         });
         await pictures.first().check();
-        await expect(save).toHaveText('Bewaar in je foto’s');
+        await expect(save).toHaveText('Bewaar de afbeeldingen');
         await press();
         expect(await page.evaluate(() => window.offered)).toEqual(names);
         await expect(page.locator('.xs-status')).toBeEmpty();
@@ -179,7 +180,7 @@ for (const touch of [false, true]) {
           await save.blur();
           await page.evaluate(() => Object.defineProperty(navigator, 'canShare', { value: () => false }));
           await save.focus();
-          await expect(save).toContainText('2 kaarten als ZIP');
+          await expect(hint).toContainText('2 kaarten in één zipbestand');
         }
       }
     });
@@ -207,7 +208,8 @@ test.describe('copying a self-paced summary by hand on a phone', () => {
   test('pictures ready during a tap leave the copy button under the finger', async ({ academyPage: page, academyOrigin, request }) => {
     await startWithCards(page, academyOrigin, request, [Model.createBlock('richtext')]);
     await page.getByRole('button', { name: 'Afronden', exact: true }).click();
-    const copy = page.getByRole('button', { name: 'Kopieer als tekst' });
+    await page.getByRole('button', { name: 'Meer opties' }).tap();
+    const copy = page.getByRole('menuitem', { name: 'Kopieer als tekst' });
     await page.waitForFunction(() => window.picturesReady === 2);
     await copy.evaluate(button => {
       document.addEventListener('pointerdown', () => {
@@ -232,7 +234,8 @@ test.describe('copying a self-paced summary by hand on a phone', () => {
     test('pictures appear after an interrupted press ends with ' + end, async ({ academyPage: page, academyOrigin, request }) => {
       await startWithCards(page, academyOrigin, request, [Model.createBlock('richtext')]);
       await page.getByRole('button', { name: 'Afronden', exact: true }).click();
-      const copy = page.getByRole('button', { name: 'Kopieer als tekst' });
+      await page.getByRole('button', { name: 'Meer opties' }).tap();
+      const copy = page.getByRole('menuitem', { name: 'Kopieer als tekst' });
       await page.waitForFunction(() => window.picturesReady === 2);
       await copy.dispatchEvent('pointerdown', { isPrimary: true, pointerId: 7, button: 0 });
       await page.evaluate(() => {
@@ -252,7 +255,8 @@ test.describe('copying a self-paced summary by hand on a phone', () => {
       await startWithCards(page, academyOrigin, request, [Model.createBlock('reflection')]);
       await page.locator('.xped-block-reflection textarea').fill('Laatste antwoord');
       await page.getByRole('button', { name: 'Afronden', exact: true }).click();
-      await page.getByRole('button', { name: 'Kopieer als tekst' }).click();
+      await page.getByRole('button', { name: 'Meer opties' }).click();
+      await page.getByRole('menuitem', { name: 'Kopieer als tekst' }).click();
       const manual = page.getByRole('textbox', { name: 'Kopieer als tekst' });
       await expect(manual).toBeFocused();
       await expect(manual).toBeInViewport({ ratio: 0.99 });

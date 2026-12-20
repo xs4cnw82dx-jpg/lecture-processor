@@ -90,7 +90,7 @@ test.describe('on a phone', () => {
       navigator.share = data => { window.shared.push(data.files.map(file => file.type)); return new Promise(() => {}); };
     });
     await finishedCourse(page, request, academyOrigin);
-    const save = page.getByRole('button', { name: 'Bewaar in je foto’s' });
+    const save = page.getByRole('button', { name: 'Bewaar de afbeeldingen' });
     await save.click();
     await page.getByRole('checkbox', { name: 'Bewaar kaart 2' }).uncheck();
     await save.click();

@@ -141,7 +141,7 @@
     const field = el('textarea', 'xped-textarea');
     field.rows = 3;
     field.value = draft?.comment || '';
-    card.draft = () => ({ ...scores, comment: field.value });
+    card.draft = () => ({ ...scores, comment: field.value, open: !card.hidden });
     field.id = card.id + '-field';
     const label = el('label', 'el-rating-label', own('comment', uiText('takeHome.feedbackComment')));
     label.htmlFor = field.id;
@@ -171,7 +171,7 @@
         field.focus();
         return;
       }
-      const controls = content.querySelectorAll('button, textarea');
+      const controls = card.querySelectorAll('button, textarea');
       controls.forEach(control => { control.disabled = true; });
       try {
         await submit?.({ ...scores, comment: field.value });
@@ -191,26 +191,66 @@
     return card;
   }
 
-  // Scroll between sections without replacing the cards, their selected downloads or a feedback draft.
+  // Keep both steps mounted. Back must preserve the text, ratings, gallery and checked cards.
   function attach(cards, actions, options) {
     const uiText = words(options.lang);
+    if (options.sent) {
+      actions.prepend(form(options).querySelector('[role=status]'));
+      return;
+    }
     function show(node) {
       if (!node.hasAttribute('tabindex')) node.tabIndex = -1;
       node.focus({ preventScroll: true });
-      node.scrollIntoView({ block: 'start' });
+      (node.closest('.ac-feedback') || node).scrollIntoView({ block: 'start', behavior: 'instant' });
     }
-    const open = button('xped-btn xped-btn-primary ac-feedback-open', uiText('takeHome.giveFeedback'), () => show(panel.querySelector('h2')));
+    let position = 0;
+    const next = el('div', 'ac-feedback-next');
+    const panel = form({ ...options, onSent() {
+      next.remove();
+      back.disabled = false;
+      delete panel.draft;
+      show(panel.querySelector('[role=status]'));
+      options.onSent?.();
+    } });
+    panel.hidden = true;
+    const open = button('xped-btn xped-btn-primary ac-feedback-open', uiText('takeHome.next'), () => {
+      position = cards.querySelector('.xs-strip')?.scrollLeft || 0;
+      cards.hidden = true;
+      panel.hidden = false;
+      show(panel.querySelector('h2'));
+    });
     open.append(Icons.icon('arrowRight', 18));
-    open.hidden = !!options.sent;
-    const panel = form({ ...options, onSent() { open.hidden = true; options.onSent?.(); } });
+    const hint = el('p', 'ac-feedback-help', uiText('takeHome.feedbackHint'));
+    hint.id = panel.id + '-next';
+    open.setAttribute('aria-describedby', hint.id);
     open.setAttribute('aria-controls', panel.id);
+    const skip = button('xped-btn xped-btn-ghost ac-feedback-skip', uiText('takeHome.skip'), () => {
+      const title = panel.querySelector('h2');
+      title.textContent = uiText('takeHome.done');
+      panel.querySelector('.ac-feedback-body').remove();
+      next.remove();
+      delete panel.draft;
+      show(title);
+    });
     const back = button('xped-btn xped-btn-secondary ac-feedback-back',
       options.hasCards || cards.querySelector('.xs-panel') ? uiText('takeHome.backToCards') : uiText('takeHome.backToSummary'),
-      () => show(cards.querySelector('.xs-strip') || cards.querySelector('h1') || cards));
+      () => {
+        panel.hidden = true;
+        cards.hidden = false;
+        const strip = cards.querySelector('.xs-strip');
+        if (strip) strip.scrollLeft = position;
+        show(strip || cards.querySelector('h1') || cards);
+      });
     back.prepend(Icons.icon('arrowLeft', 18));
+    const submit = panel.querySelector('.el-pilot-submit');
+    const choices = el('div', 'ac-feedback-choices');
+    submit.before(choices);
+    choices.append(submit, skip);
     panel.append(back);
-    actions.prepend(open);
+    next.append(open, hint);
+    actions.prepend(next);
     cards.after(panel);
+    if (options.draft?.open) open.click();
   }
 
   root.XpedParticipantFeedback = { form, comment, attach };

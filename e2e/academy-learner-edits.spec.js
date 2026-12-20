@@ -92,6 +92,7 @@ test('a learner can keep a full comment draft and finish with optional, meaningf
   const size = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
   expect(await size()).toBe(true);
   await page.locator('.el-player-nav .xped-btn-primary').click();
+  await page.locator('.ac-feedback-open').click();
   const pilot = page.locator('.el-pilot-card');
   await pilot.getByRole('textbox').fill('   ');
   await pilot.locator('.el-pilot-submit').click();

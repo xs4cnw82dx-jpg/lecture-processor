@@ -71,7 +71,7 @@ test('selected answers, balance buttons and save buttons stay readable in the le
     <div class="xb-picker"><div class="xb-sheet is-open"><div class="xb-sheet-clip"><div class="xb-sheet-body"><div class="xb-sheet-actions">
       <button class="xped-btn xped-btn-primary xb-done">Toevoegen</button></div></div></div></div>
       <div class="xb-tabs"><button class="xb-tab" role="tab" aria-selected="true">Belasting</button></div></div>
-    <div class="xs-actions"><button class="xs-save">Bewaar kaart</button></div>
+    <div class="xs-actions"><button class="xped-btn xped-btn-secondary xs-save">Bewaar kaart</button></div>
     <button class="xped-option-btn is-selected">Gekozen</button>
   </div>`));
   const results = await readability(page, '#design-sample button');

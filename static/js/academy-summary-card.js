@@ -4,6 +4,17 @@
   'use strict';
 
   var el = root.Xped.dom.el;
+  // Keep the A4 layout out of the participant's initial join request.
+  const printStyle = root.document?.body?.dataset?.printStyles;
+  if (printStyle && !document.getElementById('xs-print-styles')) {
+    const sheet = el('link');
+    sheet.id = 'xs-print-styles';
+    sheet.rel = 'stylesheet';
+    sheet.media = 'print';
+    sheet.href = printStyle;
+    document.head.append(sheet);
+  }
+
   var WIDTH = 1080;
   var HEIGHT = 1350;
   var LEFT = 64;
@@ -40,7 +51,7 @@
     catalogue[code] = {
       points: uiText('takeHome.points'), balance: uiText('takeHome.balance'), plan: uiText('takeHome.plan'), plans: uiText('takeHome.plans'),
       help: uiText('takeHome.help'), answers: uiText('takeHome.answers'), sources: uiText('takeHome.sources'),
-      save: uiText('takeHome.save'), download: uiText('takeHome.download'), pdf: uiText('takeHome.pdf'), making: uiText('takeHome.making'),
+      save: uiText('takeHome.save'), more: uiText('takeHome.more'), pdf: uiText('takeHome.pdf'), making: uiText('takeHome.making'),
       downloadZip: uiText('takeHome.downloadZip'), makingZip: uiText('takeHome.makingZip'),
       zipStarted: uiText('takeHome.zipStarted'), downloadFailed: uiText('takeHome.downloadFailed'),
       pick: uiText('takeHome.pick'), failed: uiText('takeHome.failed'), saved: uiText('takeHome.saved'), downloaded: uiText('takeHome.downloaded'),
@@ -203,7 +214,7 @@
   function previewKeys(content, date) {
     function key(heading, value) { return JSON.stringify([content.lang, date, content.title, heading, value]); }
     return {
-      points: key(titleOf(content, 'points'), [content.points, content.picture]),
+      points: key(titleOf(content, 'points'), [content.points, content.pointColors, content.picture]),
       balance: key(titleOf(content, 'balance'), [content.balances, root.XpedBalance?.categories?.()]),
       plan: key([titleOf(content, 'plan'), titleOf(content, 'plans')], content.plan),
       help: key(titleOf(content, 'help'), [content.help, content.note]),
@@ -341,7 +352,12 @@
         ctx.arc(x, y, 26, 0, Math.PI * 2);
         ctx.fillStyle = color;
         ctx.fill();
-        ctx.fillStyle = NAVY;
+        if (luminance(channels(color)) > 0.8) {
+          ctx.strokeStyle = LINE;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+        ctx.fillStyle = pointInk(color);
         ctx.font = bold(30);
         ctx.textAlign = 'center';
         ctx.fillText(number, x, y + 11);
@@ -356,7 +372,7 @@
 
     if (content.points.length) {
       flow('points', title('points'), content.points.map(function (point, index) {
-        return { text: point, mark: badge('#1fe4a9', String(index + 1)) };
+        return { text: point, mark: badge(pointColor(content.pointColors?.[index]), String(index + 1)) };
       }), pointsArt);
     }
     for (var balance of content.balances) await balancePages(balance);
@@ -598,6 +614,31 @@
   };
   var SVG = 'http://www.w3.org/2000/svg';
 
+  function shape(name, attributes) {
+    var node = document.createElementNS(SVG, name);
+    Object.keys(attributes).forEach(function (key) { node.setAttribute(key, attributes[key]); });
+    return node;
+  }
+
+  function pointColor(value) {
+    return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : '#1fe4a9';
+  }
+  // Keep the author's exact colour. Use navy where possible and keep the number at 4.5:1 or above.
+  function pointInk(color) {
+    const light = luminance(channels(color)) + 0.05;
+    if (light / (luminance(channels(NAVY)) + 0.05) >= 4.5) return NAVY;
+    return 1.05 / light >= 4.5 ? '#ffffff' : '#000000';
+  }
+  // A real graphic also prints in colour with background printing switched off.
+  function pointMarker(value, number) {
+    const color = pointColor(value);
+    const marker = shape('svg', { viewBox: '0 0 52 52', 'aria-hidden': 'true' });
+    const digit = shape('text', { x: 26, y: 36, 'text-anchor': 'middle', 'font-size': 29, 'font-weight': 700, fill: pointInk(color) });
+    digit.textContent = String(number);
+    marker.append(shape('circle', { cx: 26, cy: 26, r: 25, fill: color, stroke: NAVY, 'stroke-opacity': 0.16 }), digit);
+    return marker;
+  }
+
   /* The white labels on paper need a contrast of 4.5 to 1. Keep the hue of a light tag. */
   function luminance(rgb) {
     return rgb.map(function (c) { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); })
@@ -647,11 +688,6 @@
     try { cells = maker.matrix(address); } catch (_) { return null; }
     if (!cells || !cells.length) return null;
     var size = cells.length + 8;
-    var shape = function (name, attributes) {
-      var node = document.createElementNS(SVG, name);
-      Object.keys(attributes).forEach(function (key) { node.setAttribute(key, attributes[key]); });
-      return node;
-    };
     var squares = '';
     cells.forEach(function (row, y) { row.forEach(function (dark, x) { if (dark) squares += 'M' + (x + 4) + ' ' + (y + 4) + 'h1v1h-1z'; }); });
     var code = shape('svg', { viewBox: '0 0 ' + size + ' ' + size, class: 'xs-print-qr', role: 'img', 'aria-label': label, 'shape-rendering': 'crispEdges' });
@@ -733,7 +769,11 @@
 
     if (content.points.length) {
       var points = el('ol', 'xs-print-points');
-      content.points.forEach(function (point) { points.append(el('li', '', point)); });
+      content.points.forEach(function (point, index) {
+        const row = el('li', '', point);
+        row.prepend(pointMarker(content.pointColors?.[index], index + 1));
+        points.append(row);
+      });
       block('points', titleOf(content, 'points'), [points]);
     }
 
@@ -859,8 +899,13 @@
   function takeaway(startPage, loc) {
     var given = (startPage && startPage.takeaway) || {};
     var text = function (value) { return String(loc(value) || '').trim(); };
+    // Filter the localized rows together before numbering. Clipboard callers still receive plain strings.
+    const rows = (given.points || []).map(point => ({ label: text(point.label), color: pointColor(point.color) }));
+    const points = rows.filter(point => point.label);
     return {
-      points: (given.points || []).map(function (point) { return text(point.label); }).filter(Boolean),
+      points: points.map(point => point.label),
+      // The editor and live player add their own single example or default when all rows are empty.
+      pointColors: (points.length ? points : rows.slice(0, 1)).map(point => point.color),
       help: (given.help || []).map(function (entry) { return { name: text(entry.label), detail: text(entry.detail), contact: String(entry.contact || '').trim() }; })
         .filter(function (entry) { return entry.name || entry.detail || entry.contact; }),
       note: text(given.note),
@@ -962,13 +1007,11 @@
   // Both panels share the press until the browser has delivered the click.
   var presses = new WeakMap();
 
-  /* The cards, with the buttons to keep them. The pictures are ready before anybody taps:
-     an iPhone only opens its share screen directly after a tap.
-     The ways to keep the card stand together, in one look on the live phone and in the player: the pictures as
-     the navy pill, then the PDF and what the page adds (`actions`, for example copying the text, as
-     { label, run(say) }) as quiet pills. One notice under them says how it went. The tips come after. */
+  // Prepare pictures ahead of time. An iPhone only opens its share screen directly after a tap.
   function cardsPanel(given, actions, copyArea, live) {
-    var content = complete(given);
+    // Keep the full editable copy out of the picture, paper and text exports.
+    var { privateBalances, ...publicContent } = given;
+    var content = complete(publicContent);
     var text = words(content.lang);
     var agent = navigator.userAgent || '';
     // WebKit keeps only the last download from a tap or click. Chromium also reports AppleWebKit
@@ -981,7 +1024,7 @@
     var strip = el('div', 'xs-strip');
     strip.tabIndex = 0;
     var swipe = el('p', 'xs-swipe', text.swipe);
-    var save = el('button', 'xped-btn xped-btn-primary xs-save', touch ? text.save : text.download);
+    var save = el('button', 'xped-btn xped-btn-secondary xs-save', text.save);
     save.type = 'button';
     save.disabled = true;
     var pdf = el('button', 'xped-btn xped-btn-secondary xs-pdf', text.pdf);
@@ -996,13 +1039,27 @@
     say(text.making);
     var buttons = el('div', 'xs-buttons');
     buttons.append(save, pdf);
-    (actions || []).forEach(function (action) {
-      var more = el('button', 'xped-btn xped-btn-secondary', action.label);
-      more.type = 'button';
-      more.addEventListener('click', function () { action.run(say, more); });
-      buttons.append(more);
-    });
-    box.append(strip, swipe, buttons, status);
+    if (privateBalances?.length) root.XpedPrivateBalance?.attach(buttons, { lang: given.lang, balances: privateBalances });
+    var tools = el('div', 'xs-tools');
+    tools.append(swipe);
+    if (actions?.length) {
+      var more = root.XpedElearningIcons.createDropdown({
+        className: 'xs-more', triggerClass: 'xs-more-toggle', ariaLabel: text.more,
+        align: 'right', showChevron: false, leadingIcon: 'more',
+        items: actions.map(function (action) {
+          return { label: action.label, onClick: function () { action.run(say, more.trigger); } };
+        }),
+      });
+      // On an iPhone the compatibility mousedown follows pointerup. Let the menu keep
+      // focus until click, otherwise Safari moves it to <main> and closes the menu mid-tap.
+      more.el.addEventListener('mousedown', function (event) {
+        if (event.button === 0) event.preventDefault();
+      });
+      tools.append(more.el);
+    }
+    var zipHint = el('p', 'xs-zip-hint');
+    zipHint.hidden = true;
+    box.append(strip, tools, buttons, zipHint, status);
     var tips = content.balances.flatMap(postsOf);
     if (tips.length) box.append(tipLinks(tips, content.lang));
     var cards = [];
@@ -1011,7 +1068,7 @@
 
     // Inserting pictures above a pressed button can send the phone's click to a picture instead.
     // Keep the text and PDF actions available while the pictures are being made.
-    var scope = live ? live.card : buttons;
+    var scope = live ? live.card : box;
     function holdButtons(event) {
       if (box.hidden || !event.isPrimary || event.button !== 0) return;
       if (!scope.contains(event.target.closest?.('button, summary, label, input'))) return;
@@ -1048,16 +1105,16 @@
       try { return touch && navigator.share && (!navigator.canShare || navigator.canShare({ files: files })); }
       catch (_) { return false; }
     }
-    function updateLabel() {
+    function updateHint() {
       var files = selectedFiles();
       var zip = files.length > directDownloadLimit && !canShare(files);
-      var label = zip ? fill(text.downloadZip, { n: files.length }) : (touch ? text.save : text.download);
-      if (save.textContent !== label) save.textContent = label;
+      zipHint.hidden = !zip;
+      if (zip) zipHint.textContent = fill(text.downloadZip, { n: files.length });
       if (how) how.hidden = zip;
     }
-    strip.addEventListener('change', updateLabel);
-    save.addEventListener('focus', updateLabel);
-    save.addEventListener('pointerenter', updateLabel);
+    strip.addEventListener('change', updateHint);
+    save.addEventListener('focus', updateHint);
+    save.addEventListener('pointerenter', updateHint);
 
     if (inApp) box.append(el('p', 'xs-how', text.inApp));
     else if (apple) {
@@ -1076,6 +1133,7 @@
       var removal = new MutationObserver(function () {
         if (box.isConnected) return;
         removal.disconnect();
+        more?.setOpen(false);
         stopHolding();
         previews.forEach(function (url) { URL.revokeObjectURL(url); });
         var paper = document.querySelector('.xs-print');
@@ -1116,7 +1174,7 @@
         }
         strip.append(figure);
       });
-      updateLabel();
+      updateHint();
       // The pictures appear above the manual copy field. Wait for any live panel swap,
       // then keep the selection in view only if the reader is still copying.
       var manual = copyArea && copyArea.querySelector('textarea');
@@ -1175,5 +1233,6 @@
     return box;
   }
 
-  root.XpedSummaryCard = { makeCards: makeCards, panel: cardsPanel, printPage: printPage, takeaway: takeaway, words: words };
+  root.XpedSummaryCard = { makeCards: makeCards, panel: cardsPanel, printPage: printPage, takeaway: takeaway, words: words,
+    pointColor: pointColor, pointMarker: pointMarker };
 })(window);

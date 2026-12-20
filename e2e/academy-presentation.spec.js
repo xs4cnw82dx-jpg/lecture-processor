@@ -96,8 +96,9 @@ test('interactive presentation mode syncs presenter stage, Spotlight balance sca
     for (const id of ['#xp-slide-counter', '#xp-btn-prev', '#xp-btn-next', '#xp-btn-notes']) await expect(presenterPage.locator(id)).toBeHidden();
     await expect(presenterPage.locator('#xp-station-pill')).toHaveText(starter.startPage.title.nl);
     await expect(presenterPage.getByRole('button', { name: 'Nieuwe sessie starten' })).toBeFocused();
-    await expect(phonePage.getByRole('button', { name: 'Download de afbeeldingen' })).toBeVisible({ timeout: 6000 });
-    await expect(phonePage.getByRole('button', { name: /Kopieer als tekst/ })).toBeVisible();
+    await expect(phonePage.getByRole('button', { name: 'Bewaar de afbeeldingen' })).toBeVisible({ timeout: 6000 });
+    await phonePage.getByRole('button', { name: 'Meer opties' }).click();
+    await expect(phonePage.getByRole('menuitem', { name: /Kopieer als tekst/ })).toBeVisible();
     await expect(phonePage.getByRole('link', { name: /Open hele xPEDitie/ })).toHaveCount(0);
   } finally {
     await phoneCtx.close();

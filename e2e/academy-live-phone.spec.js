@@ -303,12 +303,12 @@ test('the phone offers to erase the meeting only on its closing card, with its b
     await expect(page.getByRole('heading', { name: 'Bedankt voor het meedoen!' })).toBeVisible({ timeout: 8000 });
     // On the closing card, under the take-home actions.
     await expect(page.locator('.xl-ended-card').getByText('Wis deze bijeenkomst van dit apparaat', { exact: true })).toBeVisible();
-    const copy = page.getByRole('button', { name: 'Kopieer als tekst' });
-    await expect(copy).toBeVisible({ timeout: 15000 });
+    const pdf = page.getByRole('button', { name: 'Bewaar als PDF' });
+    await expect(pdf).toBeVisible({ timeout: 15000 });
     // Measure both in the same frame, even when the pictures are just arriving.
-    const [optionY, copyY] = await option.evaluate((summary, button) =>
-      [summary.getBoundingClientRect().top, button.getBoundingClientRect().top], await copy.elementHandle());
-    expect(optionY).toBeGreaterThan(copyY);
+    const [optionY, pdfY] = await option.evaluate((summary, button) =>
+      [summary.getBoundingClientRect().top, button.getBoundingClientRect().top], await pdf.elementHandle());
+    expect(optionY).toBeGreaterThan(pdfY);
     expect((await option.boundingBox()).height).toBeGreaterThanOrEqual(44);
     await expect(erase).toBeHidden();
 
@@ -931,9 +931,10 @@ test('"Kopieer als tekst" keeps questions whole, the balance\'s sides and scores
     await page.locator('.xb-sheet.is-open').getByRole('button', { name: 'Klaar' }).click();
     await expect(status).toContainText('Verstuurd', { timeout: 8000 });
     await live.patch({ status: 'ended' });
-    const copy = page.getByRole('button', { name: /Kopieer als tekst/ });
+    const copy = page.getByRole('menuitem', { name: /Kopieer als tekst/ });
     // The pictures appear above the button and can move it during a tap.
     await expect(page.locator('.xl-ended-cards .xs-card img').first()).toBeVisible({ timeout: 10_000 });
+    await page.getByRole('button', { name: 'Meer opties' }).tap();
     await copy.tap();
     await expect(page.getByText('Tekst gekopieerd.', { exact: true })).toBeVisible();
     const text = await page.evaluate(() => navigator.clipboard.readText());
@@ -944,6 +945,7 @@ test('"Kopieer als tekst" keeps questions whole, the balance\'s sides and scores
     expect(text).toMatch(/\n- 3 \(0 = .+, 10 = .+\)/);
 
     await page.evaluate(() => Object.defineProperty(navigator.clipboard, 'writeText', { value: () => Promise.reject(new Error('Clipboard disabled')) }));
+    await page.getByRole('button', { name: 'Meer opties' }).tap();
     await copy.tap();
     const notice = page.getByRole('alert').filter({ hasText: 'Kopiëren is niet gelukt.' });
     await expect(notice).toHaveClass(/ac-notice/);
@@ -1013,19 +1015,21 @@ test('a late send reaches the closing pictures, paper and copy without moving fo
     await page.getByRole('button', { name: 'Verstuur antwoord' }).click();
     expect(await held.received).toBe(200);
     await live.patch({ status: 'ended' });
-    const copy = page.getByRole('button', { name: 'Kopieer als tekst' });
+    const copy = page.getByRole('menuitem', { name: 'Kopieer als tekst' });
     await expect(page.locator('.xs-card img').first()).toBeVisible({ timeout: 10000 });
     const first = page.locator('.xs-keep input').first();
     await first.uncheck();
+    await page.getByRole('button', { name: 'Meer opties' }).tap();
     await copy.tap();
     await expect(page.getByText('Tekst gekopieerd.', { exact: true })).toBeVisible();
-    await copy.focus();
+    await page.getByRole('button', { name: 'Meer opties' }).focus();
     held.release();
     await expect(page.locator('.xs-print')).toContainText('Laatste antwoord');
     await expect(page.locator('.xs-card img[alt*="Laatste antwoord"]')).toBeVisible();
     await expect(first).not.toBeChecked();
-    await expect(copy).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Meer opties' })).toBeFocused();
     await expect(page.getByText('Tekst gekopieerd.', { exact: true })).toBeHidden();
+    await page.getByRole('button', { name: 'Meer opties' }).click();
     await copy.click();
     await expect.poll(() => page.evaluate(() => window.copied)).toContain('Laatste antwoord');
   } finally { held.release(); await context.close(); }
@@ -1054,8 +1058,9 @@ for (const action of ['copy', 'print']) {
       await page.getByRole('button', { name: 'Verstuur antwoord' }).tap();
       expect(await held.received).toBe(200);
       await live.patch({ status: 'ended' });
-      const button = page.getByRole('button', { name: action === 'copy' ? 'Kopieer als tekst' : 'Bewaar als PDF' });
+      const button = page.getByRole(action === 'copy' ? 'menuitem' : 'button', { name: action === 'copy' ? 'Kopieer als tekst' : 'Bewaar als PDF' });
       await page.waitForFunction(() => window.pictures === 2);
+      if (action === 'copy') await page.getByRole('button', { name: 'Meer opties' }).tap();
       const { x, y, width, height } = await button.boundingBox();
       await page.mouse.move(x + width / 2, y + height / 2);
       await page.mouse.down();
@@ -1092,8 +1097,9 @@ test('a late send updates the selected take-home text while copying by hand', as
     expect(await held.received).toBe(200);
     await draft.fill('Niet verstuurd');
     await live.patch({ status: 'ended' });
-    const copy = page.getByRole('button', { name: 'Kopieer als tekst' });
+    const copy = page.getByRole('menuitem', { name: 'Kopieer als tekst' });
     const manual = page.getByRole('textbox', { name: 'Kopieer als tekst' });
+    await page.getByRole('button', { name: 'Meer opties' }).click();
     await copy.click();
     await expect(manual).toBeFocused();
     await expect(manual).toBeInViewport({ ratio: 0.99 });
@@ -1108,6 +1114,7 @@ test('a late send updates the selected take-home text while copying by hand', as
     await expect(manual).toHaveValue(/Laatste antwoord/);
     await expect(manual).not.toHaveValue(/Niet verstuurd/);
     expect(await manual.evaluate(field => field.value.slice(field.selectionStart, field.selectionEnd))).toBe(await manual.inputValue());
+    await page.getByRole('button', { name: 'Meer opties' }).click();
     await copy.click();
     await expect(manual).toHaveCount(1);
     await expect(manual).toBeFocused();

@@ -1,4 +1,4 @@
-"""The course page asks the server which presentations of the course run now, and can stop its own."""
+"""The course page shows running rooms. Presenters stop their own room and Studio admins can stop any listed room."""
 from __future__ import annotations
 
 import threading
@@ -6,11 +6,15 @@ import threading
 import pytest
 
 from lecture_processor.services import elearning_live
+from tests.test_academy_live_feedback import _send
+from tests.test_elearning_live_lifecycle import FirestoreLikeStore, studio_with as studio_with_fixture
 from tests.test_elearning_live_presentation import _answer, _auth, _seed_presentation_course, _start
 from tests.test_elearning_live_presentation import live_env as live_env_fixture
 
 live_env = live_env_fixture
+studio_with = studio_with_fixture
 STATUS = '/api/elearning/expeditions/pres-course/live-status'
+ADMIN = _auth('studio-owner')
 
 
 def _share_with_editor(db):
@@ -18,6 +22,20 @@ def _share_with_editor(db):
     course['members'] = {**course['members'], 'outsider@example.test': 'edit'}
     course['member_emails'] = [*course['member_emails'], 'outsider@example.test']
     db.put('elearning_expeditions/pres-course', course)
+
+
+def _share_with_admin(db):
+    course = db.get('elearning_expeditions/pres-course')
+    db.update_fields('elearning_expeditions/pres-course', {
+        'members': {**course['members'], 'studio-owner@example.test': 'edit'},
+        'member_emails': [*course['member_emails'], 'studio-owner@example.test'],
+    })
+
+
+def _stop(room):
+    return {'status': 'ended', 'stopTarget': {
+        'expeditionId': 'pres-course', 'code': room['code'], 'startedAt': room['startedAt'],
+    }}
 
 
 def test_the_status_names_the_own_running_session_until_it_ends(live_env):
@@ -151,22 +169,28 @@ def test_the_course_page_gets_the_running_presentation_with_its_content(live_env
     assert translator.status_code == 200 and 'live' not in translator.json
 
 
-@pytest.mark.parametrize('stopped_from', ['course page', 'presenter'])
+@pytest.mark.parametrize('stopped_from', ['course page', 'presenter', 'admin'])
 def test_stopping_from_the_course_page_ends_the_session_as_the_presenter_does(live_env, stopped_from):
     client, db = live_env
-    _seed_presentation_course(db, collect=True)
+    course = _seed_presentation_course(db, collect=True)
+    db.update_fields('elearning_expeditions/pres-course', {'share': {**course['share'], 'collectPilotFeedback': True}})
     code = _start(client)
     phone = f'/api/elearning/public/live/{code}'
-    assert client.get(phone, headers={'X-Xped-Participant': 'sess_stop_phone_1'}).json['status'] == 'active'
+    state = client.get(phone, headers={'X-Xped-Participant': 'sess_stop_phone_1'}).json
+    assert state['status'] == 'active'
     assert _answer(client, code, 'sess_stop_phone_1', consent=True, collectionVersion='v1').json['stored'] is True
     presenter_screen = client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth())
     if stopped_from == 'course page':
-        # The course page knows only the code it was told, and sends the same request as the presenter's end button.
-        told = client.get(STATUS, headers=_auth()).json['session']['code']
-        ended = client.patch(f'/api/elearning/live-sessions/{told}', headers=_auth(), json={'status': 'ended'})
+        room = client.get(STATUS, headers=_auth()).json['session']
+        ended = client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json=_stop(room))
+    elif stopped_from == 'admin':
+        _share_with_admin(db)
+        [room] = client.get(STATUS, headers=ADMIN).json['others']
+        ended = client.patch(f'/api/elearning/live-sessions/{code}', headers=ADMIN, json=_stop(room))
     else:
         ended = client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'status': 'ended'})
     assert ended.status_code == 200 and ended.json['session']['status'] == 'ended'
+    assert ended.json['session']['timer']['running'] is False
     assert db.get(f'elearning_live_sessions/{code}')['status'] == 'ended'
     # A presenter screen left open elsewhere is told on its next poll that the session is over.
     later = client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers={
@@ -176,9 +200,75 @@ def test_stopping_from_the_course_page_ends_the_session_as_the_presenter_does(li
     closing = client.get(phone, headers={'X-Xped-Participant': 'sess_stop_phone_1'}).json
     assert closing['status'] == 'ended' and closing['currentSlide'] is None
     assert _answer(client, code, 'sess_stop_phone_1', block='blk_ref', value='Te laat').status_code == 409
-    # The answer given before the end stays in the course results.
+    # Optional closing feedback still works. The earlier answer stays in the course results.
+    assert _send(client, code, state, sid='sess_stop_phone_1', pilotFeedback={'clarity': 5}).json['stored'] is True
     rows = [value for path, value in db.data.items() if path.startswith('elearning_responses/')]
     assert len(rows) == 1 and rows[0]['liveSessionCode'] == code
+    assert rows[0]['answers'] == {'blk_mf': 'myth'} and rows[0]['pilotFeedback']['clarity'] == 5
     assert client.get(STATUS, headers=_auth()).json == {'session': None, 'others': []}
     # The presenter starts the next session with a new code.
     assert client.post('/api/elearning/expeditions/pres-course/live-sessions', headers=_auth(), json={}).json['session']['code'] != code
+
+
+def test_a_course_owner_or_editor_cannot_stop_a_colleague_even_with_the_confirmed_room(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    _share_with_editor(db)
+    code = client.post('/api/elearning/expeditions/pres-course/live-sessions', headers=_auth('outsider'),
+                       json={}).json['session']['code']
+    [room] = client.get(STATUS, headers=_auth()).json['others']
+    path = f'/api/elearning/live-sessions/{code}'
+    for headers in (_auth(), _auth('translator'), ADMIN):  # even a Studio admin needs course access
+        assert client.patch(path, headers=headers, json=_stop(room)).status_code == 403
+    assert client.patch(path, headers=_auth(), json={'status': ' ended '}).status_code == 403
+    assert client.get(STATUS, headers=_auth('outsider')).json['session'] == room
+    owner_code = _start(client)
+    assert client.patch(f'/api/elearning/live-sessions/{owner_code}', headers=_auth('outsider'),
+                        json={'status': 'ended'}).status_code == 403
+
+
+def test_admin_stops_only_the_confirmed_room_and_delayed_controls_cannot_reopen_it(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    _share_with_admin(db)
+    _share_with_editor(db)
+    code = _start(client)
+    for headers in (ADMIN, _auth('outsider')):
+        assert client.post('/api/elearning/expeditions/pres-course/live-sessions', headers=headers, json={}).status_code == 201
+    live = client.get(STATUS, headers=ADMIN).json
+    room, = [item for item in live['others'] if item['code'] == code]
+    other, = [item for item in live['others'] if item['code'] != code]
+    path = f'/api/elearning/live-sessions/{code}'
+    for changed in ({'expeditionId': 'another'}, {'startedAt': room['startedAt'] - 1}, {'code': other['code']}):
+        body = _stop(room)
+        body['stopTarget'].update(changed)
+        assert client.patch(path, headers=ADMIN, json=body).status_code == 404
+    assert client.patch(path, headers=ADMIN, json={'status': 'ended'}).status_code == 404
+    assert client.patch(path, headers=ADMIN, json={**_stop(room), 'currentSlideIndex': 2}).status_code == 404
+    assert client.get(STATUS, headers=ADMIN).json == live
+    assert client.patch(path, headers=ADMIN, json=_stop(room)).status_code == 200
+    assert client.patch(path, headers=ADMIN, json=_stop(room)).status_code == 404
+
+    elearning_live.reset_memory()
+    delayed = client.patch(path, headers=_auth(), json={'currentSlideIndex': 2, 'status': 'active', 'timer': 'start'})
+    assert delayed.json['session']['status'] == 'ended'
+    assert delayed.json['session']['currentSlideIndex'] == 1
+    assert delayed.json['session']['timer']['running'] is False
+    assert client.get(STATUS, headers=ADMIN).json == {'session': live['session'], 'others': [other]}
+
+
+@pytest.mark.parametrize('change', ['replaced', 'access revoked'])
+def test_stopping_a_colleague_rechecks_the_room_and_permission_on_transaction_retry(studio_with, change):
+    db = FirestoreLikeStore()
+    client = studio_with(db)
+    _share_with_admin(db)
+    code = _start(client)
+    [room] = client.get(STATUS, headers=ADMIN).json['others']
+    if change == 'replaced':
+        db.before_commit = lambda: db.update_fields(elearning_live._running_path('pres-course', 'owner'), {'code': 'NEW234'})
+    else:
+        db.before_commit = lambda: db.update_fields('elearning_expeditions/pres-course', {'members': {}})
+    response = client.patch(f'/api/elearning/live-sessions/{code}', headers=ADMIN, json=_stop(room))
+    assert db.reruns == 1
+    assert response.status_code == (404 if change == 'replaced' else 403)
+    assert db.get(f'elearning_live_sessions/{code}')['status'] == 'active'

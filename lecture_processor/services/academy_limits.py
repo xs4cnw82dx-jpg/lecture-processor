@@ -45,6 +45,7 @@ _GET_BUCKETS = {
     'elearning.api_public_aggregates': 'public',
     'elearning.public_player_page': 'public',
     'academy.player': 'public',
+    'private_balances.revisit': 'public',
 }
 _LIVE_LOOKUPS = ('elearning.api_public_live_state', 'elearning.api_public_live_answer', 'elearning.api_public_live_asset')
 # Their own guards already limit writes: the Studio and learner API and the account routes.
@@ -250,6 +251,13 @@ def _limit_reads():
 def _limit_writes():
     if not request.path.startswith('/api/') or request.blueprint in _GUARDED_WRITE_BLUEPRINTS:
         return None
+    if request.endpoint == 'private_balances.operate':
+        # A whole class can create and immediately reopen its copies on one network.
+        # Keep this traffic separate from Studio writes and the per-link code limit.
+        create = (request.view_args or {}).get('action') == 'create'
+        bucket = 'private-create:' if create else 'private-access:'
+        retry = _limits().requests.take(bucket + address(), WRITES_PER_ADDRESS if create else 900)
+        return _too_many(retry) if retry else None
     allowed, retry = limiter.check_rate_limit(
         key='academy:write:' + address(), limit=WRITES_PER_ADDRESS, window_seconds=60,
         runtime=get_runtime(), local_only=True,
