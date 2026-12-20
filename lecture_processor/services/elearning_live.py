@@ -486,6 +486,8 @@ def _forget(code: str, entry: dict | None = None) -> None:
         if entry is None or _LIVE_CACHE.get(code) is entry:
             removed = _LIVE_CACHE.pop(code, None)
             if removed:
+                # Only an explicit removal ends the room for its waiting screens.
+                removed['removed'] = True
                 _wake_room(removed)
 
 
@@ -1772,11 +1774,14 @@ def _follow_live(entry, read, *, stage=False):
         can_wait = changed is not None
         if can_wait:
             if changed:
-                # The request can outlive a session or an entire course.
+                # Eviction is not deletion. Keep the original 304 after an
+                # eviction so the next request can rejoin with a fresh epoch.
                 with _LIVE_LOCK:
-                    if _LIVE_CACHE.get(entry['session']['code']) is not entry:
+                    if entry.get('removed'):
                         raise model.ElearningError('This live session was not found.', 404)
-                response = read()
+                    current = _LIVE_CACHE.get(entry['session']['code']) is entry
+                if current:
+                    response = read()
             response.headers['Preference-Applied'] = 'wait=2'
 
     # Briefly coalesce rapid votes. If all slots are occupied, or this is

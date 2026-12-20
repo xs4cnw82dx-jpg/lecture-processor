@@ -62,7 +62,13 @@
   font-weight: 700;
   letter-spacing: .45em;
 }
-.xp-private-input button { flex: 0 0 auto; white-space: nowrap; }
+.xp-private-input button {
+  flex: 0 0 auto;
+  align-self: stretch;
+  min-height: 48px;
+  touch-action: manipulation;
+  white-space: nowrap;
+}
 .xp-private-input button, .xp-private-link, .xp-private-remove, .xp-private-stack summary {
   background: none;
   border: 0;

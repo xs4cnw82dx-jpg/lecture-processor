@@ -139,11 +139,17 @@ test.describe('A private copy across devices', () => {
     const second = dialog.getByLabel('Herhaal je code', { exact: true });
     const showFirst = first.locator('..').getByRole('button');
     const showSecond = second.locator('..').getByRole('button');
+    expect((await showFirst.boundingBox()).height).toBeGreaterThanOrEqual(48);
     await first.tap();
     await page.keyboard.type('36a');
     // Safari can finish delivering the burst after the tap on Show.
     await showFirst.tap();
     await page.keyboard.press('9');
+    await expect(first).toHaveValue('369');
+    // Both taps near the top edge of the field must register, including a quick hide.
+    await showFirst.tap({ position: { x: 15, y: 1 } });
+    await expect(first).toHaveValue('•••');
+    await showFirst.tap({ position: { x: 15, y: 1 } });
     await expect(first).toHaveValue('369');
     await first.evaluate(input => input.setSelectionRange(1, 2));
     await showFirst.tap();

@@ -1551,7 +1551,8 @@ test('after "Toon juiste antwoord" the right answer has the one coloured bar and
   await answerAs(request, academyOrigin, code, 'blk_9_1', Array.from({ length: 10 }, (_, i) => ['lrn_reveal_' + i, ['opt_9_a', 'opt_9_b', 'opt_9_b', 'opt_9_c', 'opt_9_b'][i % 5]]));
   await page.locator('#xp-btn-results').click();
   const rows = page.locator('.xp-bars > .xp-bar-row');
-  await expect(rows.first().locator('.xp-bar-val')).toHaveText('2', { timeout: 8000 });
+  // The first bar reaches two after vote six. Wait for all ten before comparing the reveal.
+  await expect(rows.locator('.xp-bar-val')).toHaveText(['2', '6', '2'], { timeout: 8000 });
   const looks = () => rows.evaluateAll(list => list.map(row => {
     const label = row.querySelector('.xp-bar-label');
     return { option: row.dataset.option, colour: getComputedStyle(label).color, check: getComputedStyle(label, '::before').content !== 'none' };

@@ -135,9 +135,18 @@ async function untilDecoded(page, picture) {
 
 // In the first frame after the step to the next slide: whether all its pictures are there.
 function picturesInFirstFrame(page) {
-  return page.evaluate(() => new Promise(resolve => {
+  return page.evaluate(() => new Promise((resolve, reject) => {
+    // The presenter checks for a first vote before leaving an empty question.
+    // Sample the very first frame with the new counter, without waiting for any image.
+    const counter = document.getElementById('xp-slide-counter');
+    const previous = counter?.textContent;
+    const start = performance.now();
     (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
-    requestAnimationFrame(() => {
+    requestAnimationFrame(function sample() {
+      if (counter && counter.textContent === previous) {
+        if (performance.now() - start > 1000) return reject(new Error('Presenter did not advance from ' + previous));
+        return requestAnimationFrame(sample);
+      }
       const pictures = [...document.querySelectorAll('.xp-canvas .xp-slide img')];
       resolve({ count: pictures.length, complete: pictures.every(img => img.complete && img.naturalWidth > 0) });
     });

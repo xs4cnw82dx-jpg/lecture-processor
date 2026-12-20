@@ -112,6 +112,47 @@ def test_new_worker_does_not_confirm_a_stale_projector_even_if_counts_match(live
     assert refreshed.json['courseVersion'] != first.json['courseVersion']
 
 
+def test_cache_eviction_during_a_slide_change_does_not_close_the_room(live_env, monkeypatch):
+    client, code, room, public = _room(live_env)
+    _, db = live_env
+    commit = db.atomic
+
+    def evict_after_commit(*args, **kwargs):
+        result = commit(*args, **kwargs)
+        # The room leaves memory after the write commits but before the
+        # in-flight request releases listeners on the old room.
+        if db.get(f'{live.LIVE_COLLECTION}/{code}')['currentSlideIndex'] == 2:
+            live.reset_memory()
+        return result
+
+    headers = {'X-Xped-Participant': PHONE}
+    with ThreadPoolExecutor(2) as pool:
+        phone = _watch(pool, client, public, headers)
+        stage = _watch(pool, client, room + '/presenter-state', _auth())
+        with monkeypatch.context() as patch:
+            patch.setattr(db, 'atomic', evict_after_commit)
+            assert client.patch(room, headers=_auth(), json={'currentSlideIndex': 2}).status_code == 200
+        for reply, path, auth in [(phone, public, headers), (stage, room + '/presenter-state', _auth())]:
+            held = reply.result(timeout=1)
+            assert held.status_code == 304
+            fresh = client.get(path, headers={**auth, 'If-None-Match': held.headers['ETag']})
+            assert fresh.status_code == 200
+            data = fresh.json
+            assert (data['slideIndex'] if path == public else data['session']['currentSlideIndex']) == 2
+
+
+def test_real_removal_closes_both_waiting_screens(live_env):
+    client, code, room, public = _room(live_env)
+    _, db = live_env
+    with ThreadPoolExecutor(2) as pool:
+        phone = _watch(pool, client, public, {'X-Xped-Participant': PHONE})
+        stage = _watch(pool, client, room + '/presenter-state', _auth())
+        db.delete(f'{live.LIVE_COLLECTION}/{code}')
+        assert client.patch(room, headers=_auth(), json={'currentSlideIndex': 2}).status_code == 404
+        assert phone.result(timeout=1).status_code == 404
+        assert stage.result(timeout=1).status_code == 404
+
+
 def test_waiting_presenter_is_not_woken_by_a_write_that_might_fail(live_env, monkeypatch):
     client, db = live_env
     _seed_presentation_course(db, collect=True)
