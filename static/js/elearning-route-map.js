@@ -483,6 +483,7 @@
     var reflections = [];
     var plans = [];
     var balances = [];
+    var privateBalances = [];
     var insights = [];
     var choices = [];
     var maker = isAcademyPage() && root.XpedSummaryCard;
@@ -519,6 +520,8 @@
             var balanceLoc = function (value) { return Model.getLocalized(value, lang, defLang); };
             var sides = root.XpedBalance.sidesOf(b.data, ans, balanceLoc);
             if (!sides.load.length && !sides.resource.length) return;
+            var snapshot = root.XpedPrivateBalance?.snapshot(b, ans, balanceLoc(s.title), balanceLoc);
+            if (snapshot) privateBalances.push(snapshot);
             var balanceWords = root.XpedBalance.words(lang);
             balances.push({ sides: sides, colors: b.data.colors, otherColor: b.data.otherColor, style: root.XpedBalance.styleOf(b.data), tips: root.XpedBalance.tips(b, ans, balanceLoc, lang), titles: {
               load: Model.getLocalized(b.data.loadLabel, lang, defLang) || balanceWords.load,
@@ -684,6 +687,7 @@
           manual.value = text;
           manual.hidden = false;
           say(Model.ui(lang, 'summaryCopyManual'), 'info');
+          if (manual.closest('[hidden]')) return;
           manual.focus();
           manual.select();
           if (maker) {
@@ -693,10 +697,10 @@
         }
       };
       if (maker) {
-        // Copying stands with the pictures and the PDF, as on the live phone.
+        // The text action shares the same menu as on the live phone.
         card.appendChild(maker.panel(Object.assign(takeaway, {
           title: Model.courseName(exp, lang), lang: lang,
-          balances: balances,
+          balances: balances, privateBalances: privateBalances,
           plan: plans.length ? { heading: takeaway.titles[plans.length > 1 ? 'plans' : 'plan'] || summaryText('summaryPlanHeading'), items: plans } : null,
           answers: choices.concat(reflections.map(function (entry) { return { heading: entry.q, items: [entry.a] }; }))
             .concat(insights.length ? [{ heading: Model.ui(lang, 'myInsights'), items: insights }] : []),

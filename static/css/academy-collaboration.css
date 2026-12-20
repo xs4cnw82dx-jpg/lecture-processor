@@ -1066,13 +1066,14 @@
   color: var(--xc-muted);
   line-height: 1.45;
 }
-/* A presentation that runs now: a red light, the code participants join with and, for its presenter, the way to stop it. */
+/* Keep each room's code and its own stop button together, even with multiple presenters. */
+.xc-live-list { width: fit-content; max-width: 100%; }
 .xc-live {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 14px;
-  width: fit-content;
+  width: 100%;
   max-width: 100%;
   box-sizing: border-box;
   margin-top: 14px;
@@ -1103,6 +1104,10 @@
 }
 .xc-main .xc-live-text { flex: 1 1 260px; margin: 0; color: var(--xc-ink); font-size: 14px; line-height: 1.45; }
 .xc-live-text strong { font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .04em; white-space: nowrap; }
+.xc-live-time { display: block; color: var(--xc-muted); font-size: 13px; }
+.xc-live-target { display: grid; gap: 4px; color: var(--xc-muted); overflow-wrap: anywhere; }
+.xc-live-target strong { color: var(--xc-ink); }
+.xc-live-target + p { margin: 0; }
 .xc-course-heading .xc-live .btn.xc-live-stop { flex: none; margin: 0; }
 @media (prefers-reduced-motion: no-preference) {
   .xc-live-dot::after {
@@ -1116,7 +1121,10 @@
   @keyframes xc-live-ping { 0% { transform: scale(1); opacity: .7; } 75%, 100% { transform: scale(2.6); opacity: 0; } }
 }
 @media (max-width: 560px) {
-  .xc-live { width: 100%; padding: 10px 12px; }
+  .xc-live-list { width: 100%; }
+  .xc-live { padding: 10px 12px; }
+  .xc-main .xc-live-text { order: 1; flex-basis: 100%; }
+  .xc-course-heading .xc-live .btn.xc-live-stop { margin-inline-start: auto; min-height: var(--ac-control-h-md); }
 }
 @media (max-width: 600px) {
   /* A heading with its explanation keeps the full width; its buttons move to the next line. */

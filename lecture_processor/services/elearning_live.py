@@ -296,6 +296,7 @@ def _anchored(session: dict, slides: list) -> dict:
 def _shown_session(session: dict) -> dict:
     shown = {**session, 'status': _status(session), 'meeting': _meeting_id(session)}
     shown.pop('presentationTime', None)
+    shown.pop('endedByAdmin', None)
     return shown
 
 
@@ -1487,6 +1488,31 @@ def _meeting_has_results(tx, course, code, meeting):
     return next(studio._meeting_rows(tx, course, meeting), None) is not None
 
 
+def _check_session_stop(runtime, tx, current, uid, body):
+    """Check a stop inside the transaction. Only a Studio admin can stop another presenter."""
+    if str(body.get('status') or '').strip() != 'ended':
+        return False
+    presenter = current.get('ownerUid')
+    colleague = presenter != uid
+    if colleague:
+        studio._require_studio_admin(runtime)
+    elif 'stopTarget' not in body:
+        # The presenter's own end button also works without the course-page confirmation.
+        return False
+
+    # The course page confirmed exactly this room. A presenter can start a new one
+    # while the dialog is open, including between the preflight and this write.
+    course = current['expedition_id']
+    target = {'expeditionId': course, 'code': current['code'], 'startedAt': current['createdAt']}
+    if (set(body) != {'status', 'stopTarget'} or body['stopTarget'] != target
+            or not presenter or not _running(current)):
+        raise model.ElearningError('This live session was not found.', 404)
+    pointer = tx.get(_running_path(course, presenter), fields=['code'])
+    if not pointer or pointer.get('code') != current['code']:
+        raise model.ElearningError('This live session was not found.', 404)
+    return colleague
+
+
 def update_live_session(runtime, raw_code: str):
     """PATCH /api/elearning/live-sessions/<code> (current owner/edit access only)."""
     code = _normalize_code(raw_code)
@@ -1501,11 +1527,12 @@ def update_live_session(runtime, raw_code: str):
             return None
         # Check before parsing the change or loading course content, on every Firestore retry.
         fields = (*_STAMP_FIELDS, '_statisticsReset') if current_app.config.get('XPED_ACADEMY') else _STAMP_FIELDS
-        _, stub, _role, _who, _lang = studio.access(runtime, expedition_id, required='edit', unit=tx, course_fields=fields)
+        _, stub, _role, who, _lang = studio.access(runtime, expedition_id, required='edit', unit=tx, course_fields=fields)
         body = studio.payload()
+        admin_stop = current_app.config.get('XPED_ACADEMY') and _check_session_stop(runtime, tx, current, who['id'], body)
         course = _course(db, entry, stamp=_stamp(stub))
-        if current.get('answersErasedAt') and current_app.config.get('XPED_ACADEMY'):
-            # Nothing in this room can be steered or selected for display anymore.
+        if current_app.config.get('XPED_ACADEMY') and (current.get('answersErasedAt') or current.get('endedByAdmin')):
+            # A late projector update must not reopen an erased or administratively closed room.
             return course, current
         if 'cohort' in body:
             body = {**body, 'cohort': _live_group(stub, str(body['cohort'] or ''))}
@@ -1527,6 +1554,8 @@ def update_live_session(runtime, raw_code: str):
                 studio.check_meeting_limit(links)
                 tx.update_fields(studio._exp_path(expedition_id), {'share': {**share, 'meetings': links}})
         changes = {field: updated[field] for field in _PRESENTER_FIELDS if field in updated}
+        if admin_stop:
+            changes['endedByAdmin'] = updated['endedByAdmin'] = True
         if current_app.config.get('XPED_ACADEMY'):
             timing = presentation_time.advance(stub, shown, updated, course['slides'],
                                                idle_limit=LIVE_IDLE_LIMIT_SECONDS,
@@ -2173,7 +2202,8 @@ def _record_vote(db, entry, course, code, key, block_id, clean_value, withdrawn,
         if session_doc.get('votingLocked'):
             raise model.ElearningError('Voting is locked for this slide.', 409)
         now_slide = _current_slide(session_doc, course['slides'])
-        if not now_slide or block_id not in {block.get('id') for block in now_slide.get('blocks') or []}:
+        target_block = next((block for block in (now_slide or {}).get('blocks') or [] if block.get('id') == block_id), None)
+        if not target_block:
             raise model.ElearningError('This question is not on the current slide.', 400)
         if block_id in _closed_questions(session_doc, now_slide):
             raise model.ElearningError('Answers to this question are closed.', 409)
@@ -2216,4 +2246,9 @@ def _record_vote(db, entry, course, code, key, block_id, clean_value, withdrawn,
                     entry['answerVersion'] += 1
             raise
 
-    return jsonify(ok=True, blockId=block_id, value=clean_value, stored=stored)
+    extra = {}
+    if (current_app.config.get('XPED_ACADEMY') and target_block.get('type') == 'balance_scale'
+            and target_block.get('settings', {}).get('saveToSummary') is not False and not withdrawn):
+        from lecture_processor.services.academy_private_balances import creation_grant
+        extra['balanceGrant'] = creation_grant()
+    return jsonify(ok=True, blockId=block_id, value=clean_value, stored=stored, **extra)

@@ -98,6 +98,7 @@ test.describe('participant phones', () => {
     });
 
     test(mode + ' comments and feedback reach only the report and preserve downloads', async ({ academyPage: page, academyOrigin, request }) => {
+      await page.emulateMedia({ colorScheme: live ? 'light' : 'dark' });
       const course = await create(request, academyOrigin);
       const finish = await course.open(page, live);
       await page.locator('.xb-panel.is-active .xb-tile:not(.is-add)').first().tap();
@@ -109,19 +110,38 @@ test.describe('participant phones', () => {
       const strip = page.locator('.xs-strip');
       await expect(strip.locator('.xs-card img')).toHaveCount(2, { timeout: 8000 });
       await expect(strip.locator('img').last()).toHaveAttribute('alt', /Slecht slapen/);
+      const actions = page.locator('.xs-buttons').getByRole('button');
+      await expect(actions).toHaveCount(3);
+      await expect(actions.nth(0)).toHaveAccessibleName('Bewaar de afbeeldingen');
+      await expect(actions.nth(1)).toHaveAccessibleName('Bewaar als PDF');
+      await expect(actions.nth(2)).toHaveAccessibleName(/Pas je weegschaal later aan/);
+      const styles = await actions.evaluateAll(buttons => buttons.map(button => {
+        const { backgroundColor, border, color, height, width } = getComputedStyle(button);
+        return { backgroundColor, border, color, height, width };
+      }));
+      expect(styles[0]).toEqual(styles[1]);
+      expect(styles[1]).toEqual(styles[2]);
       await strip.getByRole('checkbox').first().uncheck();
       const images = () => strip.locator('img').evaluateAll(nodes => nodes.map(node => node.src));
       const original = await images();
-      const open = page.getByRole('button', { name: 'Geef feedback' });
+      const open = page.getByRole('button', { name: 'Volgende', exact: true });
       const back = page.getByRole('button', { name: 'Terug naar de eindkaarten' });
       const form = page.locator('.el-pilot-card');
+      await expect(form).toBeHidden();
+      await expect(open).toHaveAccessibleDescription(/vrijwillig/);
+      await strip.evaluate(node => { node.scrollLeft = node.scrollWidth; });
+      const position = await strip.evaluate(node => node.scrollLeft);
+      expect(position).toBeGreaterThan(0);
       await open.tap();
+      await expect(strip).toBeHidden();
       await expect(form.locator('h2')).toBeInViewport();
       const choice = form.getByRole('group').first().getByRole('button', { name: '4' });
       await choice.tap();
       await form.getByRole('textbox').fill('Bedankt');
       await back.tap();
+      await expect(form).toBeHidden();
       await expect(strip).toBeInViewport();
+      await expect.poll(() => strip.evaluate(node => node.scrollLeft)).toEqual(position);
       await expect(strip.getByRole('checkbox').first()).not.toBeChecked();
       await open.tap();
       await expect(choice).toHaveAttribute('aria-pressed', 'true');
@@ -129,6 +149,7 @@ test.describe('participant phones', () => {
       await form.locator('.el-pilot-submit').tap();
       await expect(form.getByRole('status')).toHaveText('Bedankt voor je feedback!');
       await back.tap();
+      await expect(open).toBeHidden();
       expect(await images()).toEqual(original);
       await expect(strip.getByRole('checkbox').first()).not.toBeChecked();
       await expect(page.locator('.xs-save')).toBeEnabled();
@@ -141,6 +162,21 @@ test.describe('participant phones', () => {
       expect(report.pilotFeedback).toEqual([expect.objectContaining({ clarity: 4, comment: 'Bedankt' })]);
       expect(report.summary.completedSessions).toBe(live ? 0 : 1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    });
+
+    test(mode + ' can skip feedback without submitting a draft', async ({ academyPage: page, academyOrigin, request }) => {
+      const course = await create(request, academyOrigin);
+      const finish = await course.open(page, live);
+      await finish();
+      await page.getByRole('button', { name: 'Volgende', exact: true }).tap();
+      const form = page.locator('.ac-feedback');
+      await form.getByRole('textbox').fill('Mijn eigen notitie');
+      await form.getByRole('button', { name: 'Feedback overslaan' }).tap();
+      await expect(form.getByRole('heading', { name: 'Je bent klaar!' })).toBeVisible();
+      await expect(form.getByRole('textbox')).toBeHidden();
+      await form.getByRole('button', { name: 'Terug naar de eindkaarten' }).tap();
+      await expect(page.locator('.xs-strip')).toBeVisible();
+      expect((await course.report()).pilotFeedback).toHaveLength(0);
     });
 
     test(mode + ' with no permission shows neither comments nor feedback', async ({ academyPage: page, academyOrigin, request }) => {
@@ -164,7 +200,7 @@ test.describe('participant phones', () => {
       const finish = await course.open(page, live);
       await expect(page.locator('.ac-step-comment')).toBeVisible();
       await finish();
-      await page.getByRole('button', { name: 'Feedback geben' }).tap();
+      await page.getByRole('button', { name: 'Weiter', exact: true }).tap();
       const form = page.getByRole('region', { name: feedback.title.de });
       await expect(form.getByText(feedback.intro.de)).toBeVisible();
       await expect(form.getByRole('group', { name: feedback.clarity.de })).toBeVisible();
@@ -227,7 +263,7 @@ test.describe('participant phones', () => {
     const finish = await course.open(page, false);
     await finish();
     await expect(page.locator('.xs-panel')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Geef feedback' }).press('Enter');
+    await page.getByRole('button', { name: 'Volgende', exact: true }).press('Enter');
     await expect(page.locator('.el-pilot-card h2')).toBeFocused();
     await page.getByRole('button', { name: 'Terug naar de samenvatting' }).press('Enter');
     await expect(page.locator('.xped-completion-card h1')).toBeFocused();
@@ -254,7 +290,7 @@ for (const live of [true, false]) {
     await submitComment(frame);
     if (live) await page.getByRole('button', { name: 'Volgende stap' }).click();
     else await frame.locator('.el-player-nav .xped-btn-primary').click();
-    await frame.getByRole('button', { name: 'Geef feedback' }).click();
+    await frame.getByRole('button', { name: 'Volgende', exact: true }).click();
     const form = frame.locator('.el-pilot-card');
     await form.getByRole('textbox').fill('Voorbeeld');
     await form.locator('.el-pilot-submit').click();

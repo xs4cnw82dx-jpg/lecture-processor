@@ -138,6 +138,7 @@ def test_no_admin_config_leaves_the_academy_without_creation_or_invitation_autho
     monkeypatch.delenv('XPED_STUDIO_ADMIN_UID', raising=False)
     monkeypatch.delenv('XPED_STUDIO_ADMIN_EMAIL', raising=False)
     client = academy.create_app().test_client()
+    client.application.testing = True
     library = client.get(LIBRARY, headers=ADMIN)
     assert library.status_code == 200
     assert library.json['studioAdmin'] is False

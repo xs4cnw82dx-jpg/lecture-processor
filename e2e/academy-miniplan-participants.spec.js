@@ -84,7 +84,8 @@ async function personalCard(page, detail) {
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
     value: { writeText: async text => { window.copiedPlan = text; } },
   }));
-  await page.getByRole('button', { name: 'Kopieer als tekst' }).click();
+  await page.getByRole('button', { name: 'Meer opties' }).click();
+  await page.getByRole('menuitem', { name: 'Kopieer als tekst' }).click();
   await expect.poll(() => page.evaluate(() => window.copiedPlan)).toContain(detail);
   await page.evaluate(() => { window.print = () => {}; });
   await page.getByRole('button', { name: 'Bewaar als PDF' }).click();

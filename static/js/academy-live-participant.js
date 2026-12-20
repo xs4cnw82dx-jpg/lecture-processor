@@ -401,7 +401,7 @@
     var before = state.pending[blk.id];
     // A tap that replaces one that was not sent yet hears how the newer one went.
     // Attribute a response to the question as seen at the time of the tap, including after a delayed retry.
-    var item = { value: value, block: blk, slide: state.data.slideIndex, language: options?.language || displayLanguage(),
+    var item = { value: value, block: blk, slide: state.data.slideIndex, stepTitle: state.data.currentSlide?.title, language: options?.language || displayLanguage(),
       waiting: before && !before.sent ? before.waiting : [] };
     if (isDetailedPlan(blk)) item.planRevision = state.planDrafts[blk.id]?.revision || 0;
     // Keep an earlier missed choice through a retry until the room accepts or rejects its value.
@@ -538,7 +538,7 @@
     }
     // Plan cards follow the private draft, even if an older submission arrives after a newer edit.
     if (!isDetailedPlan(item.block)) {
-      var entry = cardEntry(item.block, data.value, item.slide);
+      var entry = cardEntry(item.block, data.value, item.slide, item.stepTitle, data.balanceGrant);
       if (entry) state.kept[blockId] = entry;
       else delete state.kept[blockId];
     }
@@ -590,20 +590,20 @@
     return Math.min(60000, (seconds > 0 ? seconds : 3) * 1000);
   }
 
-  // The phone loses access to previous slides. Keep just the card labels in every offered language so a
+  // The phone loses access to previous slides. Keep the labels and eligible scale choices in each language so a
   // later change of language can still translate them. Participant writing stays exactly as entered.
-  function cardEntry(blk, value, slide) {
+  function cardEntry(blk, value, slide, stepTitle, grant) {
     var current = displayLanguage();
-    var entry = cardEntryIn(blk, value, slide, current);
+    var entry = cardEntryIn(blk, value, slide, current, stepTitle, grant);
     if (!entry) return null;
     for (var language of state.course.enabledLanguages || []) {
       if (language === current) continue;
-      var other = cardEntryIn(blk, value, slide, language);
+      var other = cardEntryIn(blk, value, slide, language, stepTitle, grant);
       if (other) (entry.variants ||= {})[language] = other;
     }
     return entry;
   }
-  function cardEntryIn(blk, value, slide, language) {
+  function cardEntryIn(blk, value, slide, language, stepTitle, grant) {
     function loc(val) { return locIn(val, language); }
     var heading = loc(blk.data.question || blk.data.statement || blk.data.prompt || blk.data.title);
     function labels(ids, list) {
@@ -621,12 +621,14 @@
     else if (blk.type === 'wordcloud') items = value;
     else if (blk.type === 'myth_fact') items = [statementChoices(blk, language).find(item => item.id === value)?.label];
     else if (blk.type === 'balance_scale') {
+      if (blk.settings?.saveToSummary === false) return null;
       var Balance = window.XpedBalance;
       var sides = Balance.sidesOf(blk.data, value, loc);
       if (!sides.load.length && !sides.resource.length) return null;
       var titles = Balance.words(language);
       // Posts for what counts a lot travel with the card; the closing screen links to them.
       return { slide: slide, kind: blk.type, heading: heading, items: sides.load.concat(sides.resource).map(function (item) { return item.label; }),
+        privateScale: grant && window.XpedPrivateBalance?.snapshot(blk, value, loc(stepTitle), loc, grant),
         balance: { sides: sides, colors: blk.data.colors, otherColor: blk.data.otherColor, style: Balance.styleOf(blk.data), tips: Balance.tips(blk, value, loc, language),
           titles: { load: loc(blk.data.loadLabel) || titles.load, resource: loc(blk.data.resourceLabel) || titles.resource } } };
     }
@@ -1634,7 +1636,7 @@
     actions.append(el('div', 'xl-ended-panel'));
     card.append(actions);
     var feedbackActions = el('div', 'xl-ended-actions el-no-print');
-    if (canSendFeedback('collectPilotFeedback') && !state.pilotSent) card.append(feedbackActions);
+    if (canSendFeedback('collectPilotFeedback')) card.append(feedbackActions);
     // The editor's phone preview keeps nothing, so it has nothing to wipe.
     if (!window.XpedPhonePreview) card.append(eraseDisclosure());
     show(card);
@@ -1642,7 +1644,6 @@
       window.XpedParticipantFeedback.attach(card, feedbackActions, {
         draft: draft,
         lang: displayLanguage(), startPage: state.course.startPage, loc: loc, hasCards: true, sent: state.pilotSent,
-        onSent: function () { feedbackActions.remove(); },
         submit: window.XpedPhonePreview ? null : async function (feedback) {
           await sendFeedback({ pilotFeedback: feedback });
           state.pilotSent = true;
@@ -1668,8 +1669,10 @@
     var startPage = state.course.startPage || {};
     var content = {
       title: closingTitle(), lang: displayLanguage(), balance: balance && balance.balance,
+      privateBalances: kept.map(entry => entry.privateScale).filter(Boolean),
       plan: plan && { items: plan.items },
       answers: kept.filter(function (entry) { return entry !== plan && entry !== balance; }).map(function (entry) {
+        if (entry.kind === 'balance_scale') return { kind: entry.kind, heading: entry.heading, items: entry.items, balance: entry.balance };
         if (!entry.ends) return entry;
         var range = entry.ends.min + '–' + entry.ends.max;
         return Object.assign({}, entry, { items: [entry.items[0] + ' (' + range + ')'] });
@@ -1731,7 +1734,8 @@
     }
     function replacePanel(...nodes) {
       var notice = panelBox.querySelector('.xs-status');
-      var actions = '.xs-strip, .xs-buttons button, .xs-how summary';
+      var actions = '.xs-strip, .xs-more-toggle, .xs-buttons button, .xs-how summary';
+      var menuOpen = panelBox.querySelector('.xs-more .el-dd-menu')?.contains(doc.activeElement);
       var index = Array.from(panelBox.querySelectorAll(actions)).indexOf(doc.activeElement);
       var previous = Array.from(panelBox.querySelectorAll('.xs-keep input'), function (input) {
         return { title: input.parentElement.textContent, checked: input.checked, focused: input === doc.activeElement };
@@ -1741,7 +1745,8 @@
       if (notice?.textContent === uiText('live.copied') && !panelBox.querySelector('.xs-status')?.textContent) {
         showCopied(notice._copiedFor);
       }
-      if (index >= 0) panelBox.querySelectorAll(actions)[index]?.focus({ preventScroll: true });
+      if (menuOpen) panelBox.querySelector('.xs-more-toggle')?.click();
+      else if (index >= 0) panelBox.querySelectorAll(actions)[index]?.focus({ preventScroll: true });
       var strip = panelBox.querySelector('.xs-strip');
       if (!strip || !previous.length) return;
       // A new card can precede one already unticked. Repeated titles keep their order.
@@ -1757,8 +1762,7 @@
       if (previous.some(function (item) { return item.focused; })) strip.focus({ preventScroll: true });
       strip.scrollLeft = left;
     }
-    // Copying the text is one of the ways to keep the card, in the same stack as the pictures and the PDF.
-    // A phone that does not let a page copy gets the text to select and copy by hand, under the stack's notice.
+    // If the phone blocks a clipboard write, offer the text to select and copy by hand.
     var copy = {
       label: uiText('live.copySummary'),
       run: async function (say) {
@@ -1783,6 +1787,7 @@
             actionsBox.append(copyProblem, manual);
           }
           manual.value = summaryText(content.points, keptAnswers());
+          if (manual.closest('[hidden]')) return;
           manual.focus();
           manual.select();
           // iOS selects a read-only field only with a range.

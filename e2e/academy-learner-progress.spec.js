@@ -382,6 +382,7 @@ for (const language of ['nl', 'de']) {
   test('a pasted feedback draft remains editable above the character limit in ' + language, async ({ academyPage: page, academyOrigin }) => {
     const course = await open(page, academyOrigin, { language });
     await advance(page);
+    await page.locator('.ac-feedback-open').click();
     const pilot = page.locator('.el-pilot-card');
     const field = pilot.getByRole('textbox');
     const limit = language === 'nl' ? 'Je kunt maximaal 2.000 tekens invoeren.' : 'Sie können bis zu 2.000 Zeichen eingeben.';

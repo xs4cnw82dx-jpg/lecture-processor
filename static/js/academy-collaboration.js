@@ -2273,25 +2273,36 @@
     const present = $('present');
     return present && !present.hidden ? present : $('edit');
   }
-  // Your own presentation is continued or stopped here; one of a colleague is only mentioned.
+  // Only your own room is resumable. A Studio admin can stop each colleague's room separately.
   function showLive(status) {
     const present = $('present');
-    const own = status?.session || null, shown = own || status?.others?.[0] || null;
-    const key = shown ? (own ? 'own:' : 'other:') + shown.code : '';
+    const own = status?.session, others = status?.others || [];
+    // Keep the buttons in place when a presenter advances to the next slide.
+    const rooms = workspace.studioAdmin
+      ? [own, ...others.slice().sort((a, b) => b.startedAt - a.startedAt || a.code.localeCompare(b.code))].filter(Boolean)
+      : [own || others[0]].filter(Boolean);
+    const key = rooms.map(room => [room === own, room.code, room.startedAt].join(':')).join('|');
     liveStatus = status;
     if (!present || key === liveKey) return;
     liveKey = key;
     // Focus on the stop button or on the button that continues a presentation that ended meanwhile goes to the
     // button that starts one, also when the button that continued it is no longer there.
-    const focused = $('live')?.contains(doc.activeElement);
+    const focused = $('live')?.contains(doc.activeElement) && doc.activeElement.id;
     const onPresent = doc.activeElement === present;
     present.textContent = own ? uiText('workspace.presentResume') : uiText('workspace.present');
     showPrimaryAction(workspace.course);
     $('live')?.remove();
-    if ((focused || onPresent) && !own) startButton()?.focus();
-    if (!shown) return;
+    if (rooms.length) {
+      const list = node('div', null, 'xc-live-list');
+      list.id = 'xc-live';
+      for (const room of rooms) list.append(liveStrip(room, room === own));
+      present.closest('.xc-hero-actions').after(list);
+    }
+    if (focused) (doc.getElementById(focused) || startButton())?.focus();
+    else if (onPresent && !own) startButton()?.focus();
+  }
+  function liveStrip(shown, own) {
     const strip = node('div', null, 'xc-live');
-    strip.id = 'xc-live';
     const badge = node('span', null, 'xc-live-badge');
     const dot = node('span', null, 'xc-live-dot');
     dot.setAttribute('aria-hidden', 'true');
@@ -2300,41 +2311,59 @@
     const message = own ? uiText('workspace.presentLiveOwn', { code: mark }) : uiText('workspace.presentLiveOther', { code: mark });
     const [before, after = ''] = message.split(mark);
     const text = node('p', null, 'xc-live-text');
+    text.id = 'xc-live-text-' + shown.code;
     // The code stays on one line with the word before it.
     text.append(before.replace(/ $/, '\u00a0'), userText('strong', codeText(shown.code)), after);
     strip.append(badge, text);
-    // Safari and Firefox do not focus a clicked button, so the button itself is where the dialog came from.
-    const stop = own && action(uiText('workspace.presentStop'), () => stopDialog(own.code, stop), 'btn small danger xc-live-stop');
-    if (stop) strip.append(stop);
-    present.closest('.xc-hero-actions').after(strip);
-    if (focused && stop) stop.focus();
+    if (own || workspace.studioAdmin) {
+      if (!own) text.append(node('span', uiText('workspace.presentStarted', { when: shortStamp(shown.startedAt) }), 'xc-live-time'));
+      const stop = action(uiText('workspace.presentStop'), () => stopDialog(shown, own, stop), 'btn small danger xc-live-stop');
+      stop.id = 'xc-live-stop-' + shown.code;
+      stop.setAttribute('aria-describedby', text.id);
+      strip.append(stop);
+    }
+    return strip;
   }
   // Stopping takes the same way as the end button of the presenter: phones get their closing card.
-  function stopDialog(code, opener) {
-    let target = code;
+  function stopDialog(room, own, opener) {
+    let target = room;
+    const matches = session => session?.code === target.code && session.startedAt === target.startedAt;
+    const details = node('div', null, 'xc-live-target');
+    function showTarget() {
+      details.replaceChildren(userText('strong', workspace.course.title), node('span', uiText('workspace.presentSession', {
+        code: codeText(target.code).replace(' ', '\u00a0'), when: shortStamp(target.startedAt),
+      })));
+    }
+    showTarget();
     const kept = workspace.course.share?.collectResponses;
-    const help = node('p', uiText('workspace.presentStopHelp') + (kept ? ' ' + uiText('workspace.presentStopKept') : ''));
+    const help = node('p', (own ? '' : uiText('workspace.presentStopColleague') + ' ')
+      + uiText('workspace.presentStopHelp') + (kept ? ' ' + uiText('workspace.presentStopKept') : ''));
     // When another presentation started meanwhile, the dialog asks again about that one.
     const question = noticeBox('warning', '');
     question.hidden = true;
-    dialog(uiText('workspace.presentStopTitle'), [help, question], uiText('workspace.presentStopConfirm'), async () => {
+    dialog(uiText('workspace.presentStopTitle'), [details, help, question], uiText('workspace.presentStopConfirm'), async () => {
       const version = epoch;
       question.hidden = true;
-      // Meanwhile the presentation may have ended, or another one started: only the one that runs now is stopped.
-      const running = (await askLive(version))?.session?.code || '';
+      // Never redirect a colleague's stop to another presentation, even one by the same person.
+      const status = await askLive(version);
       if (!isCurrent(version)) return;
-      if (running && running !== target) {
-        target = running;
-        question.querySelector('.ac-notice-text').textContent = uiText('workspace.presentStopOther', { code: codeText(running).replace(' ', '\u00a0') });
+      if (own && status.session && !matches(status.session)) {
+        target = status.session;
+        showTarget();
+        question.querySelector('.ac-notice-text').textContent = uiText('workspace.presentStopOther', { code: codeText(target.code).replace(' ', '\u00a0') });
         question.hidden = false;
         return false;
       }
+      let running = own ? matches(status.session) : status.others.some(matches);
       if (running) {
         try {
-          await api('/api/elearning/live-sessions/' + encodeURIComponent(target), { status: 'ended' }, version, 'PATCH');
+          await api('/api/elearning/live-sessions/' + encodeURIComponent(target.code), {
+            status: 'ended', stopTarget: { expeditionId: courseId, code: target.code, startedAt: target.startedAt },
+          }, version, 'PATCH');
         } catch (error) {
           // A session that is gone is over as well.
           if (error.status !== 404) throw error;
+          running = false;
         }
         if (!isCurrent(version)) return;
         // An answer to a question asked before now may still say it runs; the next answer says what runs.
@@ -2342,16 +2371,18 @@
         try {
           await askLive(version);
         } catch (_) {
-          if (isCurrent(version)) showLive({ session: null, others: (liveStatus?.others || []).filter(other => other.code !== target) });
+          if (isCurrent(version)) showLive({
+            session: matches(liveStatus?.session) ? null : liveStatus?.session,
+            others: (liveStatus?.others || []).filter(other => !matches(other)),
+          });
         }
         if (!isCurrent(version)) return;
       }
       notice(running ? uiText('workspace.presentStopped') : uiText('workspace.presentAlreadyStopped'));
     }, { danger: true });
-    // The button that opened the dialog may be gone by the time it closes: focus goes to the stop button
-    // that stands there now, or to the button that starts a presentation.
+    // Never leave focus on another room's stop button, including after a refresh while the dialog was open.
     $('dialog').addEventListener('close', () => {
-      if (!opener?.isConnected) ($('live')?.querySelector('.xc-live-stop') || startButton())?.focus();
+      (doc.getElementById(opener.id) || startButton())?.focus();
     }, { once: true });
   }
   function bindControls() {

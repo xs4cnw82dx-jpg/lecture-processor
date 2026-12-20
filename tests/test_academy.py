@@ -213,6 +213,7 @@ def test_admin_email_fallback_respects_uid_precedence(academy_client, monkeypatc
     monkeypatch.setenv('XPED_STUDIO_ADMIN_UID', admin_uid)
     monkeypatch.setenv('XPED_STUDIO_ADMIN_EMAIL', 'STUDIO@example.test')
     client = academy.create_app().test_client()
+    client.application.testing = True
     response = client.get('/api/elearning/expeditions', headers={'Authorization': 'Bearer academy-preview-token'})
     assert response.status_code == 200
     assert response.json['studioAdmin'] is is_admin
@@ -228,6 +229,7 @@ def test_unverified_email_cannot_use_studio_admin(academy_client, monkeypatch, p
         'uid': 'another-id', 'email': 'studio@example.test', 'email_verified': False,
     })
     client = academy.create_app().test_client()
+    client.application.testing = True
     response = client.get(path, headers={'Authorization': 'Bearer unverified'})
     assert response.status_code == 403
     assert response.json['error_code'] == 'email_not_verified'

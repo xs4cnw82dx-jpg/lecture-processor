@@ -326,12 +326,20 @@ test('the ways to keep the card stand together, with copying, live and in the pl
         await page.getByRole('button', { name: 'Afronden', exact: true }).click();
       }
       await expect(page.locator('.xs-card img').first()).toBeVisible({ timeout: 15_000 });
-      expect(await order(page)).toEqual({ buttons: ['Bewaar in je foto’s', 'Bewaar als PDF', 'Kopieer als tekst'], tipsAfter: true });
-      const [save, pdf, copy] = await Promise.all(['Bewaar in je foto’s', 'Bewaar als PDF', 'Kopieer als tekst'].map(name => look(page.getByRole('button', { name }))));
-      // The first is the navy pill; the other two are the same quiet pill.
-      expect(pdf).toEqual(copy);
-      expect(save.background).not.toBe(pdf.background);
-      await page.getByRole('button', { name: 'Kopieer als tekst' }).click();
+      expect(await order(page)).toEqual({ buttons: ['Bewaar de afbeeldingen', 'Bewaar als PDF'], tipsAfter: true });
+      const [save, pdf] = await Promise.all(['Bewaar de afbeeldingen', 'Bewaar als PDF'].map(name => look(page.getByRole('button', { name }))));
+      expect(save).toEqual(pdf);
+      const more = page.getByRole('button', { name: 'Meer opties' });
+      const copy = page.getByRole('menuitem', { name: 'Kopieer als tekst' });
+      await expect(copy).toBeHidden();
+      await more.click();
+      await expect(copy).toBeFocused();
+      await copy.press('Escape');
+      await expect(more).toBeFocused();
+      await expect(copy).toBeHidden();
+      await more.click();
+      await copy.click();
+      await expect(copy).toBeHidden();
       const notice = page.locator('.xs-status');
       await expect(notice).toHaveText('Tekst gekopieerd.');
       await expect(notice).toHaveAttribute('data-tone', 'success');

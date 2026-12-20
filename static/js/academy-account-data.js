@@ -91,6 +91,137 @@
     }
   }
 
+  // Only global controls are available here. Never request a list of private copies.
+  const balancesUrl = '/api/academy/private-balances/settings';
+  const balances = byId('balances');
+  const balanceDialog = byId('balances-dialog');
+  const toggleLinks = byId('balances-toggle');
+  const deleteCopies = byId('balances-delete');
+  const reloadBalances = byId('balances-reload');
+  const balanceMessage = byId('balances-message');
+  let balanceSession = null;
+  let balancePoll;
+
+  function showBalanceMessage(text, failed = false) {
+    if (balanceMessage.textContent !== text) balanceMessage.textContent = text;
+    balanceMessage.hidden = !text;
+    balanceMessage.classList.toggle('is-error', failed);
+    reloadBalances.hidden = !failed;
+  }
+
+  function pollBalances() {
+    window.clearTimeout(balancePoll);
+    if (!document.hidden && !balanceDialog.open && balanceSession?.state?.deleting && !balanceSession.busy) {
+      balancePoll = window.setTimeout(() => refreshBalances(), 3000);
+    }
+  }
+  document.addEventListener('visibilitychange', pollBalances);
+  balanceDialog.addEventListener('close', () => {
+    if (!balanceDialog.open) byId('balances-confirm').onclick = null;
+    pollBalances();
+  });
+
+  async function refreshBalances(action) {
+    const session = balanceSession;
+    if (!session || session.user !== auth.currentUser || session.busy) return;
+    const current = () => session === balanceSession && session.user === auth.currentUser;
+    const hadFocus = balances.contains(document.activeElement);
+    session.busy = true;
+    toggleLinks.disabled = deleteCopies.disabled = reloadBalances.disabled = true;
+    const previous = session.state;
+    if (action) showBalanceMessage(uiText('settings.privateBalances.saving'));
+    try {
+      let response = action ? await api.authFetch(balancesUrl, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, revision: previous.revision, confirm: true }),
+      }, { retryOn401: false }) : await api.authFetch(balancesUrl);
+      if (!current()) return;
+      // Another administrator acted first. Read the new state, never replay the action.
+      const conflict = action && response.status === 409;
+      if (conflict) response = await api.authFetch(balancesUrl);
+      if (!current()) return;
+      if (response.status === 401 || response.status === 403) {
+        say(uiText('settings.privateBalances.denied'), 'warning');
+        balances.hidden = true;
+        balanceSession = null;
+        return;
+      }
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (!current()) return;
+      if (typeof data.paused !== 'boolean' || typeof data.deleting !== 'boolean' ||
+          !Number.isSafeInteger(data.revision)) throw new Error();
+      session.state = data;
+      // Avoid announcing the same access state on every cleanup poll.
+      if (previous?.paused !== data.paused) {
+        byId('balances-state').textContent = data.paused ? uiText('settings.privateBalances.paused') : uiText('settings.privateBalances.active');
+        byId('balances-toggle-title').textContent = data.paused ? uiText('settings.privateBalances.resumeTitle') : uiText('settings.privateBalances.pauseTitle');
+        byId('balances-toggle-help').textContent = data.paused ? uiText('settings.privateBalances.resumeHelp') : uiText('settings.privateBalances.pauseHelp');
+        toggleLinks.textContent = data.paused ? uiText('settings.privateBalances.resume') : uiText('settings.privateBalances.pause');
+      }
+      byId('balances-actions').hidden = false;
+      toggleLinks.disabled = false;
+      deleteCopies.disabled = data.deleting;
+      if (data.deleting) showBalanceMessage(uiText('settings.privateBalances.deleting'));
+      else if (conflict) showBalanceMessage(uiText('settings.privateBalances.conflict'));
+      else if (action === 'deleteAll' || previous?.deleting) showBalanceMessage(uiText('settings.privateBalances.deleted'));
+      else showBalanceMessage('');
+      balances.hidden = false;
+    } catch (_) {
+      if (!current()) return;
+      session.state = null;
+      byId('balances-state').textContent = '';
+      byId('balances-actions').hidden = true;
+      showBalanceMessage(uiText('settings.privateBalances.failed'), true);
+      balances.hidden = false;
+    } finally {
+      if (current()) {
+        session.busy = reloadBalances.disabled = false;
+        // Disabled buttons lose keyboard focus. Only return it if the user hasn't moved away.
+        if (hadFocus && document.activeElement === document.body) {
+          (reloadBalances.hidden ? toggleLinks : reloadBalances).focus({ preventScroll: true });
+        }
+        pollBalances();
+      }
+    }
+  }
+
+  function confirmBalanceAction(action) {
+    const session = balanceSession;
+    const removing = action === 'deleteAll';
+    if (!session?.state || session.user !== auth.currentUser || session.busy || (removing && session.state.deleting)) return;
+    window.clearTimeout(balancePoll);
+    const confirm = byId('balances-confirm');
+    byId('balances-question').textContent = removing ? uiText('settings.privateBalances.deleteQuestion')
+      : session.state.paused ? uiText('settings.privateBalances.resumeQuestion') : uiText('settings.privateBalances.pauseQuestion');
+    byId('balances-effect').textContent = removing ? uiText('settings.privateBalances.deleteWarning') : byId('balances-toggle-help').textContent;
+    confirm.textContent = removing ? uiText('settings.privateBalances.deleteConfirm') : toggleLinks.textContent;
+    confirm.className = removing ? 'btn danger' : 'btn primary';
+    confirm.onclick = () => {
+      if (!balanceDialog.open || session !== balanceSession) return;
+      balanceDialog.close();
+      refreshBalances(action);
+    };
+    balanceDialog.showModal();
+  }
+  byId('balances-cancel').onclick = () => balanceDialog.close();
+  toggleLinks.onclick = () => confirmBalanceAction(balanceSession?.state?.paused ? 'resume' : 'pause');
+  deleteCopies.onclick = () => confirmBalanceAction('deleteAll');
+  reloadBalances.onclick = () => refreshBalances();
+
+  function checkBalanceAccess() {
+    const access = window.Xped.accountAccess;
+    const user = auth.currentUser;
+    const admin = user && access?.uid === user.uid && access.studioAdmin === true;
+    if (admin && balanceSession?.user === user) return;
+    window.clearTimeout(balancePoll);
+    if (balanceDialog.open) balanceDialog.close();
+    balances.hidden = true;
+    balanceSession = admin ? { user } : null;
+    if (admin) refreshBalances();
+  }
+  window.addEventListener('academy:account-access', checkBalanceAccess);
+
   function confirmDeletion(show) {
     confirmedUser = show ? auth.currentUser : null;
     byId('begin').setAttribute('aria-expanded', String(show));
@@ -101,6 +232,7 @@
 
   window.Xped.bootstrap.onAuthStateReady(auth, function (user) {
     loadPrompts(user);
+    checkBalanceAccess();
     confirmDeletion(false);
     byId('reauth').hidden = true;
     byId('signin').hidden = Boolean(user);
@@ -112,7 +244,7 @@
     if (busy || !auth.currentUser) return;
     busy = true;
     say('');
-    const buttons = byId('controls').querySelectorAll('button:not(#acct-prompts button)');
+    const buttons = byId('controls').querySelectorAll('button:not(#acct-prompts button, #acct-balances button)');
     buttons.forEach(button => { button.disabled = true; });
     try { await action(auth.currentUser); } catch (error) {
       say(error.studioMessage || uiText('The request could not be completed. Please try again.'), 'error');

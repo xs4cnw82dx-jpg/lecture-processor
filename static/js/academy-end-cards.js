@@ -42,13 +42,15 @@
     }
     var question = blocks.find(function (block) { return block.type === 'reflection' || block.type === 'wordcloud'; });
     var balanceWords = root.XpedBalance.words(lang);
-    return Object.assign(root.XpedSummaryCard.takeaway(start.takeaway === data ? start : { takeaway: data }, loc), {
+    const content = Object.assign(root.XpedSummaryCard.takeaway(start.takeaway === data ? start : { takeaway: data }, loc), {
       title: Model.courseName(exp, lang), lang: lang,
       balance: { sides: root.XpedBalance.sidesOf(balance.data, value, loc), colors: balance.data.colors, otherColor: balance.data.otherColor, style: root.XpedBalance.styleOf(balance.data),
         tips: root.XpedBalance.tips(balance, value, loc, lang), titles: { load: loc(balance.data.loadLabel) || balanceWords.load, resource: loc(balance.data.resourceLabel) || balanceWords.resource } },
       plan: { items: examples },
       answers: [{ heading: (question && loc(question.data.prompt || question.data.question)) || sample.question, items: [sample.answer] }],
     });
+    if (!content.points.length) content.points = [sample.point];
+    return content;
   }
 
   // Show the very same take-home picture as the editor, with sample answers only.
@@ -79,7 +81,6 @@
     let kind = (data.points || []).some(point => point.id === item) ? 'points' : 'help';
     if (item === 'titles') kind = title === 'plans' ? 'plan' : title === 'course' ? 'points' : title;
     const content = example(exp, lang, data, title === 'plan', sample);
-    if (!content.points.length) content.points = [sample.point];
     if (!content.help.length && !content.note) content.help = [{ name: sample.help, detail: '', contact: '' }];
     if (title === 'plans') {
       if (!content.plan.items.length) content.plan.items.push(sample.point);
@@ -172,11 +173,44 @@
       return box;
     }
     function listTools(list, entry, index) {
+      const fixed = list === data.points;
+      const name = fixed ? uiText('endCards.pointNumber', { n: index + 1 }) : uiText('builder.optionNumber', { n: index + 1 });
+      const remove = () => change(() => { list.splice(index, 1); }, uiText('builder.removeOption'));
       var tools = options.listRow(index, list.length, function (delta) {
         change(function () { list.splice(index, 1); list.splice(index + delta, 0, entry); }, uiText('builder.moveOption'));
-      }, function () { change(function () { list.splice(index, 1); }, uiText('builder.removeOption')); }, uiText('builder.optionNumber', { n: index + 1 }));
+        if (fixed) host.querySelectorAll('.ec-point textarea')[index + delta]?.focus({ preventScroll: true });
+      }, fixed ? null : remove, name);
+      // Clearing one of the three fixed lines already removes its point from the card.
+      if (fixed) tools.querySelector('.is-danger')?.remove();
       tools.classList.add('ec-tools');
       return tools;
+    }
+    function pointField(point, index) {
+      const n = index + 1;
+      const name = uiText('endCards.point', { n });
+      const input = field(name, point, 'label', true, name);
+      if (!options.editable) return input;
+      input.querySelector('label').classList.add('sr-only');
+      const row = el('div', 'ec-point');
+      const studio = root.XpedDrawingStudio;
+      const color = root.XpedSummaryCard.pointColor(point.color);
+      const button = el('button', 'ec-number');
+      button.type = 'button';
+      button.title = uiText('endCards.pointColor', { n });
+      button.setAttribute('aria-label', button.title + ', ' + studio.colourName(color));
+      button.setAttribute('aria-haspopup', 'dialog');
+      button.setAttribute('aria-expanded', 'false');
+      button.append(root.XpedSummaryCard.pointMarker(color, n));
+      button.addEventListener('click', function () {
+        if (button.getAttribute('aria-expanded') === 'true') return studio.closePopover();
+        studio.chooseColour(button, color, picked => {
+          if (picked === color) return;
+          change(() => { point.color = picked; }, button.title);
+          host.querySelectorAll('.ec-number')[index]?.focus({ preventScroll: true });
+        });
+      });
+      row.append(button, input, listTools(data.points, point, index));
+      return row;
     }
     function addButton(label, disabled, make) {
       var button = el('button', 'el-btn el-btn-sm', label);
@@ -226,8 +260,9 @@
     // All fields are there at once; an empty line never reaches a card.
     while (options.editable && data.points.length < POINTS) data.points.push({ id: Model.uid('opt'), label: Model.loc('', '', '') });
     if (options.editable && !data.help.length) data.help.push({ id: Model.uid('opt'), label: Model.loc('', '', ''), detail: Model.loc('', '', ''), contact: '' });
-    page.append(section('points', uiText('endCards.pointsCard'), uiText('endCards.pointsWhen'), [titleField('points', uiText('endCards.cardTitle'))],
-      data.points.map(function (point, index) { return field(uiText('endCards.point', { n: index + 1 }), point, 'label', true); })));
+    const instructions = uiText('endCards.pointsWhen') + (options.editable ? ' ' + uiText('endCards.pointColorHint') : '');
+    page.append(section('points', uiText('endCards.pointsCard'), instructions, [titleField('points', uiText('endCards.cardTitle'))],
+      data.points.map(pointField)));
     page.append(section('balance', uiText('endCards.balanceCard'), uiText('endCards.balanceWhen'), [titleField('balance', uiText('endCards.cardTitle'))], []));
     page.append(section('plan', uiText('endCards.planCard'), uiText('endCards.planWhen'), [
       titleField('plan', uiText('endCards.titleOne')), titleField('plans', uiText('endCards.titleMany')),
@@ -252,6 +287,7 @@
     var removal = new MutationObserver(function () {
       if (page.parentNode === host) return;
       removal.disconnect();
+      if (page.querySelector('.ec-point .xd-popover')) root.XpedDrawingStudio.closePopover();
       clearTimeout(timer);
       Object.values(pictures).forEach(function (picture) { if (picture.src) URL.revokeObjectURL(picture.src); });
     });
@@ -260,7 +296,6 @@
     async function draw(mine) {
       if (!page.isConnected) return;
       var content = example(options.exp, lang, data, one, sample);
-      if (!content.points.length) content.points = [sample.point];
       if (!content.help.length && !content.note) content.help = [{ name: sample.help, detail: '', contact: '' }];
       var cards = await root.XpedSummaryCard.makeCards(content, preview).catch(function () { return []; });
       if (mine !== round || !page.isConnected || !cards.length) return;

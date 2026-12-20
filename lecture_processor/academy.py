@@ -21,6 +21,7 @@ from lecture_processor.blueprints.academy_error_reports import academy_error_rep
 from lecture_processor.blueprints.academy_folders import academy_folders_bp
 from lecture_processor.blueprints.academy_language import academy_language_bp
 from lecture_processor.blueprints.academy_pages import academy_pages, render_learner_error
+from lecture_processor.blueprints.academy_private_balances import private_balances
 from lecture_processor.blueprints.academy_overview import overview_bp
 from lecture_processor.blueprints.academy_reports import academy_reports
 from lecture_processor.blueprints.academy_versions import academy_versions_bp
@@ -34,7 +35,7 @@ from lecture_processor.runtime.proxy import apply_proxy_fix
 from lecture_processor.runtime.static_assets import register_static_versioning
 from lecture_processor.academy_styles import register_academy_styles
 from lecture_processor.services.academy_accounts import academy_account_bp
-from lecture_processor.services import academy_limits, auth_service, elearning_service, rate_limit_service
+from lecture_processor.services import academy_limits, academy_private_balances, auth_service, elearning_service, rate_limit_service
 
 
 _ROOT = Path(__file__).resolve().parent.parent
@@ -202,6 +203,8 @@ def create_app():
     app.register_blueprint(academy_account_bp)
     app.register_blueprint(academy_language_bp)
     app.register_blueprint(academy_pages)
+    app.register_blueprint(private_balances)
+    academy_private_balances.schedule_cleanup(app, elearning_service._store(app.extensions['lecture_processor']['runtime']))
     app.register_blueprint(academy_reports)
     app.register_blueprint(academy_versions_bp)
     app.register_blueprint(academy_error_reports_bp)
@@ -283,7 +286,7 @@ def create_app():
         if g.get('phone_preview'):
             response.headers['X-Frame-Options'] = 'SAMEORIGIN'
         if request.endpoint != 'static':
-            response.headers['Referrer-Policy'] = 'strict-origin'
+            response.headers['Referrer-Policy'] = 'no-referrer' if request.blueprint == 'private_balances' else 'strict-origin'
             response.headers.setdefault('Cache-Control', 'private, no-store')
         return apply_security_headers(response, request_is_secure=request.is_secure)
 

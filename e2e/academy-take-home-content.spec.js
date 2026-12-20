@@ -36,7 +36,8 @@ async function copy(page) {
   await page.evaluate(() => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: async value => { window.copied = value; } } });
   });
-  await button(page, 'Kopieer als tekst').click();
+  await button(page, 'Meer opties').click();
+  await page.getByRole('menuitem', { name: 'Kopieer als tekst', exact: true }).click();
   return page.evaluate(() => window.copied);
 }
 
@@ -326,8 +327,8 @@ test('one download contains the exact selected pictures and each footer leaves t
   const pictures = page.locator('.xs-keep input');
   await pictures.nth(1).uncheck();
   const save = page.locator('.xs-save');
-  await expect(save).toContainText(String(count - 1));
-  await expect(save).toContainText('ZIP');
+  await expect(save).toHaveText('Bewaar de afbeeldingen');
+  await expect(page.locator('.xs-zip-hint')).toContainText((count - 1) + ' kaarten in één zipbestand');
   expect(scripts).toEqual([]);
   const downloads = [];
   page.on('download', download => downloads.push(download));
@@ -357,7 +358,8 @@ test('one download contains the exact selected pictures and each footer leaves t
     expect(number.left).toBeGreaterThan(date.right);
   }
   await pictures.evaluateAll(nodes => nodes.slice(0, -1).filter(node => node.checked).forEach(node => node.click()));
-  await expect(save).toHaveText('Download de afbeeldingen');
+  await expect(save).toHaveText('Bewaar de afbeeldingen');
+  await expect(page.locator('.xs-zip-hint')).toBeHidden();
   await save.click();
   await expect.poll(() => downloads.length).toBe(2);
   expect(downloads[1].suggestedFilename()).toBe('xped-' + count + '.jpg');

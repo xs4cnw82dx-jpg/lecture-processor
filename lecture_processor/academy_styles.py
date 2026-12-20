@@ -29,12 +29,12 @@ _STYLES = {
                         'academy-participant-feedback') + _FOUNDATION,
     'report': _BASE + ('elearning-studio', 'academy-collaboration', 'academy-report') + _FOUNDATION,
     'player': ('academy-base', 'xped-theme', 'elearning-player', 'academy', 'elearning-academy-experience', 'academy-participant-feedback',
-               'academy-participant-language'),
+               'academy-participant-language', 'academy-private-balance'),
     'learner_error': ('xped-theme', 'elearning-player', 'academy-base', 'academy-learner-error'),
     'presenter': ('academy-base', 'xped-theme', 'elearning-player', 'academy', 'elearning-academy-experience', 'elearning-foundation', 'academy-slide', 'academy-presenter'),
     # The phone pages have the player's look and their own sheet, which also holds the few Studio rules they use.
     'live_join': ('academy-base', 'xped-theme', 'elearning-player', 'academy', 'elearning-academy-experience', 'academy-live-participant',
-                  'academy-participant-feedback', 'academy-participant-language'),
+                  'academy-participant-feedback', 'academy-participant-language', 'academy-private-balance'),
 }
 # Parts shared by the Studio pages, which all render through academy/base.html.
 _SHARED_PARTS = {'core': _BASE, 'authoring': ('elearning-studio',), 'foundation': _FOUNDATION}
@@ -113,12 +113,15 @@ def register_academy_styles(app):
     static_root = Path(app.static_folder)
     versions = StaticVersions(static_root)
     names = {name for layers in _STYLES.values() for name in layers}
+    names.add('xped-take-home-print')
     sources = {
         name: minify_css(version_css_urls((static_root / 'css' / f'{name}.css').read_text('utf-8'), versions))
         for name in names
     }
     bundle_layers = dict(_STYLES)
     bundle_layers.update(_SHARED_PARTS)
+    # Print-only layout uses physical page units and is loaded by the card maker.
+    bundle_layers['take-home-print'] = ('xped-take-home-print',)
     links = {surface: (surface,) for surface in _STYLES}
     for surface in _STUDIO_SURFACES:
         parts, own = _split_parts(surface, _STYLES[surface])

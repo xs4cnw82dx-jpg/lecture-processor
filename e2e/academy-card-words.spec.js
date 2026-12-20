@@ -13,8 +13,8 @@ async function balanceCourse(request, origin) {
 }
 
 for (const [studio, preview, words] of [
-  ['nl', 'Deutsch (DE)', { load: 'Belastung', resource: 'Belastbarkeit', save: 'In Ihren Fotos sichern' }],
-  ['de', 'Nederlands (NL)', { load: 'Belasting', resource: 'Belastbaarheid', save: 'Bewaar in je foto’s' }],
+  ['nl', 'Deutsch (DE)', { load: 'Belastung', resource: 'Belastbarkeit', save: 'Bilder speichern' }],
+  ['de', 'Nederlands (NL)', { load: 'Belasting', resource: 'Belastbaarheid', save: 'Bewaar de afbeeldingen' }],
 ]) {
   test(`the editor previews the balance in ${preview} from the catalogue in a ${studio} Studio`, async ({ academyPage: page, academyOrigin, request, context }) => {
     await context.addCookies([{ name: 'xped-language', value: studio, url: academyOrigin }]);
