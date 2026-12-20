@@ -303,10 +303,21 @@ test('the presenter screen counts the answers, ends the session behind the same 
   // The same words and count as the beamer's button.
   await expect(page.locator('#xpn-results')).toHaveText('Toon resultaten (2)', { timeout: 8000 });
   await expect(page.locator('#xpn-counts')).toHaveText('2 deelnemers · 2 antwoorden');
-  const next = await page.getByRole('button', { name: 'Volgende dia' }).boundingBox();
+  const forward = page.getByRole('button', { name: 'Volgende', exact: true });
+  await expect(forward).toHaveAccessibleDescription('Toon resultaten');
+  const next = await forward.boundingBox();
   const back = await page.getByRole('button', { name: 'Vorige dia' }).boundingBox();
   expect(next.width).toBeGreaterThan(back.width * 1.5);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await forward.click();
+  await expect(page.locator('#xpn-results')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#xpn-lock')).toHaveAttribute('aria-pressed', 'false');
+  await expect(forward).toHaveAccessibleDescription('Toon juiste antwoord');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#xpn-lock')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#xpn-now .xp-bar-row.is-correct')).toBeVisible();
+  await page.keyboard.press('PageDown');
+  await expect(page.locator('#xpn-slide-number')).toHaveText('Dia ' + (question + 1) + ' van ' + slides.length);
 
   // Ending asks first; "Nog niet" keeps the session running.
   const end = page.getByRole('button', { name: 'Sessie afronden' });
@@ -320,6 +331,31 @@ test('the presenter screen counts the answers, ends the session behind the same 
   await dialog.getByRole('button', { name: 'Sessie afronden' }).click();
   await expect(page.getByRole('heading', { name: 'Sessie afgerond' })).toBeVisible({ timeout: 8000 });
   await expect.poll(async () => (await (await request.get(academyOrigin + '/api/elearning/live-sessions/' + session.code + '/presenter-state', { headers: AUTH })).json()).session.status).toBe('ended');
+});
+
+test('a remote presenter can show a picture answer without votes and cancel the final confirmation locally', async ({ academyPage: page, academyOrigin, request }) => {
+  const { expedition, api } = await presentation(request, academyOrigin);
+  const { session, slides } = await (await request.post(api + '/live-sessions', { headers: AUTH, data: {} })).json();
+  const url = academyOrigin + '/api/elearning/live-sessions/' + session.code;
+  await request.patch(url, { headers: AUTH, data: { currentSlideIndex: slides.length } });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/presentator');
+  const next = page.locator('#xpn-next');
+  await expect(next).toHaveAccessibleDescription('Toon juiste antwoord');
+  await next.click();
+  await expect(page.locator('#xpn-now .xped-picture-card.is-correct')).toHaveAttribute('data-option', 'opt_allebei');
+  await expect(next).toHaveAttribute('aria-haspopup', 'dialog');
+  const dialog = page.getByRole('dialog', { name: 'Sessie afronden?' });
+  for (const colorScheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme });
+    await page.keyboard.press('Space');
+    await expect(dialog.getByRole('button', { name: 'Nog niet' })).toBeFocused();
+    await page.screenshot({ path: test.info().outputPath('remote-finish-' + colorScheme + '.png'), animations: 'disabled' });
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+  }
+  expect((await (await request.get(url + '/presenter-state', { headers: AUTH })).json()).session)
+    .toMatchObject({ status: 'active', currentSlideIndex: slides.length, revealCorrect: true });
 });
 
 test('speaker notes on the presenter screen are parts with their lead in bold', async ({ academyPage: page, academyOrigin, request }) => {

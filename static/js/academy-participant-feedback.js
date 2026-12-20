@@ -95,7 +95,7 @@
     const group = el('div', 'ac-feedback-rating');
     const row = el('div', 'el-rating-row');
     row.setAttribute('role', 'group');
-    row.setAttribute('aria-label', label);
+    row.setAttribute('aria-label', label.textContent);
     for (let score = 1; score <= 5; score++) {
       const choice = button('el-rating-btn', score, () => {
         const selected = choice.getAttribute('aria-pressed') !== 'true';
@@ -112,7 +112,7 @@
     }
     const ends = el('p', 'ac-feedback-ends ac-feedback-help');
     ends.append(el('span', '', uiText('takeHome.feedbackLow')), el('span', '', uiText('takeHome.feedbackHigh')));
-    group.append(el('p', 'el-rating-label', label), row, ends);
+    group.append(label, row, ends);
     return group;
   }
 
@@ -120,9 +120,14 @@
     const uiText = words(lang);
     const labels = startPage?.feedback || {};
     const own = (key, fallback) => (loc && loc(labels[key])) || fallback;
+    const authored = (tag, cls, key, fallback) => {
+      const node = el(tag, cls, own(key, fallback));
+      root.XpedInline?.paint(node, labels[key], lang);
+      return node;
+    };
     const card = el('section', 'el-pilot-card ac-feedback el-no-print');
     card.id = 'ac-feedback-' + (++serial);
-    const title = el('h2', '', own('title', uiText('takeHome.feedbackTitle')));
+    const title = authored('h2', '', 'title', uiText('takeHome.feedbackTitle'));
     title.id = card.id + '-title';
     card.setAttribute('aria-labelledby', title.id);
     const content = el('div', 'ac-feedback-body');
@@ -130,6 +135,7 @@
     function thanks() {
       const message = notice();
       say(message, own('thanks', uiText('takeHome.feedbackThanks')), 'success');
+      root.XpedInline?.paint(message, labels.thanks, lang);
       content.replaceChildren(message);
     }
     if (sent) {
@@ -143,7 +149,7 @@
     field.value = draft?.comment || '';
     card.draft = () => ({ ...scores, comment: field.value, open: !card.hidden });
     field.id = card.id + '-field';
-    const label = el('label', 'el-rating-label', own('comment', uiText('takeHome.feedbackComment')));
+    const label = authored('label', 'el-rating-label', 'comment', uiText('takeHome.feedbackComment'));
     label.htmlFor = field.id;
     const limit = limitText || uiText('takeHome.feedbackLimit');
     const hint = el('p', 'ac-feedback-help', limit);
@@ -184,9 +190,9 @@
     });
     const input = el('div', 'ac-feedback-field');
     input.append(label, field, hint);
-    content.append(el('p', 'ac-feedback-intro', own('intro', uiText('takeHome.feedbackIntro'))),
-      rating(own('clarity', uiText('takeHome.feedbackClarity')), uiText, choose('clarity'), scores.clarity),
-      rating(own('engagement', uiText('takeHome.feedbackEngagement')), uiText, choose('engagement'), scores.engagement),
+    content.append(authored('p', 'ac-feedback-intro', 'intro', uiText('takeHome.feedbackIntro')),
+      rating(authored('p', 'el-rating-label', 'clarity', uiText('takeHome.feedbackClarity')), uiText, choose('clarity'), scores.clarity),
+      rating(authored('p', 'el-rating-label', 'engagement', uiText('takeHome.feedbackEngagement')), uiText, choose('engagement'), scores.engagement),
       input, el('p', 'ac-feedback-help', uiText('takeHome.feedbackPrivacy')), send, error);
     return card;
   }

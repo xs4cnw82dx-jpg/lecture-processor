@@ -1,5 +1,6 @@
 const { test, expect } = require('./helpers/academy-service');
 const Model = require('../static/js/elearning-model');
+const { readFile } = require('node:fs/promises');
 
 const headers = { Authorization: 'Bearer academy-preview-token' };
 const api = '/api/academy/private-balances/';
@@ -7,12 +8,19 @@ const phone = { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile:
 const button = (where, name) => where.getByRole('button', { name, exact: true });
 const code = '0426';
 
+test.use({ reducedMotion: 'reduce' });
+
 async function openCourse(page, request, origin, { live = false, several = false, included = true, lang = 'nl' } = {}) {
   const steps = (several ? ['Thuis', 'Op mijn werk', 'Niet meenemen'] : ['Thuis']).map((name, i) => {
     const block = Model.createBlock('balance_scale');
     block.settings.saveToSummary = included && i !== 2;
     block.data.title = { nl: name, de: 'Zu Hause' };
     block.data.scaleStyle = i === 1 ? 'classic' : 'scores';
+    if (several && !i) {
+      block.data.loadLabel.nl = 'Kost energie';
+      block.data.resourceLabel.nl = 'Geeft energie';
+      block.data.colors = { loadText: '#473faf', loadPan: '#8452aa', resourceText: '#006644', resourcePan: '#116644' };
+    }
     block.data.factors[2].hidden = true;
     return { id: 'step' + i, title: { nl: name, de: 'Zu Hause' }, blocks: [block] };
   });
@@ -48,6 +56,23 @@ async function rate(page, score) {
   await sheet.getByRole('radio', { name: String(score), exact: true }).check();
 }
 
+async function maskedCode(field) {
+  await expect(field).toHaveAttribute('type', 'text');
+  await expect(field).toHaveAttribute('autocomplete', 'off');
+  await expect(field).toHaveAttribute('inputmode', 'numeric');
+  // iOS also treats a text box with the browser's password mask as an account password.
+  await expect(field).toHaveCSS('-webkit-text-security', 'none');
+  await field.focus();
+  await field.page().keyboard.insertText(code);
+  await expect(field).toHaveValue('••••');
+  const toggle = field.locator('..').getByRole('button');
+  await toggle.click();
+  await expect(field).toHaveCSS('-webkit-text-security', 'none');
+  await expect(field).toHaveValue(code);
+  await toggle.click();
+  await expect(field).toHaveValue('••••');
+}
+
 async function createLink(page, verify = false) {
   const trigger = page.locator('.xs-private');
   await trigger.click();
@@ -56,17 +81,22 @@ async function createLink(page, verify = false) {
   if (verify) {
     await expect(trigger).toContainText('Pas je weegschaal later aan');
     await expect(dialog).toContainText('Ook de beheerder');
-    await expect(fields.first()).toHaveAttribute('type', 'password');
+    await maskedCode(fields.first());
+    await maskedCode(fields.last());
     await fields.first().fill('123');
     await fields.last().fill('123');
     await dialog.locator('[type=submit]').click();
     await expect(dialog.getByRole('status')).toContainText('precies 4');
     await fields.first().fill(code);
+    await expect(dialog.locator('#xp-private-code-error')).toBeEmpty();
     await fields.last().fill('0000');
     await dialog.locator('[type=submit]').click();
     await expect(fields.last()).toBeFocused();
     await expect(dialog.getByRole('status')).toContainText('verschillen');
-    await expect(fields.first()).toHaveValue(code);
+    await expect(fields.first()).toHaveValue('••••');
+    await fields.last().fill(code);
+    await expect(dialog.locator('#xp-private-code-error')).toBeEmpty();
+    await expect(fields.last()).not.toHaveAttribute('aria-invalid', 'true');
     await button(dialog, 'Terug naar je kaarten').click();
     await trigger.click();
     await expect(fields.first()).toHaveValue('');
@@ -86,9 +116,11 @@ async function createLink(page, verify = false) {
   return link;
 }
 
-async function unlock(page, link, pin = code) {
+async function unlock(page, link, pin = code, verify = false) {
   await page.goto(link);
-  await page.locator('#xb-private-main input').fill(pin);
+  const field = page.locator('#xb-private-main input');
+  if (verify) await maskedCode(field);
+  else await field.fill(pin);
   await page.locator('#xb-private-main button[type=submit]').click();
 }
 
@@ -133,7 +165,7 @@ test.describe('A private copy across devices', () => {
         await unlock(personal, link, '5555');
         await expect(personal.getByRole('status')).toContainText('klopt niet');
         await expect(personal.locator('.xb-picker')).toHaveCount(0);
-        await unlock(personal, link);
+        await unlock(personal, link, code, true);
         await expect(button(personal, 'Mijn eigen keuze, 3 van 5')).toBeVisible();
         await button(personal, 'Slecht slapen, 4 van 5').click();
         expect(await personal.locator('.xb-sheet.is-open .xb-score').nth(3).evaluate(look)).toEqual(originalStyle);
@@ -141,14 +173,15 @@ test.describe('A private copy across devices', () => {
         await button(personal, 'Klaar').click();
         await button(personal, 'Moe zijn, nog geen score').click();
         await rate(personal, 1);
-        await button(personal, 'Wijzigingen opslaan').click();
-        await expect(personal.locator('.xp-private-status')).toContainText('opgeslagen');
+        await expect(button(personal, 'Wijzigingen opslaan')).toHaveCount(0);
+        await expect(personal.locator('.xp-private-status')).toHaveText('Je wijzigingen zijn opgeslagen.');
         await personal.reload();
         await expect(personal.locator('.xb-picker')).toHaveCount(0);
         await unlock(personal, link);
         await expect(button(personal, 'Slecht slapen, 2 van 5')).toBeVisible();
         await expect(button(personal, 'Moe zijn, 1 van 5')).toBeVisible();
-        expect(endpoints).toEqual(['read', 'read', 'open', 'save', 'read', 'open'].map(name => api + name));
+        expect(endpoints.filter(path => path === api + 'save').length).toBeGreaterThan(0);
+        expect(endpoints.filter(path => path !== api + 'save')).toEqual(['read', 'read', 'open', 'read', 'open'].map(name => api + name));
         expect(await personal.evaluate(() => JSON.stringify(localStorage))).not.toContain('Mijn eigen keuze');
         expect(await personal.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         const after = await course.report();
@@ -170,49 +203,59 @@ test.describe('A private copy across devices', () => {
   }
 });
 
-test('one link keeps both scoring styles, excludes a hidden exercise and rejects conflicting or paused edits', async ({
-  academyPage: page, academyOrigin, request, browser,
-}) => {
-  const course = await openCourse(page, request, academyOrigin, { several: true });
+async function revisit(page, request, academyOrigin, several = false) {
+  const course = await openCourse(page, request, academyOrigin, { several });
   await button(page, 'Slecht slapen, nog geen score').click();
   await rate(page, 4);
   await course.finish();
-  const old = page.locator('.xb-panel.is-active .xb-chip').first();
-  await old.click();
-  await course.finish();
-  await button(page, 'Slecht slapen, nog geen score').click();
-  await rate(page, 3);
-  await course.finish();
+  if (several) {
+    await page.locator('.xb-panel.is-active .xb-chip').first().click();
+    await course.finish();
+    await button(page, 'Slecht slapen, nog geen score').click();
+    await rate(page, 3);
+    await course.finish();
+  }
   const link = await createLink(page);
   await unlock(page, link);
-  const selector = page.locator('main select');
-  await expect(selector.locator('option')).toHaveText(['1 · Thuis', '2 · Op mijn werk']);
-  await selector.selectOption('1');
-  await expect(old).toHaveAttribute('data-level', '1');
-  await old.click();
-  await selector.selectOption('0');
-  await button(page, 'Slecht slapen, 4 van 5').click();
-  await rate(page, 2);
+  await expect(button(page, 'Slecht slapen, 4 van 5')).toBeVisible();
+  return link;
+}
+
+test('one link keeps both scoring styles, excludes a hidden exercise and rejects conflicting or paused edits', async ({
+  academyPage: page, academyOrigin, request, browser,
+}) => {
+  const link = await revisit(page, request, academyOrigin, true);
+  const old = page.locator('.xb-panel.is-active .xb-chip').first();
   const admin = async action => {
     const url = academyOrigin + api + 'settings';
     const { revision } = await (await request.get(url, { headers })).json();
     const res = await request.post(url, { headers, data: { action, revision, confirm: true } });
     expect(res.ok(), await res.text()).toBe(true);
   };
-  const save = button(page, 'Wijzigingen opslaan');
+  const selector = page.locator('main select');
+  await expect(selector.locator('option')).toHaveText(['1 · Thuis', '2 · Op mijn werk']);
   await admin('pause');
-  await save.click();
-  await expect(page.locator('.xp-private-status')).toContainText('gepauzeerd');
-  await admin('resume');
-  const other = await browser.newPage();
+  try {
+    await selector.selectOption('1');
+    await expect(old).toHaveAttribute('data-level', '1');
+    await old.click();
+    await selector.selectOption('0');
+    await button(page, 'Slecht slapen, 4 van 5').click();
+    await rate(page, 2);
+    await expect(page.locator('.xp-private-status')).toContainText('gepauzeerd');
+  } finally { await admin('resume'); }
+  const other = await browser.newPage({ reducedMotion: 'reduce' });
   try {
     await unlock(other, link);
+    await expect(button(other, 'Slecht slapen, 4 van 5')).toBeVisible();
+    await button(page, 'Opnieuw proberen').click();
+    await expect(page.locator('.xp-private-status')).toHaveText('Je wijzigingen zijn opgeslagen.');
     await button(other, 'Slecht slapen, 4 van 5').click();
     await rate(other, 1);
-    await save.click();
-    await expect(page.locator('.xp-private-status')).toHaveText('Je wijzigingen zijn opgeslagen.');
-    await button(other, 'Wijzigingen opslaan').click();
     await expect(other.locator('.xp-private-status')).toContainText('ergens anders gewijzigd');
+    await rate(other, 5);
+    await expect(other.locator('.xp-private-status')).toContainText('ergens anders gewijzigd');
+    await expect(button(other, 'Opnieuw proberen')).toHaveCount(0);
     await page.reload();
     await unlock(page, link);
     await expect(button(page, 'Slecht slapen, 2 van 5')).toBeVisible();
@@ -220,9 +263,166 @@ test('one link keeps both scoring styles, excludes a hidden exercise and rejects
     await expect(old).toHaveAttribute('data-level', '2');
     await admin('deleteAll');
     await old.click();
-    await save.click();
     await expect(page.locator('.xp-private-status')).toContainText('verwijderd');
   } finally { await other.close(); }
+});
+
+test('a slow save serializes later changes and Close waits for the last revision', async ({
+  academyPage: page, academyOrigin, request,
+}) => {
+  const link = await revisit(page, request, academyOrigin);
+  const status = page.locator('.xp-private-status');
+  await expect(status).toContainText('Automatisch');
+  let release;
+  const wait = new Promise(resolve => { release = resolve; });
+  const writes = [];
+  await page.route(academyOrigin + api + 'save', async route => {
+    writes.push(route.request().postDataJSON());
+    if (writes.length === 1) await wait;
+    await route.continue();
+  });
+  await button(page, 'Slecht slapen, 4 van 5').click();
+  const pending = await page.locator('.xb-sheet.is-open').evaluate(sheet => {
+    const scores = sheet.querySelectorAll('input[type=radio]');
+    scores[0].click();
+    scores[1].click();
+    return document.querySelector('.xp-private-status').textContent;
+  });
+  expect(pending).toContain('Opslaan begint zo');
+  await expect.poll(() => writes.length).toBe(1);
+  await expect(status).toHaveText('Wijzigingen opslaan…');
+  await expect(status).toBeInViewport();
+  await rate(page, 3);
+  await rate(page, 5);
+  await button(page, 'Sluiten').click();
+  await expect(button(page, 'Sluiten')).toBeDisabled();
+  expect(writes).toHaveLength(1);
+  expect(await page.evaluate(() => dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(false);
+  release();
+  await expect(button(page, 'Weegschaal openen')).toBeVisible();
+  expect(writes.map(r => r.revision)).toEqual([1, 2]);
+  expect(writes[1].envelope).not.toBe(writes[0].envelope);
+  for (const body of writes) {
+    expect(Object.keys(body).sort()).toEqual(['envelope', 'handle', 'proof', 'revision']);
+    expect(JSON.stringify(body)).not.toContain('Slecht slapen');
+  }
+  await unlock(page, link);
+  await expect(button(page, 'Slecht slapen, 5 van 5')).toBeVisible();
+});
+
+test('failed close keeps edits in memory for retry, then pagehide flushes and locks immediately', async ({
+  academyPage: page, academyOrigin, request,
+}) => {
+  const link = await revisit(page, request, academyOrigin);
+  const save = academyOrigin + api + 'save';
+  await page.route(save, route => route.abort('failed'), { times: 1 });
+  await button(page, 'Slecht slapen, 4 van 5').click();
+  await rate(page, 2);
+  await button(page, 'Sluiten').click();
+  await expect(page.locator('.xp-private-status')).toContainText('Nog niet opgeslagen');
+  await expect(button(page, 'Slecht slapen, 2 van 5')).toBeVisible();
+  page.once('dialog', dialog => dialog.dismiss());
+  await button(page, 'Sluiten').click();
+  await rate(page, 3);
+  await button(page, 'Opnieuw proberen').click();
+  await expect(page.locator('.xp-private-status')).toHaveText('Je wijzigingen zijn opgeslagen.');
+  await page.route(save, route => route.abort('internetdisconnected'), { times: 1 });
+  await rate(page, 5);
+  await expect(page.locator('.xp-private-status')).toContainText('Controleer je verbinding');
+  await expect(button(page, 'Opnieuw proberen')).toBeInViewport();
+  expect(await page.evaluate(() => document.querySelector('.xb-sheet.is-open').getBoundingClientRect().bottom
+    <= document.querySelector('.xp-private-sync').getBoundingClientRect().top)).toBe(true);
+  await page.evaluate(() => dispatchEvent(new Event('online')));
+  await expect(page.locator('.xp-private-status')).toHaveText('Je wijzigingen zijn opgeslagen.');
+  await page.reload();
+  await unlock(page, link);
+  await button(page, 'Slecht slapen, 5 van 5').click();
+  const pending = page.waitForResponse(save);
+  await rate(page, 1);
+  await page.evaluate(() => dispatchEvent(new Event('pagehide')));
+  await expect(page.locator('.xb-picker')).toHaveCount(0);
+  await expect(page.locator('main input')).toHaveValue('');
+  expect((await pending).ok()).toBe(true);
+  await unlock(page, link);
+  await expect(button(page, 'Slecht slapen, 1 van 5')).toBeVisible();
+});
+
+test('a numeric code stays masked during corrections, range replacement and paste', async ({
+  academyPage: page, academyOrigin,
+}) => {
+  await page.goto(academyOrigin + '/mijn-weegschaal?lang=nl#' + 'a'.repeat(22) + '.' + 'b'.repeat(43));
+  const field = page.getByLabel('Je code van 4 cijfers', { exact: true });
+  await field.pressSequentially('01a26');
+  await expect(field).toHaveValue('••••');
+  await field.press('ArrowLeft');
+  await field.press('ArrowLeft');
+  await field.press('Backspace');
+  await expect(field).toHaveValue('•••');
+  await field.press('x');
+  await field.press('4');
+  await button(page, 'Toon').click();
+  await expect(field).toHaveValue(code);
+  await button(page, 'Verberg').click();
+  await expect(field).toHaveValue('••••');
+  await field.evaluate(input => { input.focus(); input.setSelectionRange(1, 3); });
+  await page.keyboard.insertText('53');
+  await button(page, 'Toon').click();
+  await expect(field).toHaveValue('0536');
+  await field.press('Home');
+  await field.press('Delete');
+  await expect(field).toHaveValue('536');
+  await field.fill('0789');
+  await button(page, 'Verberg').click();
+  await expect(field).toHaveValue('••••');
+  await field.fill('');
+  await page.keyboard.insertText(code);
+  await expect(field).toHaveValue('••••');
+  await button(page, 'Toon').click();
+  await expect(field).toHaveValue(code);
+});
+
+test('downloaded pictures match the edited scale with its custom labels, colours and personal choices', async ({
+  academyPage: page, academyOrigin, request,
+}) => {
+  await revisit(page, request, academyOrigin, true);
+  const image = button(page, 'Bewaar als afbeelding');
+  const download = async () => {
+    const [file] = await Promise.all([page.waitForEvent('download'), image.click()]);
+    expect(file.suggestedFilename()).toMatch(/\.jpg$/);
+    return readFile(await file.path());
+  };
+  const before = await download();
+  await button(page, 'Zelf toevoegen bij Lichaam').click();
+  await page.locator('.xb-sheet.is-open').getByRole('textbox').fill('Mijn avonddienst');
+  await rate(page, 3);
+  await button(page.locator('.xb-sheet.is-open'), 'Toevoegen').click();
+  const edited = await download();
+  expect(edited.equals(before)).toBe(false);
+  // Compare the actual JPEG with a card made independently from the expected selections.
+  const reference = await page.evaluate(async () => {
+    const data = { factors: [{ id: 'sleep', label: 'Slecht slapen', category: 'load', domain: 'bio' }] };
+    const value = { _v: 2, sleep: 4, _custom: [{ label: 'Mijn avonddienst', score: 3, domain: 'bio', category: 'load' }] };
+    const [card] = await window.XpedSummaryCard.makeCards({
+      lang: 'nl', title: 'Thuis', titles: { balance: 'Mijn weegschaal' },
+      balance: {
+        sides: window.XpedBalance.sidesOf(data, value, label => label),
+        titles: { load: 'Kost energie', resource: 'Geeft energie' },
+        colors: { loadText: '#473faf', loadPan: '#8452aa', resourceText: '#006644', resourcePan: '#116644' },
+      },
+    });
+    const reader = new FileReader();
+    return new Promise(resolve => {
+      reader.onload = () => resolve(reader.result.split(',')[1]);
+      reader.readAsDataURL(card.blob);
+    });
+  });
+  expect(edited.equals(Buffer.from(reference, 'base64'))).toBe(true);
+  const selector = page.locator('main select');
+  await selector.selectOption('1');
+  expect((await download()).equals(edited)).toBe(false);
+  await selector.selectOption('0');
+  expect((await download()).equals(edited)).toBe(true);
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain('Mijn avonddienst');
 });
 
 test('the private option respects the author setting', async ({ academyPage: page, academyOrigin, request }) => {
@@ -249,5 +449,9 @@ test('German on a small dark screen keeps the link and return controls in German
   await unlock(page, link);
   await expect(page.locator('h1')).toHaveText('Meine Waage');
   await expect(page.locator('.xb-panel.is-active .xb-tile').first()).toContainText('Schlecht schlafen');
+  await expect(button(page, 'Als Bild speichern')).toBeEnabled();
+  await page.locator('.xb-panel.is-active .xb-tile').first().click();
+  await rate(page, 5);
+  await expect(page.locator('.xp-private-status')).toHaveText('Ihre Änderungen sind gespeichert.');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

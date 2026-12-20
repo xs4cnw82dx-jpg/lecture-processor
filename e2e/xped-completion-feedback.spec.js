@@ -26,7 +26,7 @@ test('answer feedback shows the chosen outcome and the source closes without bou
   await choices.nth(1).click();
   await expect(page.locator('.xped-feedback-lead')).toHaveText('Toelichting');
   await expect(choices.first().locator('.xped-option-state')).toBeHidden();
-  await expect(choices.first()).toContainText('Juist antwoord');
+  await expect(choices.first()).toContainText('Juiste antwoord');
   const mark = await choices.nth(1).locator('.xped-option-state').innerHTML();
   await choices.first().click();
   await expect(choices.first().locator('.xped-option-state')).toBeVisible();

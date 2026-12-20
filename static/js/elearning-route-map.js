@@ -171,6 +171,7 @@
       node.textContent = ownStartText(exp, field, lang) || (writesOwnTexts ? '' : builtIn);
       if (!isAcademy) return node;
       // What the node shows when the language has no text of its own: the course's text, or nothing.
+      root.XpedInline?.paint(node, sp[field], lang, defLang);
       if (options.onLocalizedField) options.onLocalizedField(node, sp[field], node.textContent);
       // The built-in text is what learners see in its place, so the editor shows it as it will look.
       if (writesOwnTexts) node.dataset.builtIn = '';
@@ -196,6 +197,7 @@
     var h1 = document.createElement('h1');
     h1.className = 'xped-hero-title';
     h1.textContent = Model.getLocalized(sp.title, lang, defLang) || (editable ? '' : (exp.title || ''));
+    root.XpedInline?.paint(h1, sp.title, lang, defLang);
     if (options.onLocalizedField) options.onLocalizedField(h1, sp.title);
     makeEditable(h1, uiText('Click to write your xPEDitie title…'), editable, function (v) { onEditField('title', v); });
     col.appendChild(h1);
@@ -205,6 +207,7 @@
       var p = document.createElement('p');
       p.className = 'xped-hero-subtitle';
       p.textContent = subText;
+      root.XpedInline?.paint(p, sp.subtitle, lang, defLang);
       if (options.onLocalizedField) options.onLocalizedField(p, sp.subtitle);
       makeEditable(p, uiText('Click to add a calm welcome introduction…'), editable, function (v) { onEditField('subtitle', v); });
       col.appendChild(p);
@@ -227,6 +230,7 @@
         var spn = document.createElement('span');
         spn.className = 'xped-hl-text';
         spn.textContent = txt;
+        root.XpedInline?.paint(spn, hl.text, lang, defLang);
         if (options.onLocalizedField) options.onLocalizedField(spn, hl.text);
         makeEditable(spn, uiText('Highlight bullet…'), editable, function (v) { onEditField('highlight:' + hl.id, v); });
         li.appendChild(spn);
@@ -278,10 +282,11 @@
     cta.type = 'button';
     cta.className = 'xped-btn xped-btn-sun';
     var ctaSpan = document.createElement('span');
-    if (options.onLocalizedField) options.onLocalizedField(ctaSpan, sp.ctaLabel);
     ctaSpan.textContent = hasProgress
       ? Model.ui(lang, 'continueExpedition')
       : (Model.getLocalized(sp.ctaLabel, lang, defLang) || Model.ui(lang, 'startExpedition'));
+    root.XpedInline?.paint(ctaSpan, sp.ctaLabel, lang, defLang);
+    if (options.onLocalizedField) options.onLocalizedField(ctaSpan, sp.ctaLabel);
     if (editable) {
       makeEditable(ctaSpan, uiText('Start button label'), true, function (v) { onEditField('ctaLabel', v); });
     }
@@ -416,6 +421,7 @@
       var title = document.createElement('strong');
       title.className = 'xped-journey-title';
       title.textContent = Model.getLocalized(mod.title, lang, defaultLang) || (uiText('Station ') + (idx + 1));
+      root.XpedInline?.paint(title, mod.title, lang, defaultLang);
       if (options.onLocalizedField) options.onLocalizedField(title, mod.title);
       cardMain.appendChild(title);
 
@@ -437,6 +443,7 @@
         var sub = document.createElement('p');
         sub.className = 'xped-journey-sub';
         sub.textContent = subTxt;
+        root.XpedInline?.paint(sub, mod.subtitle, lang, defaultLang);
         if (options.onLocalizedField) options.onLocalizedField(sub, mod.subtitle);
         cardMain.appendChild(sub);
       }
@@ -469,6 +476,7 @@
     var h1 = document.createElement('h1');
     h1.className = 'xped-step-title';
     h1.textContent = summaryText('summaryTitle', 'summaryTitle');
+    root.XpedInline?.paint(h1, start.summaryTitle, lang, defLang);
     var sub = document.createElement('p');
     sub.className = 'xped-caption';
     var courseName = document.createElement('p');
@@ -487,6 +495,9 @@
     var insights = [];
     var choices = [];
     var maker = isAcademyPage() && root.XpedSummaryCard;
+    function question(value, items) {
+      return { heading: Model.getLocalized(value, lang, defLang), headingRuns: root.XpedInline?.runs(value, lang, defLang), items };
+    }
     var sources = [];
     (exp.modules || []).forEach(function (m) {
       if (m.visibleToLearners === false) return;
@@ -494,15 +505,15 @@
         (s.blocks || []).forEach(function (b) {
           var ans = answers[b.id];
           if (maker && b.type === 'scale' && Number.isFinite(ans)) {
-            choices.push({ heading: Model.getLocalized(b.data.question, lang, defLang), items: [String(ans) + ' (' + Model.scaleRange(b.data) + ')'] });
+            choices.push(question(b.data.question, [String(ans) + ' (' + Model.scaleRange(b.data) + ')']));
           }
           if (b.type !== 'myth_fact' && b.settings && b.settings.saveToSummary === false) return;
           if (b.type === 'reflection' && typeof ans === 'string' && ans.trim()) {
-            reflections.push({ q: Model.getLocalized(b.data.prompt, lang, defLang), a: ans });
+            reflections.push(question(b.data.prompt, [ans]));
           } else if (b.type === 'mini_plan' && Model.hasMeaningfulAnswer(ans)) {
             if (b.data.planVersion === 2 && root.XpedMiniPlan) {
               const loc = value => Model.getLocalized(value, lang, defLang);
-              plans.push(...root.XpedMiniPlan.items(b.data, ans, loc));
+              plans.push(...root.XpedMiniPlan.items(b.data, ans, loc, lang, defLang));
               return;
             }
             var normPlan = Model.normalizeMiniPlanAnswer(ans, (b.data && b.data.suggestions) || [], lang, defLang);
@@ -534,11 +545,11 @@
               if (!maker || b.type !== 'image_choice' || label.trim()) return label;
               return Model.getLocalized(option.detail, lang, defLang).trim() || Model.getLocalized(option.alt, lang, defLang).trim();
             }).filter(Boolean);
-            if (chosen.length) choices.push({ heading: Model.getLocalized(b.data.question, lang, defLang), items: chosen });
+            if (chosen.length) choices.push(question(b.data.question, chosen));
           } else if (b.type === 'myth_fact' && ans) {
             if (maker) {
               var choice = root.Xped.i18n.statementChoices(b.data, lang, defLang).find(item => item.id === ans);
-              if (choice) choices.push({ heading: Model.getLocalized(b.data.statement, lang, defLang), items: [choice.label] });
+              if (choice) choices.push(question(b.data.statement, [choice.label]));
             }
             var expTxt = Model.getLocalized(b.data.explanation, lang, defLang);
             if (expTxt) insights.push(expTxt);
@@ -588,18 +599,14 @@
       pSec.className = 'el-summary-section';
       var ph = document.createElement('h2');
       ph.textContent = summaryText('summaryPlanHeading', 'myMiniPlan');
+      root.XpedInline?.paint(ph, start.summaryPlanHeading, lang, defLang);
       pSec.appendChild(ph);
       var ul = document.createElement('ul');
       ul.className = 'xped-sources-list';
       plans.forEach(function (item) {
         var li = document.createElement('li');
-        var lines = item.split('\n');
-        if (lines.length > 1) {
-          var action = document.createElement('strong');
-          action.textContent = lines.shift();
-          li.append(action);
-          lines.forEach(line => li.append(document.createElement('br'), line));
-        } else li.textContent = item;
+        if (typeof item === 'string') li.textContent = item;
+        else root.XpedMiniPlan.appendItem(li, item);
         ul.appendChild(li);
       });
       pSec.appendChild(ul);
@@ -631,9 +638,10 @@
       rSec.appendChild(rh);
       reflections.forEach(function (ref) {
         var q = document.createElement('strong');
-        q.textContent = ref.q;
+        q.textContent = ref.heading;
+        if (ref.headingRuns?.length) root.XpedInline.draw(q, ref.heading, ref.headingRuns);
         var a = document.createElement('p');
-        a.textContent = ref.a;
+        a.textContent = ref.items[0];
         a.className = 'el-reflection-answer';
         rSec.appendChild(q);
         rSec.appendChild(a);
@@ -641,14 +649,16 @@
       card.appendChild(rSec);
     }
 
-    var takeaway = maker && maker.takeaway(start, function (value) { return Model.getLocalized(value, lang, defLang); });
+    var takeaway = maker && maker.takeaway(start, function (value) { return Model.getLocalized(value, lang, defLang); }, lang, defLang);
     var hasAnswers = !!(plans.length || reflections.length || balances.length || insights.length || (maker && choices.length));
     // The author's text speaks about saving the answers, so it waits until there are any.
     sub.textContent = hasAnswers ? summaryText('summaryIntro', 'summarySubtitle') : Model.ui(lang, 'summaryEmpty');
+    if (hasAnswers) root.XpedInline?.paint(sub, start.summaryIntro, lang, defLang);
     var closing = summaryText('summaryClosing');
     if (closing) {
       var note = document.createElement('p');
       note.textContent = closing;
+      root.XpedInline?.paint(note, start.summaryClosing, lang, defLang);
       card.appendChild(note);
     }
     if (hasAnswers || (takeaway && (takeaway.points.length || takeaway.help.length || takeaway.note))) {
@@ -666,7 +676,13 @@
         var parts = Array.from(card.children).filter(function (part) {
           return !part.matches('.xped-summary-export, .el-player-nav, .xs-panel');
         });
-        var sections = parts.map(function (part) { return part.innerText.trim(); });
+        var sections = parts.map(function (part) {
+          // A copied list needs its bullets even when the browser omits CSS markers.
+          if (part === pSec && plans.some(item => typeof item !== 'string')) {
+            return ph.textContent + '\n' + plans.map(root.XpedMiniPlan.itemText).join('\n\n');
+          }
+          return part.innerText.trim();
+        });
         // The Academy's picture cards also contain material outside the visible text of the summary.
         if (takeaway) {
           if (takeaway.points.length) sections.push(takeaway.points.join('\n'));
@@ -702,7 +718,7 @@
           title: Model.courseName(exp, lang), lang: lang,
           balances: balances, privateBalances: privateBalances,
           plan: plans.length ? { heading: takeaway.titles[plans.length > 1 ? 'plans' : 'plan'] || summaryText('summaryPlanHeading'), items: plans } : null,
-          answers: choices.concat(reflections.map(function (entry) { return { heading: entry.q, items: [entry.a] }; }))
+          answers: choices.concat(reflections)
             .concat(insights.length ? [{ heading: Model.ui(lang, 'myInsights'), items: insights }] : []),
           sources: sources,
         }), [{ label: Model.ui(lang, 'copySummary'), run: copyText }], exportRow));

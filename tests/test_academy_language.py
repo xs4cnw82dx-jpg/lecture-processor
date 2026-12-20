@@ -308,7 +308,7 @@ _MODEL_TEXTS_NOT_SHOWN = frozenset({
 _BLOCK_TEXTS_NOT_SHOWN = frozenset({
     '+ Add option', 'Add a scientific reference…', 'Add a YouTube or Vimeo Video',
     'Add an explanation in properties.', 'Agent brief text to copy', 'Alarm sensitivity dial',
-    'Audio exercise title…', 'Average: ', 'Balance feedback', 'Biopsychosocial heading…', 'Body', 'Bold text',
+    'Audio exercise title…', 'Average: ', 'Balance feedback', 'Biopsychosocial heading…', 'Bold text',
     'Brief copied', 'Bronvermelding…', 'Bullet list (toggle selected lines)',
     'Click to write a common pain belief statement…', 'Click to write your question…',
     'Click to write your ranking prompt…', 'Click to write your reflection prompt…',
@@ -329,7 +329,7 @@ _BLOCK_TEXTS_NOT_SHOWN = frozenset({
     'PNG, JPG or WebP — or pick an official xPED illustration on the right', 'Point', 'Reveals after learner answers',
     'Role (e.g. Ervaringsverhaal)', 'Section heading', 'Short friendly instruction…',
     'Short instruction for the learner…', 'Speaker', 'Subheading', 'Supporting explanation beside this visual…',
-    'Text formatting', 'Text style', 'Tip: click the image to add a pin, or drag any pin to reposition it.',
+    'Text style', 'Tip: click the image to add a pin, or drag any pin to reposition it.',
     'Video URL', 'Visual / animation title…', 'Write a concise takeaway message…',
     'Write a patient or clinician quote…',
 })
@@ -342,6 +342,13 @@ TEXTS_A_PAGE_DOES_NOT_SHOW = {
 # Messages that a shared script asks for only on one page: the editor's own texts and the course templates of the
 # library. Each sits in the catalog group of that page, and the other pages that load the script do without it.
 ONLY_ON_ONE_PAGE = {
+    'presenter': {
+        # The live Next control belongs to the beamer and speaker notes. The editor uses its own toolbar.
+        'academy-slide-view.js': {
+            'presenter.endConfirmTitle', 'presenter.next', 'presenter.nextSlide',
+            'presenter.revealAnswer', 'presenter.showResults',
+        },
+    },
     'builder': {
         'elearning-blocks.js': {
             'Drag to place freely on slide', 'Drag to resize image', 'Factor ', 'Reference ', 'builder.addPicture',

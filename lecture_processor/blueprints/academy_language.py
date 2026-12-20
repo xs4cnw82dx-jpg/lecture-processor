@@ -108,6 +108,8 @@ def _catalog_script(language_code, section):
     if section in ('builder', 'drawings'):
         # The library page and the slide editor share the drawing editor.
         selected.update(groups.get('drawing', {}))
+    if section == 'drawings':
+        selected.update((key, groups['activity'][key]) for key in ('Text formatting', 'Italic text', 'Underline text'))
     if section in ('builder', 'presenter'):
         # The editor's beamer preview draws the same slides as the presenter.
         selected.update(groups.get('slide', {}))

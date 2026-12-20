@@ -145,11 +145,13 @@
     // Next come the following written answers of this slide, the rest of the slide, or the next slide.
     const page = nowNode ? nowNode.currentPage() : 0;
     const nextStep = View.step(session, slides.length, nowNode, 1, true);
-    $('xpn-next').disabled = !nextStep && live.motion !== 'play';
+    view.nextControl($('xpn-next'), nextStep, live.motion, $('xpn-end-dialog'));
     const morePages = nextStep && 'cardPage' in nextStep;
-    const more = nextStep && !('currentSlideIndex' in nextStep);
+    // Keep the following slide in view while the presenter discusses the votes on this one.
+    const more = nextStep && !nextStep.resultsVisible && !('currentSlideIndex' in nextStep);
     const upcoming = more ? slideAt(index) : slideAt(index + 1);
     $('xpn-next-title').textContent = !upcoming ? uiText('presenter.lastSlide') : more ? uiText('presenter.restOfSlide') : titleOf(upcoming);
+    if (upcoming && !more) window.XpedInline.paint($('xpn-next-title'), upcoming.title, slideLanguage(), courseLanguage());
     $('xpn-upcoming').hidden = !upcoming;
     const wanted = !upcoming ? '' : morePages
       ? [session.code, upcoming.slideIndex, part, 'page', page + 1, nowNode.pageStarts().join(','), JSON.stringify(live.aggregates || {})].join('|')
@@ -254,6 +256,7 @@
     restarting = 0;
     $('xpn-slide-number').textContent = slide ? uiText('presenter.slideNumber', { n: index, total: slides.length }) : uiText('presenter.lobbyLabel');
     $('xpn-slide-title').textContent = slide ? titleOf(slide) : courseTitle();
+    window.XpedInline.paint($('xpn-slide-title'), slide ? slide.title : expedition.startPage?.title, slideLanguage(), courseLanguage());
     // The notes in the language of the slides. Until they are translated they are in the course's language, and a tag
     // above them says so; it also says when they are to be checked after the notes they come from changed. Slides in
     // the course's own language wait for no translation, whatever language their notes are in.
@@ -269,7 +272,7 @@
     if (shown.text) $('xpn-notes').lang = shown.lang;
     else $('xpn-notes').removeAttribute('lang');
     // On a phone the whole main column scrolls, on a laptop just its notes.
-    View.showNotes($('xpn-notes'), notes, session, $('xpn-main'));
+    View.showNotes($('xpn-notes'), notes, session, $('xpn-main'), slide?.presenterNotes?._format?.[shown.lang]);
     $('xpn-counts').textContent = uiText('presenter.participantsShort', { count: live.participantCount || 0 })
       + (slide?.hasInteractive ? ' · ' + uiText('presenter.answersCount', { count: live.answeredCount || 0 }) : '');
     showButtons(slide, index);
@@ -280,6 +283,7 @@
   // Neither a delayed reply nor its error belongs to the next meeting, even for the same signed-in presenter.
   function resetMeeting() {
     generation++;
+    if ($('xpn-end-dialog').open) $('xpn-end-dialog').close();
     refetching = null;
     beamerAt = 0;
     clearTimeout(restarting);
@@ -355,6 +359,8 @@
     $('xpn-connection').hidden = misses < 2;
   }
   function apply(data) {
+    // A reply to an earlier click can reach this device after the next step already appeared.
+    if (session?.code === data.session.code && data.session.stateVersion < session.stateVersion) return;
     if (!data.slides && data.courseVersion && courseVersion && data.courseVersion !== courseVersion) {
       etag = '';
       refetch(data);
@@ -473,7 +479,7 @@
   if (channel) {
     channel.addEventListener('message', async event => {
       const msg = event.data || {};
-      if (msg.type === 'ack' && session && msg.code === session.code) waiting.get(msg.id)?.();
+      if (msg.type === 'ack' && session && msg.code === session.code) waiting.get(msg.id)?.(msg);
       // The beamer here heard from the server, also when nothing changed.
       if (msg.type === 'heartbeat' && session && msg.code === session.code) beamerAt = Date.now();
       if (msg.type !== 'state' || !client || !presenterUid) return;
@@ -499,7 +505,12 @@
     return new Promise(resolve => {
       // Only fall back to the server if the command still belongs to the current meeting.
       const giveUp = setTimeout(() => { waiting.delete(id); resolve(session?.code !== code); }, 400);
-      waiting.set(id, () => { clearTimeout(giveUp); waiting.delete(id); resolve(true); });
+      waiting.set(id, reply => {
+        clearTimeout(giveUp);
+        waiting.delete(id);
+        if (reply.confirmEnd) askEnd(true);
+        resolve(true);
+      });
       channel.postMessage({ type: 'change', id, code, ...change });
     });
   }
@@ -528,12 +539,17 @@
     }
   }
   // The beamer knows how its slide is divided, so a beamer in this browser takes the step itself.
+  function position() {
+    return View.stepPosition(session, slideAt(session.currentSlideIndex), live.motion);
+  }
   async function step(delta) {
     if (!session || session.status === 'ended') return;
     const started = generation;
-    if (await askBeamer({ step: delta }) || started !== generation) return;
+    const here = position();
+    if (await askBeamer({ step: delta, position: here }) || started !== generation || here !== position()) return;
     const patch = View.step(session, slides.length, nowNode, delta, true);
     if (patch) send(View.targetControls(patch, session, slideAt(session.currentSlideIndex)));
+    else if (delta > 0 && nowNode) askEnd(true);
   }
   function startFailed(text) {
     clearTimeout(restarting);
@@ -573,6 +589,12 @@
     }
   }
 
+  function askEnd(fromNext) {
+    const dialog = $('xpn-end-dialog');
+    if (!session || session.status === 'ended' || dialog.open) return;
+    dialog.toggleAttribute('data-from-next', fromNext);
+    dialog.showModal();
+  }
   const actions = {
     'xpn-prev': () => step(-1),
     'xpn-next': () => step(1),
@@ -588,8 +610,9 @@
     'xpn-timer-restart': () => change({ timer: 'restart' }),
     'xpn-restart': startAgain,
     // Ending stops the session for everyone in the room, so it asks first, as on the beamer.
-    'xpn-end': () => { if (!$('xpn-end-dialog').open) $('xpn-end-dialog').showModal(); },
+    'xpn-end': () => askEnd(false),
     'xpn-end-confirm': () => {
+      if (!$('xpn-end-dialog').open || $('xpn-end-dialog').hasAttribute('data-closing')) return;
       Icons.closeDialogAnimated($('xpn-end-dialog'));
       change({ status: 'ended' });
     },
@@ -608,9 +631,7 @@
   }
   // The keys of the beamer, also those of a clicker. Space on a button presses that button.
   doc.addEventListener('keydown', event => {
-    if (!session || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || doc.querySelector('dialog[open]')) return;
-    if (event.target.closest('#xpn-notes, input, textarea, select') || doc.querySelector('.app-select-menu.visible')) return;
-    if (event.key === ' ' && event.target.closest('button, a, summary')) return;
+    if (!session || event.target.closest('#xpn-notes') || !View.presenterShortcut(event)) return;
     if (event.key === 'ArrowRight' || event.key === 'PageDown' || event.key === ' ') { event.preventDefault(); step(1); }
     if (event.key === 'ArrowLeft' || event.key === 'PageUp') { event.preventDefault(); step(-1); }
     if (event.key === 'Home') { event.preventDefault(); jump(1); }

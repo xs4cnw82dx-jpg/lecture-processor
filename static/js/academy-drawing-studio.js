@@ -469,6 +469,20 @@
     }
     host.setAttribute(name, value);
   }
+  // An underline on a mixed line also draws through its children. Before turning it off
+  // for one word group, give the other groups their own underline in the same position.
+  function separateUnderline(words, index) {
+    var shared;
+    for (var host = words[index].parentElement; host && host.matches('text, tspan'); host = host.parentElement) {
+      if (host.getAttribute('text-decoration') === 'underline' && host.querySelector('tspan')) {
+        host.removeAttribute('text-decoration');
+        shared = host;
+      }
+    }
+    if (shared) words.forEach(function (word, other) {
+      if (other !== index && shared.contains(word)) textStyle(word, 'text-decoration', 'underline');
+    });
+  }
   function textBox(run) {
     // On SVG text a DOM Range can be measured against the baseline, even when
     // the glyphs have been scaled. Prefer the actual transformed text/tspan.
@@ -524,8 +538,9 @@
       var host = run.parentNode;
       var relative = inverse.multiply(host.getScreenCTM());
       var scale = Math.hypot(relative.c, relative.d) * factor;
-      var size = parseFloat(getComputedStyle(host).fontSize) * scale;
-      return { index: index, run: run, box: textBox(run), size: size, scale: scale };
+      var style = getComputedStyle(host);
+      var size = parseFloat(style.fontSize) * scale;
+      return { index: index, run: run, box: textBox(run), size: size, scale: scale, italic: style.fontStyle === 'italic' };
     });
   }
   function layoutRisks(svg, sizes) {
@@ -541,8 +556,12 @@
       for (var j = i + 1; j < visible.length && visible[j].box.left < rect.right - 0.5; j++) {
         var next = visible[j], other = next.box;
         if (Math.min(rect.bottom, other.bottom) - Math.max(rect.top, other.top) < 0.12 * Math.min(rect.height, other.height)) continue;
-        if (item.run.parentNode.closest('text') === next.run.parentNode.closest('text')
-            && Math.abs(rect.bottom - other.bottom) < 1 && rect.right - other.left < 2) continue;
+        var line = item.run.parentNode.closest('text');
+        if (line === next.run.parentNode.closest('text')) {
+          if (Math.abs(rect.bottom - other.bottom) < 1 && rect.right - other.left < 2) continue;
+          // Italic glyph boxes can overhang the next word even on an automatically laid-out line.
+          if ((item.italic || next.italic) && !line.querySelector('tspan:is([x],[y],[dx],[dy],[transform],[letter-spacing])')) continue;
+        }
         overlaps.add(item.run);
         overlaps.add(next.run);
         if (overlaps.size >= 4) break;
@@ -1376,7 +1395,7 @@
       var target = event.target;
       if (target.closest('text')) {
         var index = clickedRun(rendered, event);
-        if (index >= 0) selectText(index, true);
+        if (index >= 0) selectText(index, 'inline');
         return;
       }
       clearSelection();
@@ -1412,12 +1431,16 @@
       inline.focus();
       inline.select();
     }
-    function selectText(index, startTyping) {
+    function selectText(index, focus) {
       clearSelection();
-      selected = { index: index };
+      selected = { index: index, shortcuts: new Map() };
       var target = rendered[index].parentNode;
       var style = getComputedStyle(target);
       function set(name, value) {
+        if (name === 'text-decoration' && value === 'none') {
+          separateUnderline(runs, index);
+          separateUnderline(rendered, index);
+        }
         textStyle(runs[index], name, value);
         textStyle(rendered[index], name, value);
         update();
@@ -1440,14 +1463,30 @@
       size.value = parseFloat(style.fontSize);
       size.addEventListener('input', function () { if (size.value && size.validity.valid) set('font-size', size.value); });
       size.addEventListener('change', function () { size.value = parseFloat(getComputedStyle(rendered[index].parentNode).fontSize); });
-      var bold = button(uiText('drawing.studio.fontWeight'), 'small xd-bold', function () {
-        var on = bold.getAttribute('aria-pressed') !== 'true';
-        set('font-weight', on ? '700' : '400');
-        bold.setAttribute('aria-pressed', String(on));
-      });
-      bold.setAttribute('aria-pressed', String(parseFloat(style.fontWeight) >= 600));
+      var marks = el('div', 'xd-marks');
+      marks.setAttribute('role', 'group');
+      marks.setAttribute('aria-label', uiText('Text formatting'));
+      function mark(key, title, name, on, off, pressed) {
+        var toggle = button(key.toUpperCase(), 'small xd-mark-' + key, function () {
+          var next = toggle.getAttribute('aria-pressed') !== 'true';
+          set(name, next ? on : off);
+          toggle.setAttribute('aria-pressed', String(next));
+        });
+        toggle.title = title + ' (' + (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+') + key.toUpperCase() + ')';
+        toggle.setAttribute('aria-label', title);
+        toggle.setAttribute('aria-keyshortcuts', 'Control+' + key + ' Meta+' + key);
+        toggle.setAttribute('aria-pressed', String(pressed));
+        selected.shortcuts.set(key, toggle);
+        marks.append(toggle);
+      }
+      mark('b', uiText('drawing.studio.fontWeight'), 'font-weight', '700', '400', parseFloat(style.fontWeight) >= 600);
+      mark('i', uiText('Italic text'), 'font-style', 'italic', 'normal', style.fontStyle === 'italic');
+      // Hovering over an editable word also underlines it, so read the author’s setting from the drawing.
+      mark('u', uiText('Underline text'), 'text-decoration', 'underline', 'none', !!target.closest('[text-decoration="underline"]'));
+      marks.addEventListener('keydown', markShortcut);
+      edit.addEventListener('keydown', markShortcut);
       var formatting = el('div', 'xd-format');
-      formatting.append(field(uiText('drawing.studio.font'), family), field(uiText('drawing.studio.fontSize'), size), bold);
+      formatting.append(field(uiText('drawing.studio.font'), family), field(uiText('drawing.studio.fontSize'), size), marks);
       var align = segments(uiText('drawing.studio.alignment'), [['start', uiText('drawing.studio.start')],
         ['middle', uiText('drawing.studio.middle')], ['end', uiText('drawing.studio.end')]], style.textAnchor,
       function (value) { set('text-anchor', value); });
@@ -1460,9 +1499,24 @@
       picked.append(head, formatting, row);
       picked.hidden = false;
       placePickBox();
-      if (startTyping) openText();
-      else edit.focus();
+      if (focus === 'inline') openText();
+      else if (focus === 'edit') edit.focus();
     }
+    // Keep shortcuts local to the selected words, including their input in the list of drawing texts.
+    function markShortcut(event, index) {
+      if (event.isComposing || event.shiftKey || event.altKey || !(event.metaKey || event.ctrlKey)) return;
+      var key = event.key.toLowerCase();
+      if (!['b', 'i', 'u'].includes(key)) return;
+      if (index !== undefined && selected?.index !== index) selectText(index);
+      var toggle = selected?.shortcuts?.get(key);
+      if (!toggle) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) toggle.click();
+      // Opening the inspector above the list can move the input below the dialog's sticky buttons.
+      if (index !== undefined) event.currentTarget.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    }
+    inline.addEventListener('keydown', markShortcut);
     function targetText(index) { return runs[index].data.trim().slice(0, 40); }
     function write(index, value) {
       var run = runs[index];
@@ -1527,9 +1581,10 @@
         input.type = 'text';
         input.value = node.data.trim();
         input.addEventListener('input', function () { write(index, input.value); });
+        input.addEventListener('keydown', function (event) { markShortcut(event, index); });
         inputs.push(input);
         var row = el('div', 'xd-text-line');
-        var style = button('', 'small', function () { selectText(index, false); });
+        var style = button('', 'small', function () { selectText(index, 'edit'); });
         style.append(icon('type', 18));
         style.setAttribute('aria-label', uiText('drawing.studio.editItem', { number: index + 1 }));
         style.title = style.getAttribute('aria-label');
@@ -1683,7 +1738,7 @@
         else form.requestSubmit();
       },
       focus: function () {
-        if (rendered[options.textIndex]) selectText(options.textIndex, true);
+        if (rendered[options.textIndex]) selectText(options.textIndex, 'inline');
         else (!state.wide ? (options.start === 'svg' ? code : subject) : block ? stage : title).focus({ preventScroll: true });
       },
       destroy: function () {

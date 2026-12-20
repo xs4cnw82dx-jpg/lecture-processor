@@ -868,6 +868,8 @@
     h1.className = 'xped-step-title';
     var stTitle = Model.getLocalized(step.title, lang, defLang);
     h1.textContent = stTitle;
+    window.XpedInline?.paint(h1, step.title, lang, defLang);
+    window.XpedInline?.paint(crumb, mod.title, lang, defLang);
     if (academyPlayer) card.append(h1, kicker);
     else card.append(kicker, h1);
 
@@ -1169,6 +1171,7 @@
 
     var p = document.createElement('p');
     p.textContent = Model.getLocalized(mod.milestoneMessage, lang, defLang) || (Model.getLocalized(mod.title, lang, defLang) || '');
+    window.XpedInline?.paint(p, mod.milestoneMessage, lang, defLang);
     card.appendChild(p);
 
     // Compact Journey Progress Trail (✓ 1 — ● 2 — ○ 3)

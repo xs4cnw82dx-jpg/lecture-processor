@@ -203,7 +203,7 @@ details.xd-step:not([open]) { gap: 0; }
 .xd-new-art p { max-width: 46ch; margin: 0; color: var(--theme-muted-strong); font: 400 15px/1.5 var(--ac-font); }
 [data-product="academy"] .xd-new-art .btn { max-width: 100%; min-width: 0; height: auto; white-space: normal; }
 .xd-editable-words :is(text, tspan), .xd-stage.is-editable :is(text, tspan) { cursor: text; }
-:is(.xd-editable-words, .xd-stage.is-editable) :is(text:not(:has(tspan)), tspan):hover { text-decoration: underline; }
+:is(.xd-editable-words, .xd-stage.is-editable):not(:has(.xd-pick-box:not([hidden]))) :is(text:not(:has(tspan)), tspan):hover { text-decoration: underline; }
 .xd-stage .xd-empty { display: grid; gap: var(--ac-space-3); justify-items: center; max-width: 36ch; color: var(--theme-muted-strong); }
 .xd-stage .xd-empty p { font: 400 15px/1.5 var(--ac-font); margin: 0; }
 .xd-stage .xd-empty svg { color: var(--theme-accent-ink); }
@@ -218,8 +218,14 @@ details.xd-step:not([open]) { gap: 0; }
 .xd-format, .xd-text-line { display: grid; align-items: end; gap: var(--ac-space-2); }
 .xd-format { grid-template-columns: minmax(0, 1fr) minmax(86px, 22%) auto; }
 .xd-text-line { grid-template-columns: minmax(0, 1fr) auto; margin-top: var(--ac-space-3); }
-.xd-text-line .btn, .xd-format .btn { min-width: 44px; min-height: 44px; }
-[data-product="academy"] .xd-picked .xd-bold[aria-pressed="true"] { background: var(--ac-selected); color: var(--ac-selected-ink); font-weight: 700; border-color: var(--theme-accent-ink); }
+.xd-text-line .btn, .xd-format .btn { min-width: var(--ac-touch-target); }
+[data-product="academy"] .xd-text-line .btn, [data-product="academy"] .xd-format :is(input, .app-select-button, .btn) { min-height: var(--ac-touch-target); }
+.xd-marks { display: flex; gap: 4px; }
+[data-product="academy"] .xd-marks .btn { padding-inline: 8px; font-size: 17px; }
+[data-product="academy"] .xd-marks .xd-mark-b { font-weight: 700; }
+[data-product="academy"] .xd-marks .xd-mark-i { font-style: italic; font-synthesis: style; }
+[data-product="academy"] .xd-marks .xd-mark-u { text-decoration: underline; text-underline-offset: .15em; }
+[data-product="academy"] .xd-marks .btn[aria-pressed="true"] { background: var(--ac-selected); color: var(--ac-selected-ink); border-color: var(--theme-accent-ink); }
 .xd-picked > .xd-row { align-items: center; }
 .xd-readability {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: var(--ac-space-3);

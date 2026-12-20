@@ -71,31 +71,174 @@
   function plain(size) { return '400 ' + size + 'px "General Sans", system-ui, sans-serif'; }
   function sideHeading(size) { return '700 ' + size + 'px "General Sans", system-ui, sans-serif'; }
 
-  // Every word is kept: a line that is too long continues below, also inside a very long word.
-  function wrap(ctx, text, width) {
-    var lines = [], line = '';
-    String(text || '').split(/\s+/).filter(Boolean).forEach(function (word) {
-      var next = line ? line + ' ' + word : word;
-      if (ctx.measureText(next).width <= width) { line = next; return; }
-      if (line) lines.push(line);
-      line = word;
-      while (ctx.measureText(line).width > width) {
-        // A pasted string may fill many lines. Find each break without measuring
-        // every possible prefix or splitting a character in half.
-        var chars = Array.from(line);
+  function clippedRuns(spans, start, length) {
+    return spans?.filter(run => run.end > start && run.start < start + length)
+      .map(run => ({ start: Math.max(run.start - start, 0), end: Math.min(run.end - start, length), style: run.style }));
+  }
+
+  // Measure the exact runs we will draw. Offsets stay in the original text so
+  // emphasis can cross both a line break and a split inside a long word.
+  function layoutLines(ctx, text, width, font, spans) {
+    const source = String(text || '');
+    const lines = [];
+    if (!spans?.length) ctx.font = font;
+    function measure(from, to, hyphen = false) {
+      const label = source.slice(from, to).replace(/\s+/g, ' ');
+      const line = { label, hyphen, font, width: 0 };
+      if (!spans?.length) {
+        line.width = ctx.measureText(label + (hyphen ? '-' : '')).width;
+        return line;
+      }
+      const runs = line.runs = [];
+      let at = from;
+      function part(end, style = 0) {
+        if (end <= at) return;
+        const face = (style & 2 && !font.includes('italic') ? 'italic ' : '') + (style & 1 ? font.replace('400 ', '700 ') : font);
+        const value = source.slice(at, end).replace(/\s+/g, ' ') + (end === to && hyphen ? '-' : '');
+        ctx.font = face;
+        const advance = ctx.measureText(value).width;
+        runs.push({ value, face, x: line.width, advance, underline: style & 4, extraBold: (style & 1) && font.includes('700 ') });
+        line.width += advance;
+        at = end;
+      }
+      for (const { start, end, style } of spans) {
+        if (start >= to) break;
+        if (end <= at) continue;
+        part(start);
+        part(Math.min(end, to), style);
+      }
+      part(to);
+      return line;
+    }
+    let line, start;
+    for (const word of source.matchAll(/\S+/g)) {
+      const end = word.index + word[0].length;
+      if (line) {
+        const next = measure(start, end);
+        if (next.width <= width) { line = next; continue; }
+        lines.push(line);
+      }
+      start = word.index;
+      line = measure(start, end);
+      while (line.width > width) {
+        // Find each break without measuring every prefix or splitting a character in half.
+        const chars = Array.from(source.slice(start, end));
         if (chars.length === 1) break;
-        var fits = 1, high = chars.length - 1;
+        const cut = count => start + chars.slice(0, count).join('').length;
+        let fits = 1, high = chars.length - 1;
         while (fits < high) {
-          var mid = Math.ceil((fits + high) / 2);
-          if (ctx.measureText(chars.slice(0, mid).join('') + '-').width <= width) fits = mid;
+          const mid = Math.ceil((fits + high) / 2);
+          if (measure(start, cut(mid), true).width <= width) fits = mid;
           else high = mid - 1;
         }
-        lines.push(chars.slice(0, fits).join('') + '-');
-        line = chars.slice(fits).join('');
+        const stop = cut(fits);
+        lines.push(measure(start, stop, true));
+        start = stop;
+        line = measure(start, end);
       }
-    });
+    }
     if (line) lines.push(line);
     return lines;
+  }
+  function wrap(ctx, text, width) {
+    return layoutLines(ctx, text, width, ctx.font).map(line => line.label + (line.hyphen ? '-' : ''));
+  }
+  function drawLine(ctx, line, x, baseline) {
+    if (!line.runs) {
+      ctx.font = line.font;
+      ctx.fillText(line.label + (line.hyphen ? '-' : ''), x, baseline);
+      return;
+    }
+    for (const run of line.runs) {
+      ctx.font = run.face;
+      ctx.fillText(run.value, x + run.x, baseline);
+      if (run.extraBold) {
+        // A help name or question is bold already. Match the extra weight on paper.
+        ctx.strokeStyle = ctx.fillStyle;
+        ctx.lineWidth = 1;
+        ctx.strokeText(run.value, x + run.x, baseline);
+      }
+      if (run.underline) ctx.fillRect(x + run.x, baseline + 5, run.advance, 3);
+    }
+  }
+
+  // Measure before drawing. Keep a step together where possible, then break
+  // between complete question/answer pairs. A very long pair may fill several cards.
+  function planLayout(items) {
+    const pen = document.createElement('canvas').getContext('2d');
+    const sheets = [];
+    const padding = 26, leading = 52;
+    const limit = BOTTOM - TOP - 2 * padding;
+    const styles = {
+      action: { font: bold(42), indent: 98, color: NAVY },
+      prompt: { font: 'italic ' + plain(40), indent: 36, color: '#365369', gap: 26 },
+      answer: { font: plain(40), indent: 92, color: INK, gap: 2 },
+      plain: { font: plain(38), indent: 92, color: INK },
+    };
+    function lines(text, typography, spans) {
+      let offset = 0;
+      return String(text || '').split('\n').flatMap(paragraph => {
+        const runs = clippedRuns(spans, offset, paragraph.length);
+        offset += paragraph.length + 1;
+        const rows = layoutLines(pen, paragraph, ROOM - typography.indent - 36, typography.font, runs);
+        return rows.map((row, i) => ({ ...row, typography, start: i === 0 }));
+      });
+    }
+    const height = rows => rows.reduce((h, row) => h + leading + (h && row.start ? row.typography.gap || 0 : 0), 0);
+    let y = TOP;
+    function place(rows) {
+      if (!rows.length) return;
+      const high = Math.max(112, height(rows) + padding * 2);
+      if (!sheets.length || y + high > BOTTOM) {
+        sheets.push([]);
+        y = TOP;
+      }
+      let top = y + (high - height(rows)) / 2;
+      const block = { y, high, rows: [] };
+      for (const [i, row] of rows.entries()) {
+        if (i && row.start) top += row.typography.gap || 0;
+        block.rows.push({ ...row, baseline: top + leading * .76 });
+        top += leading;
+      }
+      sheets.at(-1).push(block);
+      y += high + 20;
+    }
+
+    for (const item of items) {
+      // Older live sessions stored whole lines with no question boundaries.
+      const legacy = typeof item === 'string';
+      const [action, ...other] = legacy ? item.split('\n') : [item.action];
+      const header = lines(action, legacy && !other.length ? styles.plain : styles.action, item.actionRuns);
+      const pairs = legacy ? other.map(text => lines(text, styles.plain)) : item.details.map(detail => {
+        const reply = lines(detail.answer, styles.answer);
+        if (reply.length) reply[0].bullet = true;
+        return lines(detail.prompt, styles.prompt, detail.promptRuns).concat(reply);
+      });
+      if (!pairs.length) pairs.push([]);
+      pairs[0] = header.concat(pairs[0]);
+      if (pairs[0].length) pairs[0][0].check = true;
+      let rows = [];
+      for (const pair of pairs) {
+        if (height(rows.concat(pair)) > limit && rows.length) {
+          place(rows);
+          // Repeat a short action for context without adding another checkbox.
+          rows = !legacy && header.length <= 2 && height(header.concat(pair)) <= limit
+            ? header.map(row => ({ ...row, check: false })) : [];
+        }
+        while (height(pair) > limit) {
+          let end = Math.floor(limit / leading);
+          while (height(pair.slice(0, end)) > limit) end--;
+          // Carry the end of the question over with the start of its answer.
+          const answerAt = pair.findIndex(row => row.bullet);
+          if (answerAt >= end - 1) end = Math.min(end, answerAt - 2);
+          if (pair.length === end + 1 && end > 2) end--;
+          place(pair.splice(0, end));
+        }
+        rows.push(...pair);
+      }
+      place(rows);
+    }
+    return sheets;
   }
 
   // Fit the names to the space beneath the scale, allowing a little extra air between
@@ -214,10 +357,10 @@
   function previewKeys(content, date) {
     function key(heading, value) { return JSON.stringify([content.lang, date, content.title, heading, value]); }
     return {
-      points: key(titleOf(content, 'points'), [content.points, content.pointColors, content.picture]),
+      points: key(titleOf(content, 'points'), [content.points, content.pointRuns, content.pointColors, content.picture]),
       balance: key(titleOf(content, 'balance'), [content.balances, root.XpedBalance?.categories?.()]),
       plan: key([titleOf(content, 'plan'), titleOf(content, 'plans')], content.plan),
-      help: key(titleOf(content, 'help'), [content.help, content.note]),
+      help: key(titleOf(content, 'help'), [content.help, content.note, content.noteRuns]),
       answers: key(titleOf(content, 'answers'), content.answers),
     };
   }
@@ -247,10 +390,9 @@
       });
     }
     // The logo with light letters for the navy bar at the top of each card.
-    var [logo, pointsArt, planArt, helpArt, answersArt] = await Promise.all([
+    var [logo, pointsArt, helpArt, answersArt] = await Promise.all([
       artwork(String(content.lang || '').slice(0, 2) === 'de' ? '/static/images/xped/logo_de.svg' : '/static/images/xped/logo_nl.svg'),
       artwork(content.points.length && (content.picture || DRAWING)),
-      artwork(content.plan && '/static/images/xped/xped-wandelen.png'),
       artwork((content.help.length || content.note) && '/static/images/xped/gesprek.png'),
       artwork(content.answers.length && '/static/images/xped/xped-esther.png'),
       document.fonts && document.fonts.load && Promise.all([
@@ -262,7 +404,7 @@
     var ctx;
     var title = function (key) { return titleOf(content, key); };
 
-    function page(heading, kind) {
+    function page(heading, kind, queued = false) {
       var canvas = document.createElement('canvas');
       canvas.width = WIDTH;
       canvas.height = HEIGHT;
@@ -293,7 +435,7 @@
       ctx.fillStyle = '#007acc';
       ctx.fillRect(LEFT, 302, 96, 8);
       var made = { heading: heading, kind: kind, canvas: canvas, ctx: ctx, y: TOP, text: [] };
-      pages.push(made);
+      if (!queued) pages.push(made);
       return made;
     }
 
@@ -305,16 +447,13 @@
       entries.forEach(function (entry) {
         var indent = entry.mark ? 92 : 36;
         var lines = [];
-        function add(text, font, color) {
+        function add(text, font, color, spans) {
           if (!text) return;
-          ctx.font = font;
-          wrap(ctx, text, ROOM - indent - 36).forEach(function (line) {
-            lines.push({ text: line, font: font, color: color });
-          });
+          const rows = layoutLines(ctx, text, ROOM - indent - 36, font, spans);
+          for (const row of rows) lines.push({ ...row, color });
         }
-        add(entry.title, bold(40), NAVY);
-        if (entry.planDetails) entry.text.split('\n').forEach(line => add(line, plain(38), INK));
-        else add(entry.text, plain(38), INK);
+        add(entry.title, bold(40), NAVY, entry.titleRuns);
+        add(entry.text, plain(38), INK, entry.textRuns);
         add(entry.strong, bold(38), '#005b99');
         for (var start = 0; start < lines.length; start += capacity) {
           var piece = lines.slice(start, start + capacity);
@@ -324,13 +463,12 @@
           if (!start && entry.mark) entry.mark(LEFT + 46, current.y + height / 2);
           var at = current.y + (height - piece.length * lineHeight) / 2;
           piece.forEach(function (line) {
-            ctx.font = line.font;
             ctx.fillStyle = line.color;
-            ctx.fillText(line.text, LEFT + indent, at + lineHeight * 0.76);
+            drawLine(ctx, line, LEFT + indent, at + lineHeight * 0.76);
             at += lineHeight;
           });
           current.y += height + 20;
-          var words = lines.length > capacity ? piece.map(function (line) { return line.text; })
+          var words = lines.length > capacity ? [piece.map((line, i) => (i && !piece[i - 1].hyphen ? ' ' : '') + line.label).join('')]
             : [entry.title, entry.text, entry.strong].filter(Boolean).map(function (text) { return /[.!?]$/.test(text) ? text : text + '.'; });
           current.text.push(words.join(' '));
         }
@@ -364,34 +502,54 @@
         ctx.textAlign = 'left';
       };
     }
-    function box(x, y) {
-      ctx.lineWidth = 5;
-      ctx.strokeStyle = NAVY;
-      ctx.strokeRect(x - 21, y - 21, 42, 42);
+    function drawSteps(heading, blocks) {
+      const current = page(heading, 'plan', true);
+      for (const { y, high, rows } of blocks) {
+        panel(ctx, LEFT, y, ROOM, high);
+        let text = '';
+        for (const [index, row] of rows.entries()) {
+          const { label, typography, baseline, start, check, bullet } = row;
+          if (check) {
+            ctx.lineWidth = 5;
+            ctx.strokeStyle = NAVY;
+            ctx.strokeRect(LEFT + 32, baseline - 36, 42, 42);
+          }
+          if (bullet) {
+            ctx.beginPath();
+            ctx.arc(LEFT + 60, baseline - 13, 7, 0, Math.PI * 2);
+            ctx.fillStyle = '#007acc';
+            ctx.fill();
+          }
+          ctx.fillStyle = typography.color;
+          drawLine(ctx, row, LEFT + typography.indent, baseline);
+          if (text) text += start ? '\n' : rows[index - 1].hyphen ? '' : ' ';
+          text += (bullet ? '  • ' : '') + label;
+        }
+        current.text.push(text);
+      }
+      return current;
     }
 
     if (content.points.length) {
       flow('points', title('points'), content.points.map(function (point, index) {
-        return { text: point, mark: badge(pointColor(content.pointColors?.[index]), String(index + 1)) };
+        return { text: point, textRuns: content.pointRuns?.[index], mark: badge(pointColor(content.pointColors?.[index]), String(index + 1)) };
       }), pointsArt);
     }
     for (var balance of content.balances) await balancePages(balance);
     if (content.plan) {
-      flow('plan', content.plan.heading || title(content.plan.items.length > 1 ? 'plans' : 'plan'),
-        content.plan.items.map(function (item) {
-          var lines = item.split('\n');
-          if (lines.length === 1) return { text: item, mark: box };
-          return { title: lines.shift(), text: lines.join('\n'), mark: box, planDetails: true };
-        }), planArt);
+      const heading = content.plan.heading || title(content.plan.items.length > 1 ? 'plans' : 'plan');
+      for (const steps of planLayout(content.plan.items)) pages.push({ kind: 'plan', heading, steps });
     }
     if (content.help.length || content.note) {
-      var contacts = content.help.map(function (item) { return { title: item.name, text: item.detail, strong: item.contact }; });
-      if (content.note) contacts.push({ text: content.note });
+      var contacts = content.help.map(item => ({
+        title: item.name, titleRuns: item.nameRuns, text: item.detail, textRuns: item.detailRuns, strong: item.contact,
+      }));
+      if (content.note) contacts.push({ text: content.note, textRuns: content.noteRuns });
       flow('help', title('help'), contacts, helpArt);
     }
     if (content.answers.length) {
       flow('answers', title('answers'), content.answers.map(function (entry) {
-        return { title: entry.heading, text: entry.items.join(' · ') };
+        return { title: entry.heading, titleRuns: entry.headingRuns, text: entry.items.join(' · ') };
       }), answersArt);
     }
 
@@ -568,12 +726,21 @@
         return true;
       });
     }
-    return Promise.all(selected.map(async function (made, index) {
+    // A long plan may need dozens of JPEGs. Use only one full-size step canvas
+    // at a time, and never allocate the later ones in an editor preview.
+    let drawing = Promise.resolve();
+    return Promise.all(selected.map((made, index) => {
+      if (!made.steps) return encode(made, index);
+      drawing = drawing.then(() => encode(made, index));
+      return drawing;
+    }));
+    async function encode(made, index) {
       if (preview) {
         index = made.index;
         var cached = previous && previous.find(function (card) { return card.kind === made.kind; });
         if (reusable && cached && cached.key === keys[made.kind] && cached.index === index && cached.total === pages.length) return cached;
       }
+      if (made.steps) made = drawSteps(made.heading, made.steps);
       var pen = made.ctx;
       pen.font = plain(34);
       pen.fillStyle = '#536878';
@@ -588,10 +755,11 @@
         pen.fill();
       });
       var blob = await new Promise(function (resolve) { made.canvas.toBlob(resolve, 'image/jpeg', 0.92); });
+      if (made.kind === 'plan') made.canvas.width = 0;
       if (!blob) throw new Error('empty');
       if (preview) return { kind: made.kind, key: reusable && keys[made.kind], index: index, total: pages.length, blob: blob };
-      return { heading: made.heading, kind: made.kind, text: made.text.filter(Boolean).join(' '), blob: blob, file: new File([blob], 'xped-' + (index + 1) + '.jpg', { type: 'image/jpeg' }), width: WIDTH, height: HEIGHT };
-    }));
+      return { heading: made.heading, kind: made.kind, text: made.text.filter(Boolean).join(made.kind === 'plan' ? '\n\n' : ' '), blob: blob, file: new File([blob], 'xped-' + (index + 1) + '.jpg', { type: 'image/jpeg' }), width: WIDTH, height: HEIGHT };
+    }
   }
 
   /* Missing parts are simply left out. */
@@ -722,9 +890,15 @@
     page.append(masthead);
 
     function heading(title) { return el('h2', 'xs-print-heading', title); }
+    function authored(tag, cls, text, spans) {
+      const node = el(tag, cls, text);
+      if (spans?.length) root.XpedInline.draw(node, text, spans);
+      return node;
+    }
     // A section that is short enough to stay whole.
-    function block(kind, title, nodes) {
-      var part = el('section', 'xs-print-section xs-print-block');
+    function block(kind, title, nodes, canSplit = false) {
+      var part = el('section', 'xs-print-section');
+      if (!canSplit) part.classList.add('xs-print-block');
       part.dataset.part = kind;
       part.append.apply(part, [heading(title)].concat(nodes));
       page.append(part);
@@ -770,7 +944,7 @@
     if (content.points.length) {
       var points = el('ol', 'xs-print-points');
       content.points.forEach(function (point, index) {
-        const row = el('li', '', point);
+        const row = authored('li', '', point, content.pointRuns?.[index]);
         row.prepend(pointMarker(content.pointColors?.[index], index + 1));
         points.append(row);
       });
@@ -855,31 +1029,37 @@
     if (content.plan) {
       var steps = el('ul', 'xs-print-steps');
       content.plan.items.forEach(function (item) {
-        var lines = item.split('\n');
-        if (lines.length === 1) return steps.append(el('li', '', item));
         var entry = el('li');
-        entry.append(el('strong', '', lines.shift()));
-        lines.forEach(line => entry.append(el('br'), line));
+        if (typeof item === 'string') {
+          entry.className = 'xs-print-block';
+          var lines = item.split('\n');
+          if (lines.length === 1) entry.textContent = item;
+          else {
+            entry.append(el('strong', '', lines.shift()));
+            lines.forEach(line => entry.append(el('br'), line));
+          }
+        } else root.XpedMiniPlan.appendItem(entry, item);
         steps.append(entry);
       });
-      block('plan', content.plan.heading || titleOf(content, content.plan.items.length > 1 ? 'plans' : 'plan'), [steps]);
+      block('plan', content.plan.heading || titleOf(content, content.plan.items.length > 1 ? 'plans' : 'plan'),
+        [steps], !!steps.querySelector('.xp-mini-detail'));
     }
 
     if (content.answers.length) {
       rows('answers', titleOf(content, 'answers'), content.answers.map(function (entry) {
         var card = el('div', 'xs-print-card xs-print-answer');
-        if (entry.heading) card.append(el('h3', 'xs-print-card-title', entry.heading));
+        if (entry.heading) card.append(authored('h3', 'xs-print-card-title', entry.heading, entry.headingRuns));
         card.append(items(entry.items, 'xs-print-card-text'));
         return card;
       }), answersAcross(content.answers));
     }
 
     if (content.help.length || content.note) {
-      var note = content.note ? el('p', 'xs-print-note xs-print-block', content.note) : null;
+      var note = content.note ? authored('p', 'xs-print-note xs-print-block', content.note, content.noteRuns) : null;
       var helpCards = content.help.map(function (entry) {
         var card = el('div', 'xs-print-card xs-print-help');
-        if (entry.name) card.append(el('h3', 'xs-print-card-title', entry.name));
-        if (entry.detail) card.append(el('p', 'xs-print-card-text', entry.detail));
+        if (entry.name) card.append(authored('h3', 'xs-print-card-title', entry.name, entry.nameRuns));
+        if (entry.detail) card.append(authored('p', 'xs-print-card-text', entry.detail, entry.detailRuns));
         if (entry.contact) card.append(el('p', 'xs-print-contact', entry.contact));
         return card;
       });
@@ -896,19 +1076,29 @@
   }
 
   /* The author's points to remember and places to find help. An empty line is never shown. */
-  function takeaway(startPage, loc) {
+  function takeaway(startPage, loc, lang, fallback) {
     var given = (startPage && startPage.takeaway) || {};
     var text = function (value) { return String(loc(value) || '').trim(); };
     // Filter the localized rows together before numbering. Clipboard callers still receive plain strings.
-    const rows = (given.points || []).map(point => ({ label: text(point.label), color: pointColor(point.color) }));
+    const runs = value => {
+      if (!value?._format) return;
+      const raw = loc(value) || '';
+      const skip = raw.length - raw.trimStart().length;
+      return clippedRuns(root.XpedInline.runs(value, lang, fallback), skip, raw.trim().length);
+    };
+    const rows = (given.points || []).map(point => ({ label: text(point.label), spans: runs(point.label), color: pointColor(point.color) }));
     const points = rows.filter(point => point.label);
     return {
       points: points.map(point => point.label),
+      pointRuns: points.map(point => point.spans),
       // The editor and live player add their own single example or default when all rows are empty.
       pointColors: (points.length ? points : rows.slice(0, 1)).map(point => point.color),
-      help: (given.help || []).map(function (entry) { return { name: text(entry.label), detail: text(entry.detail), contact: String(entry.contact || '').trim() }; })
+      help: (given.help || []).map(entry => ({
+        name: text(entry.label), nameRuns: runs(entry.label), detail: text(entry.detail), detailRuns: runs(entry.detail), contact: String(entry.contact || '').trim(),
+      }))
         .filter(function (entry) { return entry.name || entry.detail || entry.contact; }),
       note: text(given.note),
+      noteRuns: runs(given.note),
       titles: Object.keys(given.titles || {}).reduce(function (all, key) { all[key] = text(given.titles[key]); return all; }, {}),
     };
   }
@@ -923,6 +1113,53 @@
     finally {
       link.remove();
       setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    }
+  }
+
+  function directDownloadLimit() {
+    var agent = navigator.userAgent || '';
+    // WebKit keeps only the last download from a tap or click. Chromium also reports AppleWebKit
+    // in its user agent but accepts up to ten separate downloads.
+    return /AppleWebKit/.test(agent) && !/(Chrome|Chromium)\//.test(agent) ? 1 : 10;
+  }
+  function canShare(files) {
+    try {
+      return root.matchMedia?.('(pointer: coarse)').matches && navigator.share &&
+        (!navigator.canShare || navigator.canShare({ files: files }));
+    } catch (_) { return false; }
+  }
+  function needsZip(files) { return files.length > directDownloadLimit() && !canShare(files); }
+
+  // Share the prepared files directly on the tap. Only ZIP creation disables the button,
+  // since an iPhone doesn't always report that its share sheet closed.
+  async function saveFiles(files, lang, say, save) {
+    var text = words(lang);
+    say(files.length ? '' : text.pick, 'warning');
+    if (!files.length) return;
+    if (canShare(files)) {
+      try {
+        await navigator.share({ files: files });
+        say(text.saved, 'success');
+        return;
+      } catch (error) {
+        if (error && error.name === 'AbortError') return;
+      }
+    }
+    try {
+      if (files.length <= directDownloadLimit()) {
+        files.forEach(download);
+        say(text.downloaded, 'success');
+        return;
+      }
+      save.disabled = true;
+      say(text.makingZip);
+      if (!root.XpedCardZip) await loadScript(document.body.dataset.cardZipSrc, 5000);
+      download(await root.XpedCardZip(files));
+      say(fill(text.zipStarted, { n: files.length }), 'success');
+    } catch (_) {
+      say(text.downloadFailed, 'warning');
+    } finally {
+      save.disabled = false;
     }
   }
 
@@ -1014,12 +1251,8 @@
     var content = complete(publicContent);
     var text = words(content.lang);
     var agent = navigator.userAgent || '';
-    // WebKit keeps only the last download from a tap or click. Chromium also reports AppleWebKit
-    // in its user agent but accepts up to ten separate downloads.
-    var directDownloadLimit = /AppleWebKit/.test(agent) && !/(Chrome|Chromium)\//.test(agent) ? 1 : 10;
     var apple = /iP(hone|ad|od)/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
     var inApp = /FBAN|FBAV|Instagram|LinkedInApp|Snapchat|TikTok/i.test(agent);
-    var touch = !!(root.matchMedia && root.matchMedia('(pointer: coarse)').matches);
     var box = el('section', 'xs-panel');
     var strip = el('div', 'xs-strip');
     strip.tabIndex = 0;
@@ -1101,13 +1334,9 @@
     function selectedFiles() {
       return cards.filter(function (card) { return !card.tick || card.tick.checked; }).map(function (card) { return card.file; });
     }
-    function canShare(files) {
-      try { return touch && navigator.share && (!navigator.canShare || navigator.canShare({ files: files })); }
-      catch (_) { return false; }
-    }
     function updateHint() {
       var files = selectedFiles();
-      var zip = files.length > directDownloadLimit && !canShare(files);
+      var zip = needsZip(files);
       zipHint.hidden = !zip;
       if (zip) zipHint.textContent = fill(text.downloadZip, { n: files.length });
       if (how) how.hidden = zip;
@@ -1192,37 +1421,8 @@
       if (box.isConnected) paperFor(box);
     });
 
-    // The button always works again at once: an iPhone does not always say when its share screen closed.
-    save.addEventListener('click', async function () {
-      if (!cards.length) return;
-      var files = selectedFiles();
-      say(files.length ? '' : text.pick, 'warning');
-      if (!files.length) return;
-      if (canShare(files)) {
-        try {
-          await navigator.share({ files: files });
-          say(text.saved, 'success');
-          return;
-        } catch (error) {
-          if (error && error.name === 'AbortError') return;
-        }
-      }
-      try {
-        if (files.length <= directDownloadLimit) {
-          files.forEach(download);
-          say(text.downloaded, 'success');
-          return;
-        }
-        save.disabled = true;
-        say(text.makingZip);
-        if (!root.XpedCardZip) await loadScript(document.body.dataset.cardZipSrc, 5000);
-        download(await root.XpedCardZip(files));
-        say(fill(text.zipStarted, { n: files.length }), 'success');
-      } catch (_) {
-        say(text.downloadFailed, 'warning');
-      } finally {
-        save.disabled = false;
-      }
+    save.addEventListener('click', function () {
+      if (cards.length) saveFiles(selectedFiles(), content.lang, say, save);
     });
     box._takeHome = content;
     pdf.addEventListener('click', function () {
@@ -1234,5 +1434,5 @@
   }
 
   root.XpedSummaryCard = { makeCards: makeCards, panel: cardsPanel, printPage: printPage, takeaway: takeaway, words: words,
-    pointColor: pointColor, pointMarker: pointMarker };
+    pointColor: pointColor, pointMarker: pointMarker, saveFiles: saveFiles, needsZip: needsZip };
 })(window);

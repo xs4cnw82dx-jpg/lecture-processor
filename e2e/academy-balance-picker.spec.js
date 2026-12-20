@@ -203,6 +203,21 @@ test.describe('on a phone on its side', () => {
       return box.y >= 0 && box.y + box.height <= 390;
     }).toBe(true);
   });
+
+  test('the name field, scores and add button are reachable together in landscape', async ({ academyPage: page, academyOrigin, request }) => {
+    await selfPaced(page, request, academyOrigin, balanceBlock());
+    await page.getByRole('button', { name: 'Zelf toevoegen bij Lichaam' }).tap();
+    const form = page.locator('.xb-sheet.is-open form');
+    await expect(form.getByRole('textbox')).toBeFocused();
+    await expect.poll(() => form.evaluate(node => {
+      const { top, bottom } = node.getBoundingClientRect();
+      return top >= document.querySelector('.el-player-header').getBoundingClientRect().bottom && bottom <= innerHeight;
+    })).toBe(true);
+    await form.getByRole('textbox').fill('Reistijd');
+    await form.getByRole('radio', { name: '3' }).tap();
+    await form.getByRole('button', { name: 'Toevoegen' }).tap();
+    await expect(page.getByRole('button', { name: 'Reistijd, 3 van 5' })).toBeFocused();
+  });
 });
 
 test.describe('on a phone, scores, own items and tips', () => {

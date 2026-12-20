@@ -37,16 +37,44 @@
     return (value.details || []).find(item => item.actionId === actionId && item.questionId === questionId)?.text || '';
   }
 
-  // Personal cards are made only on the participant's device, from the complete plan.
-  function items(data, value, loc) {
+  // Keep the two voices separate on this device. Neither punctuation nor newlines
+  // in a participant's own text can reliably identify the end of the question.
+  function items(data, value, loc, lang, defaultLang) {
+    const runs = label => label?._format && root.XpedInline.runs(label, lang, defaultLang);
     return actions(data, value).map(action => {
-      const lines = [action.text || loc(action.label)];
+      const details = [];
       for (const question of questions(data, action.id)) {
         const text = answer(value, action.id, question.id).trim();
-        if (text) lines.push(loc(question.label) + ' ' + text);
+        if (text) details.push({ prompt: loc(question.label), promptRuns: runs(question.label), answer: text });
       }
-      return lines.join('\n');
+      return { action: action.text || loc(action.label), actionRuns: runs(action.label), details };
     });
+  }
+
+  function itemText(item) {
+    // Earlier live sessions and plans without follow-ups may have plain strings.
+    if (typeof item === 'string') return item;
+    return [item.action, ...item.details.flatMap(({ prompt, answer }) =>
+      [prompt, '  • ' + answer.replace(/\n/g, '\n    ')])].filter(Boolean).join('\n');
+  }
+
+  function appendItem(parent, item) {
+    const el = root.Xped.dom.el;
+    // Keep an action and its first response together at a page break.
+    const lead = el('div', 'xp-mini-lead');
+    const title = el('strong', '', item.action);
+    if (item.actionRuns?.length) root.XpedInline.draw(title, item.action, item.actionRuns);
+    lead.append(title);
+    parent.append(lead);
+    for (const [index, { prompt, promptRuns, answer }] of item.details.entries()) {
+      const pair = el('dl', 'xp-mini-detail');
+      const question = el('dt');
+      const label = el('em', '', prompt);
+      if (promptRuns?.length) root.XpedInline.draw(label, prompt, promptRuns);
+      question.append(label);
+      pair.append(question, el('dd', '', answer));
+      (index ? parent : lead).append(pair);
+    }
   }
 
   function words(lang) {
@@ -54,7 +82,7 @@
     return (key, values) => i18n.has(key, lang) ? i18n.tIn(lang, key, values) : i18n.t(key, values);
   }
 
-  function render({ data, existing = {}, collecting, loc, lang, intro, onChange, registerNavigation, previewField }) {
+  function render({ data, existing = {}, collecting, loc, lang, defaultLang, intro, onChange, registerNavigation, previewField }) {
     const el = root.Xped.dom.el;
     const uiText = words(lang);
     const box = el('div', 'xp-mini');
@@ -144,14 +172,16 @@
         }
         notice.hidden = !draft.custom.length && !draft.shareDetails;
       }
-      function addRow(text, id) {
+      function addRow(text, id, localized) {
         const row = el('button', 'xped-plan-chip xped-option-btn');
         row.type = 'button';
         row.dataset.option = id || 'own:' + own.indexOf(text);
         row.setAttribute('role', 'checkbox');
         const mark = el('span', 'xped-option-mark is-box');
         mark.setAttribute('aria-hidden', 'true');
-        row.append(el('span', 'xped-option-label', text), mark);
+        const name = el('span', 'xped-option-label', text);
+        root.XpedInline?.paint(name, localized, lang, defaultLang);
+        row.append(name, mark);
         row.addEventListener('click', () => {
           const checked = row.getAttribute('aria-checked') === 'true';
           if (!checked && size() >= max) return refresh('full');
@@ -172,7 +202,7 @@
         list.append(row);
         return row;
       }
-      data.suggestions.forEach(item => addRow(loc(item.label), item.id));
+      data.suggestions.forEach(item => addRow(loc(item.label), item.id, item.label));
       own.forEach(text => addRow(text));
       box.append(count, list);
       if (data.allowCustom !== false) {
@@ -219,9 +249,12 @@
         const prompts = questions(data, action.id);
         if (!prompts.length) continue;
         const group = el('fieldset', 'xp-mini-group');
-        group.append(el('legend', '', action.text || loc(action.label)));
+        const legend = el('legend', '', action.text || loc(action.label));
+        root.XpedInline?.paint(legend, action.label, lang, defaultLang);
+        group.append(legend);
         for (const question of prompts) {
           const label = el('label', 'xp-mini-question', loc(question.label));
+          root.XpedInline?.paint(label, question.label, lang, defaultLang);
           const field = el('textarea', 'xped-textarea');
           field.name = JSON.stringify([action.id, question.id]);
           field.value = answer(draft, action.id, question.id);
@@ -256,7 +289,11 @@
         const heading = el('strong', 'xp-mini-heading', uiText('takeHome.mini.done'));
         heading.tabIndex = -1;
         box.append(heading);
-        items(data, draft, loc).forEach(item => box.append(el('p', 'xp-mini-item', item)));
+        for (const item of items(data, draft, loc, lang, defaultLang)) {
+          const entry = el('div', 'xp-mini-item');
+          appendItem(entry, item);
+          box.append(entry);
+        }
         box.append(privacy(), btn(uiText('takeHome.mini.change'), 'secondary', back));
       } else if (draft.screen === 'questions') followUp();
       else choose();
@@ -271,5 +308,5 @@
     return typeof value?.shareDetails === 'boolean' && !(block.type === 'mini_plan' && block.data.planVersion === 2);
   }
 
-  root.XpedMiniPlan = Object.freeze({ render, submission, items, incompatible });
+  root.XpedMiniPlan = Object.freeze({ render, submission, items, itemText, appendItem, incompatible });
 })(window);

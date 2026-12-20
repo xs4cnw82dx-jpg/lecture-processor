@@ -93,7 +93,7 @@ The editor's phone preview loads the participant's own pages, `/telefoonvoorbeel
 | Variable | Source |
 | --- | --- |
 | `PUBLIC_BASE_URL` | Canonical HTTPS origin of the Academy. |
-| `FLASK_SECRET_KEY` | A random signing secret generated for this service. |
+| `FLASK_SECRET_KEY` | A random signing secret unique to this service. Keep it stable across deployments. Rotating it without a migration invalidates existing private scale links and pending creation grants. |
 | `ACADEMY_FIREBASE_PROJECT_ID`, `ACADEMY_FIREBASE_API_KEY`, `ACADEMY_FIREBASE_APP_ID` | Web app configuration from the Academy Firebase project. |
 | `ACADEMY_FIREBASE_CREDENTIALS` | Server-only JSON for the Academy runtime service account. A Render secret file referenced by `GOOGLE_APPLICATION_CREDENTIALS` is also supported. |
 | `BOOK_STORAGE_URL`, `BOOK_STORAGE_KEY`, `BOOK_STORAGE_BUCKET` | Academy Supabase project URL, server-only key for that project, and private media bucket name. |

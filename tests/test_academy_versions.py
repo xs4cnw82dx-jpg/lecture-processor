@@ -624,6 +624,47 @@ def test_changed_text_shows_words_removed_and_added_without_markup():
     assert _rows(versions.compare(BASE, bold)) == [('Welkom', {'block': 'richtext', 'field': 'body', 'type': 'format'})]
 
 
+@pytest.mark.parametrize(('kind', 'field', 'text'), [('story', 'speakerName', 'Anna'), ('stat_highlight', 'value', '22%')])
+def test_shared_text_history_names_the_field_instead_of_showing_format_ranges(kind, field, text):
+    def course(end, value=text):
+        data = {field: value}
+        if end:
+            data['_format'] = {field: [{'start': 0, 'end': end, 'style': 1}]}
+        return {'modules': [_module('m1', 'Begin', _stepdoc('s1', 'Welkom', {'id': 'b1', 'type': kind, 'data': data}))]}
+
+    for before, after in ((1, 2), (0, 1), (2, 0)):
+        assert _rows(versions.compare(course(before), course(after))) == [
+            ('Welkom', {'block': kind, 'field': field, 'type': 'format'})]
+    assert _rows(versions.compare(course(1), course(2, 'Anders'))) == [
+        ('Welkom', {'block': kind, 'field': field, 'type': 'text', 'words': [['-', text], ['+', 'Anders']]})]
+
+
+def test_localized_format_changes_follow_the_source_and_translation_and_keep_table_cells_together():
+    before = deepcopy(BASE)
+    step = before['modules'][0]['steps'][0]
+    step['title']['de'] = 'Willkommen'
+    step['blocks'].append({'id': 'table', 'type': 'data_table',
+                           'data': {'rows': [{'id': 'row', 'values': ['Een', 'Twee']}]}})
+    after = deepcopy(before)
+    step = after['modules'][0]['steps'][0]
+    spans = [{'start': 0, 'end': 2, 'style': 4}]
+    step['title']['_format'] = {'nl': spans, 'de': spans}
+    step['blocks'][-1]['data']['rows'][0]['_format'] = {'cell-a': spans, 'cell-b': spans}
+    assert _rows(versions.compare(before, after)) == [
+        ('Welkom', {'field': 'title', 'type': 'format'}),
+        ('Welkom', {'block': 'data_table', 'list': 'rows', 'item': 1, 'field': 'values', 'type': 'format'}),
+        ('Welkom', {'type': 'translation', 'language': 'de', 'count': 1}),
+    ]
+
+
+def test_feedback_history_retains_emphasis_even_when_the_words_match_the_default():
+    before = {'startPage': {'feedback': {'title': {'nl': model.feedback_default('title', 'nl')}}}}
+    after = deepcopy(before)
+    after['startPage']['feedback']['title']['_format'] = {'nl': [{'start': 0, 'end': 2, 'style': 2}]}
+    assert versions.content_changed(before, after)
+    assert _rows(versions.compare(before, after)) == [('feedback', {'type': 'format', 'group': 'feedback', 'field': 'title'})]
+
+
 def test_stations_are_added_removed_renamed_and_moved():
     after = deepcopy(BASE)
     end = after['modules'].pop(2)

@@ -43,7 +43,17 @@
   scroll-margin-block-end: 72px;
 }
 .xp-mini-item { white-space: pre-line; line-height: 1.5; }
-.xp-mini-item::first-line { font-weight: var(--xped-weight-semibold); }
+.xp-mini-detail { margin: .55em 0 0; overflow-wrap: anywhere; line-height: 1.45; }
+/* The learner font ships upright. Allow the browser to slant just the questions. */
+.xp-mini-detail dt { font-weight: 400; font-synthesis: style; color: var(--xped-ink-muted); }
+.xp-mini-detail dd {
+  display: list-item;
+  list-style: disc outside;
+  margin: .1em 0 0 1.6em;
+  white-space: pre-line;
+}
+.xp-mini-detail dd::marker { color: var(--xped-link); }
+.el-summary-section .xped-sources-list > li:has(> .xp-mini-lead) { min-width: 0; overflow-wrap: anywhere; }
 .xp-mini-nav { display: flex; flex-wrap: wrap; gap: 10px; }
 .xp-mini-nav > button { flex: 1 1 6rem; }
 .xp-mini-privacy {
@@ -80,7 +90,6 @@
   line-height: 1.35;
   color: var(--xped-navy);
 }
-.xb-head:has(.xb-advice:not([hidden])) + .xb-tap-hint { display: none; }
 .xb-tap-hint::before {
   content: '';
   flex: none;
@@ -100,45 +109,76 @@
 }
 .xb-picker:not(.is-editing) .xb-tile.is-open:not(.is-add)::after { transform: translate(-2px, 2px) rotate(225deg); }
 
-/* Bound long author text independently of the question so all five scores stay reachable. */
-.xb-head .xb-advice {
+/* Keep the labels still while the selection travels between them. The real buttons
+   keep the hit area, focus and selected state throughout the slide. */
+.xb-choices .xb-tabs { position: relative; }
+.xb-choices .xb-tab { position: relative; transition: none; }
+.xb-highlight {
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+  border-radius: var(--ac-radius-surface);
+  box-shadow: 0 2px 6px rgba(6, 41, 64, .16);
+}
+.xb-highlight ~ .xb-tab { background: transparent; box-shadow: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .xb-choices .xb-tab { transition: color 60ms step-end; }
+  .xb-choices .xb-tab[aria-selected="true"] { transition-delay: 105ms; }
+}
+.xb-choices .xb-sheet { scroll-margin-bottom: 16px; }
+.xl-slide-wrap .xb-choices :is(.xb-sheet, button, input) {
+  scroll-margin-bottom: calc(64px + env(safe-area-inset-bottom));
+}
+
+/* The reflection follows the final row in normal page flow, including on short screens. */
+.xb-picker .xb-advice {
   box-sizing: border-box;
   min-width: 0;
-  max-height: min(12em, 25dvh);
-  overflow: auto;
-  margin: 0;
-  padding: 8px 12px;
+  margin: 20px 0 0;
+  padding: 14px 16px;
   border-radius: 0 var(--ac-radius-surface) var(--ac-radius-surface) 0;
   overflow-wrap: anywhere;
   white-space: pre-line;
-  font-size: .925rem;
-  line-height: 1.36;
+  font-size: 1rem;
+  line-height: 1.5;
   animation: none;
 }
-.xb-head .xb-advice.is-gentle { background: var(--xped-amber-soft); color: var(--xped-amber-ink); }
-.xb-head .xb-advice.is-correct { background: var(--xped-mint-soft); color: var(--xped-mint-ink); }
+.xb-advice.is-gentle { background: var(--xped-surface-soft); }
+.xb-advice.is-correct { background: var(--xped-mint-soft); color: var(--xped-mint-ink); }
 @container xb-tiles (max-width: 270px) {
   .xb-tiles .xb-sheet-body { padding-inline: 8px; }
   .xb-tiles .xb-scores { gap: 4px; }
 }
 @media (max-height: 760px) {
-  .xb-head:has(.xb-advice:not([hidden])) .xb-scale {
+  .xb-choices .xb-scale {
     grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
     gap: 10px;
     align-items: center;
   }
+  .xb-choices .xb-status { overflow-wrap: anywhere; }
 }
-@media (max-height: 560px) {
-  .xb-picker .xb-head:has(.xb-advice:not([hidden])) { display: contents; }
-  .xb-head .xb-advice:not([hidden]) {
-    position: sticky;
-    z-index: 3;
-    top: var(--xb-sticky-top, 0px);
-    margin-block: 8px;
+@media (max-height: 620px) {
+  .xb-choices .xb-head { position: static; box-shadow: none; }
+  .xb-choices :is(.xb-panels button, .xb-panels input, .xb-sheet) {
+    scroll-margin-top: calc(var(--xb-sticky-top, 0px) + 12px);
   }
-  .xb-picker:has(.xb-advice:not([hidden])) .xb-panels :is(button, input, .xb-sheet) {
-    scroll-margin-top: calc(var(--xb-sticky-top, 0px) + 25dvh + 12px);
+  /* In landscape put the new name beside its score, keeping the action in reach. */
+  @container xb-tiles (min-width: 450px) {
+    .xb-choices form.xb-sheet-body:has(.xb-field) {
+      grid-template-columns: minmax(0, 1fr) minmax(230px, 1fr);
+      gap: 10px 16px;
+      padding: 12px;
+    }
+    .xb-choices form.xb-sheet-body > :is(.xb-sheet-head, .xb-sheet-actions) { grid-column: 1 / -1; }
+    .xb-choices form.xb-sheet-body > .xb-field { grid-row: 2 / span 3; align-self: start; }
+    .xb-choices form.xb-sheet-body > .ac-notice-inline { grid-column: 2; }
   }
+}
+@media (max-height: 360px) {
+  .xb-choices .xb-sheet { scroll-margin-bottom: 8px; }
+  .xb-choices .xb-panels .xb-sheet { scroll-margin-top: calc(var(--xb-sticky-top, 0px) + 6px); }
+  .xb-choices .xb-sheet-body { gap: 7px; padding-block: 8px; }
+  .xb-choices .xb-ends { margin-top: -2px; }
 }
 
 /* Comments are part of the step, above its navigation. */

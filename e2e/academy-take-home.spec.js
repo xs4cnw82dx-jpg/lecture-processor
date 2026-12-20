@@ -123,6 +123,72 @@ test('an author edits the end cards next to a preview of every card', async ({ a
   expect(await saved()).toMatchObject({ titles: { points: { nl: 'Mijn kernpunten' }, plans: { nl: 'Dit ga ik doen' } } });
 });
 
+test('emphasis follows the selected words from the editor into the JPEG, paper and feedback form', async ({ academyPage: page, academyOrigin, request }) => {
+  const draft = Model.createExpeditionPreset('blank', 'Meenemen', 'nl', { academy: true });
+  draft.deliveryMode = 'elearning';
+  draft.modules[0].steps[0].blocks = [Model.createBlock('richtext')];
+  const base = academyOrigin + '/api/elearning/expeditions';
+  const { expedition } = await (await request.post(base, { headers: AUTH, data: draft })).json();
+  const api = base + '/' + expedition.id;
+  const saved = async () => (await (await request.get(api, { headers: AUTH })).json()).expedition.startPage;
+  const emphasize = async (field, fragment, shortcut) => {
+    await field.focus();
+    await field.evaluate((node, part) => {
+      const start = node.value.indexOf(part);
+      node.setSelectionRange(start, start + part.length);
+    }, fragment);
+    await field.press(shortcut);
+  };
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken');
+  await page.locator('#el-nav-end-cards').click();
+  const point = page.getByLabel('Kernpunt 2');
+  await point.fill('Neem elke dag voldoende tijd voor een korte wandeling en rust.');
+  const preview = page.locator('.ec-preview img').first();
+  await expect(preview).toHaveJSProperty('naturalWidth', 1080);
+  const before = await preview.getAttribute('src');
+  await emphasize(point, 'korte wandeling', 'Control+b');
+  await expect(preview).not.toHaveAttribute('src', before);
+  const help = page.locator('.ec-help textarea');
+  await help.fill('Iedere dinsdag in het park.');
+  await emphasize(help, 'dinsdag', 'Meta+i');
+  await emphasize(help, 'park', 'Control+u');
+  await page.locator('#el-nav-feedback').click();
+  const question = page.locator('[data-field-key="startPage.feedback.clarity"]');
+  await emphasize(question, 'duidelijk', 'Control+u');
+  await page.getByRole('button', { name: 'Formulier bekijken' }).click();
+  await expect(page.locator('.ec-feedback-preview u')).toHaveText('duidelijk');
+  await expect.poll(async () => (await saved()).feedback.clarity._format?.nl).toHaveLength(1);
+  const { share } = await (await request.post(api + '/sharing', {
+    headers: AUTH, data: { action: 'update_public', enabled: true, collectResponses: false },
+  })).json();
+  await page.goto(academyOrigin + '/start/' + share.token);
+  await page.locator('.xped-hero-cta-row button').click();
+  await page.evaluate(() => {
+    window.ink = [];
+    for (const method of ['fillText', 'fillRect']) {
+      const proto = CanvasRenderingContext2D.prototype;
+      const draw = proto[method];
+      proto[method] = function (...args) {
+        if (this.canvas.width === 1080 && args[method === 'fillRect' ? 1 : 2] > 315) window.ink.push({ method, font: this.font, args });
+        return draw.apply(this, args);
+      };
+    }
+  });
+  await page.getByRole('button', { name: 'Afronden', exact: true }).click();
+  const pictures = page.locator('.xs-card img');
+  await expect(pictures).toHaveCount(2);
+  await expect(pictures.first()).toHaveAttribute('alt', /een korte wandeling en rust/);
+  await expect(pictures.last()).toHaveAttribute('alt', /Iedere dinsdag in het park/);
+  const ink = await page.evaluate(() => window.ink);
+  expect(ink.find(line => line.args[0] === 'dinsdag')?.font).toContain('italic');
+  expect(ink.find(line => String(line.args[0]).includes('wandeling'))?.font).toMatch(/bold|700/);
+  const [, x, y] = ink.find(line => line.args[0] === 'park').args;
+  expect(ink.some(line => line.method === 'fillRect' && line.args[0] === x && line.args[1] > y && line.args[1] < y + 14)).toBe(true);
+  await expect(page.locator('.xs-print-points strong')).toHaveText('korte wandeling');
+  await expect(page.locator('.xs-print-help em')).toHaveText('dinsdag');
+  await expect(page.locator('.xs-print-help u')).toHaveText('park');
+});
+
 test('the editor makes only the card previews it needs and releases pictures when leaving', async ({ academyPage: page, academyOrigin, request }) => {
   const { expedition: starter } = await (await request.get(academyOrigin + '/api/academy/starters/wij-teams-live', { headers: AUTH })).json();
   const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', {

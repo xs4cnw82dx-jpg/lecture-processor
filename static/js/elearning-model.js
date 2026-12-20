@@ -130,7 +130,7 @@
       rightLead: 'Klopt helemaal',
       wrongMythLead: 'Toelichting',
       yourAnswer: 'Jouw keuze',
-      correctChoice: 'Juist antwoord',
+      correctChoice: 'Juiste antwoord',
       incorrectChoice: 'Onjuist antwoord',
       peerResults: 'Zo antwoordden anderen (anoniem)',
       responsesCount: '{n} reacties',
@@ -1372,7 +1372,18 @@
   function setLocalized(map, lang, value) {
     var out = (map && typeof map === 'object') ? Object.assign({ nl: '', en: '', de: '' }, map) : { nl: '', en: '', de: '' };
     out[lang] = String(value || '');
+    root.XpedInlineEditor?.write(out, map, lang);
     return out;
+  }
+
+  // The translation workspace writes plain strings, so old character positions
+  // are no longer meaningful after a replacement. Review-only edits keep them.
+  function replaceTranslationText(map, lang, text) {
+    if (map[lang] !== text && map._format?.[lang]) {
+      delete map._format[lang];
+      if (!Object.keys(map._format).length) delete map._format;
+    }
+    map[lang] = text;
   }
 
   // Academy uses formal German in learner-facing guidance, including the author preview.
@@ -2426,6 +2437,7 @@
     getLocalized: getLocalized,
     ownLocalized: ownLocalized,
     setLocalized: setLocalized,
+    replaceTranslationText: replaceTranslationText,
     notesIn: notesIn,
     bindEditableText: bindEditableText,
     markUntranslated: markUntranslated,

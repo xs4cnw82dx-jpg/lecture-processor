@@ -705,7 +705,7 @@
         if (!snap) return;
         Model.extractTranslationRows(snap, state.trSource, langCode, includeEmpty).forEach(function (row) {
           if ((!textKeys || textKeys.has(row.key)) && latestRowsByKey.has(row.key)) {
-            row.locObj[langCode] = latestRowsByKey.get(row.key).locObj[langCode];
+            Model.replaceTranslationText(row.locObj, langCode, latestRowsByKey.get(row.key).locObj[langCode]);
             var live = latestRowsByKey.get(row.key).locObj._review || {};
             if (live[langCode]) (row.locObj._review ||= {})[langCode] = true;
             else if (row.locObj._review) delete row.locObj._review[langCode];
@@ -1506,7 +1506,7 @@
   function localizedField(label, entry, key, lang, multi, limit) {
     return fieldText(label, (entry[key] && entry[key][lang]) || '', function (v) {
       mutate(function () { entry[key] = Model.setLocalized(entry[key], lang, v); }, { recordUndo: false });
-    }, multi, '', limit || Model.textLimit('entry', key));
+    }, multi, '', limit || Model.textLimit('entry', key), key === 'alt' ? null : entry[key]);
   }
 
   // Below a pasted drawing: what the server leaves out, and whether its letters can be read.
@@ -2084,9 +2084,15 @@
       }, d.rows.length > 1 ? function () { mutate(function () { d.rows.splice(index, 1); }, { label: name }); } : null, name));
       card.appendChild(localizedField(uiText('Label'), row, 'label', lang));
       d.columns.forEach(function (column, at) {
-        card.appendChild(fieldText(Model.getLocalized(column.label, lang, state.exp.defaultLanguage) || uiText('builder.tableColumn', { n: at + 1 }), row.values[at] || '', function (v) {
-          mutate(function () { row.values[at] = v; }, { recordUndo: false });
-        }, false, '', Model.LIMITS.tableCell));
+        var key = 'cell-' + column.id;
+        var cell = fieldText(Model.getLocalized(column.label, lang, state.exp.defaultLanguage) || uiText('builder.tableColumn', { n: at + 1 }), row.values[at] || '', function (v) {
+          mutate(function () {
+            window.XpedInlineEditor?.writeShared(row, key, v);
+            row.values[at] = v;
+          }, { recordUndo: false });
+        }, false, '', Model.LIMITS.tableCell);
+        window.XpedInlineEditor?.bindShared(cell.querySelector('input'), row, key);
+        card.appendChild(cell);
       });
     });
     addButton(uiText('builder.addRow'), d.rows.length >= 10, function () {
@@ -3712,8 +3718,8 @@
     notes.append(notesHelp, toNotes);
     var phone = section(uiText('builder.phoneText'));
     var phoneField = fieldText(uiText('builder.phoneTextHelp'), (pair.step.phoneText || {})[state.editLang] || '', function (value) {
-      mutate(function () { pair.step.phoneText = Model.setLocalized(pair.step.phoneText || Model.loc('', '', ''), state.editLang, value); }, { recordUndo: false, rerender: false });
-    }, true, '', Model.LIMITS.step.phoneText);
+      mutate(function () { pair.step.phoneText = Model.setLocalized(pair.step.phoneText, state.editLang, value); }, { recordUndo: false, rerender: false });
+    }, true, '', Model.LIMITS.step.phoneText, pair.step.phoneText);
     phoneField.querySelector('label').className = 'xped-caption';
     phoneField.querySelector('textarea').setAttribute('aria-label', uiText('builder.phoneText'));
     phone.appendChild(phoneField);
@@ -4153,14 +4159,21 @@
   /* Academy: a slide text with no text of its own in the language being edited shows the text the course falls
      back to, as participants see it, marked as not translated yet. Leaving it as it is keeps the translation empty
      (Model.markUntranslated). */
-  function markFallback(node, localized, shown) {
+  function markFallback(node, localized, shown, sides) {
     var lang = state.editLang;
     var defLang = state.exp.defaultLanguage || 'nl';
+    if (academyUi && canChange() && typeof localized !== 'string' && !node.matches('img,video,iframe,input,textarea')) {
+      window.XpedInlineEditor.bind(node, localized, lang, defLang, sides);
+    }
     if (!academyUi || !canChange() || lang === defLang || !localized || typeof localized !== 'object') return;
     if (String(localized[lang] || '').trim()) return;
     // `shown` is what the node shows in its place, when that is not the text of the course's language: a part of it,
     // or nothing for a text that has built-in words (Model.ownLocalized).
     Model.markUntranslated(node, shown !== undefined ? shown : Model.getLocalized(localized, lang, defLang), uiText('builder.untranslatedText'));
+  }
+
+  function answerPreview() {
+    return academyUi && { live: courseHas('live'), label: uiText('builder.answerPreview') };
   }
 
   function renderAuthorBlock(blk, pair) {
@@ -4170,6 +4183,7 @@
       stepTitle: Model.getLocalized(pair.step.title, state.editLang, state.exp.defaultLanguage),
       interactive: false,
       editable: canChange(),
+      answerPreview: answerPreview(),
       selectedPinId: state.selectedPinId,
       onFocusBlock: function (bid) { syncBlockSelectionInDom(pair, bid); },
       editDrawing: academyUi && window.XpedDrawingStudio ? function (stage, svg) {
@@ -4685,7 +4699,7 @@
   }
 
   // limit: the most characters the server keeps here (Model.LIMITS).
-  function fieldText(label, value, onChange, multiline, fieldKey, limit) {
+  function fieldText(label, value, onChange, multiline, fieldKey, limit, localized) {
     var wrap = document.createElement('div');
     wrap.className = 'el-field';
     var lab = document.createElement('label');
@@ -4697,6 +4711,7 @@
     if (fieldKey) inp.setAttribute('data-field-key', fieldKey);
     if (limit) inp.maxLength = limit;
     lab.htmlFor = inp.id = Model.uid('field');
+    if (arguments.length >= 7 && localized !== null && academyUi) window.XpedInlineEditor.bind(inp, localized, state.editLang);
     inp.addEventListener('input', function () {
       if (multiline) inp.rows = Math.max(3, Math.min(8, inp.value.split('\n').length + 1));
       if (limit && inp.value.length >= limit) tellLimit(limit);
@@ -5095,6 +5110,7 @@
     var editTip = document.createElement('p');
     editTip.className = 'xped-caption el-edit-tip';
     editTip.textContent = registryEntry(helpByType, blk.type) || uiText('Edit visible headings and wording directly on the slide canvas; adjust behavior and extras here.');
+    if (academyUi && blk.type === 'balance_scale' && d.scaleStyle !== 'classic') editTip.textContent += ' ' + uiText('balanceItems.greyHint');
     inspectorBodyEl.appendChild(editTip);
 
     // Options that few blocks need wait in a closed section at the end.
@@ -5112,7 +5128,7 @@
     function locField(lbl, key, multi) {
       inspectorBodyEl.appendChild(fieldText(lbl, (d[key] && d[key][lang]) || '', function (v) {
         mutate(function () { d[key] = Model.setLocalized(d[key], lang, v); }, { recordUndo: false });
-      }, multi, key, Model.textLimit(blk.type, key)));
+      }, multi, key, Model.textLimit(blk.type, key), ['alt', 'placeholder'].includes(key) ? null : d[key]));
     }
 
     // Learners and the audience find these in the one source list at the end of the step.
@@ -5354,7 +5370,7 @@
       }
       oCard.appendChild(fieldText(uiText('Option-specific feedback (optional)'), (opt.feedback && opt.feedback[lang]) || '', function (v) {
         mutate(function () { opt.feedback = Model.setLocalized(opt.feedback, lang, v); }, { recordUndo: false });
-      }, false, '', Model.LIMITS.entry.feedback));
+      }, false, '', Model.LIMITS.entry.feedback, opt.feedback));
       inspectorBodyEl.appendChild(oCard);
     });
     locField(uiText('General Explanation (after answer)'), 'explanation', true);
@@ -5395,7 +5411,7 @@
             var select = correct.querySelector('select');
             select.options[index].text = statementOptions(d, lang, defLang)[index][1];
             ux.refreshEnhancedSelect(select);
-          }, false, key, Model.textLimit('myth_fact', key));
+          }, false, key, Model.textLimit('myth_fact', key), d[key]);
           input.querySelector('input').placeholder = statementOptions(d, lang, defLang)[index][1];
           inspectorBodyEl.appendChild(input);
         });
@@ -5628,7 +5644,7 @@
     (d.items || []).forEach(function (it, idx) {
       inspectorBodyEl.appendChild(fieldText(uiText('Item ') + (idx + 1), it.label[lang], function (v) {
         mutate(function () { it.label = Model.setLocalized(it.label, lang, v); }, { recordUndo: false });
-      }, false, '', Model.LIMITS.entry.label));
+      }, false, '', Model.LIMITS.entry.label, it.label));
     });
     var addRank = document.createElement('button');
     addRank.type = 'button';
@@ -5873,6 +5889,7 @@
       fCard.appendChild(academyUi ? optionContext(f.label, lang) : syncKey(fieldText(uiText('Label'), (f.label && f.label[lang]) || '', function (v) {
         mutate(function () { f.label = Model.setLocalized(f.label, lang, v); }, { recordUndo: false });
       }, false, '', Model.LIMITS.entry.label), 'factorLabel:' + f.id));
+      if (academyUi && d.scaleStyle !== 'classic') fCard.appendChild(balanceScoreFields(f, factorName, lang, defLang));
       fCard.appendChild(fieldCheck(uiText('builder.factorHidden'), !!f.hidden, function (v) {
         mutate(function () { if (v) f.hidden = true; else delete f.hidden; }, { label: uiText('builder.factorHidden') });
       }));
@@ -6144,6 +6161,59 @@
     if (key === 'label') return uiText('balanceItems.namePlaceholder');
     var words = window.XpedBalance && window.XpedBalance.words ? window.XpedBalance.words(lang) : {};
     return words[(factor.category === 'resource' ? 'resource' : 'load') + ASK_WORDS[key]] || '';
+  }
+
+  // The compact settings and the full table use the same participant defaults, limits and language.
+  function balanceTextInput(factor, key, lang, defLang, wrap) {
+    var input = itemsNode(wrap ? 'textarea' : 'input', 'el-items-input');
+    input.id = Model.uid('item');
+    if (wrap) input.rows = 1;
+    else input.type = 'text';
+    var limit = Model.textLimit('entry', key);
+    input.maxLength = limit;
+    input.value = factor[key]?.[lang] || '';
+    input.placeholder = balancePlaceholder(factor, key, lang, defLang);
+    window.XpedInlineEditor?.bind(input, factor[key], lang);
+    input.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter' && !event.isComposing) event.preventDefault();
+    });
+    input.addEventListener('input', function () {
+      var text = clipText(input.value.replace(/\n/g, ' '), limit);
+      if (text !== input.value) input.value = text;
+      if (Array.from(text).length >= limit) tellLimit(limit);
+    });
+    return input;
+  }
+
+  function balanceScoreFields(factor, name, lang, defLang) {
+    var table = itemsNode('table', 'el-score-words');
+    table.setAttribute('aria-label', name);
+    var rows = table.createTBody();
+    [['question', uiText('balanceItems.question')], ['lowLabel', uiText('balanceItems.low'), '1'],
+      ['highLabel', uiText('balanceItems.high'), '5']].forEach(function ([key, title, score]) {
+      var row = rows.insertRow();
+      var head = itemsNode('th');
+      head.scope = 'row';
+      var input = balanceTextInput(factor, key, lang, defLang, true);
+      var label = itemsNode('label', '', score || title);
+      label.htmlFor = input.id;
+      if (score) input.setAttribute('aria-label', title);
+      head.append(label);
+      row.append(head);
+      var cell = row.insertCell();
+      var field = itemsNode('div', 'el-field el-score-cell');
+      field.dataset.hint = input.placeholder;
+      field.append(input);
+      cell.append(field);
+      input.addEventListener('input', function () {
+        mutate(function () { factor[key] = Model.setLocalized(factor[key], lang, input.value); }, { recordUndo: false });
+        if (!input.value) {
+          input.placeholder = balancePlaceholder(factor, key, lang, defLang);
+          field.dataset.hint = input.placeholder;
+        }
+      });
+    });
+    return table;
   }
 
   /* The Instagram posts an author can link to an item, from the list the page names. Learner pages never load
@@ -6472,15 +6542,9 @@
       var field = itemsNode('div', 'el-field el-items-field');
       var label = itemsNode('label', 'el-items-label', labelText);
       // Names and questions wrap in the table; Enter still adds no line.
-      var multiline = key === 'question' || key === 'label';
-      var input = itemsNode(multiline ? 'textarea' : 'input', 'el-items-input');
-      if (multiline) input.rows = 1;
-      else input.type = 'text';
-      label.htmlFor = input.id = Model.uid('item');
-      var limit = key === 'label' ? Model.LIMITS.entry.label : Model.LIMITS.entry[key];
-      input.maxLength = limit;
-      input.value = (factor[key] && factor[key][lang]) || '';
-      input.placeholder = balancePlaceholder(factor, key, lang, defLang);
+      var input = balanceTextInput(factor, key, lang, defLang, key === 'question' || key === 'label');
+      label.htmlFor = input.id;
+      var limit = input.maxLength;
       var hint = itemsNode('p', 'el-items-hint');
       hint.id = input.id + '-left';
       var note = itemsNode('p', 'el-items-note', key === 'question' ? uiText('balanceItems.noQuestion') : '');
@@ -6496,21 +6560,15 @@
         if (ids.length) input.setAttribute('aria-describedby', ids.join(' '));
         else input.removeAttribute('aria-describedby');
       }
-      input.addEventListener('keydown', function (event) {
-        // One line per text: Enter neither adds a line nor submits anything.
-        if (event.key === 'Enter' && !event.isComposing) event.preventDefault();
-      });
       input.addEventListener('input', function () {
-        var text = clipText(input.value.replace(/\n/g, ' '), limit);
-        if (text !== input.value) input.value = text;
-        if (Array.from(text).length >= limit) tellLimit(limit);
         var live = liveFactor(factor.id);
         if (!live) return;
-        if (!change(function () { live[key] = Model.setLocalized(live[key], lang, text); })) {
+        if (!change(function () { live[key] = Model.setLocalized(live[key], lang, input.value); })) {
           // Not kept: the field shows what the course has.
           input.value = (live[key] && live[key][lang]) || '';
           return;
         }
+        if (!input.value) input.placeholder = balancePlaceholder(live, key, lang, defLang);
         describe();
         if (key === 'label') nameRow(cell.closest('tr'), live, lang, defLang);
         if (key === 'question') syncQuestionNote();
@@ -7075,7 +7133,7 @@
       sugRow.className = 'el-option-row';
       sugRow.append(syncKey(fieldText(sugName, sug.label[lang], function (v) {
         mutate(function () { sug.label = Model.setLocalized(sug.label, lang, v); }, { recordUndo: false });
-      }, false, '', Model.LIMITS.entry.label), 'suggestionLabel:' + sug.id), listRow(idx, d.suggestions.length, function (delta) {
+      }, false, '', Model.LIMITS.entry.label, sug.label), 'suggestionLabel:' + sug.id), listRow(idx, d.suggestions.length, function (delta) {
         mutate(function () { moveEntry(d.suggestions, sug, delta); }, { label: uiText('builder.moveOption') });
       }, d.suggestions.length > 1 ? function () {
         removePlanSuggestion(d, sug);
@@ -7203,12 +7261,15 @@
       fields.className = 'el-motion-fields';
       inspectorBodyEl.appendChild(fields);
     }
-    fields.appendChild(fieldText(uiText('Stat value'), typeof d.value === 'string' ? d.value : Model.getLocalized(d.value, lang, defLang), function (v) {
+    var figure = fieldText(uiText('Stat value'), typeof d.value === 'string' ? d.value : Model.getLocalized(d.value, lang, defLang), function (v) {
       mutate(function () {
+        window.XpedInlineEditor?.writeShared(d, 'value', v);
         d.value = v;
         if (academyUi) syncFigure(ctx.blk, v);
       }, { recordUndo: false });
-    }, false, 'value', Model.LIMITS.blocks.stat_highlight.value));
+    }, false, 'value', Model.LIMITS.blocks.stat_highlight.value);
+    window.XpedInlineEditor?.bindShared(figure.querySelector('input'), d, 'value');
+    fields.appendChild(figure);
     var percent = academyUi ? Blocks.percentageOf(d.value) ?? d.percent : d.percent;
     fields.appendChild(fieldText(uiText('Bar percentage (0-100)'), percent == null ? '' : String(percent), function (v) {
       var trimmed = v.trim();
@@ -7943,7 +8004,7 @@
       ['summaryClosing', uiText('Closing text')]].forEach(function (item) {
       completion.appendChild(fieldText(item[1] + ' (' + lang.toUpperCase() + ')', sp[item[0]]?.[lang], function (v) {
         mutate(function () { sp[item[0]] = Model.setLocalized(sp[item[0]], lang, v); }, { recordUndo: false });
-      }, false, '', Model.textLimit('startPage', item[0])));
+      }, false, '', Model.textLimit('startPage', item[0]), sp[item[0]]));
     });
     inspectorBodyEl.appendChild(completion);
   }
@@ -7999,7 +8060,7 @@
     var title = academyUi ? uiText('builder.stationNameField', { language: lang.toUpperCase() }) : uiText('Station Name (') + lang.toUpperCase() + ')';
     inspectorBodyEl.appendChild(fieldText(title, mod.title[lang], function (v) {
       mutate(function () { mod.title = Model.setLocalized(mod.title, lang, v); }, { recordUndo: false });
-    }, false, 'stationName', Model.LIMITS.module.title));
+    }, false, 'stationName', Model.LIMITS.module.title, mod.title));
 
     inspectorBodyEl.appendChild(buildColorRow(
       uiText('Biopsychosocial Color Theme'),
@@ -8048,7 +8109,7 @@
     if (!alone) return;
     inspectorBodyEl.appendChild(fieldText(uiText('Milestone Celebration Note'), mod.milestoneMessage[lang], function (v) {
       mutate(function () { mod.milestoneMessage = Model.setLocalized(mod.milestoneMessage, lang, v); }, { recordUndo: false });
-    }, true, '', Model.LIMITS.module.milestoneMessage));
+    }, true, '', Model.LIMITS.module.milestoneMessage, mod.milestoneMessage));
   }
 
   /* This step: its colour, status and, for presentations, its beamer settings. */
@@ -8588,12 +8649,21 @@
   var COPY_MARK = { nl: ' (kopie)', de: ' (Kopie)', en: ' (copy)' };
   function copyTitle(title, limit) {
     var named = typeof title === 'string' ? { nl: title } : Object.assign({}, title);
+    var formats = {};
     Object.keys(COPY_MARK).forEach(function (lang) {
       var text = typeof named[lang] === 'string' ? named[lang].trim() : '';
       if (!text) return;
       var mark = COPY_MARK[lang];
-      named[lang] = Array.from(text).slice(0, Math.max(0, limit - mark.length)).join('').trimEnd() + mark;
+      var skip = named[lang].length - named[lang].trimStart().length;
+      var kept = Array.from(text).slice(0, Math.max(0, limit - mark.length)).join('').trimEnd();
+      var spans = named._format?.[lang]?.map(function (span) {
+        return { start: Math.max(0, span.start - skip), end: Math.min(kept.length, span.end - skip), style: span.style };
+      }).filter(function (span) { return span.start < span.end; });
+      if (spans?.length) formats[lang] = spans;
+      named[lang] = kept + mark;
     });
+    if (Object.keys(formats).length) named._format = formats;
+    else delete named._format;
     return named;
   }
 
@@ -8999,6 +9069,7 @@
         defaultLang: previewCourse.defaultLanguage,
         stepTitle: stTitle,
         interactive: false,
+        answerPreview: answerPreview(),
         previewQuestion: activeQuestion && activeQuestion.split('.')[0],
         highlightBlockId: ctx.blockId || '',
         onLocalizedField: annotateField, assetUrl: assetUrl, setMediaSource: setMediaSource,
@@ -9107,7 +9178,7 @@
     Model.extractTranslationRows(course, state.trSource, target, pending).forEach(function (row) {
       if (!Object.hasOwn(state.trPendingTexts, row.key)) return;
       if (academyUi) window.XpedTranslation.apply(row, target, state.trPendingTexts[row.key], state.trPendingReviews[row.key]);
-      else row.locObj[target] = state.trPendingTexts[row.key];
+      else Model.replaceTranslationText(row.locObj, target, state.trPendingTexts[row.key]);
     });
     Model.extractMediaTranslationRows(course, target).forEach(function (row) {
       if (!Object.hasOwn(state.trPendingMedia, row.blockId) || isDrawingTranslation(row.blockId)) return;
@@ -10017,7 +10088,7 @@
             }
             return;
           }
-          if (activeRow) activeRow.locObj[targetLang] = value;
+          if (activeRow) Model.replaceTranslationText(activeRow.locObj, targetLang, value);
           state.trPendingTexts[row.key] = value;
         }
         function focusContext() {
@@ -11708,6 +11779,7 @@
     var own = String(notes[state.editLang] || '');
     presenterNotesEl.value = own;
     presenterNotesEl.lang = state.editLang;
+    window.XpedInlineEditor?.bind(presenterNotesEl, step.presenterNotes, state.editLang);
     // Notes to be checked come with the notes they were translated from, as they are now.
     var review = !!(own.trim() && notes._review && notes._review[state.editLang]);
     var shown = state.editLang === source ? null : !own.trim() ? Model.notesIn(notes, state.editLang, source)
@@ -11717,7 +11789,9 @@
     box.lang = shown ? shown.lang : state.editLang;
     box.querySelector('.el-notes-source-label').textContent = own.trim()
       ? uiText('builder.notesSource', { language: box.lang.toUpperCase() }) : uiText('builder.notesNotTranslated');
-    document.getElementById('el-presenter-notes-source-text').textContent = shown ? shown.text : '';
+    var reference = document.getElementById('el-presenter-notes-source-text');
+    reference.textContent = shown ? shown.text : '';
+    if (shown) window.XpedInline?.paint(reference, notes, shown.lang);
   }
   authorNotesEl.maxLength = Model.LIMITS.step.authorNotes;
   if (presenterNotesEl) presenterNotesEl.maxLength = Model.LIMITS.step.presenterNotes;
@@ -11756,7 +11830,8 @@
       var pair = currentModuleAndStep();
       if (!pair.step) return;
       mutate(function () {
-        pair.step.presenterNotes = Model.setLocalized(notesByLanguage(pair.step.presenterNotes), state.editLang, presenterNotesEl.value);
+        var stored = pair.step.presenterNotes;
+        pair.step.presenterNotes = Model.setLocalized(typeof stored === 'string' ? notesByLanguage(stored) : stored, state.editLang, presenterNotesEl.value);
       }, { recordUndo: false, rerender: false });
       // The notes above the field stay while typing, now as the text being translated.
       var box = document.getElementById('el-presenter-notes-source');
@@ -12392,7 +12467,7 @@
          on either side of the address: `read` says what the whole line holds, and each side shows its own words when
          the language being edited has none yet. */
       edit: function (field, node, placeholder, read) {
-        markFallback(node, sp[field], node.textContent);
+        markFallback(node, sp[field], node.textContent, read?.sides);
         Model.bindEditableText(node, placeholder || hints[field], true, function (value) {
           var limit = Model.textLimit('startPage', field);
           value = read ? joinLineWithin(node, read, limit) : keepWithin(value, limit);

@@ -91,16 +91,18 @@ def test_privacy_page_discloses_the_fontshare_request(academy_client):
     assert 'Fontshare' in text and 'IP-adres' in text and 'De deelnemerspagina’s laden deze lettertypen niet' in text
 
 
-@pytest.mark.parametrize(('language', 'heading', 'daily', 'weekly'), (
-    ('nl', 'Back-ups', '7 dagen', '28 dagen'),
-    ('de', 'Backups', '7 Tage', '28 Tage'),
+@pytest.mark.parametrize('path', ('/privacy', '/doe-mee/privacy', '/start/privacy'))
+@pytest.mark.parametrize(('language', 'heading', 'daily', 'weekly', 'private_copy'), (
+    ('nl', 'Back-ups', '7 dagen', '28 dagen', ('weegschaal', '90 dagen', 'beheerder', 'versleuteld')),
+    ('de', 'Backups', '7 Tage', '28 Tage', ('Waage', '90 Tagen', 'Verwaltung', 'verschlüsselt')),
 ))
-def test_privacy_page_says_how_long_backups_are_kept(academy_client, language, heading, daily, weekly):
+def test_privacy_page_says_how_long_backups_are_kept(academy_client, path, language, heading, daily, weekly, private_copy):
     academy_client.set_cookie('xped-language', language)
-    page = html.fromstring(academy_client.get('/privacy').data)
+    page = html.fromstring(academy_client.get(path + '?lang=' + language).data)
     section = next(item for item in page.iter('h2') if item.text_content().strip() == heading)
     text = section.getnext().text_content()
     assert daily in text and weekly in text and 'Firebase Authentication' in text
+    assert all(term in text for term in private_copy)
 
 
 @pytest.mark.parametrize('path', ('/physio/elearning', '/physio/elearning/x/edit', '/physio/elearning/x/responses'))

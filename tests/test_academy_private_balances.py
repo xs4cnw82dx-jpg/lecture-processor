@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 from itsdangerous import TimestampSigner
 
-from lecture_processor.services import academy_private_balances as copies
+from lecture_processor.services import academy_limits, academy_private_balances as copies
 from tests.test_academy_server_audit import ADMIN, academy as academy_fixture, who
 
 academy = academy_fixture
@@ -201,8 +201,6 @@ def test_delete_all_immediately_revokes_open_tabs_but_spares_subsequent_copies(a
 
 
 def test_a_class_can_open_private_links_without_spending_the_administrators_write_budget(academy, draft, monkeypatch):
-    from lecture_processor.services import academy_limits
-
     client = academy.client
     monkeypatch.setattr(academy_limits, 'WRITES_PER_ADDRESS', 2)
     first, second = create(client, draft), create(client, draft)
@@ -212,3 +210,59 @@ def test_a_class_can_open_private_links_without_spending_the_administrators_writ
         assert client.post(API + 'open', json=dict(key, revision=1)).status_code == 200
     assert change(client, 'pause', 0).status_code == 200
     assert client.post(API + 'read', json=first).status_code == 423
+
+
+def test_large_multi_scale_copies_still_fit_on_creation_and_edit(academy, draft):
+    # A course with 17 scales of 30 long factors each can reach this size after
+    # adding the personal items, JSON escaping, IV and authentication tag.
+    client = academy.client
+    maximum = base64.b64encode(b'A' * 1_020_000).decode()
+    oversized = base64.b64encode(b'B' * 1_020_001).decode()
+    key = create(client, dict(draft, envelope=maximum))
+    assert client.post(API + 'create', json=dict(draft, envelope=oversized)).status_code == 400
+    assert client.post(API + 'save', json=dict(key, revision=1, envelope=oversized)).status_code == 400
+    assert client.post(API + 'save', json=dict(key, revision=1, envelope=maximum)).status_code == 200
+    assert client.post(API + 'read', json=key).json == {'revision': 2, 'envelope': maximum}
+
+
+def test_daily_creation_limit_is_shared_by_the_network_and_preserves_existing_copies(academy, draft, monkeypatch):
+    client = academy.client
+    now = [0]
+    monkeypatch.setattr(academy_limits, '_clock', lambda: now[0])
+    monkeypatch.setattr(academy_limits, 'PRIVATE_CREATIONS_PER_ADDRESS_PER_DAY', 2)
+    school = {'X-Forwarded-For': '2001:db8:7:9::1'}
+    phone = {'X-Forwarded-For': '2001:db8:7:9::2'}
+    other = {'X-Forwarded-For': '2001:db8:7:a::1'}
+    assert client.post(API + 'create', json=dict(draft, grant='invalid'), headers=school).status_code == 403
+    first = client.post(API + 'create', json=draft, headers=school)
+    assert first.status_code == 201
+    now[0] += 60
+    assert client.post(API + 'create', json=draft, headers=phone).status_code == 201
+    now[0] += 60
+    wait = client.post(API + 'create', json=draft, headers=school)
+    assert wait.status_code == 429 and int(wait.headers['Retry-After']) == DAY - now[0]
+    assert len(academy.store.list(copies.COLLECTION)) == 2
+    assert client.post(API + 'create', json=draft, headers=other).status_code == 201
+    key = dict(handle=first.json['handle'], proof=PROOF)
+    assert client.post(API + 'read', json=key, headers=school).status_code == 200
+    assert client.post(API + 'open', json=dict(key, revision=1), headers=school).status_code == 200
+    assert client.post(API + 'save', json=dict(key, revision=1, envelope=EDIT), headers=school).status_code == 200
+    assert client.post(API + 'delete', json=dict(key, revision=2), headers=school).status_code == 200
+    assert client.post(API + 'create', json=draft, headers=phone).status_code == 429
+    now[0] = DAY
+    assert client.post(API + 'create', json=draft, headers=school).status_code == 201
+
+
+def test_ten_full_rooms_can_create_copies_on_one_network_in_a_day(academy, draft, monkeypatch):
+    tick = [0]
+    monkeypatch.setattr(academy_limits, '_clock', lambda: tick[0])
+    for _ in range(10):
+        for _ in range(180):
+            key = create(academy.client, draft)
+            # Keep retried transaction snapshots small. Deleting a copy does not refund its creation.
+            assert academy.client.post(API + 'delete', json=dict(key, revision=1)).status_code == 200
+        tick[0] += 60
+    response = academy.client.post(API + 'create', json=draft)
+    assert response.status_code == 429 and int(response.headers['Retry-After']) == DAY - tick[0]
+    tick[0] = DAY
+    create(academy.client, draft)

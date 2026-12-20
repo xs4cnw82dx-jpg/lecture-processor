@@ -155,14 +155,14 @@ test('once the right answer is shown, the phone marks its own wrong choice and s
     await live.patch({ resultsVisible: true, revealCorrect: true });
     await expect(wrong).toHaveClass(/is-incorrect/, { timeout: 8000 });
     await expect(right).toHaveClass(/is-correct/);
-    await expect(right).toContainText('Juist antwoord');
+    await expect(right).toContainText('Juiste antwoord');
     const explanation = page.locator('.xl-explanation');
     await expect(explanation).toContainText('Slaap en drukte maken het alarm gevoeliger.');
     await expect(explanation).toContainText('Jouw keuze: Er is schade');
     // The wrong choice no longer looks chosen: it has the colour of a wrong answer, as in the player.
     const [wrongLook, rightLook] = await Promise.all([look(wrong), look(right)]);
     expect(wrongLook.background).not.toBe(rightLook.background);
-    // The answers are closed now, yet the question does not fade: "Juist antwoord" stays readable.
+    // The answers are closed now, yet the question does not fade: "Juiste antwoord" stays readable.
     await expect(wrong).toBeDisabled();
     await expect(right).toBeDisabled();
     for (const words of [right.locator('.xped-option-key'), wrong.locator('.xped-option-label')]) {

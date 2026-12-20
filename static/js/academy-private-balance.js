@@ -73,9 +73,14 @@
   }
 
   async function request(action, body) {
+    const data = JSON.stringify(body);
     const response = await fetch(api + action, {
       method: 'POST', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
-      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      // The encrypted save request is ASCII. Larger copies exceed the browser's
+      // keepalive quota and must still save while the editor is open.
+      keepalive: action === 'save' && data.length <= 65536,
+      signal: action === 'save' || action === 'delete' ? root.AbortSignal?.timeout?.(20000) : undefined,
+      headers: { 'Content-Type': 'application/json' }, body: data,
     });
     const result = await response.json();
     if (!response.ok) {
@@ -118,12 +123,17 @@
     const label = el('label', '', caption);
     const row = el('div', 'xp-private-input');
     const input = el('input');
-    input.type = 'password';
+    // Safari offers to generate an account password even for a text field
+    // with -webkit-text-security. Keep the digits local to this field.
+    input.type = 'text';
     input.id = 'xp-pin-' + form.querySelectorAll('input').length;
     input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.autocapitalize = 'off';
+    input.setAttribute('autocorrect', 'off');
     input.required = true;
     input.inputMode = 'numeric';
-    input.pattern = '[0-9]{4}';
+    input.minLength = 4;
     input.maxLength = 4;
     label.htmlFor = input.id;
     label.id = input.id + '-label';
@@ -131,15 +141,55 @@
     toggle.type = 'button';
     toggle.setAttribute('aria-controls', input.id);
     toggle.setAttribute('aria-describedby', label.id);
+    let visible = false;
+    let digits = '';
+    const render = () => { input.value = visible ? digits : '•'.repeat(digits.length); };
+    // On iOS with a hardware keyboard a keydown immediately after switching
+    // fields can arrive without a native edit. Handle these keys once, keeping
+    // the same input path as the touch keypad, paste and assistive technology.
+    input.addEventListener('keydown', event => {
+      if (event.defaultPrevented || event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
+      const digit = /^[0-9]$/.test(event.key);
+      if (!digit && event.key !== 'Backspace' && event.key !== 'Delete') return;
+      event.preventDefault();
+      let start = input.selectionStart, end = input.selectionEnd;
+      if (start === end) {
+        if (digit && digits.length >= input.maxLength) return;
+        if (event.key === 'Backspace') start = Math.max(0, start - 1);
+        if (event.key === 'Delete') end = Math.min(digits.length, end + 1);
+        if (!digit && start === end) return;
+      }
+      input.setRangeText(digit ? event.key : '', start, end, 'end');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    input.addEventListener('beforeinput', event => {
+      if (event.data && /[^0-9]/.test(event.data)) event.preventDefault();
+    });
+    input.addEventListener('input', () => {
+      // After a native edit the caret follows the inserted text. Dots on
+      // either side represent the unchanged prefix and suffix of the code.
+      const text = input.value;
+      const caret = input.selectionStart ?? text.length;
+      const left = visible ? 0 : text.slice(0, caret).match(/^•*/)[0].length;
+      const right = visible ? 0 : text.length - caret;
+      const entered = visible ? text : text.slice(left, caret);
+      if (left + right <= digits.length && /^[0-9]*$/.test(entered) && text.length <= 4) {
+        digits = digits.slice(0, left) + entered + digits.slice(digits.length - right);
+      }
+      render();
+      const position = Math.min(digits.length, caret);
+      input.setSelectionRange(position, position);
+    });
+    input.oncopy = input.oncut = event => { if (!visible) event.preventDefault(); };
     toggle.onclick = () => {
-      const show = input.type === 'password';
-      input.type = show ? 'text' : 'password';
-      toggle.textContent = show ? uiText('privateScale.hide') : uiText('privateScale.show');
+      visible = !visible;
+      render();
+      toggle.textContent = visible ? uiText('privateScale.hide') : uiText('privateScale.show');
     };
     row.append(input, toggle);
     field.append(label, row);
     form.append(field);
-    return input;
+    return { input, get value() { return digits; } };
   }
 
   function codeForm(box, lang, creating, submit) {
@@ -155,6 +205,15 @@
     const confirmation = creating && pinField(form, uiText('privateScale.repeat'), uiText);
     const error = message();
     error.classList.add('is-error');
+    error.id = 'xp-private-code-error';
+    for (const field of form.querySelectorAll('input')) {
+      field.setAttribute('aria-describedby', error.id);
+      field.oninput = () => {
+        error.textContent = '';
+        code.input.removeAttribute('aria-invalid');
+        if (confirmation) confirmation.input.removeAttribute('aria-invalid');
+      };
+    }
     const caption = creating ? uiText('privateScale.make') : uiText('privateScale.unlock');
     const send = button(caption, true);
     send.type = 'submit';
@@ -162,11 +221,13 @@
     form.onsubmit = async event => {
       event.preventDefault();
       if (send.disabled) return;
-      const invalid = [code, confirmation].find(input => input && !/^[0-9]{4}$/.test(input.value));
+      const invalid = [code, confirmation].find(field => field && !/^[0-9]{4}$/.test(field.value));
       if (invalid || (confirmation && code.value !== confirmation.value)) {
         error.textContent = invalid ? uiText('privateScale.digits') : uiText('privateScale.mismatch');
-        (invalid || confirmation).focus();
-        (invalid || confirmation).select();
+        const field = (invalid || confirmation).input;
+        field.setAttribute('aria-invalid', 'true');
+        field.focus();
+        field.select();
         return;
       }
       error.textContent = '';
@@ -178,7 +239,7 @@
         error.textContent = explain(reason, lang, uiText);
         for (const control of form.elements) control.disabled = false;
         send.textContent = caption;
-        if (reason.message === 'code') { code.focus(); code.select(); }
+        if (reason.message === 'code') { code.input.focus(); code.input.select(); }
       }
     };
     box.append(form);
@@ -275,20 +336,143 @@
     };
   }
 
+  // Seal each change while the page is active. Only the newest encrypted copy
+  // waits for the debounce. Each write must use its predecessor's revision.
+  function saveQueue(auth, revision, report) {
+    let timer, pending, failure;
+    let busy = false;
+    let disconnected = false;
+
+    async function write(remove = false) {
+      clearTimeout(timer);
+      if (busy || (!remove && (!pending || failure))) return;
+      busy = true;
+      disconnected = false;
+      report?.(remove ? 'removing' : 'saving');
+      try {
+        if (remove) {
+          const result = await request('delete', { ...auth, revision });
+          if (!result.deleted) throw new Error('failed');
+          pending = null;
+        }
+        while (pending) {
+          const current = pending;
+          const envelope = current.value || await current.ready;
+          if (!envelope) throw new Error('failed');
+          const saved = await request('save', { ...auth, revision, envelope });
+          if (saved.revision !== revision + 1) throw new Error('failed');
+          revision = saved.revision;
+          if (pending === current) pending = null;
+        }
+        failure = null;
+      } catch (reason) {
+        failure = reason;
+        disconnected = !remove && reason instanceof TypeError;
+      }
+      busy = false;
+      report?.(failure ? 'error' : remove ? 'removed' : 'saved', failure);
+    }
+
+    return {
+      get dirty() { return !!pending; },
+      get failure() { return failure; },
+      queue(encryption, retry = false) {
+        if (retry || (!pending && failure?.message !== 'conflict')) failure = null;
+        const next = {};
+        next.ready = encryption.then(value => (next.value = value), () => null);
+        pending = next;
+        if (busy || failure) return;
+        if (retry) { write(); return; }
+        report('pending');
+        clearTimeout(timer);
+        timer = setTimeout(write, 650);
+      },
+      flush: () => write(),
+      reconnect() {
+        if (!disconnected) return;
+        failure = null;
+        write();
+      },
+      remove: () => write(true),
+      // The old request can finish after a lock, but has no way back to
+      // the decrypted document, the editor, or a different private link.
+      leave() { report = null; write(); },
+    };
+  }
+
+  // Prepare the selected scale before the tap so the native phone share sheet
+  // can open immediately. Never offer an earlier image while redrawing.
+  function imageExport(actions, lang) {
+    const uiText = translate(lang);
+    const summary = root.XpedSummaryCard;
+    const save = button(uiText('privateScale.image'), true);
+    save.prepend(root.XpedElearningIcons.icon('image', 20));
+    const hint = el('p', 'xp-private-image-note');
+    hint.setAttribute('role', 'status');
+    actions.append(save, hint);
+    let timer, version = 0;
+    function prepare(item) {
+      const current = ++version;
+      const { data } = item;
+      const text = balance.words(lang);
+      save.disabled = true;
+      save.onclick = null;
+      hint.textContent = '';
+      clearTimeout(timer);
+      function say(message, tone) {
+        if (current !== version || !actions.isConnected) return;
+        hint.classList.toggle('is-error', tone === 'warning');
+        hint.textContent = message && tone === 'warning' ? uiText('privateScale.imageFailed') : message;
+      }
+      timer = setTimeout(async () => {
+        if (!actions.isConnected) return;
+        try {
+          const cards = await summary.makeCards({
+            lang, title: data.title || item.title || uiText('privateScale.title'),
+            titles: { balance: uiText('privateScale.title') },
+            balance: {
+              sides: balance.sidesOf(data, item.value, label => label),
+              titles: { load: data.loadLabel || text.load, resource: data.resourceLabel || text.resource },
+              style: balance.styleOf(data), colors: data.colors, otherColor: data.otherColor,
+            },
+          });
+          if (current !== version || !actions.isConnected) return;
+          const files = cards.map(card => card.file);
+          if (summary.needsZip(files)) say(uiText('takeHome.downloadZip', { n: files.length }));
+          save.onclick = () => summary.saveFiles(files, lang, say, save);
+        } catch {
+          if (current !== version || !actions.isConnected) return;
+          say(uiText('privateScale.imageFailed'), 'warning');
+          save.onclick = () => prepare(item);
+        }
+        save.disabled = false;
+      }, 180);
+    }
+    return prepare;
+  }
+
   function revisit(main) {
     // No course player, room, progress or analytics on this page. Discard decrypted
     // state on lock, on a change of link and before the browser caches a page.
-    let dirty = false;
-    const beforeLeave = event => {
-      if (dirty) { event.preventDefault(); event.returnValue = true; }
-    };
-    root.addEventListener('beforeunload', beforeLeave);
+    let editor;
+    root.addEventListener('beforeunload', event => {
+      if (editor?.dirty) { event.preventDefault(); event.returnValue = true; }
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) editor?.flush();
+    });
+    root.addEventListener('online', () => editor?.reconnect());
     root.addEventListener('pagehide', lock);
     root.addEventListener('hashchange', lock);
 
-    function lock() {
-      dirty = false;
+    function leave() {
+      editor?.leave();
+      editor = null;
       balance.setCategories([]);
+    }
+
+    function lock() {
+      leave();
       const lang = root.Xped.i18n.language;
       const uiText = translate(lang);
       const box = el('section', 'xl-card xp-private-stack');
@@ -324,18 +508,24 @@
       balance.setCategories(copy.categories);
       const exercise = el('section', 'xl-card xl-question-card');
       const actions = el('div', 'xp-private-stack xp-private-actions');
+      const sync = el('div', 'xp-private-sync');
       const status = message();
-      const save = button(uiText('privateScale.save'), true);
+      const retry = button(uiText('privateScale.retry'));
+      sync.append(status, retry);
+      const prepareImage = imageExport(actions, lang);
       const close = button(uiText('privateScale.close'));
       const remove = el('button', 'xp-private-remove', uiText('privateScale.remove'));
       remove.type = 'button';
-      save.disabled = true;
-      actions.append(status, save, close, note(until(lang, expires)), remove);
-      main.replaceChildren(heading, exercise, actions);
+      actions.append(close, note(until(lang, expires)), remove);
+      main.replaceChildren(heading, exercise, sync, actions);
       main.focus();
       root.scrollTo(0, 0);
-      let changes = 0;
-      let busy = false;
+      let closing = false;
+      const queue = saveQueue(auth, revision, report);
+      const progress = { automatic: uiText('privateScale.automatic'), pending: uiText('privateScale.pending'),
+        saving: uiText('privateScale.saving'), saved: uiText('privateScale.saved'), removing: uiText('privateScale.busy') };
+      editor = queue;
+      report('automatic');
 
       // Keep using the participant picker itself. Its only callback changes this
       // private in-memory document. Switching exercises never writes to the course.
@@ -347,14 +537,12 @@
           own: data.allowLearnerPersonalize,
           onChange(value) {
             item.value = value;
-            changes++;
-            dirty = true;
-            save.disabled = busy;
-            status.classList.remove('is-error');
-            status.textContent = uiText('privateScale.unsaved');
+            queue.queue(encrypt(key, copy));
+            prepareImage(item);
           },
         }));
         exercise.replaceChildren(el('h2', 'xl-question-title', data.title || item.title || uiText('privateScale.title')), fields);
+        prepareImage(item);
       }
       if (balances.length > 1) {
         const label = el('label', 'xp-private-field', uiText('privateScale.exercise'));
@@ -368,51 +556,50 @@
       }
       show(balances[0]);
 
+      function finish() { lock(); main.focus(); }
       close.onclick = () => {
-        if (!dirty || root.confirm(uiText('privateScale.discard'))) { lock(); main.focus(); }
+        if (!queue.dirty) { finish(); return; }
+        if (queue.failure) {
+          if (root.confirm(uiText('privateScale.discard'))) finish();
+          return;
+        }
+        closing = close.disabled = true;
+        queue.flush();
       };
-      async function write(action) {
-        if (busy) return;
-        busy = true;
-        save.disabled = close.disabled = remove.disabled = true;
-        status.classList.remove('is-error');
-        status.textContent = uiText('privateScale.busy');
-        const pending = changes;
-        try {
-          const body = { ...auth, revision };
-          if (action === 'save') body.envelope = await encrypt(key, copy);
-          if (!actions.isConnected) return;
-          const result = await request(action, body);
-          if (!actions.isConnected) return;
-          if (action === 'delete') {
-            dirty = false;
-            balance.setCategories([]);
+      retry.onclick = () => queue.queue(encrypt(key, copy), true);
+      remove.onclick = () => { if (root.confirm(uiText('privateScale.confirm'))) queue.remove(); };
+
+      function report(state, reason) {
+        if (state === 'removed' || reason?.message === 'gone') {
+          leave();
+          if (state === 'removed') {
             history.replaceState(null, '', location.pathname + location.search);
             main.replaceChildren(el('p', 'xl-card', uiText('privateScale.removed')));
-            main.focus();
-            return;
-          }
-          revision = result.revision;
-          dirty = pending !== changes;
-          status.textContent = dirty ? uiText('privateScale.unsaved') : uiText('privateScale.saved');
-        } catch (reason) {
-          if (!actions.isConnected) return;
-          if (reason.message === 'gone') {
-            dirty = false;
-            balance.setCategories([]);
+          } else {
+            status.classList.add('is-error');
+            status.textContent = uiText('privateScale.gone');
             main.replaceChildren(status);
-            main.focus();
           }
-          status.classList.add('is-error');
-          status.textContent = explain(reason, lang, uiText);
-        } finally {
-          busy = false;
-          save.disabled = !dirty;
-          remove.disabled = close.disabled = false;
+          main.focus();
+          return;
         }
+        if (state === 'saved' && closing) { finish(); return; }
+        if (reason) closing = false;
+        const removing = state === 'removing';
+        const conflict = reason?.message === 'conflict';
+        exercise.inert = heading.inert = removing;
+        close.disabled = closing || removing;
+        remove.disabled = removing || state === 'saving' || conflict;
+        retry.hidden = !reason || !queue.dirty || conflict;
+        status.classList.toggle('is-error', !!reason);
+        const icon = reason ? 'alertCircle' : state === 'saved' ? 'cloudCheck' : state === 'automatic' ? 'lock' : 'refresh';
+        let line = progress[state];
+        if (reason) {
+          line = reason instanceof TypeError ? uiText('privateScale.connection') : explain(reason, lang, uiText);
+          if (queue.dirty) line = uiText('privateScale.unsaved') + ' ' + line;
+        }
+        status.replaceChildren(root.XpedElearningIcons.icon(icon, 19), el('span', '', line));
       }
-      save.onclick = () => write('save');
-      remove.onclick = () => { if (root.confirm(uiText('privateScale.confirm'))) write('delete'); };
     }
     lock();
   }

@@ -302,7 +302,7 @@
   function appendInlineTokens(parent, line) {
     // Markup is interpreted only as text, emphasis or an HTTP(S) link.
     // Escaped editor punctuation stays literal, including inside link labels.
-    var tokens = /\\([\\*[\]#.•()\-])|\*\*((?:\\.|[^*\\]|\*(?!\*))+?)\*\*|\[((?:\\.|[^\]\\])+)\]\((?=https?:\/\/)/gi;
+    var tokens = /\\([\\*[\]#.•()\-])|\*\*((?:\\.|[^*\\]|\*(?!\*))+?)\*\*|\[((?:\\.|[^\]\\])+)\]\((?=https?:\/\/)|\[([iu])\]([\s\S]+?)\[\/\4\]/gi;
     var last = 0;
     var m;
     while ((m = tokens.exec(line)) !== null) {
@@ -314,6 +314,13 @@
         appendInlineTokens(strong, m[2]);
         parent.appendChild(strong);
       } else {
+        if (m[4]) {
+          var emphasis = document.createElement(m[4].toLowerCase() === 'u' ? 'u' : 'em');
+          appendInlineTokens(emphasis, m[5]);
+          parent.appendChild(emphasis);
+          last = tokens.lastIndex;
+          continue;
+        }
         var destination = linkDestination(line, tokens.lastIndex);
         if (destination && !parent.closest('a')) {
           var link = document.createElement('a');
@@ -396,6 +403,8 @@
       switch (node.nodeName) {
         case 'BR': return '\n';
         case 'STRONG': case 'B': return text ? '**' + text + '**' : '';
+        case 'I': case 'EM': return text ? '[i]' + text + '[/i]' : '';
+        case 'U': return text ? '[u]' + text + '[/u]' : '';
         case 'A': {
           var url = root.XpedElearningModel.normalizeCitationLink(node.getAttribute('href')).url;
           return url ? '[' + text + '](' + url.replace(/[\\()]/g, '\\$&') + ')' : text;
@@ -556,6 +565,7 @@
     var highlightBlockId = ctx.highlightBlockId || '';
     var data = block.data || {};
     function field(node, localized) {
+      root.XpedInline?.paint(node, localized, lang, defLang);
       if (ctx.onLocalizedField) ctx.onLocalizedField(node, localized);
       return node;
     }
@@ -739,6 +749,15 @@
         rememberSelection();
       }
       editor.addEventListener('input', persistBody);
+      editor.addEventListener('keydown', function (ev) {
+        if (ev.altKey || ev.shiftKey || ev.isComposing || !(ev.metaKey || ev.ctrlKey)) return;
+        var command = { b: 'bold', i: 'italic', u: 'underline' }[ev.key.toLowerCase()];
+        if (!command) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        rememberSelection();
+        format(command);
+      });
       editor.addEventListener('focusout', rememberSelection);
       editor.addEventListener('pointerup', rememberSelection);
       editor.addEventListener('keyup', rememberSelection);
@@ -811,6 +830,8 @@
         { label: academyLook() ? styleName('h2') : 'H2', title: uiText('Section heading'), fn: function () { format('formatBlock', 'h2'); } },
         { label: academyLook() ? styleName('h3') : 'H3', title: uiText('Subheading'), fn: function () { format('formatBlock', 'h3'); } },
         { ico: 'bold', title: uiText('Bold text'), fn: function () { format('bold'); } },
+        { label: 'I', mark: 'i', title: uiText('Italic text'), fn: function () { format('italic'); } },
+        { label: 'U', mark: 'u', title: uiText('Underline text'), fn: function () { format('underline'); } },
         { ico: 'list', title: uiText('Bullet list (toggle selected lines)'), fn: function () { format('insertUnorderedList'); } },
         { label: '1.', title: uiText('Numbered list (toggle selected lines)'), fn: function () { format('insertOrderedList'); } },
         { ico: 'link', title: uiText('Insert link'), fn: function () {
@@ -824,6 +845,7 @@
       ].forEach(function (tool) {
         var tb = el('button', 'el-fmt-btn' + (tool.label && tool.label.length > 2 ? ' el-fmt-word' : ''));
         tb.type = 'button';
+        if (tool.mark) tb.classList.add('ac-mark-' + tool.mark);
         tb.title = tool.title;
         tb.setAttribute('aria-label', tool.title);
         if (tool.ico && Icons) tb.appendChild(Icons.icon(tool.ico, 14));
@@ -1135,7 +1157,8 @@
     bodyCol.appendChild(bq);
     var meta = el('div', 'xped-story-meta');
     var spName = el('strong', '', data.speakerName || (editable ? '' : uiText('Naam')));
-    field(spName, data.speakerName);
+    root.XpedInline?.shared(spName, data, 'speakerName');
+    if (editable) root.XpedInlineEditor?.bindShared(spName, data, 'speakerName');
     makeEditable(spName, uiText('Speaker name'), editable, function (v) { onEdit(block, 'speakerName', v); });
     meta.appendChild(spName);
     var role = Model.getLocalized(data.speakerRole, lang, defLang);
@@ -1284,6 +1307,7 @@
         var digits = text.match(/[.,](\d+)/)?.[1].length || 0;
         var shown = (Math.floor(current * 10 ** digits) / 10 ** digits).toFixed(digits);
         label.textContent = fraction === 1 ? text : text.replace(/\d+(?:[.,]\d+)?/, text.includes(',') ? shown.replace('.', ',') : shown);
+        if (fraction === 1) root.XpedInline?.shared(label, data, 'value');
       }
     }
     function stop() {
@@ -1386,7 +1410,9 @@
     // The number is plain text in every language; an earlier editor could leave a language bundle here.
     var statText = typeof data.value === 'string' ? data.value : Model.getLocalized(data.value, lang, defLang);
     var statVal = el('div', 'xped-stat-value', statText || '37%');
+    root.XpedInline?.shared(statVal, data, 'value');
     if (editable) {
+      root.XpedInlineEditor?.bindShared(statVal, data, 'value');
       makeEditable(statVal, '37%', true, function (v) { onEdit(block, 'value', v); });
     }
     var statBar;
@@ -1657,6 +1683,34 @@
     return wrap;
   }
 
+  // Show the explanation for a sample choice without selecting or submitting anything. Live courses use
+  // the phone's reveal. In self-paced courses an option may have its own feedback instead.
+  function answerPreview(scope, choices, grid, host, showSelfPaced) {
+    if (!scope.ctx.answerPreview || !choices.length) return;
+    var example = choices.find(function (option) { return !option.isCorrect; }) || choices[0];
+    function show() {
+      if (scope.ctx.answerPreview.live) {
+        var correct = choices.filter(function (option) { return option.isCorrect; });
+        host.replaceChildren(root.Xped.dom.answerFeedback({
+          lang: scope.lang, courseLang: scope.defLang, explanation: scope.data.explanation,
+          text: scope.Model.getLocalized(scope.data.explanation, scope.lang, scope.defLang),
+          choiceLabels: [{ label: scope.Model.getLocalized(example.label, scope.lang, scope.defLang),
+            localizedMap: example.localizedMap || example.label }],
+          exact: example.isCorrect && correct.length === 1,
+        }));
+      } else {
+        showSelfPaced(example.id);
+      }
+      if (!host.childElementCount) return;
+      var label = el('div', 'el-answer-example', scope.ctx.answerPreview.label);
+      if (scope.Icons) label.prepend(scope.Icons.icon('phone', 15));
+      host.prepend(label);
+    }
+    show();
+    // Typing the option itself on the slide updates the sample without rebuilding the focused field.
+    if (scope.editable) grid.addEventListener('input', show);
+  }
+
   /* A question with options: a poll or a knowledge check, with feedback and the group's answers. */
   function renderMcqBlock(scope) {
     var block = scope.block, Model = scope.Model, Icons = scope.Icons, lang = scope.lang, defLang = scope.defLang,
@@ -1748,14 +1802,14 @@
       feedbackHost.textContent = '';
       peerHost.textContent = '';
       if (!sel.length || !revealed) return;
-      var fbTexts = [];
+      var fbTexts = new Map();
       sel.forEach(function (sid) {
         var opt = (data.options || []).find(function (o) { return o.id === sid; });
         var txt = opt && Model.getLocalized(opt.feedback, lang, defLang);
-        if (txt && fbTexts.indexOf(txt) < 0) fbTexts.push(txt);
+        if (txt && !fbTexts.has(txt)) fbTexts.set(txt, opt.feedback);
       });
       var expTxt = Model.getLocalized(data.explanation, lang, defLang);
-      if (!fbTexts.length && expTxt) fbTexts.push(expTxt);
+      if (!fbTexts.size && expTxt) fbTexts.set(expTxt, data.explanation);
       var outcome = null;
       if (hasGradedKey) {
         if (allowMulti) {
@@ -1765,7 +1819,7 @@
           outcome = (chosenOpt && chosenOpt.isCorrect) ? 'exact' : 'wrong';
         }
       }
-      if (fbTexts.length || hasGradedKey) {
+      if (fbTexts.size || hasGradedKey) {
         var boxCls = outcome === 'exact' ? 'is-correct' : (outcome === 'partial' || outcome === 'wrong' ? 'is-gentle' : 'is-neutral');
         var box = el('div', 'xped-feedback-box ' + boxCls);
         if (outcome === 'exact') {
@@ -1775,8 +1829,8 @@
         } else if (outcome === 'wrong') {
           box.appendChild(el('strong', 'xped-feedback-lead', Model.ui(lang, 'wrongMythLead')));
         }
-        fbTexts.forEach(function (txt) {
-          box.appendChild(el('p', 'xped-feedback-text', txt));
+        fbTexts.forEach(function (localized, txt) {
+          box.appendChild(field(el('p', 'xped-feedback-text', txt), localized));
         });
         feedbackHost.appendChild(box);
       }
@@ -1873,6 +1927,9 @@
     wrap.appendChild(feedbackHost);
     wrap.appendChild(peerHost);
     if (selectedList.length && isChecked) showMcqFeedback(selectedList, true);
+    else if (data.graded !== false) answerPreview(scope, data.options || [], grid, feedbackHost, function (id) {
+      showMcqFeedback([id], true);
+    });
     return wrap;
   }
 
@@ -1886,7 +1943,12 @@
     var choices = learnerControls()
       ? root.Xped.i18n.statementChoices(data, lang, defLang)
       : ['myth', 'fact'].map(function (id) { return { id: id, label: Model.ui(lang, id) }; });
-    function answerLabel(id) { return choices.find(item => item.id === id)?.label || ''; }
+    function answerLabel(id, className) {
+      var option = choices.find(item => item.id === id);
+      var label = el('span', className, option?.label || '');
+      if (option?.localizedMap) field(label, option.localizedMap);
+      return label;
+    }
     var stEl = styledField('statement', 'h3', 'xped-question-text', Model.getLocalized(data.statement, lang, defLang));
     field(stEl, data.statement);
     makeEditable(stEl, uiText('Click to write a common pain belief statement…'), editable, function (v) { onEdit(block, 'statement', v); }, notifyFocus);
@@ -1932,12 +1994,14 @@
       var ansLabel = answerLabel(rightVal);
       var expText = Model.getLocalized(data.explanation, lang, defLang) || '';
       var p = el('p', 'xped-feedback-text');
-      if (expText && expText.toLowerCase().indexOf(ansLabel.toLowerCase()) !== 0) {
-        p.appendChild(el('strong', '', ansLabel + ': '));
+      if (expText && expText.toLowerCase().indexOf(ansLabel.textContent.toLowerCase()) !== 0) {
+        var prefix = el('strong');
+        prefix.append(ansLabel, ': ');
+        p.appendChild(prefix);
       }
-      p.appendChild(document.createTextNode(expText));
+      if (expText) p.appendChild(field(el('span', '', expText), data.explanation));
       var srcMeta = Model.normalizeCitationLink(data.sourceUrl);
-      if (srcMeta.url && !ctx.combineSources) {
+      if (srcMeta.url && !ctx.combineSources && !ctx.answerPreview) {
         var a = document.createElement('a');
         a.href = srcMeta.url;
         a.target = '_blank';
@@ -1945,8 +2009,10 @@
         a.textContent = ' ' + (Model.getLocalized(data.sourceLabel, lang, defLang) || srcMeta.label || Model.ui(lang, 'sourcesBar'));
         p.appendChild(a);
       }
-      box.appendChild(p);
-      box.appendChild(el('p', 'xped-caption', Model.ui(lang, 'yourAnswer') + ': ' + answerLabel(choice)));
+      if (p.childNodes.length) box.appendChild(p);
+      var caption = el('p', 'xped-caption', Model.ui(lang, 'yourAnswer') + ': ');
+      caption.appendChild(answerLabel(choice));
+      box.appendChild(caption);
       fb.appendChild(box);
     }
 
@@ -1957,14 +2023,15 @@
       var btn = el('button', 'xped-option-btn xped-myth-btn');
       btn.type = 'button';
       btn.setAttribute('aria-pressed', picked === val ? 'true' : 'false');
+      var name = answerLabel(val, learner ? 'xped-option-label' : '');
       // A learner sees two rows like any other choice, with the mark at the end.
       if (learner) {
-        btn.append(el('span', 'xped-option-label', option.label), choiceMark(false));
+        btn.append(name, choiceMark(false));
       } else {
         var icoSlot = el('span', 'xped-myth-status-ico');
         icoSlot.setAttribute('aria-hidden', 'true');
         btn.appendChild(icoSlot);
-        btn.appendChild(el('span', '', option.label));
+        btn.appendChild(name);
       }
       if (interactive) {
         btn.addEventListener('click', function () {
@@ -1980,6 +2047,7 @@
     wrap.appendChild(row);
     wrap.appendChild(fb);
     if (picked) drawMythFeedback(picked);
+    else answerPreview(scope, choices, row, fb, drawMythFeedback);
     return wrap;
   }
 
@@ -2586,7 +2654,7 @@
     var Balance = window.XpedBalance;
     var tipWrap = el('div', 'xped-balance-tip-wrap');
     function drawTip(value) {
-      // The Academy picker shows this beside the scale, including in the live meeting.
+      // The Academy picker owns the feedback below its options, also during live sessions.
       if (balance.advice) return;
       var sides = Balance.sidesOf(data, value, balanceLoc);
       var heavier = sides.loadPoints > sides.resourcePoints;
@@ -2599,7 +2667,7 @@
       });
     }
     var balance = Balance.picker({
-      data: data, value: answers[block.id], lang: lang, loc: balanceLoc, disabled: !interactive, editable: editable,
+      data: data, value: answers[block.id], lang: lang, defaultLang: defLang, loc: balanceLoc, disabled: !interactive, editable: editable,
       own: data.allowLearnerPersonalize !== false,
       onChange: function (value) {
         onAnswer(block.id, value);
@@ -2663,11 +2731,11 @@
         else if (on) btn.setAttribute('aria-current', 'true');
       });
       var item = defs.find(function (d) { return d.key === activeKey; });
-      field(panel, data[key + uiText('Body')]);
       panel.textContent = (item && item.body) || (editable ? uiText('Add an explanation in properties.') : '');
+      field(panel, data[key + 'Body']);
     }
     defs.forEach(function (d) {
-      var tb = field(el(shown ? 'span' : 'button', 'xped-bps-tab', d.title), data[d.key + uiText('Title')]);
+      var tb = field(el(shown ? 'span' : 'button', 'xped-bps-tab', d.title), data[d.key + 'Title']);
       tb.setAttribute('data-bps', d.key);
       if (!shown) {
         tb.type = 'button';
@@ -2707,7 +2775,7 @@
       if (prompt) {
         const id = prompt.actionId || data.suggestions[0]?.id;
         wrap.append(root.XpedMiniPlan.render({
-          data, lang, previewField: field,
+          data, lang, defaultLang: defLang, previewField: field,
           existing: { screen: 'questions', ids: id ? [id] : [], custom: id ? [] : [Model.getLocalized(data.title, lang, defLang)] },
           loc: value => Model.getLocalized(value, lang, defLang),
         }));
@@ -2716,7 +2784,7 @@
     }
     if (interactive && !editable && data.planVersion === 2 && root.XpedMiniPlan) {
       wrap.append(root.XpedMiniPlan.render({
-        data, lang, existing: answers[block.id] || {}, collecting: scope.ctx.collectResponses,
+        data, lang, defaultLang: defLang, existing: answers[block.id] || {}, collecting: scope.ctx.collectResponses,
         intro: wrap.querySelector('.xped-caption'),
         loc: value => Model.getLocalized(value, lang, defLang),
         onChange: value => onAnswer(block.id, value),
@@ -2938,13 +3006,16 @@
         if (isQuestion && !editable) card.setAttribute('aria-checked', String(on));
       });
       pictureFeedback.textContent = '';
-      var explanation = Model.getLocalized(data.explanation, lang, defLang);
-      if (interactive && data.graded && chosenPictures.length && explanation) {
-        pictureFeedback.appendChild(el('p', 'xped-feedback-box is-gentle', explanation));
-      }
+      if (interactive && data.graded && chosenPictures.length) showPictureFeedback();
     };
+    function showPictureFeedback() {
+      var explanation = Model.getLocalized(data.explanation, lang, defLang);
+      pictureFeedback.replaceChildren();
+      if (explanation) pictureFeedback.appendChild(field(el('p', 'xped-feedback-box is-gentle', explanation), data.explanation));
+    }
     drawPictures();
     wrap.append(pictureGrid, pictureFeedback);
+    if (isQuestion && data.graded) answerPreview(scope, data.options || [], pictureGrid, pictureFeedback, showPictureFeedback);
     return wrap;
   }
 
@@ -3047,7 +3118,9 @@
       (row.values || []).forEach(function (value, index) {
         var cell = tr.insertCell();
         cell.dataset.column = Model.getLocalized(((data.columns || [])[index] || {}).label, lang, defLang);
-        cell.appendChild(el('span', 'xped-table-value', value));
+        var amount = el('span', 'xped-table-value', value);
+        root.XpedInline?.shared(amount, row, 'cell-' + data.columns[index]?.id);
+        cell.appendChild(amount);
         var percent = data.bars !== false && /^\s*(\d+(?:[.,]\d+)?)\s*%\s*$/.exec(value);
         if (percent) {
           var bar = el('progress', 'xped-table-bar');
@@ -3087,6 +3160,10 @@
     r: 1, rx: 1, ry: 1, cx: 1, cy: 1, x: 1, y: 1,
   };
   var SAFE_SVG_FONT_RE = /^[A-Za-z0-9 ,'"-]+$/;
+  var SVG_TEXT_EMPHASIS = { 'font-style': ['normal', 'italic'], 'text-decoration': ['none', 'underline'] };
+  function allowedEmphasis(tag, name, value) {
+    return learnerControls() && (tag === 'text' || tag === 'tspan') && SVG_TEXT_EMPHASIS[name].includes(value);
+  }
   var SAFE_SVG_PAINT_RE = /^(?:url\(#[a-zA-Z_][\w.-]*\)|rgba?\([\d .,/%]+\))$/;
 
   /* What an author should know about a pasted drawing: what will be left out and how small its letters get. */
@@ -3100,6 +3177,9 @@
       if (!SAFE_SVG_TAGS[node.localName]) removed.add(node.localName);
       if (node.hasAttribute('style')) removed.add('style');
       if (node.hasAttribute('class')) removed.add('class');
+      Object.keys(SVG_TEXT_EMPHASIS).forEach(function (name) {
+        if (node.hasAttribute(name) && !allowedEmphasis(node.localName, name, node.getAttribute(name))) removed.add(name);
+      });
       if (node.localName !== 'text' || !node.textContent.trim()) return;
       var size = 16, scale = 1, found = false;
       for (var up = node; up && up.getAttribute; up = up.parentNode) {
@@ -3152,7 +3232,9 @@
         var attr = node.attributes[i];
         var name = attr.name;
         var val = attr.value;
-        if (name === 'dx' || name === 'dy') {
+        if (Object.hasOwn(SVG_TEXT_EMPHASIS, name)) {
+          if (!allowedEmphasis(tag, name, val)) continue;
+        } else if (name === 'dx' || name === 'dy') {
           if (!learnerControls() || (tag !== 'text' && tag !== 'tspan')
               || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:em|px|%)?$/.test(val)) continue;
         } else if (!allowed[name]) continue;
@@ -3267,6 +3349,7 @@
   /* Keeps a text where inlineTarget says: in the language being edited, or as it is. */
   function writeInlineText(target, text, lang) {
     var Model = root.XpedElearningModel;
+    if (!target.perLanguage) root.XpedInlineEditor?.writeShared(target.owner, target.key, text);
     target.owner[target.key] = target.perLanguage ? Model.setLocalized(target.owner[target.key], lang, text) : text;
   }
 
@@ -3277,6 +3360,7 @@
     barGraphic: barGraphic,
     percentageOf: percentageOf,
     renderBlock: renderBlock,
+    renderFormattedBody: renderFormattedBody,
     setMediaSource: defaultMediaSource,
     cleanDrawing: cleanDrawing,
     drawingLength: drawingLength,

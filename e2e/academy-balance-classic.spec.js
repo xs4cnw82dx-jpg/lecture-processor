@@ -57,6 +57,26 @@ async function aggregate(request, origin, code) {
 test.describe('on a phone', () => {
   test.use(PHONE);
 
+  test('the guidance keeps the emphasis for the current result even when both texts match', async ({ academyPage: page, academyOrigin, request }) => {
+    const tip = style => ({ nl: 'Wat helpt vandaag?', _format: { nl: [{ start: 4, end: 9, style }] } });
+    const block = balanceBlock(data => {
+      data.overloadTip = tip(1);
+      data.balancedTip = tip(2);
+    });
+    const { code } = await liveSession(request, academyOrigin, block);
+    await page.goto(academyOrigin + '/doe-mee/' + code);
+    await page.locator('.xl-welcome-card .xl-cta-btn').click();
+    const chip = page.getByRole('tabpanel').getByRole('button').first();
+    await chip.tap();
+    await page.getByRole('tab', { name: /^Belastbaarheid/ }).tap();
+    await chip.tap();
+    await expect(page.locator('.xb-advice em')).toHaveText('helpt');
+    await page.getByRole('tab', { name: /^Belasting/ }).tap();
+    await chip.tap();
+    await expect(page.locator('.xb-advice strong')).toHaveText('helpt');
+    await expect(page.locator('.xb-advice em')).toHaveCount(0);
+  });
+
   test('a tap goes from not chosen to a little, medium and a lot and back, and is sent as the score 1, 3 or 5', async ({ academyOrigin, browser, request }) => {
     const block = balanceBlock();
     const { code } = await liveSession(request, academyOrigin, block);

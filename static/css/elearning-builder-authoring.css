@@ -366,7 +366,7 @@
 #el-canvas-card .el-inline-edit[data-built-in]:empty::before { opacity: 1; font-style: normal; }
 /* A side of the join line without words keeps a little room to click into; the address between them is not written on. */
 #el-canvas-card .xp-lobby-join .el-inline-edit:empty[data-placeholder=""] { display: inline-block; min-width: .75em; }
-#el-canvas-card .xp-lobby-join strong { cursor: default; }
+#el-canvas-card .xp-lobby-join > strong { cursor: default; }
 /* A course for both switches the canvas between its start page and its waiting screen. The switch keeps its names on a
    narrow canvas and on a phone, where the width switch beside it goes. */
 [data-product="academy"] #el-stage .el-start-view:not([hidden]) { display: inline-flex; flex: none; }
@@ -653,7 +653,8 @@
 }
 /* A field that has the keyboard keeps its read-only look, with the ring that shows where the keyboard is. */
 [data-product="academy"] :is(#el-mode-edit[data-read-only], #ac-step-dialog-body, .el-items-dialog[data-read-only]) :is(input, textarea)[readonly]:focus { border-color: var(--focus-ring); box-shadow: var(--ac-ring); }
-[data-product="academy"] :is(#el-mode-edit[data-read-only], #ac-step-dialog-body, .el-items-dialog[data-read-only]) :is(input, textarea)[readonly]:not(.el-notes-drawer textarea)::placeholder { color: transparent; }
+/* Balance fields show the participant's default wording even when someone else has the editing turn. */
+[data-product="academy"] :is(#el-mode-edit[data-read-only], #ac-step-dialog-body, .el-items-dialog[data-read-only]) :is(input, textarea)[readonly]:not(.el-notes-drawer textarea, .el-items-input)::placeholder { color: transparent; }
 [data-product="academy"] :is(#el-mode-edit[data-read-only], #ac-step-dialog-body, .el-items-dialog[data-read-only]) :is(button, input, select)[data-read-only] {
   opacity: 1;
   cursor: default;
@@ -1226,6 +1227,42 @@
   opacity: 1;
 }
 
+/* A participant example stays separate from the author's editable answer options. */
+[data-product="academy"] .el-answer-example {
+  display: flex; align-items: center; gap: 6px; margin-block-start: 16px;
+  color: var(--xped-ink-muted); font: var(--xped-weight-semibold) 13px/1.4 var(--ac-font);
+}
+[data-product="academy"] .el-answer-example + .xped-feedback-box { margin-top: 8px; overflow-wrap: anywhere; animation: none; }
+
+/* One factor's question and the two ends of its score, also editable in the full table below. */
+[data-product="academy"] .el-score-words {
+  width: 100%; table-layout: fixed; border-spacing: 0; border: 1px solid var(--theme-control-border);
+  border-radius: var(--ac-radius-control); overflow: hidden;
+}
+[data-product="academy"] .el-score-words th {
+  width: 56px; padding: 0; background: var(--theme-surface-soft); color: var(--theme-ink);
+  border-inline-end: 1px solid var(--theme-line); text-align: center;
+  font: var(--xped-weight-semibold) 14px/1.35 var(--ac-font);
+}
+[data-product="academy"] .el-score-words label { display: block; padding-block: 10px; cursor: text; }
+[data-product="academy"] .el-score-words tr + tr > * { border-block-start: 1px solid var(--theme-line); }
+[data-product="academy"] .el-score-words td { padding: 0; }
+[data-product="academy"] .el-score-words .el-score-cell { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; }
+/* WebKit sizes the field to its value but ignores a wrapped placeholder. Let the hint set the row height too. */
+[data-product="academy"] .el-score-cell:has(:placeholder-shown)::before { content: attr(data-hint); visibility: hidden; }
+[data-product="academy"] #el-inspector-body .el-score-cell textarea,
+[data-product="academy"] #el-inspector-body .el-score-cell::before {
+  grid-area: 1 / 1; min-height: var(--ac-touch-target); padding: 11px 9px;
+  font: 400 15px/1.4 var(--ac-font); overflow-wrap: anywhere;
+}
+[data-product="academy"] #el-inspector-body .el-score-cell textarea {
+  align-self: stretch; resize: none; field-sizing: content; border: 0; border-radius: 0;
+}
+[data-product="academy"] .el-score-words textarea::placeholder { opacity: 1; color: var(--theme-muted-strong); }
+[data-product="academy"] #el-inspector-body .el-score-cell textarea:focus {
+  outline: var(--ac-focus-width) solid var(--focus-ring); outline-offset: -2px; box-shadow: none;
+}
+
 /* The dialog covers the whole window. From 1280 px the items are a table that fits the width; narrower they are cards. */
 [data-product="academy"] dialog.el-dialog.el-items-dialog,
 [data-product="academy"] dialog.el-dialog.el-items-dialog:modal {
@@ -1408,6 +1445,7 @@
 @media (max-width: 780px) {
   html[data-product="academy"] body :is(#el-exp-title, #el-title-shown, #el-author-notes, #el-presenter-notes) { font-size: 16px; }
   html[data-product="academy"] body :is(.el-inspector, #ac-step-dialog, #el-canvas-card) .el-field :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select) { font-size: 16px; }
+  [data-product="academy"] #el-inspector-body .el-score-cell::before { font-size: 16px; }
   [data-product="academy"] #el-canvas-card :is(.xped-caption, .xped-stat-caption, .xped-stat-source, .xped-feedback-box, .xped-callout-title, .xb-tile-name).el-inline-edit,
   [data-product="academy"] #el-canvas-card .xped-richtext-editor { font-size: 16px; }
   /* Texts without a size of their own take the size around them, at least 16px. */
@@ -1590,3 +1628,34 @@
 [data-product="academy"] .ec-feedback .el-field,
 [data-product="academy"] .ec-feedback-fields > p { margin: 0; }
 [data-product="academy"] .ec-feedback-preview { width: min(100%, 460px); margin-inline: auto; overflow-wrap: anywhere; }
+
+/* The copy toolbar floats next to the active field without changing the slide height. */
+.ac-inline-tools.el-fmt-bar {
+  position: fixed;
+  z-index: var(--z-popover);
+  width: max-content;
+  margin: 0;
+  gap: 2px;
+  padding: 3px;
+  background: var(--xped-surface);
+  border-color: var(--xped-border);
+  box-shadow: var(--xped-shadow-sm);
+}
+.ac-inline-tools.is-offscreen, .ac-inline-tools[hidden] { display: none; }
+.el-field-style > .ac-inline-tools {
+  position: static;
+  padding: 0;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+}
+.el-field-style > .ac-inline-tools .el-fmt-btn { width: 28px; height: 28px; }
+[data-product="academy"] #el-canvas-card .el-quiet-add-step { color: var(--xped-ink-muted); opacity: 1; }
+.ac-inline-tools .el-fmt-btn { width: 34px; height: 34px; font-size: .95rem; }
+.ac-inline-tools .el-fmt-btn[aria-pressed="true"] { color: var(--xped-surface); background: var(--xped-navy); }
+.el-fmt-btn.ac-mark-b { font-weight: 850; }
+.el-fmt-btn.ac-mark-i { font-style: italic; }
+.el-fmt-btn.ac-mark-u { text-decoration: underline; text-underline-offset: .15em; }
+@media (pointer: coarse) {
+  .ac-inline-tools.el-fmt-bar .el-fmt-btn { width: 44px; height: 44px; }
+}

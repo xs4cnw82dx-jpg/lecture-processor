@@ -2753,9 +2753,11 @@ button.xb-chip { cursor: pointer; touch-action: manipulation; -webkit-tap-highli
 .xs-keep { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; color: var(--xped-navy); cursor: pointer; }
 .xs-keep input { width: 22px; height: 22px; }
 .xs-tools, .xs-buttons, .xs-status, .xs-zip-hint { box-sizing: border-box; width: 100%; max-width: 360px; margin-inline: auto; }
-.xs-tools { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-block: -12px -6px; }
+.xs-tools { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; column-gap: 4px; margin-block: -12px -6px; }
 .xs-swipe, .xs-zip-hint { margin-block: 0; color: var(--xped-ink-muted); font-size: .925rem; line-height: 1.45; text-align: center; }
-.xs-swipe { flex: 1; }
+.xs-swipe { grid-column: 2; text-wrap: balance; overflow-wrap: anywhere; }
+.xs-swipe:only-child { grid-column: 1 / -1; }
+.xs-more { grid-column: 3; justify-self: end; }
 .xs-more-toggle { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--xped-radius-md); color: var(--xped-navy); background: transparent; cursor: pointer; }
 .xs-more-toggle .el-icon { width: 22px; height: 22px; stroke-width: 3; }
 .xs-more-toggle .el-dd-label { display: none; }

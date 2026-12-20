@@ -148,7 +148,11 @@ test('the presenter clicker plays a waiting figure, keeps the line on reveal and
   await expect(page.locator('#xp-slide-counter')).toHaveText('6 / 6');
   await lineAt(screen, 1);
   await page.locator('#xp-btn-next').click();
-  await expect(page.locator('#xp-btn-next')).toBeDisabled();
+  await expect(page.locator('#xp-end-dialog')).toBeHidden();
+  await page.locator('#xp-btn-next').click();
+  await expect(page.locator('#xp-end-dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#xp-end-dialog')).toBeHidden();
   await page.keyboard.press('PageUp');
   await lineAt(screen, .5);
   await page.keyboard.press('Home');

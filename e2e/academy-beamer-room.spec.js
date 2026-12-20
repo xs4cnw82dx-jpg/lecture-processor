@@ -31,6 +31,104 @@ async function answerAs(request, origin, code, blockId, answers) {
 // One step in front of the others.
 const firstStep = (course, step) => course.modules[0].steps.unshift(step);
 
+for (const truth of [false, true]) {
+  test('Next shows live votes, then closes the ' + (truth ? 'true/false' : 'multiple choice') + ' question before advancing', async ({ academyPage: page, academyOrigin, request }) => {
+    await page.setViewportSize({ width: 1512, height: 827 });
+    await page.emulateMedia({ colorScheme: truth ? 'dark' : 'light' });
+    const { goTo, code, slides } = await present(page, academyOrigin, request, course => {
+      const all = course.modules.flatMap(module => module.steps);
+      const first = all.find(step => step.id === (truth ? 'stp_3' : 'stp_9'));
+      if (truth) first.blocks[0].data.answerPair = 'truth';
+      course.modules = [{ ...course.modules[0], steps: [first, all.find(step => step.id === 'stp_13')] }];
+    });
+    const block = slides[0].blocks[0];
+    const answer = truth ? 'fact' : 'opt_9_a';
+    const correct = truth ? 'myth' : 'opt_9_b';
+    const phone = async () => (await request.get(academyOrigin + '/api/elearning/public/live/' + code + '?sid=lrn_vote_01')).json();
+    await goTo(1);
+    await answerAs(request, academyOrigin, code, block.id, [['lrn_vote_01', answer]]);
+    await expect(page.locator('.xp-vote-pill')).toHaveText('1 antwoord');
+    const next = page.locator('#xp-btn-next');
+    const marked = page.locator('.xp-bar-row.is-correct');
+    if (truth) await next.click();
+    else {
+      // Holding a clicker button must never skip the open voting phase.
+      await page.keyboard.down('ArrowRight');
+      await page.keyboard.down('ArrowRight');
+      await page.keyboard.up('ArrowRight');
+    }
+    await expect(page.locator('[data-option="' + answer + '"] .xp-bar-val')).toHaveText('1');
+    await expect(marked).toHaveCount(0);
+    await expect.poll(phone).toMatchObject({ slideIndex: 1, resultsVisible: true, votingLocked: false, revealCorrect: false });
+    await page.screenshot({ path: test.info().outputPath('voting-open.png'), animations: 'disabled' });
+    await answerAs(request, academyOrigin, code, block.id, [['lrn_vote_02', answer]]);
+    await expect(page.locator('[data-option="' + answer + '"] .xp-bar-val')).toHaveText('2');
+    await page.keyboard.press('Space');
+    await expect(marked).toHaveAttribute('data-option', correct);
+    await expect(page.locator('.xp-live-explanation')).toBeVisible();
+    await expect.poll(phone).toMatchObject({ slideIndex: 1, votingLocked: true, revealCorrect: true, closedQuestions: [block.id] });
+    await page.screenshot({ path: test.info().outputPath('answer-shown.png'), animations: 'disabled' });
+    await next.click();
+    await expect(page.locator('#xp-slide-counter')).toHaveText('2 / 2');
+    await expect.poll(phone).toMatchObject({ slideIndex: 2, resultsVisible: false, votingLocked: false, revealCorrect: false });
+    await answerAs(request, academyOrigin, code, 'blk_13_1', [['lrn_vote_01', 7]]);
+    await expect(page.locator('.xp-vote-pill')).toHaveText('1 antwoord');
+    await page.keyboard.press('PageDown');
+    await expect(page.locator('.xp-scale-avg')).toContainText('7');
+    await expect(page.locator('#xp-btn-reveal')).toBeHidden();
+    await expect.poll(phone).toMatchObject({ status: 'active', resultsVisible: true, votingLocked: false });
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('dialog', { name: 'Sessie afronden?' })).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath('finish.png'), animations: 'disabled' });
+    expect(await phone()).toMatchObject({ status: 'active', slideIndex: 2 });
+  });
+}
+
+test('a classic mini-plan with written steps needs Show results even when some votes are preset choices', async ({ academyPage: page, academyOrigin, request }) => {
+  const { goTo, code } = await present(page, academyOrigin, request, course => {
+    const plan = course.modules.flatMap(module => module.steps).find(step => step.id === 'stp_15');
+    course.modules = [{ ...course.modules[0], steps: [plan] }];
+  });
+  await goTo(1);
+  const own = 'Samen met mijn buurvrouw een blokje om';
+  await answerAs(request, academyOrigin, code, 'blk_15_1', [['lrn_plan_01', { ids: ['sug_wandelen'], custom: [own] }]]);
+  await expect(page.locator('.xp-vote-pill')).toHaveText('1 antwoord');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#xp-end-dialog')).toBeVisible();
+  await expect(page.locator('.xp-answer-card')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.locator('#xp-btn-results').click();
+  await expect(page.locator('.xp-answer-card')).toContainText(own);
+  await expect(page.locator('[data-option="sug_wandelen"] .xp-bar-val')).toHaveText('1');
+});
+
+test('the last unanswered mini-plan offers confirmation with every forward control and keeps phones connected until confirmed', async ({ academyPage: page, academyOrigin, request }) => {
+  const { goTo, code } = await present(page, academyOrigin, request, course => {
+    const plan = course.modules.flatMap(module => module.steps).find(step => step.id === 'stp_15');
+    course.modules = [{ ...course.modules[0], steps: [plan] }];
+  });
+  await goTo(1);
+  const phone = async () => (await request.get(academyOrigin + '/api/elearning/public/live/' + code + '?sid=lrn_plan_01')).json();
+  const dialog = page.getByRole('dialog', { name: 'Sessie afronden?' });
+  const next = page.locator('#xp-btn-next');
+  await expect(next).toBeEnabled();
+  for (const key of ['ArrowRight', 'Space', 'PageDown']) {
+    await page.locator('#xp-stage').focus();
+    await page.keyboard.down(key);
+    await page.keyboard.down(key);
+    await page.keyboard.up(key);
+    await expect(dialog.getByRole('button', { name: 'Nog niet' })).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await dialog.getByRole('button', { name: 'Nog niet' }).click();
+    await expect(dialog).toBeHidden();
+    expect(await phone()).toMatchObject({ status: 'active', slideIndex: 1, resultsVisible: false });
+  }
+  await next.click();
+  await dialog.getByRole('button', { name: 'Sessie afronden' }).click();
+  await expect(page.locator('.xp-ended')).toBeVisible();
+  await expect.poll(phone).toMatchObject({ status: 'ended' });
+});
+
 test('a long question with nine choices stands whole on a small beamer, its title and choices smaller', async ({ academyPage: page, academyOrigin, request }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   const { goTo } = await present(page, academyOrigin, request, course => firstStep(course, {
@@ -236,7 +334,7 @@ test('the shortcuts name the keys of a clicker, Space, Home and End, which go to
   const { goTo, slides, expedition } = await present(page, academyOrigin, request);
   await page.locator('#xp-btn-keys').click();
   const keys = page.locator('#xp-keys-dialog');
-  for (const [key, label] of [['PgUp PgDn', 'Vorige of volgende dia met een clicker'], ['Spatie', 'Volgende dia'], ['Home End', 'Eerste of laatste dia']]) {
+  for (const [key, label] of [['PgUp PgDn', 'Vorige of volgende stap met een clicker'], ['Spatie', 'Volgende stap'], ['Home End', 'Eerste of laatste dia']]) {
     await expect(keys.locator('dt').getByText(key, { exact: true })).toBeVisible();
     await expect(keys.locator('dd').getByText(label, { exact: true })).toBeVisible();
   }

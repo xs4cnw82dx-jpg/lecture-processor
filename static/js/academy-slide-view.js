@@ -206,9 +206,32 @@
     };
   }
 
+  // A delayed press on the notes screen must never show an answer for a different question or
+  // skip a stage already taken on the projector. A change to the number of votes alone is harmless.
+  function stepPosition(session, slide, motion) {
+    return [slide?.stepId, session.currentSlideIndex, session.slidePart || 0, session.cardPage || 0,
+      !!session.resultsVisible, !!session.revealCorrect, motion === 'play'].join('|');
+  }
+
+  // Keep the focused control's native Space action. Holding a clicker must not race through
+  // the answers, or activate a button that just received focus inside the confirmation dialog.
+  function presenterShortcut(event) {
+    if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || typeof event.key !== 'string') return false;
+    if (event.target.isContentEditable || event.target.closest('input, textarea, select') || doc.querySelector('.app-select-menu.visible')) return false;
+    if (event.repeat) {
+      if (['ArrowRight', 'PageDown', ' ', 'ArrowLeft', 'PageUp', 'Enter'].includes(event.key)) event.preventDefault();
+      return false;
+    }
+    return !doc.querySelector('dialog[open]') && !(event.key === ' ' && event.target.closest('button, a, summary'));
+  }
+
   /* The change one step forward or back makes. A slide that needs two screens shows its second half first. */
   function step(session, total, node, delta, followPages) {
     if (session.status !== 'ended' && node && node.partCount) {
+      if (delta > 0) {
+        var reveal = node.nextReveal();
+        if (reveal) return reveal;
+      }
       // Written answers that need more than one page are shown page by page, before the next part or slide.
       // The page names its slide and part, so a late page turn never lands on another part.
       // Only the leading beamer sets the page boundaries. Followers stop at its last page.
@@ -445,6 +468,15 @@
 
     function loc(value) { return Model.getLocalized(value, options.lang(), options.courseLang()); }
 
+    // When the heading drops a repeated question or a label drops outer spaces, keep only the visible part of each run.
+    function authored(tag, className, value, shown = loc(value)) {
+      var node = el(tag, className, shown);
+      if (!value?._format) return node;
+      var text = loc(value);
+      if (shown === text) return root.XpedInline.paint(node, value, options.lang(), options.courseLang());
+      return root.XpedInline.excerpt(node, text, root.XpedInline.runs(value, options.lang(), options.courseLang()));
+    }
+
     function motionControl(button, action) {
       button.hidden = !action;
       if (!action || action === button.dataset.action) return;
@@ -453,6 +485,20 @@
       button.title = button.dataset.key ? label + ' (' + button.dataset.key + ')' : label;
       button.replaceChildren(root.XpedElearningIcons.icon(action === 'play' ? 'play' : action === 'stop' ? 'pause' : 'refresh', 18),
         el('span', 'xp-dock-label', label));
+    }
+
+    // Keep the button in place while its tooltip and accessible description say what the next press does.
+    function nextControl(button, patch, motion, endDialog) {
+      var finish = motion !== 'play' && !patch && options.slides().length > 0;
+      button.disabled = !options.slides().length;
+      if (finish) button.setAttribute('aria-haspopup', 'dialog');
+      else button.removeAttribute('aria-haspopup');
+      var hint = motion === 'play' ? uiText('motion.play') : finish ? uiText('presenter.endConfirmTitle')
+        : patch?.revealCorrect ? uiText('presenter.revealAnswer') : patch?.resultsVisible ? uiText('presenter.showResults') : '';
+      button.setAttribute('aria-label', hint ? uiText('presenter.next') : uiText('presenter.nextSlide'));
+      button.title = hint || uiText('presenter.nextSlide');
+      // Another screen may have moved on, or the last question may just have received its first answer.
+      if (!finish && endDialog.open && endDialog.hasAttribute('data-from-next')) endDialog.close();
     }
 
     /* The heading above the QR code and the promise of anonymity, in the course's own words when it has them (stored on
@@ -467,13 +513,12 @@
     function scanHeading(start) { return ownText(start, 'scanToJoin') || roomText('presenter.scanToJoin'); }
     function anonymousText(start) { return ownText(start, 'anonymousNotice') || roomText('presenter.anonymousNotice'); }
 
-    function questionOf(block) {
-      return loc(block.data.question || block.data.statement || block.data.prompt || block.data.title);
-    }
+    function questionField(block) { return block.data.question || block.data.statement || block.data.prompt || block.data.title; }
+    function questionOf(block) { return loc(questionField(block)); }
     /* The language a question is shown in, and so most likely the language of its answers: long words in them
        are broken where that language breaks them. */
     function questionLang(block) {
-      var text = block.data.question || block.data.statement || block.data.prompt || block.data.title;
+      var text = questionField(block);
       var wanted = options.lang();
       if (!text || typeof text !== 'object' || String(text[wanted] || '').trim()) return wanted;
       return String(text[options.courseLang()] || '').trim() ? options.courseLang() : wanted;
@@ -491,17 +536,18 @@
 
     /* Horizontal bars. The same rows show the choices before the results and the counts after. All bars have one
        colour: a colour says nothing about an answer until the right one is shown. */
-    function barRows(entries, className) {
+    function barRows(entries, className, numbered) {
       var list = el(className === 'xp-rank-list' ? 'ol' : 'div', className);
       // More than four choices fit on one line each.
       if (entries.length > 4) list.classList.add('is-dense');
       // Seven or more stand in two columns when the text of the slide has to get small (academy-slide.css).
       if (entries.length >= MANY) list.classList.add('is-many');
-      var rows = entries.map(function (entry) {
+      var rows = entries.map(function (entry, index) {
         var row = el(className === 'xp-rank-list' ? 'li' : 'div', 'xp-bar-row');
         row.dataset.option = entry.id;
         var meta = el('div', 'xp-bar-meta');
-        var label = el('span', 'xp-bar-label', entry.label);
+        var label = authored('span', 'xp-bar-label', entry.localizedMap || entry.label, entry.localizedMap ? entry.label : undefined);
+        if (numbered) label.prepend((index + 1) + '. ');
         var value = el('span', 'xp-bar-val');
         meta.append(label, value);
         var bar = el('progress', 'xp-bar-progress');
@@ -534,11 +580,10 @@
       var entries = block.type === 'myth_fact'
         ? root.Xped.i18n.statementChoices(block.data, options.lang(), options.courseLang())
         : (block.data.options || []).map(function (option) {
-          return { id: option.id, label: loc(option.label), isCorrect: !!option.isCorrect && block.data.graded !== false };
+          return { id: option.id, label: option.label, isCorrect: !!option.isCorrect && block.data.graded !== false };
         });
       var bars = barRows(entries, 'xp-bars');
-      var explanation = el('p', 'xp-live-explanation');
-      explanation.textContent = loc(block.data.explanation);
+      var explanation = authored('p', 'xp-live-explanation', block.data.explanation);
       var body = el('div', 'xp-poll-body');
       body.append(bars.node, explanation);
       return {
@@ -580,7 +625,7 @@
         row.append(el('span', 'xp-picture-value'), progress);
         return row;
       }
-      var explanation = el('p', 'xp-live-explanation', loc(block.data.explanation));
+      var explanation = authored('p', 'xp-live-explanation', block.data.explanation);
       var note = el('p', 'xp-picture-hint');
       body.append(grid, note, explanation);
       // A check-up names the moment of each result: "Begin: 7" and "Nu: 9".
@@ -624,8 +669,8 @@
       var questions = el('div', 'xp-profile-questions');
       var lists = (block.data.questions || []).map(function (question) {
         var box = el('section', 'xp-profile-question');
-        box.append(el('h3', '', loc(question.label)));
-        var bars = barRows(Model.profileOptions(block.data, question.id).map(function (option) { return { id: option.id, label: loc(option.label) }; }), 'xp-bars');
+        box.append(authored('h3', '', question.label));
+        var bars = barRows(Model.profileOptions(block.data, question.id), 'xp-bars');
         box.append(bars.node);
         questions.append(box);
         return { id: question.id, bars: bars };
@@ -669,7 +714,14 @@
         columns.push({ value: value, count: count, bar: bar });
       }
       var ends = el('div', 'xp-scale-ends');
-      ends.append(el('span', '', Model.scaleEndLabel(min, loc(block.data.minLabel))), el('span', '', Model.scaleEndLabel(max, loc(block.data.maxLabel))));
+      function endpoint(value, field) {
+        var label = loc(field).trim();
+        var full = Model.scaleEndLabel(value, label);
+        var node = authored('span', '', field, label);
+        if (full !== label) node.prepend(full.slice(0, full.length - label.length));
+        return node;
+      }
+      ends.append(endpoint(min, block.data.minLabel), endpoint(max, block.data.maxLabel));
       body.append(average, grid, ends);
       return {
         node: body,
@@ -700,9 +752,7 @@
           var people = (agg && agg.count) || 0;
           var items = (block.data.items || []).slice();
           if (shown) items.sort(function (a, b) { return (scores[b.id] || 0) - (scores[a.id] || 0); });
-          var bars = barRows(items.map(function (item, index) {
-            return { id: item.id, label: (shown ? (index + 1) + '. ' : '') + loc(item.label) };
-          }), 'xp-rank-list');
+          var bars = barRows(items, 'xp-rank-list', shown);
           var top = Math.max(1, scores[items[0] && items[0].id] || 1);
           bars.rows.forEach(function (item) {
             var n = scores[item.entry.id] || 0;
@@ -716,7 +766,7 @@
 
     /* Chosen suggestions as bars; the steps people wrote themselves as cards below them. */
     function planPoll(block) {
-      var bars = barRows((block.data.suggestions || []).map(function (item) { return { id: item.id, label: loc(item.label) }; }), 'xp-bars');
+      var bars = barRows(block.data.suggestions || [], 'xp-bars');
       var ownTitle = el('h3', 'xp-plan-own-title', roomText('presenter.planOwnTitle'));
       var wall = cardWall('steps', block);
       var body = el('div', 'xp-poll-body xp-plan-poll');
@@ -991,7 +1041,7 @@
       card.dataset.blockId = block.id;
       card.dataset.poll = block.type;
       var head = el('div', 'xp-live-chart-head');
-      if (question) head.append(el('h2', 'xp-live-question', question));
+      if (question) head.append(authored('h2', 'xp-live-question', questionField(block), question));
       // Questions about someone's background carry the promise of the join screen, in the same look.
       if (block.type === 'profile_form') head.append(anonymousLine());
       var count = el('span', 'xp-vote-pill');
@@ -1015,6 +1065,7 @@
       return {
         id: block.id,
         node: card,
+        graded: hasRightAnswer(block) && (block.type === 'myth_fact' || (block.data.options || []).some(function (option) { return option.isCorrect; })),
         wall: poll.wall || null,
         resize: poll.resize || null,
         update: function (view) {
@@ -1036,9 +1087,11 @@
       var card = el('div', 'xp-stat-card');
       card.dataset.tone = data.tone || 'bio';
       var bar = Blocks.barGraphic('xp-stat-bar', Blocks.percentageOf(data.value) ?? data.percent);
-      card.append(el('div', 'xp-stat-value', data.value || ''), bar);
-      if (loc(data.headline)) card.append(el('h2', 'xp-stat-headline', loc(data.headline)));
-      if (loc(data.caption)) card.append(el('p', 'xp-stat-caption', loc(data.caption)));
+      var value = el('div', 'xp-stat-value', data.value || '');
+      window.XpedInline?.shared(value, data, 'value');
+      card.append(value, bar);
+      if (loc(data.headline)) card.append(authored('h2', 'xp-stat-headline', data.headline));
+      if (loc(data.caption)) card.append(authored('p', 'xp-stat-caption', data.caption));
       return card;
     }
 
@@ -1057,7 +1110,8 @@
     // "Deelname is anoniem": the lock and one green line, wherever the beamer says it.
     function anonymousLine(start) {
       var notice = el('p', 'xp-anonymous');
-      notice.append(root.XpedElearningIcons.icon('lock', 20), el('span', 'xp-anonymous-text', anonymousText(start)));
+      var words = authored('span', 'xp-anonymous-text', (start || startPage()).anonymousNotice, anonymousText(start));
+      notice.append(root.XpedElearningIcons.icon('lock', 20), words);
       return notice;
     }
 
@@ -1099,6 +1153,12 @@
       var written = !!own;
       // Whether those words are the course's own in its language, shown because the language on screen has none yet.
       var map = (start || startPage()).joinLine;
+      if (own && map?._format) {
+        var runs = root.XpedInline.runs(map, options.lang(), options.courseLang());
+        root.XpedInline.excerpt(before, own, runs);
+        // The same word can appear on both sides of the address.
+        root.XpedInline.excerpt(after, own, runs, own.lastIndexOf(words.after));
+      }
       var borrowed = !!own && !!map && typeof map === 'object' && !String(map[options.lang()] || '').trim();
       function space() {
         var shown = written ? [before.textContent.trim(), after.textContent.trim()] : [room.before, room.after];
@@ -1179,7 +1239,7 @@
       var start = expedition.startPage || {};
       var wrap = el('section', 'xp-lobby');
       var left = el('div', 'xp-lobby-copy');
-      var title = el('h1', 'xp-lobby-title', loc(start.title) || (edit ? '' : expedition.title));
+      var title = authored('h1', 'xp-lobby-title', start.title, loc(start.title) || (edit ? '' : expedition.title));
       left.append(title);
       if (edit) {
         edit('title', title);
@@ -1189,7 +1249,7 @@
       // Without a subtitle of its own the room reads how to take part; the editor offers that text where the
       // subtitle goes, and keeps it out of the course.
       var invite = roomText('presenter.lobbySubtitle');
-      var subtitle = el('p', 'xp-lobby-sub', loc(start.subtitle) || (edit ? '' : invite));
+      var subtitle = authored('p', 'xp-lobby-sub', start.subtitle, loc(start.subtitle) || (edit ? '' : invite));
       left.append(subtitle);
       if (edit) {
         edit('subtitle', subtitle, invite);
@@ -1209,7 +1269,7 @@
         readyPictures(art);
       }
       var right = el('div', 'xp-lobby-qr-card');
-      var heading = el('h2', 'xp-qr-heading', edit ? ownText(start, 'scanToJoin') : scanHeading(start));
+      var heading = authored('h2', 'xp-qr-heading', start.scanToJoin, edit ? ownText(start, 'scanToJoin') : scanHeading(start));
       right.append(heading);
       if (edit) {
         edit('scanToJoin', heading, roomText('presenter.scanToJoin'));
@@ -1364,12 +1424,19 @@
       var polls = [];
       var seen = view;
       var firstPoll = blocks.find(function (block) { return POLLS.includes(block.type); });
-      var texts = headings(loc(slide.title), firstPoll ? questionOf(firstPoll) : '');
+      var question = firstPoll && questionField(firstPoll);
+      var titleText = loc(slide.title), questionText = loc(question);
+      var texts = headings(titleText, questionText);
       // Whether the first question stands in the title or in its own card: "Vraag groot" sizes the title by it.
       if (firstPoll) frame.dataset.question = texts.question ? 'card' : 'title';
 
       var header = el('header', 'xp-slide-header');
-      if (texts.title) header.append(el('h1', 'xp-slide-title', texts.title));
+      if (texts.title) {
+        // The first question can take the place of a repeated slide title. Keep its own formatting when it does.
+        var source = !texts.question && questionText ? question : slide.title;
+        if (titleText === questionText && !root.XpedInline.runs(question, options.lang(), options.courseLang()).length) source = slide.title;
+        header.append(authored('h1', 'xp-slide-title', source, texts.title));
+      }
       var partLabel = el('span', 'xp-slide-part');
       partLabel.hidden = true;
       header.append(partLabel);
@@ -1403,7 +1470,7 @@
         readyPictures(node);
         node.dataset.kind = POLLS.includes(block.type) ? 'poll' : MEDIA.includes(block.type) ? 'media' : 'text';
         if (node.classList.contains('is-freeform-image')) node.dataset.kind = 'free';
-        items.push({ id: block.id, node: node });
+        items.push({ id: block.id, node: node, closesOnReveal: hasRightAnswer(block) });
       });
       frame.append(content);
 
@@ -1680,6 +1747,27 @@
 
       frame.layoutSlide = layoutSlide;
       frame.partCount = function () { return Math.max(1, parts.length); };
+      // Both controls apply to the whole slide. Written cards, including ones that could arrive
+      // while the results are open, require an explicit press of Show results.
+      function needsManualResults(block) {
+        return block.type === 'reflection' || block.type === 'wordcloud'
+          || (block.type === 'mini_plan' && block.data.planVersion !== 2
+            && (block.data.allowCustom !== false || seen.aggregates[block.id]?.goals?.length));
+      }
+      frame.nextReveal = function () {
+        if (seen.session.revealCorrect || (!seen.session.resultsVisible && blocks.some(needsManualResults))) return null;
+        var here = polls.filter(function (poll) { return poll.node.isConnected; });
+        if (!seen.session.resultsVisible && here.some(function (poll) {
+          var results = seen.aggregates[poll.id];
+          return results?.count > 0 || results?.baseline?.count > 0;
+        })) return { resultsVisible: true };
+        if (!here.some(function (poll) { return poll.graded; })) return null;
+        // Revealing the key would also close every graded question still to come on this slide.
+        if (parts.slice(part + 1).some(function (later) {
+          return later.items.some(function (item) { return item.closesOnReveal; });
+        })) return null;
+        return { resultsVisible: true, revealCorrect: true };
+      };
       // Pages of written answers in the part shown now, while the results are shown.
       frame.pageCount = function () { return paged() ? pages.length : 1; };
       frame.currentPage = function () { return paged() ? page : 0; };
@@ -1714,7 +1802,7 @@
       return frame;
     }
 
-    return { renderSlide: renderSlide, renderLobby: renderLobby, renderEnded: renderEnded, motionControl: motionControl,
+    return { renderSlide: renderSlide, renderLobby: renderLobby, renderEnded: renderEnded, motionControl: motionControl, nextControl: nextControl,
       joinParts: joinParts, scanHeading: scanHeading, loc: loc, picturesOf: picturesOf, roomText: roomText };
   }
 
@@ -1728,29 +1816,71 @@
   /* Speaker notes in parts. A line that starts with a word in capitals and a colon ("DOEL:", "WAT JE ZEGT:")
      starts a part with that word as its lead; other lines belong to the part above them. */
   var NOTE_LEAD = /^([A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ0-9 '’&/-]{1,38}):\s*(.*)$/;
-  function noteParts(text) {
+  function noteParts(text, spans) {
     var parts = [];
-    String(text || '').replace(/\r\n?/g, '\n').split('\n').forEach(function (line) {
-      var lead = NOTE_LEAD.exec(line.trim());
+    // Keep source offsets while folding paragraph breaks. Repeated lines cannot be located by their text.
+    for (var match of String(text || '').matchAll(/([^\r\n]*)(?:\r\n?|\n|$)/g)) {
+      var line = match[1];
+      var start = match.index;
+      var clean = line.trim();
+      var lead = NOTE_LEAD.exec(clean);
       var last = parts[parts.length - 1];
-      if (lead) parts.push({ lead: lead[1].trim(), text: lead[2] });
-      else if (!line.trim()) { if (last) last.text += '\n'; }
-      else if (last) last.text += (last.text && !last.text.endsWith('\n') ? '\n' : '') + line;
-      else parts.push({ lead: '', text: line });
+      if (!clean) {
+        if (last?.text) last.text += '\n';
+        continue;
+      }
+      if (lead || !last?.text) {
+        start += line.length - line.trimStart().length;
+        line = line.trimStart();
+      }
+      if (lead || !last) {
+        last = { lead: lead ? lead[1].trim() : '', text: '' };
+        if (spans) {
+          last.leadStart = start;
+          last.runs = [];
+        }
+        parts.push(last);
+      }
+      if (lead) {
+        line = lead[2];
+        start += clean.length - line.length;
+      } else if (last.text && !last.text.endsWith('\n')) last.text += '\n';
+      var shift = last.text.length - start;
+      for (var run of spans || []) {
+        var from = Math.max(start, run.start);
+        var to = Math.min(start + line.length, run.end);
+        if (from < to) last.runs.push({ start: from + shift, end: to + shift, style: run.style });
+      }
+      last.text += line;
+    }
+    parts.forEach(function (part) {
+      part.text = part.text.trimEnd();
+      for (var run of part.runs || []) run.end = Math.min(run.end, part.text.length);
     });
-    return parts.map(function (part) { return { lead: part.lead, text: part.text.trim() }; })
-      .filter(function (part) { return part.lead || part.text; });
+    return parts;
   }
   /* Start each slide at the top even if the script repeats. Count updates leave the reading position alone. */
-  function showNotes(host, text, session, scroller) {
+  function showNotes(host, text, session, scroller, spans) {
     var slide = session.code + '-' + session.currentSlideIndex;
-    if (host.dataset.slide === slide && host.dataset.notes === text) return;
+    var emphasis = JSON.stringify(spans || []);
+    if (host.dataset.slide === slide && host.dataset.notes === text && host.dataset.emphasis === emphasis) return;
     host.dataset.slide = slide;
     host.dataset.notes = text;
-    host.replaceChildren.apply(host, noteParts(text).map(function (part) {
+    host.dataset.emphasis = emphasis;
+    host.replaceChildren.apply(host, noteParts(text, spans).map(function (part) {
       var paragraph = el('p', 'xp-note');
-      if (part.lead) paragraph.append(el('strong', 'xp-note-lead', part.lead + ':'), doc.createTextNode(part.text ? ' ' + part.text : ''));
-      else paragraph.textContent = part.text;
+      if (part.lead) {
+        var joined = !spans?.length || text[part.leadStart + part.lead.length] === ':';
+        var lead = el('strong', 'xp-note-lead', part.lead + (joined ? ':' : ''));
+        if (spans?.length) root.XpedInline?.excerpt(lead, text, spans, part.leadStart);
+        if (!joined) lead.append(':');
+        paragraph.append(lead, part.text ? ' ' : '');
+      }
+      if (part.text) {
+        var body = el('span', '', part.text);
+        if (part.runs?.length) root.XpedInline?.draw(body, part.text, part.runs);
+        paragraph.append(body);
+      }
       return paragraph;
     }));
     host.scrollTop = 0;
@@ -1839,7 +1969,7 @@
 
   root.XpedSlideView = {
     create: create, mount: mount, headings: headings, controls: controls, lockChange: lockChange, targetControls: targetControls,
-    step: step, duringRefresh: duringRefresh,
+    step: step, stepPosition: stepPosition, presenterShortcut: presenterShortcut, duringRefresh: duringRefresh,
     mediaSource: mediaSource, preloader: preloader, formatCode: formatCode, joinUrl: joinUrl, joinLineParts: joinLineParts, joinLineText: joinLineText,
     outlineOf: outlineOf, wordCards: wordCards, WIDTH: WIDTH, HEIGHT: HEIGHT,
     averagePlace: averagePlace, noteParts: noteParts, showNotes: showNotes, sampleResults: sampleResults,

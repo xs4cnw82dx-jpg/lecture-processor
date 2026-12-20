@@ -133,7 +133,7 @@ test('the menu holds the results choice and puts cleaning up last; text styles a
 
   // The text of a question offers Tekst, Kop and Kleine kop.
   await page.locator('#el-canvas-card .xped-question-text').first().click();
-  await expect(page.locator('.el-field-style').getByRole('button')).toHaveText(['Tekst', 'Kop', 'Kleine kop']);
+  await expect(page.locator('.el-field-style').getByRole('button')).toHaveText(['Tekst', 'Kop', 'Kleine kop', 'B', 'I', 'U']);
 
   // A link that is not a video is named under its field.
   const link = page.locator('.el-video-inline-row input');

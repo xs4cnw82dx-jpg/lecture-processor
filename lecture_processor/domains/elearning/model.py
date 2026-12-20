@@ -367,6 +367,15 @@ def _kept_title(raw: dict, stored: object) -> str:
     return safe_text(start_title, 200).strip() or UNTITLED_COURSE[lang]
 
 
+def _merge_legacy_text(stored, incoming):
+    """Keep translations from older tabs, excluding marks for words that changed."""
+    merged = {**stored, **incoming}
+    if '_format' not in incoming and isinstance(stored.get('_format'), dict):
+        merged['_format'] = {lang: spans for lang, spans in stored['_format'].items()
+                             if merged.get(lang) == stored.get(lang)}
+    return merged
+
+
 def validate_authored_expedition(raw: object, stored: object = None, *, unique_ids=False, keep_title=False,
                                  academy=False) -> dict:
     """Check a save against the authoring limits. Drawing code the stored course already holds is kept as it is.
@@ -380,9 +389,8 @@ def validate_authored_expedition(raw: object, stored: object = None, *, unique_i
             raw = {**raw, 'title': _kept_title(raw, stored)}
         # Older authoring clients send only the plain course title when editing a step.
         if isinstance(raw, dict) and isinstance(stored, dict) and isinstance(raw.get('title'), str):
-            titles = dict(stored.get('localizedTitle') or {})
-            if isinstance(raw.get('localizedTitle'), dict):
-                titles.update(raw['localizedTitle'])
+            incoming = raw.get('localizedTitle')
+            titles = _merge_legacy_text(stored.get('localizedTitle') or {}, incoming if isinstance(incoming, dict) else {})
             raw = {**raw, 'localizedTitle': titles}
         if isinstance(raw, dict) and isinstance(stored, dict):
             raw = _with_stored_notes(raw, stored)
@@ -414,7 +422,7 @@ def _with_stored_notes(raw: dict, stored: dict) -> dict:
     def step_copy(step):
         if isinstance(step, dict) and isinstance(step.get('presenterNotes'), str) and isinstance(step.get('id'), str) \
                 and step['id'] in stored_notes:
-            return {**step, 'presenterNotes': {**stored_notes[step['id']], lang: step['presenterNotes']}}
+            return {**step, 'presenterNotes': _merge_legacy_text(stored_notes[step['id']], {lang: step['presenterNotes']})}
         return step
 
     return {**raw, 'modules': [
@@ -472,8 +480,32 @@ def normalize_lang(value: object, default: str = 'nl') -> str:
     return default
 
 
+def _format_spans(text, spans):
+    """Allow only nonoverlapping emphasis within the text, at UTF-16 character boundaries."""
+    if not text or not isinstance(spans, list):
+        return []
+    boundaries = {0}
+    offset = 0
+    for char in text:
+        offset += 2 if ord(char) > 0xffff else 1
+        boundaries.add(offset)
+    clean = []
+    previous = 0
+    # Each valid run consumes at least one character. Even alternating styles
+    # on every character must survive a round trip through the editor.
+    for span in spans[:len(text)]:
+        if not isinstance(span, dict):
+            continue
+        start, end, style = span.get('start'), span.get('end'), span.get('style')
+        if (type(start) is int and type(end) is int and type(style) is int and 1 <= style <= 7
+                and previous <= start < end and start in boundaries and end in boundaries):
+            clean.append({'start': start, 'end': end, 'style': style})
+            previous = end
+    return clean
+
+
 def normalize_localized(raw: object, max_len: int = 4000, default_lang: str = 'nl') -> dict:
-    """Normalize a string or localized dict into {nl, en, de, _review}."""
+    """Normalize per-language text and optional review and formatting metadata."""
     result: dict = {'nl': '', 'en': '', 'de': ''}
     review: dict[str, bool] = {}
     if isinstance(raw, str):
@@ -481,6 +513,11 @@ def normalize_localized(raw: object, max_len: int = 4000, default_lang: str = 'n
     elif isinstance(raw, dict):
         for lang in SUPPORTED_LANGUAGES:
             result[lang] = safe_text(raw.get(lang, ''), max_len)
+        formats = raw.get('_format')
+        if isinstance(formats, dict):
+            for lang in SUPPORTED_LANGUAGES:
+                if spans := _format_spans(result[lang], formats.get(lang)):
+                    result.setdefault('_format', {})[lang] = spans
         raw_review = raw.get('_review')
         if isinstance(raw_review, dict):
             for lang in SUPPORTED_LANGUAGES:
@@ -642,6 +679,7 @@ _SVG_ATTRS = set(
     'font-family font-size font-weight letter-spacing text-anchor dominant-baseline'.split()
 )
 _SVG_OFFSET = re.compile(r'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:em|px|%)?')
+_SVG_TEXT_EMPHASIS = {'font-style': ('normal', 'italic'), 'text-decoration': ('none', 'underline')}
 _SAFE_SVG_FONT_RE = re.compile(r'^[A-Za-z0-9 ,\'"-]+$')
 _ANIM_ATTRS = {'attributeName', 'type', 'from', 'to', 'values', 'dur', 'repeatCount', 'keyTimes'}
 _ANIM_TARGETS = {'opacity', 'fill-opacity', 'stroke-opacity', 'transform', 'r', 'rx', 'ry', 'cx', 'cy', 'x', 'y'}
@@ -655,6 +693,8 @@ def course_unavailable(course) -> bool:
 
 
 def _drawing_attribute(tag, name, value, academy):
+    if name in _SVG_TEXT_EMPHASIS:
+        return academy and tag in ('text', 'tspan') and value in _SVG_TEXT_EMPHASIS[name]
     if name in ('dx', 'dy'):
         return academy and tag in ('text', 'tspan') and _SVG_OFFSET.fullmatch(value)
     return name in (_ANIM_ATTRS if tag in ('animate', 'animateTransform') else _SVG_ATTRS)
@@ -1009,6 +1049,13 @@ def _normalize_table(data: dict, default_lang: str) -> dict:
     for row, entry in zip(rows, raw_rows):
         values = entry.get('values') if isinstance(entry.get('values'), list) else []
         row['values'] = [safe_text(value, 40).strip() for value in (values + [''] * len(columns))[:len(columns)]]
+        # A cell's emphasis follows its column through moves and removals.
+        formats = entry.get('_format')
+        if isinstance(formats, dict):
+            for col, value in zip(columns, row['values']):
+                key = 'cell-' + col['id']
+                if spans := _format_spans(value, formats.get(key)):
+                    row.setdefault('_format', {})[key] = spans
     return {'columns': columns, 'rows': rows}
 
 
@@ -1405,6 +1452,10 @@ def normalize_block(raw: object, default_lang: str = 'nl', academy=False) -> dic
             norm_data['citation'] = normalize_localized(data.get('citation'), 600, default_lang)
             norm_data['sourceUrl'] = safe_external_url(data.get('sourceUrl', ''))
 
+    shared = {'story': 'speakerName', 'stat_highlight': 'value'}.get(btype)
+    if academy and shared and isinstance(data.get('_format'), dict):
+        if spans := _format_spans(norm_data[shared], data['_format'].get(shared)):
+            norm_data['_format'] = {shared: spans}
     if academy and btype in ('stat_highlight', 'custom_visual'):
         if motion := normalize_motion(data.get('motion')):
             norm_data['motion'] = motion
@@ -1630,6 +1681,10 @@ def normalize_expedition_payload(raw: object, academy=False) -> dict:
     else:
         plain_title = safe_text(title_raw, 200).strip() or 'Untitled Expedition'
         title_loc = normalize_localized(raw.get('localizedTitle'), 200, default_lang)
+        if title_loc[default_lang] != plain_title and '_format' in title_loc:
+            title_loc['_format'].pop(default_lang, None)
+            if not title_loc['_format']:
+                del title_loc['_format']
         title_loc[default_lang] = plain_title
 
     raw_glossary = raw.get('glossary') if isinstance(raw.get('glossary'), list) else []
@@ -2122,6 +2177,10 @@ def set_localized_text(loc, lang, value, *, source_lang=None):
         for other in SUPPORTED_LANGUAGES:
             if other != lang and loc.get(other, '').strip():
                 loc.setdefault('_review', {})[other] = True
+    if value != loc.get(lang) and isinstance(loc.get('_format'), dict):
+        loc['_format'].pop(lang, None)
+        if not loc['_format']:
+            loc.pop('_format')
     loc[lang] = value
     if isinstance(loc.get('_review'), dict):
         loc['_review'].pop(lang, None)

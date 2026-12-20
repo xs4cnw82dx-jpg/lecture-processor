@@ -60,7 +60,7 @@
   }
 
   function apply(row, target, text, review) {
-    row.locObj[target] = text;
+    root.XpedElearningModel.replaceTranslationText(row.locObj, target, text);
     if (review) (row.locObj._review ||= {})[target] = true;
     else if (row.locObj._review) delete row.locObj._review[target];
   }

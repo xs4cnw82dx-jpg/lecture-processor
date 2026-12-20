@@ -487,6 +487,9 @@ test('when someone else has the editing turn, the table says so and can take it 
   await expect(dialog.locator('.el-items-scroll')).not.toHaveAttribute('inert', '');
   await expect(name).not.toBeEditable();
   await expect(name).toHaveValue('Slecht slapen bij pijn');
+  const low = rows.first().getByRole('textbox', { name: 'Wat betekent 1?' });
+  await expect(low).toHaveAttribute('placeholder', 'Een beetje');
+  expect(await low.evaluate(input => getComputedStyle(input, '::placeholder').color)).not.toBe('rgba(0, 0, 0, 0)');
   await turn.getByRole('button', { name: 'Bewerking overnemen' }).click();
   await expect(turn).toBeHidden();
   await expect(name).toBeFocused();
