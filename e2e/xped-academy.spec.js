@@ -336,7 +336,9 @@ test('a Studio user can download personal data and resume a confirmed deletion',
   await expect(page.getByRole('checkbox')).toHaveAccessibleDescription(/Verlaat je deze pagina.*bevestig opnieuw/);
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Account definitief verwijderen' }).click();
-  await expect(page.getByRole('status')).toHaveText('Je Studio-account is verwijderd.');
+  const accountNotice = page.getByRole('status').and(page.locator('#acct-status'));
+  await expect(accountNotice).toHaveText('Je Studio-account is verwijderd.');
+  await expect(accountNotice).toBeFocused();
   expect(requestTimes).toHaveLength(2);
   expect(requestTimes[1] - requestTimes[0]).toBeGreaterThanOrEqual(1900);
   await expect(page.getByRole('button', { name: 'Accountgegevens downloaden' })).toBeHidden();
