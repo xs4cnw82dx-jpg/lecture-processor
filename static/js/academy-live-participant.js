@@ -72,7 +72,7 @@
     // Answers on their way or waiting for a connection, by question.
     pending: {},
     polling: false,
-    inFlight: false,
+    inFlight: null,
     failures: 0,
     requestSeq: 0,
     appliedSeq: 0,
@@ -583,6 +583,11 @@
     });
   }
   // Check which questions are still open before retrying an answer on reconnect.
+  window.addEventListener('offline', function () {
+    // A held read can outlive a network change. Do not let its old
+    // connection block a fresh read when the phone comes back.
+    if (state.polling) state.inFlight?.abort();
+  });
   window.addEventListener('online', function () {
     if (state.polling) {
       pollNow();
@@ -1037,6 +1042,14 @@
   }
 
   function scaleControl(blk, existing) {
+    // A single deliberate score goes straight to the room. Keep one trailing
+    // value when someone adjusts it in quick succession (including arrow keys).
+    var changedAt = -Infinity;
+    function choose(number) {
+      var now = performance.now();
+      answer(blk, number, { wait: now - changedAt < 250 ? 250 : 0 });
+      changedAt = now;
+    }
     var min = Number(blk.data.min != null ? blk.data.min : 0);
     var max = Number(blk.data.max != null ? blk.data.max : 10);
     var box = el('div', 'xl-control');
@@ -1066,7 +1079,7 @@
         btn.addEventListener('click', function (event) {
           current = Number(event.currentTarget.dataset.value);
           draw();
-          answer(blk, current, { wait: 250 });
+          choose(current);
         });
         grid.append(btn);
       }
@@ -1082,7 +1095,7 @@
     slider.value = String(existing != null ? existing : Math.round((min + max) / 2));
     slider.setAttribute('aria-label', loc(blk.data.question));
     slider.addEventListener('input', function () { readout.textContent = slider.value; });
-    slider.addEventListener('change', function () { answer(blk, Number(slider.value), { wait: 250 }); });
+    slider.addEventListener('change', function () { choose(Number(slider.value)); });
     box.append(readout, slider, ends);
     return box;
   }
@@ -2151,9 +2164,10 @@
       return 'refused';
     }
     // A question is on its way already; whoever sent it decides about the next one.
-    if (state.inFlight && !initial) return 'skipped';
+    if (state.inFlight && !state.inFlight.signal.aborted && !initial) return 'skipped';
     var seq = ++state.requestSeq;
-    state.inFlight = true;
+    var controller = new AbortController();
+    state.inFlight = controller;
     try {
       var headers = {};
       if (!initial && state.etag) headers['If-None-Match'] = state.etag;
@@ -2161,13 +2175,16 @@
         if (!checkRecord(false)) return 'refused';
         headers['X-Xped-Participant'] = state.sid || state.legacySid;
         if (state.legacySid) headers['X-Xped-Renew-Participant'] = '1';
+        else if (!doc.hidden) headers.Prefer = 'wait=2';
       }
       var resp = await fetch('/api/elearning/public/live/' + encodeURIComponent(state.code), {
         headers: headers,
         cache: 'no-store',
+        signal: controller.signal,
       });
+      if (state.inFlight !== controller) return 'skipped';
       var after = Number(resp.headers.get('X-Poll-After'));
-      if (after > 0) state.pollAfter = Math.min(10000, Math.max(1000, after * 1000));
+      if (after > 0) state.pollAfter = Math.min(10000, Math.max(80, after * 1000));
       if (resp.status === 304) return 'ok';
       if (resp.status === 404) return 'gone';
       if (resp.status === 400) return 'invalid';
@@ -2217,9 +2234,9 @@
       return 'ok';
     } catch (_) {
       // No connection, or a page instead of an answer while the server restarts.
-      return 'offline';
+      return state.inFlight === controller ? 'offline' : 'skipped';
     } finally {
-      state.inFlight = false;
+      if (state.inFlight === controller) state.inFlight = null;
     }
   }
 
@@ -2251,7 +2268,8 @@
      to stay counted. After a hiccup the wait doubles and is drawn at random up to that, so a room
      that lost the server comes back spread out instead of all at once. */
   function pollDelay(failures) {
-    var most = Math.min(30000, state.pollAfter * Math.pow(2, failures));
+    // A fast healthy connection must still back off at the normal pace on failure.
+    var most = Math.min(30000, Math.max(POLL_AFTER, state.pollAfter) * Math.pow(2, failures));
     var wait = doc.hidden ? 15000 : !failures ? state.pollAfter * (0.85 + Math.random() * 0.3) : 1000 + Math.random() * (most - 1000);
     // A server that asked to wait gets its time, also when the phone was back in view or online meanwhile.
     return Math.max(state.retryAt - Date.now(), wait);

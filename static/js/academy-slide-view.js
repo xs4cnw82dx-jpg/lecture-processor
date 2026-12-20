@@ -209,7 +209,11 @@
   // A delayed press on the notes screen must never show an answer for a different question or
   // skip a stage already taken on the projector. A change to the number of votes alone is harmless.
   function stepPosition(session, slide, motion) {
-    return [slide?.stepId, session.currentSlideIndex, session.slidePart || 0, session.cardPage || 0,
+    // Back requests part 99 until the server confirms the actual last part of the slide.
+    var part = session.slidePart || 0;
+    var parts = session.slideParts;
+    if (parts && parts.slide === session.currentSlideIndex && parts.count) part = Math.min(part, parts.count - 1);
+    return [slide?.stepId, session.currentSlideIndex, part, session.cardPage || 0,
       !!session.resultsVisible, !!session.revealCorrect, motion === 'play'].join('|');
   }
 
@@ -1754,13 +1758,23 @@
           || (block.type === 'mini_plan' && block.data.planVersion !== 2
             && (block.data.allowCustom !== false || seen.aggregates[block.id]?.goals?.length));
       }
+      function pollsForNext() {
+        if (seen.session.revealCorrect || (!seen.session.resultsVisible && blocks.some(needsManualResults))) return [];
+        return polls.filter(function (poll) { return poll.node.isConnected; });
+      }
+      function hasVotes(poll) {
+        var results = seen.aggregates[poll.id];
+        return results?.count > 0 || results?.baseline?.count > 0;
+      }
+      // Only a hidden, apparently empty poll could have missed its first vote since the last update.
+      frame.needsVoteCheck = function () {
+        if (seen.session.resultsVisible) return false;
+        var here = pollsForNext();
+        return here.length > 0 && !here.some(hasVotes);
+      };
       frame.nextReveal = function () {
-        if (seen.session.revealCorrect || (!seen.session.resultsVisible && blocks.some(needsManualResults))) return null;
-        var here = polls.filter(function (poll) { return poll.node.isConnected; });
-        if (!seen.session.resultsVisible && here.some(function (poll) {
-          var results = seen.aggregates[poll.id];
-          return results?.count > 0 || results?.baseline?.count > 0;
-        })) return { resultsVisible: true };
+        var here = pollsForNext();
+        if (!seen.session.resultsVisible && here.some(hasVotes)) return { resultsVisible: true };
         if (!here.some(function (poll) { return poll.graded; })) return null;
         // Revealing the key would also close every graded question still to come on this slide.
         if (parts.slice(part + 1).some(function (later) {

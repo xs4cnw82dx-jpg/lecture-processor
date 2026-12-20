@@ -126,6 +126,48 @@ async function unlock(page, link, pin = code, verify = false) {
 
 test.describe('A private copy across devices', () => {
   test.use(phone);
+  test('tapping Show keeps late hardware digits and the selection in the active code field', async ({
+    academyPage: page, academyOrigin, request,
+  }) => {
+    const course = await openCourse(page, request, academyOrigin);
+    await button(page, 'Slecht slapen, nog geen score').click();
+    await rate(page, 4);
+    await course.finish();
+    await page.locator('.xs-private').click();
+    const dialog = page.getByRole('dialog');
+    const first = dialog.getByLabel('Kies een code van 4 cijfers', { exact: true });
+    const second = dialog.getByLabel('Herhaal je code', { exact: true });
+    const showFirst = first.locator('..').getByRole('button');
+    const showSecond = second.locator('..').getByRole('button');
+    await first.tap();
+    await page.keyboard.type('36a');
+    // Safari can finish delivering the burst after the tap on Show.
+    await showFirst.tap();
+    await page.keyboard.press('9');
+    await expect(first).toHaveValue('369');
+    await first.evaluate(input => input.setSelectionRange(1, 2));
+    await showFirst.tap();
+    await page.keyboard.press('1');
+    await expect(first).toHaveValue('•••');
+    await second.tap();
+    await page.keyboard.type('05');
+    await showFirst.tap();
+    await page.keyboard.press('2');
+    await expect(first).toHaveValue('319');
+    await expect(second).toHaveValue('•••');
+    await showSecond.click();
+    await page.keyboard.press('4');
+    await expect(second).toHaveValue('0524');
+    // An intentional keyboard focus change must still work. No keys are
+    // forwarded from a button to an input the participant has left.
+    await showFirst.focus();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('8');
+    await expect(showFirst).toBeFocused();
+    await expect(first).toHaveValue('•••');
+    await expect(second).toHaveValue('0524');
+  });
+
   for (const live of [true, false]) {
     test((live ? 'live' : 'self-paced') + ' keeps the original response separate from edits and optional feedback', async ({
       academyPage: page, academyOrigin, request, browser,
@@ -310,15 +352,114 @@ test('a slow save serializes later changes and Close waits for the last revision
   await expect(button(page, 'Slecht slapen, 5 van 5')).toBeVisible();
 });
 
+test('rapid edits and beforeunload save the newest scores even when timers cannot run', async ({
+  academyPage: page, academyOrigin, request,
+}) => {
+  const link = await revisit(page, request, academyOrigin);
+  const save = academyOrigin + api + 'save';
+  const writes = [];
+  page.on('request', req => { if (req.url() === save) writes.push(req.postDataJSON()); });
+  await button(page, 'Slecht slapen, 4 van 5').click();
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 1000);
+  // A phone can terminate a foreground tab before firing any exit event.
+  for (const name of ['5', '3']) {
+    await page.locator('.xb-sheet.is-open').getByRole('radio', { name }).evaluate(node => node.click());
+    await expect(page.locator('.xp-private-status')).toHaveText('Je wijzigingen zijn opgeslagen.');
+  }
+  const warned = await page.locator('.xb-sheet.is-open').evaluate(sheet => {
+    const scores = sheet.querySelectorAll('input[type=radio]');
+    scores[0].click();
+    const allowed = dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    // The participant chose to stay and made a correction while encryption
+    // was still running. Only the last selection should reach the server.
+    scores[1].click();
+    return !allowed;
+  });
+  expect(warned).toBe(true);
+  await expect(page.locator('.xp-private-status')).toHaveText('Je wijzigingen zijn opgeslagen.');
+  await page.clock.resume();
+  expect(writes.map(r => r.revision)).toEqual([1, 2, 3]);
+  expect(Object.keys(writes[0]).sort()).toEqual(['envelope', 'handle', 'proof', 'revision']);
+  await page.reload();
+  await unlock(page, link);
+  await expect(button(page, 'Slecht slapen, 2 van 5')).toBeVisible();
+});
+
+test('retry recognizes a lost save reply and continues with only the newer local changes', async ({
+  academyPage: page, academyOrigin, request,
+}) => {
+  const link = await revisit(page, request, academyOrigin);
+  const save = academyOrigin + api + 'save';
+  const writes = [];
+  page.on('request', req => { if (req.url() === save) writes.push(req.postDataJSON().revision); });
+  await page.route(save, async route => {
+    const response = await route.fetch();
+    if (response.ok()) await route.abort('failed');
+    else await route.fulfill({ response });
+  }, { times: 2 });
+  const status = page.locator('.xp-private-status');
+  await button(page, 'Slecht slapen, 4 van 5').click();
+  await rate(page, 1);
+  await expect(status).toContainText('Nog niet opgeslagen');
+  await button(page, 'Opnieuw proberen').click();
+  await expect(status).toHaveText('Je wijzigingen zijn opgeslagen.');
+  expect(writes).toEqual([1]);
+  await rate(page, 2);
+  await expect(status).toContainText('Nog niet opgeslagen');
+  await rate(page, 3);
+  await button(page, 'Opnieuw proberen').click();
+  await expect(status).toHaveText('Je wijzigingen zijn opgeslagen.');
+  expect(writes).toEqual([1, 2, 3]);
+  await page.reload();
+  await unlock(page, link);
+  await expect(button(page, 'Slecht slapen, 3 van 5')).toBeVisible();
+});
+
+test('retry never accepts a different device’s ciphertext as a lost reply', async ({
+  academyPage: page, academyOrigin, request, browser,
+}) => {
+  const link = await revisit(page, request, academyOrigin);
+  const save = academyOrigin + api + 'save';
+  const writes = [];
+  page.on('request', req => { if (req.url() === save) writes.push(req.postDataJSON().revision); });
+  await page.route(save, route => route.abort('failed'), { times: 1 });
+  await button(page, 'Slecht slapen, 4 van 5').click();
+  await rate(page, 2);
+  await expect(page.locator('.xp-private-status')).toContainText('Nog niet opgeslagen');
+  const other = await browser.newPage({ reducedMotion: 'reduce' });
+  try {
+    await unlock(other, link);
+    await button(other, 'Slecht slapen, 4 van 5').click();
+    await rate(other, 3);
+    await expect(other.locator('.xp-private-status')).toHaveText('Je wijzigingen zijn opgeslagen.');
+    await rate(page, 5);
+    await button(page, 'Opnieuw proberen').click();
+    await expect(page.locator('.xp-private-status')).toContainText('ergens anders gewijzigd');
+    await expect(button(page, 'Opnieuw proberen')).toHaveCount(0);
+    expect(writes).toEqual([1]);
+    await other.reload();
+    await unlock(other, link);
+    await expect(button(other, 'Slecht slapen, 3 van 5')).toBeVisible();
+  } finally { await other.close(); }
+});
+
 test('failed close keeps edits in memory for retry, then pagehide flushes and locks immediately', async ({
   academyPage: page, academyOrigin, request,
 }) => {
   const link = await revisit(page, request, academyOrigin);
   const save = academyOrigin + api + 'save';
-  await page.route(save, route => route.abort('failed'), { times: 1 });
+  let fail;
+  const delayed = new Promise(resolve => { fail = resolve; });
+  await page.route(save, async route => {
+    await delayed;
+    await route.abort('failed');
+  }, { times: 1 });
   await button(page, 'Slecht slapen, 4 van 5').click();
   await rate(page, 2);
   await button(page, 'Sluiten').click();
+  await expect(button(page, 'Sluiten')).toBeDisabled();
+  fail();
   await expect(page.locator('.xp-private-status')).toContainText('Nog niet opgeslagen');
   await expect(button(page, 'Slecht slapen, 2 van 5')).toBeVisible();
   page.once('dialog', dialog => dialog.dismiss());
@@ -368,7 +509,11 @@ test('a numeric code stays masked during corrections, range replacement and past
   await page.keyboard.insertText('53');
   await button(page, 'Toon').click();
   await expect(field).toHaveValue('0536');
-  await field.press('Home');
+  // Show retains the caret just after the replacement. Home scrolls the
+  // page on WebKit, so use native left arrows to reach the first digit.
+  await expect(field).toBeFocused();
+  await expect(field).toHaveJSProperty('selectionStart', 3);
+  for (let step = 0; step < 3; step++) await field.press('ArrowLeft');
   await field.press('Delete');
   await expect(field).toHaveValue('536');
   await field.fill('0789');
@@ -385,6 +530,8 @@ test('downloaded pictures match the edited scale with its custom labels, colours
   academyPage: page, academyOrigin, request,
 }) => {
   await revisit(page, request, academyOrigin, true);
+  const writes = [];
+  page.on('request', req => { if (req.url() === academyOrigin + api + 'save') writes.push(req.postDataJSON().revision); });
   const image = button(page, 'Bewaar als afbeelding');
   const download = async () => {
     const [file] = await Promise.all([page.waitForEvent('download'), image.click()]);
@@ -393,10 +540,13 @@ test('downloaded pictures match the edited scale with its custom labels, colours
   };
   const before = await download();
   await button(page, 'Zelf toevoegen bij Lichaam').click();
-  await page.locator('.xb-sheet.is-open').getByRole('textbox').fill('Mijn avonddienst');
+  await page.locator('.xb-sheet.is-open').getByRole('textbox').pressSequentially('Mijn avonddienst');
   await rate(page, 3);
+  expect(writes).toEqual([]);
   await button(page.locator('.xb-sheet.is-open'), 'Toevoegen').click();
   const edited = await download();
+  await expect(page.locator('.xp-private-status')).toHaveText('Je wijzigingen zijn opgeslagen.');
+  expect(writes).toEqual([1]);
   expect(edited.equals(before)).toBe(false);
   // Compare the actual JPEG with a card made independently from the expected selections.
   const reference = await page.evaluate(async () => {

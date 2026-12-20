@@ -31,6 +31,193 @@ async function answerAs(request, origin, code, blockId, answers) {
 // One step in front of the others.
 const firstStep = (course, step) => course.modules[0].steps.unshift(step);
 
+// Keep an older snapshot in flight after the room has accepted a vote.
+async function holdSnapshot(page, url) {
+  let release, captured;
+  const pending = new Promise(resolve => { release = resolve; });
+  const ready = new Promise(resolve => { captured = resolve; });
+  await page.route(url, async route => {
+    // Capture a full reply even if the screen already has an ETag for that state.
+    const response = await route.fetch(route.request().method() === 'GET'
+      ? { headers: { ...route.request().headers(), 'if-none-match': '"earlier"' } } : {});
+    captured();
+    await pending;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  return { ready, release };
+}
+
+test('Next during a delayed slide change checks for votes submitted after the slide was opened', async ({ academyPage: page, academyOrigin, request }) => {
+  const { code } = await present(page, academyOrigin, request, course => {
+    const all = course.modules.flatMap(module => module.steps);
+    course.modules = [{ ...course.modules[0], steps: ['stp_3', 'stp_13'].map(id => all.find(step => step.id === id)) }];
+  });
+  const room = academyOrigin + '/api/elearning/live-sessions/' + code;
+  const held = await holdSnapshot(page, room);
+  try {
+    await page.keyboard.press('ArrowRight');
+    await held.ready;
+    await answerAs(request, academyOrigin, code, 'blk_3_1', [['lrn_fast_vote', 'fact']]);
+    await expect(page.locator('.xp-vote-pill')).toHaveText('0 antwoorden');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+  } finally { held.release(); }
+  await expect(page.locator('[data-option="fact"] .xp-bar-val')).toHaveText('1');
+  const phone = async () => (await request.get(academyOrigin + '/api/elearning/public/live/' + code + '?sid=lrn_fast_vote')).json();
+  await expect.poll(phone).toMatchObject({ slideIndex: 1, resultsVisible: true, votingLocked: false, revealCorrect: false });
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(phone).toMatchObject({ slideIndex: 1, revealCorrect: true, votingLocked: true });
+});
+
+test('a late empty count cannot reveal a graded question on a different part', async ({ academyPage: page, academyOrigin, request }) => {
+  const { code } = await present(page, academyOrigin, request, course => {
+    const all = course.modules.flatMap(module => module.steps);
+    const first = all.find(step => step.id === 'stp_9');
+    first.blocks.push(...all.find(step => step.id === 'stp_3').blocks);
+    course.modules = [{ ...course.modules[0], steps: [first] }];
+  });
+  const room = academyOrigin + '/api/elearning/live-sessions/' + code;
+  await Promise.all([page.waitForResponse(room), page.keyboard.press('ArrowRight')]);
+  await expect(page.locator('.xp-slide-part')).toHaveText('Deel 1 van 2');
+  const held = await holdSnapshot(page, room + '/presenter-state');
+  try {
+    await page.keyboard.press('ArrowRight');
+    await held.ready;
+    // Another device turns the page while the first device waits for the count.
+    const change = await request.patch(room, { headers: AUTH, data: { slidePart: 1 } });
+    expect(change.ok()).toBe(true);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(page.locator('.xp-slide-part')).toHaveText('Deel 2 van 2');
+    const late = page.waitForResponse(room + '/presenter-state');
+    held.release();
+    expect((await late).ok()).toBe(true);
+    await answerAs(request, academyOrigin, code, 'blk_3_1', [['lrn_split_vote', 'fact']]);
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('[data-option="fact"] .xp-bar-val')).toHaveText('1');
+    await expect(page.locator('.xp-bar-row.is-correct')).toHaveCount(0);
+  } finally { held.release(); }
+});
+
+test('Next just after Back rechecks the last part and leaves a question open if the count fails', async ({ academyPage: page, academyOrigin, request }) => {
+  const { code } = await present(page, academyOrigin, request, course => {
+    const all = course.modules.flatMap(module => module.steps);
+    const first = all.find(step => step.id === 'stp_9');
+    first.blocks.push(...all.find(step => step.id === 'stp_3').blocks);
+    course.modules = [{ ...course.modules[0], steps: [first, all.find(step => step.id === 'stp_13')] }];
+  });
+  const room = academyOrigin + '/api/elearning/live-sessions/' + code;
+  await Promise.all([page.waitForResponse(room), page.keyboard.press('End')]);
+  const held = await holdSnapshot(page, room);
+  try {
+    await page.keyboard.press('ArrowLeft');
+    await held.ready;
+    await expect(page.locator('.xp-slide-part')).toHaveText('Deel 2 van 2');
+    await answerAs(request, academyOrigin, code, 'blk_3_1', [['lrn_back_vote', 'fact']]);
+    await page.route(room + '/presenter-state', route => route.fulfill({ status: 503, json: {} }));
+    await page.keyboard.press('ArrowRight');
+  } finally { held.release(); }
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.locator('.xp-bar-row.is-correct')).toHaveCount(0);
+  await expect(page.locator('#xp-btn-results')).toHaveAttribute('aria-pressed', 'false');
+  await page.unroute(room + '/presenter-state');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('[data-option="fact"] .xp-bar-val')).toHaveText('1');
+  await expect(page.locator('.xp-bar-row.is-correct')).toHaveCount(0);
+});
+
+test('a slow zero check from linked notes opens one local end dialog without a second request', async ({ academyPage: page, academyOrigin, request }) => {
+  const { expedition, code } = await present(page, academyOrigin, request, course => {
+    const scale = course.modules.flatMap(module => module.steps).find(step => step.id === 'stp_13');
+    course.modules = [{ ...course.modules[0], steps: [scale] }];
+  });
+  const room = academyOrigin + '/api/elearning/live-sessions/' + code;
+  await Promise.all([page.waitForResponse(room), page.keyboard.press('ArrowRight')]);
+  const notes = await page.context().newPage();
+  await signIn(notes, academyOrigin);
+  await notes.clock.install();
+  await notes.goto(academyOrigin + '/expedities/' + expedition.id + '/presentator');
+  await expect(notes.locator('#xpn-qr')).toBeVisible();
+  const reads = [];
+  notes.on('request', req => { if (req.url().startsWith(room)) reads.push(req.url()); });
+  const held = await holdSnapshot(page, room + '/presenter-state');
+  try {
+    await notes.keyboard.press('ArrowRight');
+    await held.ready;
+    await notes.clock.fastForward(800);
+    await expect(notes.locator('#xpn-end-dialog')).toBeHidden();
+    await notes.keyboard.press('ArrowRight');
+  } finally { held.release(); }
+  await expect(notes.locator('#xpn-end-dialog')).toBeVisible();
+  await expect(page.locator('#xp-end-dialog')).toBeHidden();
+  expect(reads).toEqual([]);
+});
+
+test('a pause from the server also covers checking for a vote with Next', async ({ academyPage: page, academyOrigin, request }) => {
+  const { code } = await present(page, academyOrigin, request, course => {
+    const scale = course.modules.flatMap(module => module.steps).find(step => step.id === 'stp_13');
+    course.modules = [{ ...course.modules[0], steps: [scale] }];
+  });
+  const room = academyOrigin + '/api/elearning/live-sessions/' + code;
+  await Promise.all([page.waitForResponse(room), page.keyboard.press('ArrowRight')]);
+  await expect(page.locator('.xp-vote-pill')).toHaveText('0 antwoorden');
+  const checks = [];
+  await page.route(room + '/presenter-state', async route => {
+    checks.push(route.request().headers().prefer || 'check');
+    await route.fulfill({ status: 429, headers: { 'Retry-After': '30' }, json: {} });
+  });
+  const paused = page.waitForResponse(r => r.url() === room + '/presenter-state' && r.status() === 429);
+  await page.keyboard.press('ArrowRight');
+  await (await paused).finished();
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.locator('.xp-vote-pill')).toHaveText('0 antwoorden');
+  expect(checks).toHaveLength(1);
+});
+
+for (const screen of ['projector', 'linked notes', 'remote notes']) {
+  test('Next on the ' + screen + ' finds a new vote on the last scale before asking to end', async ({ academyPage: page, academyOrigin, request, browser }) => {
+    const { expedition, code } = await present(page, academyOrigin, request, course => {
+      const scale = course.modules.flatMap(module => module.steps).find(step => step.id === 'stp_13');
+      course.modules = [{ ...course.modules[0], steps: [scale] }];
+    });
+    const room = academyOrigin + '/api/elearning/live-sessions/' + code;
+    await Promise.all([page.waitForResponse(room), page.keyboard.press('ArrowRight')]);
+    const remote = screen === 'remote notes';
+    const device = remote ? await browser.newContext() : page.context();
+    const driver = screen === 'projector' ? page : await device.newPage();
+    let held;
+    try {
+      if (driver !== page) {
+        await signIn(driver, academyOrigin);
+        await driver.goto(academyOrigin + '/expedities/' + expedition.id + '/presentator');
+        await expect(driver.locator('#xpn-now .xp-vote-pill')).toHaveText('0 antwoorden');
+        if (!remote) await expect(driver.locator('#xpn-qr')).toBeVisible();
+      }
+      const reader = remote ? driver : page;
+      held = await holdSnapshot(reader, room + '/presenter-state');
+      if (remote) await reader.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      else await reader.evaluate(() => window.dispatchEvent(new Event('online')));
+      await held.ready;
+      await answerAs(request, academyOrigin, code, 'blk_13_1', [['lrn_last_vote', 6]]);
+      const stage = driver.locator(driver === page ? '#xp-stage' : '#xpn-now');
+      await expect(stage.locator('.xp-vote-pill')).toHaveText('0 antwoorden');
+      await driver.keyboard.press('ArrowRight');
+      await expect(stage.locator('.xp-scale-avg')).toContainText('6');
+      held.release();
+      await expect(driver.getByRole('dialog')).toBeHidden();
+      await driver.keyboard.press('ArrowRight');
+      await expect(driver.getByRole('dialog', { name: 'Sessie afronden?' })).toBeVisible();
+      if (driver !== page) await expect(page.locator('#xp-end-dialog')).toBeHidden();
+      const phone = await request.get(academyOrigin + '/api/elearning/public/live/' + code + '?sid=lrn_last_vote');
+      expect(await phone.json()).toMatchObject({ status: 'active', resultsVisible: true, revealCorrect: false });
+    } finally {
+      held?.release();
+      if (remote) await device.close();
+    }
+  });
+}
+
 for (const truth of [false, true]) {
   test('Next shows live votes, then closes the ' + (truth ? 'true/false' : 'multiple choice') + ' question before advancing', async ({ academyPage: page, academyOrigin, request }) => {
     await page.setViewportSize({ width: 1512, height: 827 });

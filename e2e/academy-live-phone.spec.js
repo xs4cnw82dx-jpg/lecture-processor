@@ -32,9 +32,14 @@ async function liveCourse(request, origin, change, { collect = false } = {}) {
     expect(sharing.ok()).toBe(true);
   }
   const started = await (await request.post(origin + '/api/elearning/expeditions/' + expedition.id + '/live-sessions', { headers: AUTH, data: {} })).json();
+  const room = origin + '/api/elearning/live-sessions/' + started.session.code;
+  // Open the projector as a real presenter would. Its slide changes then
+  // use the meeting's allowance, separate from creating courses in this worker.
+  const state = () => request.get(room + '/presenter-state', { headers: AUTH });
+  expect((await state()).ok()).toBe(true);
   const patch = async data => {
-    const response = await request.patch(origin + '/api/elearning/live-sessions/' + started.session.code, { headers: AUTH, data });
-    expect(response.ok()).toBe(true);
+    const response = Object.keys(data).length ? await request.patch(room, { headers: AUTH, data }) : await state();
+    expect(response.status()).toBe(200);
     return response.json();
   };
   return { code: started.session.code, slides: started.slides, patch, index: id => started.slides.findIndex(slide => slide.blocks.some(block => block.id === id)) + 1 };
@@ -1346,6 +1351,12 @@ test('a vote and its retry survive refusals before the phone sees the lock or ne
   const { context, page } = await phone(browser);
   try {
     await page.clock.install();
+    // Give this phone a long interval so a live update cannot already
+    // have disabled the very control we want to press before the lock arrives.
+    await page.route(academyOrigin + '/api/elearning/public/live/' + live.code, async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, headers: { ...response.headers(), 'x-poll-after': '8' } });
+    });
     await page.goto(academyOrigin + '/doe-mee/' + live.code);
     await page.getByRole('button', { name: 'Doe mee' }).tap();
     const choice = page.getByRole('radio', { name: 'Fabel' });
@@ -1425,5 +1436,60 @@ test('a full-screen drawing closes for the next question and at session end', as
     await expect(page.locator('.xl-ended-card')).toBeVisible({ timeout: 8000 });
     await expect(viewer).toBeHidden();
     await expect(page.getByRole('heading', { name: 'Bedankt voor het meedoen!' })).toBeFocused();
+  } finally { await context.close(); }
+});
+
+test('a single numeric choice starts sending at once, rapid corrections coalesce', async ({academyOrigin, browser, request}) => {
+  const live = await liveCourse(request, academyOrigin);
+  await live.patch({ currentSlideIndex: live.index('blk_13_1') });
+  const { context, page } = await phone(browser);
+  try {
+    await page.clock.install();
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await page.locator('.xl-welcome-card .xl-cta-btn').click();
+    const buttons = page.locator('[data-block-id="blk_13_1"] .xl-number');
+    await expect(buttons.first()).toBeVisible();
+    await page.clock.pauseAt(new Date(Date.now() + 1500));
+    const sent = [];
+    page.on('request', req => { if (req.url().endsWith('/answer')) sent.push(req.postDataJSON().value); });
+    await buttons.nth(7).dispatchEvent('click');
+    await page.clock.runFor(30);
+    await expect.poll(() => sent, {timeout: 2000}).toEqual([7]);
+    await buttons.nth(8).dispatchEvent('click');
+    await buttons.nth(9).dispatchEvent('click');
+    await page.clock.runFor(60);
+    expect(sent).toEqual([7]);
+    await page.clock.runFor(500);
+    await expect.poll(() => sent).toEqual([7, 9]);
+    await expect.poll(async () => (await live.patch({})).aggregates.blk_13_1.average).toBe(9);
+  } finally { await context.close(); }
+});
+
+test('a joined phone follows a change request and keeps a server pause when coming back online', async ({academyOrigin, browser, request}) => {
+  const live = await liveCourse(request, academyOrigin);
+  const { context, page } = await phone(browser);
+  const path = academyOrigin + '/api/elearning/public/live/' + live.code;
+  try {
+    await page.clock.install();
+    const attempts = [];
+    await page.route(path, async route => {
+      const headers = route.request().headers();
+      if (!headers['if-none-match'] || !headers['x-xped-participant']) return route.continue();
+      attempts.push(headers.prefer);
+      if (attempts.length === 1) return route.fulfill({ status:429, headers:{ 'Retry-After':'12' }, body:'' });
+      await route.continue();
+    });
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await page.locator('.xl-welcome-card .xl-cta-btn').click();
+    await expect(page.locator('.xl-wait-card')).toBeVisible();
+    await expect.poll(() => attempts).toEqual(['wait=2']);
+    await page.clock.pauseAt(new Date(Date.now() + 1500));
+    await live.patch({currentSlideIndex:live.index('blk_9_1')});
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await page.clock.runFor(7000);
+    expect(attempts).toHaveLength(1);
+    await page.clock.runFor(6000);
+    await expect(page.locator('[data-block-id="blk_9_1"]')).toBeVisible();
+    expect(attempts).toHaveLength(2);
   } finally { await context.close(); }
 });

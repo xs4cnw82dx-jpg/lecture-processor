@@ -68,9 +68,14 @@ _MAX_PRESENTER_CHECKS = 1000
 _MAX_RUNNING_INDEX = 2000
 # Presenters of one course whose running session the course page looks for.
 _MAX_LISTED_PRESENTERS = 50
-# Phones wait between 2 and 6 seconds between two questions to the server, longer in a larger room.
+# Pace for older clients, full rooms, background tabs and recovery.
 POLL_AFTER_MIN = 2.0
 POLL_AFTER_MAX = 6.0
+# Academy runs one threaded worker with eight slots. At least four must always be
+# free for votes, navigation and ordinary traffic. Never queue for a wait slot.
+_WAIT_SECONDS = 2.0
+_STAGE_WAITS = threading.BoundedSemaphore(2)
+_PHONE_WAITS = threading.BoundedSemaphore(2)
 _IDLE_EVICT_SECONDS = 6 * 3600.0
 _ENDED_EVICT_SECONDS = 15 * 60.0
 _SWEEP_INTERVAL_SECONDS = 30.0
@@ -384,9 +389,35 @@ def _presenter_notes(exp: dict, languages=()) -> dict:
     return {step['id']: notes(step) for mod in exp.get('modules') or [] for step in mod.get('steps') or []}
 
 
+class _Updates:
+    """A wake-up carries no data. Every reader still gets its own authorised view."""
+
+    def __init__(self):
+        self.ready = threading.Condition(_LIVE_LOCK)
+        self.version = 0
+
+    def notify(self):
+        # Called while the caller commits a visible change under _LIVE_LOCK.
+        self.version += 1
+        self.ready.notify_all()
+
+    def wait(self, version, slots):
+        if not slots.acquire(blocking=False):
+            return None
+        try:
+            with self.ready:
+                # Check the version from *before* composing the 304. A change
+                # between that read and falling asleep must not be missed.
+                return self.ready.wait_for(lambda: self.version != version, _WAIT_SECONDS)
+        finally:
+            slots.release()
+
+
 def _new_entry(session: dict, *, hydrated: bool) -> dict:
     return {
         'session': session,
+        'stage_updates': _Updates(),
+        'phone_updates': _Updates(),
         'participants': {},
         # Every phone this session let in, with its number: a locked phone that comes back keeps both.
         'seen': {},
@@ -453,7 +484,14 @@ def _load_session(db, code: str) -> tuple[dict, dict]:
 def _forget(code: str, entry: dict | None = None) -> None:
     with _LIVE_LOCK:
         if entry is None or _LIVE_CACHE.get(code) is entry:
-            _LIVE_CACHE.pop(code, None)
+            removed = _LIVE_CACHE.pop(code, None)
+            if removed:
+                _wake_room(removed)
+
+
+def _wake_room(entry):
+    entry['stage_updates'].notify()
+    entry['phone_updates'].notify()
 
 
 def _fresh(cached: dict | None, now_ts: float, stamp: tuple | None) -> bool:
@@ -467,6 +505,7 @@ def _unavailable(entry: dict, exp: dict | None) -> model.ElearningError:
         with _LIVE_LOCK:
             entry['closed'] = True
             entry['course'] = None
+            _wake_room(entry)
     else:
         _forget(entry['session']['code'])
     return model.ElearningError('This expedition is no longer available.', 404)
@@ -509,6 +548,7 @@ def _build_course(db, entry: dict, exp: dict, now_ts: float) -> dict:
         if not previous or previous['stamp'] != stamp:
             # Changed collection settings apply to the next answer at once.
             entry['results'] = None
+            _wake_room(entry)
     return cached
 
 
@@ -645,6 +685,7 @@ def _touch_participant(runtime, entry: dict, key: str, address: str = '') -> dic
             entry['seen'][key] = num
         meta = {'num': num, 'last_seen': now_ts, 'address': address}
         entry['participants'][key] = meta
+        entry['stage_updates'].notify()
         return meta
 
 
@@ -848,6 +889,7 @@ def end_course_sessions(db, expedition_id: str) -> None:
             if ended and code in _LIVE_CACHE:
                 # Phones get the closing screen, without anything of the course that went to the trash.
                 _LIVE_CACHE[code].update(session=ended, closed=True, course=None)
+                _wake_room(_LIVE_CACHE[code])
 
 
 # Erasing a meeting waits at most this long for the answers its phones are saving at that moment.
@@ -867,7 +909,15 @@ def _cache_session(entry, session):
             entry['answers'] = {}
             entry['planRevisions'] = {}
             entry['hydrated'] = True
+    before = entry['session']
     entry['session'] = session
+    if before != session:
+        entry['stage_updates'].notify()
+        # Page layout, clock and moderation do not change a phone's view.
+        if any(before.get(k) != session.get(k) for k in (
+                'status', 'currentSlideIndex', 'currentStepId', 'resultsVisible', 'votingLocked',
+                'revealCorrect', 'spotlightSessionId', 'language', 'answersErasedAt')):
+            entry['phone_updates'].notify()
     return session
 
 
@@ -1595,7 +1645,7 @@ def _build_presenter_response(course: dict, session_doc: dict, entry: dict, *, w
     with _LIVE_LOCK:
         answer_version = entry['answerVersion']
     etag = (f'"{session_doc["stateVersion"]}-{answer_version}-{len(participants)}'
-            f'-{course["version"]}-{int(stores)}-{_status(session_doc)}"')
+            f'-{_course_version(entry, course)}-{int(stores)}-{_status(session_doc)}"')
     if request.method == 'GET' and not with_slides and request.headers.get('If-None-Match') == etag:
         resp = make_response('', 304)
         resp.headers['ETag'] = etag
@@ -1697,13 +1747,64 @@ def get_course_live_status(runtime, expedition_id: str):
     return jsonify(**live_status(db, expedition_id, uid))
 
 
+def _follow_live(entry, read, *, stage=False):
+    """Wait only on a visible client's unchanged, conditional read.
+
+    Two presenter screens and up to two phones in a small room can wait
+    for changes. Larger rooms follow a staggered pace instead of tying up
+    a thread per phone. Normal requests and older clients never wait.
+    """
+    if (not current_app.config.get('XPED_ACADEMY') or request.method != 'GET'
+            or request.headers.get('Prefer') != 'wait=2'):
+        return read()
+
+    signal = entry['stage_updates' if stage else 'phone_updates']
+    with _LIVE_LOCK:
+        version = signal.version
+    response = read()
+    with _LIVE_LOCK:
+        count = len(entry['participants'])
+        if not _running(entry['session']):
+            return response
+    can_wait = stage or count <= 2
+    if response.status_code == 304 and can_wait:
+        changed = signal.wait(version, _STAGE_WAITS if stage else _PHONE_WAITS)
+        can_wait = changed is not None
+        if can_wait:
+            if changed:
+                # The request can outlive a session or an entire course.
+                with _LIVE_LOCK:
+                    if _LIVE_CACHE.get(entry['session']['code']) is not entry:
+                        raise model.ElearningError('This live session was not found.', 404)
+                response = read()
+            response.headers['Preference-Applied'] = 'wait=2'
+
+    # Briefly coalesce rapid votes. If all slots are occupied, or this is
+    # a group, spread requests over enough time for ~120 phone reads/s.
+    # Stay below the 200/s network allowance even at the low end of jitter.
+    if stage:
+        after = 0.1 if can_wait else 0.3
+    else:
+        with _LIVE_LOCK:
+            count = len(entry['participants'])
+        interval = math.ceil(count * 20 / academy_limits.PHONE_READS_PER_SECOND) / 20
+        fast = 0.08 if can_wait and count <= 2 else max(0.18, interval)
+        after = academy_limits.phone_poll_delay(fast, _poll_after(entry))
+    response.headers['X-Poll-After'] = str(after)
+    return response
+
+
 def get_presenter_state(runtime, raw_code: str):
     """GET /api/elearning/live-sessions/<code>/presenter-state (owner/edit only)."""
     code = _normalize_code(raw_code)
     _, entry = _load_session(studio._store(runtime), code)
-    _db, course, session_doc = _presenter_access(runtime, entry)
-    # A screen that holds an older copy of the course asks for this session's slides with `slides=1`.
-    return _build_presenter_response(course, session_doc, entry, with_slides=request.args.get('slides') == '1')
+    with_slides = request.args.get('slides') == '1'
+
+    def read():
+        _db, course, session_doc = _presenter_access(runtime, entry)
+        return _build_presenter_response(course, session_doc, entry, with_slides=with_slides)
+
+    return read() if with_slides else _follow_live(entry, read, stage=True)
 
 
 def _current_slide(session_doc: dict, slides: list[dict]) -> dict | None:
@@ -1784,6 +1885,16 @@ def public_get_live_state(runtime, raw_code: str):
     full = ''
     if _running(entry['session']) and participant_meta is None:
         full = _no_place(entry, address) or ('network' if key else '')
+
+    def read():
+        return _phone_response(db, code, entry, participant_meta, key, renew, full)
+
+    return _follow_live(entry, read) if participant_meta and not renew else read()
+
+
+def _phone_response(db, code, entry, participant_meta, key, renew, full):
+    if entry.get('closed'):
+        return _closed_reply(code)
     try:
         course = _course(db, entry)
     except model.ElearningError:
@@ -2228,6 +2339,8 @@ def _record_vote(db, entry, course, code, key, block_id, clean_value, withdrawn,
         if not withdrawn:
             answers[key] = clean_value
         entry['answerVersion'] += 1
+        if not collecting:
+            entry['stage_updates'].notify()
 
     stored = False
     # The version is new each time the settings change, so another version than the course's is never stored.
@@ -2247,6 +2360,11 @@ def _record_vote(db, entry, course, code, key, block_id, clean_value, withdrawn,
                         answers[key] = before
                     entry['answerVersion'] += 1
             raise
+        finally:
+            # Wake the projector after the save or its rollback. The database
+            # call must never hold the room lock or delay other phones.
+            with _LIVE_LOCK:
+                entry['stage_updates'].notify()
 
     extra = {}
     if (current_app.config.get('XPED_ACADEMY') and target_block.get('type') == 'balance_scale'

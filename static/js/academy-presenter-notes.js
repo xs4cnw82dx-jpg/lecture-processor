@@ -31,6 +31,8 @@
   let clockOffset = 0;
   let beamerAt = 0;
   let polling = 0;
+  let reading = false;
+  let retryAt = 0;
   let lastSearch = 0;
   // While the beamer here starts the next session: the moment this screen stops waiting for it.
   let restarting = 0;
@@ -283,6 +285,7 @@
   // Neither a delayed reply nor its error belongs to the next meeting, even for the same signed-in presenter.
   function resetMeeting() {
     generation++;
+    pendingNext = lastStep = null;
     if ($('xpn-end-dialog').open) $('xpn-end-dialog').close();
     refetching = null;
     beamerAt = 0;
@@ -324,7 +327,7 @@
 
   /* --- Where it comes from --- */
 
-  async function request(url, options) {
+  async function request(url, options, onResponse) {
     const started = generation;
     let response;
     try {
@@ -338,6 +341,10 @@
     }
     const data = response.status === 304 ? null : await response.json().catch(() => ({}));
     checkMeeting(started);
+    if (response.status === 429 && url.endsWith('/presenter-state')) {
+      retryAt = Date.now() + (Number(response.headers.get('Retry-After')) || 3) * 1000;
+    }
+    onResponse?.(response);
     // A server that answers, also with a refusal, is reachable; one that fails is not of use either.
     noteConnection(response.status < 500);
     if (response.status === 304) return null;
@@ -424,11 +431,12 @@
   }
   function schedule(wait) {
     clearTimeout(polling);
-    polling = setTimeout(poll, wait);
+    polling = setTimeout(poll, Math.max(wait, retryAt - Date.now()));
   }
   async function poll() {
     clearTimeout(polling);
     polling = 0;
+    if (Date.now() < retryAt) return schedule(0);
     let wait = doc.hidden ? 10000 : 2000;
     try {
       if (!session) {
@@ -446,9 +454,22 @@
         schedule(wait);
         return;
       }
-      const result = await request('/api/elearning/live-sessions/' + session.code + '/presenter-state', { headers: etag ? { 'If-None-Match': etag } : {} });
+      if (reading) return schedule(wait);
+      const read = ++voteRead;
+      const headers = etag ? { 'If-None-Match': etag } : {};
+      if (!doc.hidden) headers.Prefer = 'wait=2';
+      reading = true;
+      let result;
+      try {
+        result = await request('/api/elearning/live-sessions/' + session.code + '/presenter-state', { headers }, response => {
+          if (!doc.hidden) wait = Math.max(100, Number(response.headers.get('X-Poll-After')) * 1000 || 2000);
+        });
+      } finally {
+        reading = false;
+      }
       // The beamer in this browser is ahead of the server for a moment after every click.
-      if (result && Date.now() - beamerAt > 1000) {
+      if (result && read > appliedRead && Date.now() - beamerAt > 1000) {
+        appliedRead = read;
         etag = result.etag;
         apply(result.data);
       }
@@ -476,10 +497,13 @@
   });
 
   const waiting = new Map();
+  let lastStep = null;
   if (channel) {
     channel.addEventListener('message', async event => {
       const msg = event.data || {};
       if (msg.type === 'ack' && session && msg.code === session.code) waiting.get(msg.id)?.(msg);
+      if (msg.type === 'confirmEnd' && msg.id === lastStep && session?.code === msg.code
+          && msg.position === position() && !View.step(session, slides.length, nowNode, 1, true)) askEnd(true);
       // The beamer here heard from the server, also when nothing changed.
       if (msg.type === 'heartbeat' && session && msg.code === session.code) beamerAt = Date.now();
       if (msg.type !== 'state' || !client || !presenterUid) return;
@@ -502,13 +526,17 @@
     if (!channel || !beamerAt) return Promise.resolve(false);
     const code = session.code;
     const id = String(Math.random());
+    if (change.step) lastStep = id;
     return new Promise(resolve => {
       // Only fall back to the server if the command still belongs to the current meeting.
-      const giveUp = setTimeout(() => { waiting.delete(id); resolve(session?.code !== code); }, 400);
-      waiting.set(id, reply => {
+      const giveUp = setTimeout(() => {
+        if (lastStep === id) lastStep = null;
+        waiting.delete(id);
+        resolve(session?.code !== code);
+      }, 400);
+      waiting.set(id, () => {
         clearTimeout(giveUp);
         waiting.delete(id);
-        if (reply.confirmEnd) askEnd(true);
         resolve(true);
       });
       channel.postMessage({ type: 'change', id, code, ...change });
@@ -516,6 +544,7 @@
   }
   async function change(patch) {
     if (!patch || !session) return;
+    pendingNext = lastStep = null;
     const started = generation;
     patch = View.targetControls(patch, session, slideAt(session.currentSlideIndex));
     if (await askBeamer({ patch }) || started !== generation) return;
@@ -542,14 +571,56 @@
   function position() {
     return View.stepPosition(session, slideAt(session.currentSlideIndex), live.motion);
   }
+  // Only a notes screen on its own device checks the count here. An earlier poll can still
+  // be in flight, with the same slide version but without a vote that has just been accepted.
+  let voteRead = 0;
+  let appliedRead = 0;
+  let pendingNext = null;
+  async function refreshForNext(press) {
+    const read = ++voteRead;
+    const tag = live.aggregates && etag;
+    beamerAt = 0;
+    try {
+      if (Date.now() < retryAt) throw new Error(uiText('presenter.updateFailed'));
+      const result = await request('/api/elearning/live-sessions/' + session.code + '/presenter-state', {
+        headers: tag ? { 'If-None-Match': tag } : {},
+      });
+      if (pendingNext !== press || beamerAt || press.position !== position()) return false;
+      if (read > appliedRead) {
+        if (result ? result.data.session?.code !== session.code || !result.data.aggregates : !tag) throw new Error(uiText('presenter.updateFailed'));
+        appliedRead = read;
+        if (result) {
+          etag = result.etag;
+          apply(result.data);
+        }
+      }
+      return !refetching && session.status === 'active' && press.position === position();
+    } catch (error) {
+      if (error.obsolete || pendingNext !== press) return false;
+      if (error.status === 401 || error.status === 403) return signInAgain(error.status);
+      window.Xped.ux.toast(error.message, { type: 'error', scope: 'presenter-save' });
+      if (error.offline) offlineToast = true;
+      return false;
+    }
+  }
   async function step(delta) {
-    if (!session || session.status === 'ended') return;
+    if (!session || session.status === 'ended' || $('xpn-end-dialog').open) return;
     const started = generation;
     const here = position();
+    if (delta > 0 && pendingNext?.position === here) return;
+    pendingNext = null;
     if (await askBeamer({ step: delta, position: here }) || started !== generation || here !== position()) return;
-    const patch = View.step(session, slides.length, nowNode, delta, true);
-    if (patch) send(View.targetControls(patch, session, slideAt(session.currentSlideIndex)));
-    else if (delta > 0 && nowNode) askEnd(true);
+    const press = delta > 0 && nowNode?.needsVoteCheck() ? { position: here } : null;
+    pendingNext = press;
+    try {
+      if (press && !await refreshForNext(press)) return;
+      if ($('xpn-end-dialog').open) return;
+      const patch = View.step(session, slides.length, nowNode, delta, true);
+      if (patch) await send(View.targetControls(patch, session, slideAt(session.currentSlideIndex)));
+      else if (delta > 0 && nowNode) askEnd(true);
+    } finally {
+      if (pendingNext === press) pendingNext = null;
+    }
   }
   function startFailed(text) {
     clearTimeout(restarting);
