@@ -1515,6 +1515,13 @@
     viewerBody.replaceChildren(img);
     viewer.showModal();
     viewerBody.scrollLeft = 0;
+    fitViewer();
+  }
+  function fitViewer() {
+    if (!viewer.open) return;
+    // On a quick turn WebKit can keep the portrait image width even
+    // after its orientation query changes. Fit to the actual dialog box.
+    viewer.classList.toggle('is-landscape', viewer.clientWidth > viewer.clientHeight);
     viewerEdges();
   }
   /* A drawing wider than the screen says so above it, and fades at each side where more of it is, since a phone
@@ -1529,7 +1536,8 @@
     else viewer.removeAttribute('aria-describedby');
   }
   viewerBody.addEventListener('scroll', viewerEdges, { passive: true });
-  window.addEventListener('resize', viewerEdges);
+  if (window.ResizeObserver) new ResizeObserver(fitViewer).observe(viewer);
+  else window.addEventListener('resize', fitViewer);
   doc.getElementById('xl-viewer-close').classList.add('xped-btn', 'xped-btn-secondary');
   doc.getElementById('xl-viewer-close').addEventListener('click', function () { viewer.close(); });
 
