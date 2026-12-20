@@ -81,16 +81,23 @@ test('learner pages, the live phone and the beamer send no reports', async ({ ac
   const sent = reportsOf(page);
   await serveFailingScripts(page);
   const { id, token, code } = await course(request, academyOrigin);
+  const beamer = '/expedities/' + id + '/presenteren';
   for (const [path, ready] of [
     ['/start/' + token, () => page.getByRole('button', { name: 'Start de xPEDitie' })],
     ['/doe-mee/' + code, () => page.locator('.xl-welcome-card')],
-    ['/expedities/' + id + '/presenteren', () => page.locator('body')],
+    [beamer, () => page.locator('.xp-lobby .xp-qr-code-big')],
   ]) {
     await page.goto(academyOrigin + path);
     await expect(ready()).toBeVisible();
     await expect(page.locator('script[src*="academy-error-report"]')).toHaveCount(0);
     await runScript(page, 'test-failure-first.js');
-    await page.waitForLoadState('networkidle');
+    // The beamer keeps a request open for new votes. Observe a full update
+    // after the error instead of expecting all traffic to stop.
+    if (path === beamer) {
+      await page.waitForResponse(academyOrigin + '/api/elearning/live-sessions/' + code + '/presenter-state');
+    } else {
+      await page.waitForLoadState('networkidle');
+    }
   }
   expect(sent).toEqual([]);
 });
