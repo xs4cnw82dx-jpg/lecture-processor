@@ -1267,6 +1267,23 @@ test('a missed vote waits for an explicit retry when the question reopens', asyn
   } finally { await context.close(); }
 });
 
+test('a dropped ranking submission recovers once while the question stays open', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin);
+  await live.patch({ currentSlideIndex: live.index('blk_rank') });
+  const { context, page } = await phone(browser);
+  try {
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await page.getByRole('button', { name: 'Doe mee' }).tap();
+    let attempts = 0;
+    await page.route('**/answer', route => ++attempts === 1 ? route.abort('internetdisconnected') : route.continue());
+    await page.getByRole('button', { name: 'Verstuur antwoord' }).tap();
+    await expect(page.locator('#xl-status-text')).toContainText('Verstuurd', { timeout: 10_000 });
+    expect(attempts).toBe(2);
+    await expect(page.getByRole('button', { name: 'Opnieuw', exact: true })).toBeHidden();
+    expect((await live.patch({})).aggregates.blk_rank).toMatchObject({ count: 1, scores: { itm_0: 3, itm_1: 2, itm_2: 1 } });
+  } finally { await context.close(); }
+});
+
 for (const timing of ['before', 'after']) {
   test(`a ranking keeps its retry when the next vote fails ${timing} the ranking reopens`, async ({ academyOrigin, browser, request }) => {
     const live = await liveCourse(request, academyOrigin);
@@ -1283,16 +1300,19 @@ for (const timing of ['before', 'after']) {
       const choice = page.getByRole('radio', { name: 'Fabel' });
       const retry = page.getByRole('button', { name: 'Opnieuw', exact: true });
       const status = page.locator('#xl-status-text');
-      await page.route('**/answer', route => route.abort('internetdisconnected'), { times: 1 });
-      await page.getByRole('button', { name: 'Verstuur antwoord' }).tap();
-      await expect(retry).toBeVisible();
-      await moveTo('blk_3_1');
+      // A room refresh can retry a dropped answer. Keep submissions down until the phone sees the next slide.
+      const missAnswer = async (control, nextSlide) => {
+        const drop = route => route.abort('internetdisconnected');
+        await page.route('**/answer', drop);
+        await control.tap();
+        await expect(retry).toBeVisible();
+        await moveTo(nextSlide);
+        await page.unroute('**/answer', drop);
+      };
+      await missAnswer(page.getByRole('button', { name: 'Verstuur antwoord' }), 'blk_3_1');
       await expect(status).toHaveText('Je antwoord is niet verstuurd. De vraag is gesloten.');
       if (timing === 'before') {
-        await page.route('**/answer', route => route.abort('internetdisconnected'), { times: 1 });
-        await choice.tap();
-        await expect(retry).toBeVisible();
-        await moveTo('blk_rank');
+        await missAnswer(choice, 'blk_rank');
       } else {
         await page.route('**/answer', async route => {
           await moveTo('blk_rank');
