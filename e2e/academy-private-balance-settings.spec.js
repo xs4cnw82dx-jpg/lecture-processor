@@ -49,17 +49,22 @@ test('only confirmed changes reach the administrator endpoint and deleting copie
 
 test('a regular author never sees or requests global link controls', async ({ page, academyOrigin, request }) => {
   const editor = { uid: 'preview-editor', email: 'editor@example.test', token: 'academy-preview-editor' };
-  const grant = await request.post(academyOrigin + '/api/academy/authors', {
-    headers: { Authorization: 'Bearer academy-preview-token' }, data: { action: 'grant', email: editor.email },
+  const authorAccess = action => request.post(academyOrigin + '/api/academy/authors', {
+    headers: { Authorization: 'Bearer academy-preview-token' }, data: { action, email: editor.email },
   });
-  expect(grant.ok()).toBeTruthy();
-  await signIn(page, academyOrigin, editor);
-  const requests = [];
-  page.on('request', req => { if (req.url().includes(endpoint)) requests.push(req.method()); });
-  await page.goto(academyOrigin + '/instellingen');
-  await page.waitForFunction(() => window.Xped.accountAccess?.studioAdmin === false);
-  await expect(page.getByText('Privélinks voor de weegschaal')).toBeHidden();
-  expect(requests).toEqual([]);
+  expect((await authorAccess('grant')).ok()).toBeTruthy();
+  try {
+    await signIn(page, academyOrigin, editor);
+    const requests = [];
+    page.on('request', req => { if (req.url().includes(endpoint)) requests.push(req.method()); });
+    await page.goto(academyOrigin + '/instellingen');
+    await page.waitForFunction(() => window.Xped.accountAccess?.studioAdmin === false);
+    await expect(page.getByText('Privélinks voor de weegschaal')).toBeHidden();
+    expect(requests).toEqual([]);
+  } finally {
+    // The preview service reuses this editor for other courses on the same worker.
+    expect((await authorAccess('revoke')).ok()).toBeTruthy();
+  }
 });
 
 test('stale confirmation refreshes the state without repeating deletion, and revoked access hides controls', async ({
