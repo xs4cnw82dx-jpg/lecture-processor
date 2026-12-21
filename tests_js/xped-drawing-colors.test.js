@@ -130,6 +130,9 @@ test('repair adds one instruction to the same animation request, including the p
     assert.ok(original.startsWith(Colors.basePrompt(lang, true)));
     assert.match(original, /<clipPath\b/);
     assert.match(original, /keyTimes="0;0\.67;1"/);
+    assert.match(original, /<animate attributeName="stroke-dashoffset"/);
+    assert.match(original, /calcMode="spline"/);
+    assert.match(original, /keyTimes="0;0\.5;1" keySplines="[^";]+;[^";]+"/);
     assert.match(original, /viewBox="0 0 720 900"/);
     assert.doesNotMatch(Colors.basePrompt(lang, false), /<animate(?:Transform)?\b/);
   }

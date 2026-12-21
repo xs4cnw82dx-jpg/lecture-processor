@@ -258,23 +258,26 @@ BEWEGING
 Vertel een klein verhaal in de tijd: wat ziet de kijker eerst, wat gebeurt er dan en waar eindigt het? Er mogen meerdere onderdelen na elkaar of tegelijk bewegen, zolang de beweging iets uitlegt. Denk aan een signaal dat reist, een alarm dat rustiger wordt of een weg die zich opent. Houd het rustig en zonder geflits, met een totale duur van ongeveer 3 tot 10 seconden.
 
 Zo werkt tijd in xPED:
-- Alles start op 0 seconden. xPED haalt begin, end, fill="freeze", calcMode, keySplines en additive weg.
+- Alles start op 0 seconden. xPED haalt begin, end, fill="freeze" en additive weg.
 - Na afloop springt elk onderdeel terug naar zijn gewone attributen. Teken daarom eerst het complete eindbeeld en laat de animatie daarnaartoe lopen. De laatste waarde is dus gelijk aan de gewone waarde. Zorg dat het eindbeeld het hele verhaal vertelt, want zo ziet de kijker het ook als de animatie uit staat.
 - Laat iets later beginnen door de beginwaarde vast te houden met values en keyTimes. Dit verschijnt tussen seconde 2 en 3: <animate attributeName="opacity" values="0;0;1" keyTimes="0;0.67;1" dur="3s"/>
 - values en keyTimes hebben evenveel waarden. keyTimes loopt van 0 tot en met 1.
 - Geef alle onderdelen van het verhaal dezelfde dur en regel hun moment met keyTimes. Dan blijft alles gelijk lopen als de animatie wordt herhaald.
+- Kies voor calcMode uit linear, discrete, paced of spline. Gebruik paced alleen als de snelheid gelijk moet blijven. Dan negeert de browser keyTimes.
+- Laat een beweging rustig beginnen en eindigen met calcMode="spline". Geef in keySplines per interval tussen twee keyTimes vier getallen van 0 tot en met 1. Bij drie waarden past bijvoorbeeld keyTimes="0;0.5;1" keySplines="0.42 0 0.58 1;0.42 0 0.58 1".
 - Met extra tussenwaarden maak je een beweging vloeiend, bijvoorbeeld snel beginnen en zacht landen.
 
 Dit kun je animeren:
-- <animate>: opacity, fill-opacity, stroke-opacity, x, y, cx, cy, r, rx en ry.
+- <animate>: opacity, fill-opacity, stroke-opacity, stroke-dashoffset, x, y, cx, cy, r, rx en ry.
 - <animateTransform attributeName="transform">: type translate, scale, rotate, skewX en skewY.
-- Andere eigenschappen haalt xPED weg, ook width, height, d, fill, stroke, stroke-width en stroke-dashoffset.
+- Andere eigenschappen haalt xPED weg, ook width, height, d, fill, stroke en stroke-width.
 
 Handige oplossingen:
 - animateTransform vervangt de transform van hetzelfde element. Zet de plaats op een buitenste <g> en de beweging op een <g> daarbinnen.
 - Draaien om een punt: zet het draaipunt in elke waarde, bijvoorbeeld values="0 200 150;12 200 150;0 200 150".
 - Groeien vanuit een punt: buitenste <g transform="translate(x y)">, daarbinnen een <g> met de scale-animatie en de vorm getekend rond 0,0.
-- Een lijn laten tekenen: schuif een rechthoek in een clipPath over de lijn. Voorbeeld: <clipPath id="lijn1"><rect x="200" y="80" width="300" height="60"><animateTransform attributeName="transform" type="translate" values="-300 0;-300 0;0 0" keyTimes="0;0.4;1" dur="3s"/></rect></clipPath> en op de lijn clip-path="url(#lijn1)".
+- Laat een lijn van 300 eenheden zichzelf tekenen. Zet stroke-dasharray="300" stroke-dashoffset="0" op de lijn en plaats daarin <animate attributeName="stroke-dashoffset" values="300;0" keyTimes="0;1" dur="3s"/>.
+- Je kunt een lijn ook onthullen met een clipPath. Schuif een rechthoek in een clipPath over de lijn. Voorbeeld: <clipPath id="lijn1"><rect x="200" y="80" width="300" height="60"><animateTransform attributeName="transform" type="translate" values="-300 0;-300 0;0 0" keyTimes="0;0.4;1" dur="3s"/></rect></clipPath> en op de lijn clip-path="url(#lijn1)".
 - Iets langs een bocht laten reizen: geef translate meerdere punten van de route achter elkaar in values, met bijpassende keyTimes. Iets dat aan het eind weg moet zijn, krijgt gewoon opacity="0" en is alleen tijdens de animatie zichtbaar.
 - Van kleur veranderen: leg twee versies op elkaar en laat de bovenste verschijnen of verdwijnen.
 - Blijven bewegen: repeatCount="indefinite" met een gelijke begin- en eindwaarde. Gebruik dit alleen voor iets kleins, zoals een zachte hartslag.
@@ -283,7 +286,7 @@ Handige oplossingen:
 TECHNIEK (xPED haalt alles weg wat hier niet staat)
 - Elementen: svg, g, path, circle, ellipse, rect, line, polyline, polygon, text, tspan, defs, linearGradient, radialGradient, stop, clipPath, mask, title, desc, animate en animateTransform.
 - Dus geen style, class, script, filter, use, symbol, marker, pattern, image, textPath of links. Teken een pijlpunt als path en schrijf een herhaalde vorm opnieuw uit.
-- Zet opmaak in losse attributen: fill, fill-opacity, stroke, stroke-width, stroke-linecap, stroke-linejoin, stroke-dasharray, stroke-opacity, opacity, transform, stop-color, stop-opacity, en voor tekst font-size, font-weight, font-style, text-anchor en letter-spacing. transform-origin werkt niet. Schrijf kleuren als hexcode.
+- Zet opmaak in losse attributen: fill, fill-opacity, stroke, stroke-width, stroke-linecap, stroke-linejoin, stroke-dasharray, stroke-dashoffset, stroke-opacity, opacity, transform, stop-color, stop-opacity, en voor tekst font-size, font-weight, font-style, text-anchor en letter-spacing. transform-origin werkt niet. Schrijf kleuren als hexcode.
 - Verlopen, clip-path en mask werken via url(#id). Maak schaduw en gloed met doorzichtige vormen of een radialGradient.
 - Zet woorden als echte tekst in <text> of <tspan>, nooit als getekende vorm. SVG breekt regels niet zelf af: geef elke regel een eigen <text> of <tspan>.
 - Zet bovenaan een korte <title> en een <desc> van één zin.
@@ -367,23 +370,26 @@ BEWEGUNG
 Erzähle eine kleine Geschichte im Zeitverlauf. Was sieht das Publikum zuerst, was geschieht danach und wie endet die Geschichte? Mehrere Teile dürfen sich nacheinander oder gleichzeitig bewegen, solange die Bewegung etwas erklärt. Denke an ein Signal, das weiterwandert, einen Alarm, der nachlässt, oder einen Weg, der sich öffnet. Halte die Animation ruhig und frei von Blitzeffekten. Sie sollte insgesamt etwa 3 bis 10 Sekunden dauern.
 
 So funktioniert die Zeitsteuerung in xPED
-- Alles beginnt bei 0 Sekunden. xPED entfernt begin, end, fill="freeze", calcMode, keySplines und additive.
+- Alles beginnt bei 0 Sekunden. xPED entfernt begin, end, fill="freeze" und additive.
 - Nach dem Ablauf nimmt jedes Element wieder die Werte seiner normalen Attribute an. Zeichne deshalb zuerst das vollständige Endbild und lass die Animation darauf zulaufen. Der letzte Wert entspricht also dem normalen Wert. Das Endbild muss die ganze Geschichte erzählen, denn so ist es auch bei ausgeschalteter Animation zu sehen.
 - Soll etwas später beginnen, halte den Anfangswert mit values und keyTimes fest. Dieses Element erscheint zwischen Sekunde 2 und 3: <animate attributeName="opacity" values="0;0;1" keyTimes="0;0.67;1" dur="3s"/>
 - values und keyTimes enthalten gleich viele Werte. keyTimes läuft von 0 bis 1.
 - Gib allen Teilen der Geschichte dieselbe dur und steuere ihren Einsatz mit keyTimes. So bleiben sie auch bei Wiederholungen synchron.
+- Wähle für calcMode zwischen linear, discrete, paced und spline. Verwende paced nur für gleichbleibende Geschwindigkeit. Dabei ignoriert der Browser keyTimes.
+- Mit calcMode="spline" beginnt und endet eine Bewegung sanft. Gib in keySplines für jedes Intervall zwischen zwei keyTimes vier Zahlen von 0 bis 1 an. Zu drei Werten passt zum Beispiel keyTimes="0;0.5;1" keySplines="0.42 0 0.58 1;0.42 0 0.58 1".
 - Zusätzliche Zwischenwerte machen die Bewegung flüssig, etwa für einen schnellen Start mit sanfter Landung.
 
 Das kannst du animieren
-- <animate>: opacity, fill-opacity, stroke-opacity, x, y, cx, cy, r, rx und ry.
+- <animate>: opacity, fill-opacity, stroke-opacity, stroke-dashoffset, x, y, cx, cy, r, rx und ry.
 - <animateTransform attributeName="transform">: type translate, scale, rotate, skewX und skewY.
-- Andere Eigenschaften entfernt xPED, darunter width, height, d, fill, stroke, stroke-width und stroke-dashoffset.
+- Andere Eigenschaften entfernt xPED, darunter width, height, d, fill, stroke und stroke-width.
 
 Praktische Lösungen
 - animateTransform ersetzt das transform desselben Elements. Lege die Position in einer äußeren <g> fest und die Bewegung in einer inneren <g>.
 - Für eine Drehung um einen Punkt gib den Drehpunkt bei jedem Wert an, etwa values="0 200 150;12 200 150;0 200 150".
 - Soll eine Form von einem Punkt aus wachsen, verwende außen <g transform="translate(x y)">. Darin liegt die Gruppe mit der scale-Animation und der um 0,0 gezeichneten Form.
-- Um eine Linie nach und nach zu zeichnen, schiebe ein Rechteck in einem clipPath über die Linie. Beispiel: <clipPath id="linie1"><rect x="200" y="80" width="300" height="60"><animateTransform attributeName="transform" type="translate" values="-300 0;-300 0;0 0" keyTimes="0;0.4;1" dur="3s"/></rect></clipPath> und auf der Linie clip-path="url(#linie1)".
+- Lass eine 300 Einheiten lange Linie sich selbst zeichnen. Gib der Linie stroke-dasharray="300" stroke-dashoffset="0" und füge darin <animate attributeName="stroke-dashoffset" values="300;0" keyTimes="0;1" dur="3s"/> ein.
+- Du kannst eine Linie auch mit einem clipPath aufdecken. Schiebe ein Rechteck in einem clipPath über die Linie. Beispiel: <clipPath id="linie1"><rect x="200" y="80" width="300" height="60"><animateTransform attributeName="transform" type="translate" values="-300 0;-300 0;0 0" keyTimes="0;0.4;1" dur="3s"/></rect></clipPath> und auf der Linie clip-path="url(#linie1)".
 - Für eine Bewegung entlang einer Kurve gib translate in values nacheinander mehrere Punkte des Weges mit passenden keyTimes. Was am Ende verschwinden soll, bekommt als normales Attribut opacity="0" und ist nur während der Animation sichtbar.
 - Für einen Farbwechsel lege zwei Versionen übereinander und blende die obere ein oder aus.
 - Für eine fortlaufende Bewegung verwende repeatCount="indefinite" mit gleichem Anfangs- und Endwert. Nutze das nur für kleine Details, etwa einen sanften Herzschlag.
@@ -392,7 +398,7 @@ Praktische Lösungen
 TECHNIK (xPED entfernt alles, was hier nicht steht)
 - Elemente: svg, g, path, circle, ellipse, rect, line, polyline, polygon, text, tspan, defs, linearGradient, radialGradient, stop, clipPath, mask, title, desc, animate und animateTransform.
 - Also kein style, class, script, filter, use, symbol, marker, pattern, image, textPath und keine Links. Zeichne Pfeilspitzen als path und schreibe wiederkehrende Formen jedes Mal neu aus.
-- Setze die Gestaltung mit einzelnen Attributen um: fill, fill-opacity, stroke, stroke-width, stroke-linecap, stroke-linejoin, stroke-dasharray, stroke-opacity, opacity, transform, stop-color, stop-opacity sowie für Text font-size, font-weight, font-style, text-anchor und letter-spacing. transform-origin funktioniert nicht. Gib Farben als Hexcode an.
+- Setze die Gestaltung mit einzelnen Attributen um: fill, fill-opacity, stroke, stroke-width, stroke-linecap, stroke-linejoin, stroke-dasharray, stroke-dashoffset, stroke-opacity, opacity, transform, stop-color, stop-opacity sowie für Text font-size, font-weight, font-style, text-anchor und letter-spacing. transform-origin funktioniert nicht. Gib Farben als Hexcode an.
 - Verläufe, clip-path und mask funktionieren über url(#id). Zeichne Schatten und Leuchteffekte mit durchscheinenden Formen oder einem radialGradient.
 - Setze Wörter als echten Text in <text> oder <tspan>. Zeichne sie nie als Formen. SVG bricht Zeilen nicht selbst um. Gib jeder Zeile ein eigenes <text> oder <tspan>.
 - Stelle einen kurzen <title> und eine <desc> aus einem Satz an den Anfang.
@@ -453,17 +459,27 @@ PRÜFE VOR DER ANTWORT
       cx: ['circle', 'ellipse'], cy: ['circle', 'ellipse'], rx: ['rect', 'ellipse'], ry: ['rect', 'ellipse'] };
     var opacity = ['opacity', 'fill-opacity', 'stroke-opacity'].includes(key);
     if (transform ? key !== 'transform' || !Object.hasOwn(sizes, type) :
-      !opacity && !(Object.hasOwn(shapes, key) && shapes[key].includes(parent.localName))) return false;
+      !opacity && key !== 'stroke-dashoffset' && !(Object.hasOwn(shapes, key) && shapes[key].includes(parent.localName))) return false;
     var initial = transform ? (type === 'scale' ? '1' : '0') : parent.getAttribute(key) || (opacity ? '1' : '0');
     var values = get('values') ? get('values').replace(/;$/, '').split(';') : [get('from') || initial, get('to')];
-    var times = get('keyTimes').replace(/;$/, '').split(';').map(Number);
-    if (get('keyTimes') && (times.length !== values.length || times[0] !== 0 || times[times.length - 1] !== 1 ||
-        times.some(function (v, i) { return !Number.isFinite(v) || (i && v < times[i - 1]); }))) return false;
+    var mode = get('calcMode');
+    function numeric(v) { return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(v) && Number.isFinite(Number(v)); }
+    if (get('keyTimes')) {
+      var times = get('keyTimes').replace(/;$/, '').split(';').map(function (part) {
+        return numeric(part.trim()) ? Number(part) : NaN;
+      });
+      if (times.length !== values.length || times[0] !== 0 || (mode !== 'discrete' && times[times.length - 1] !== 1) ||
+          times.some(function (v, i) { return !Number.isFinite(v) || v > 1 || (i && v < times[i - 1]); })) return false;
+    }
+    if (mode === 'spline' || track.hasAttribute('keySplines')) {
+      var curves = get('keySplines').replace(/;$/, '');
+      if (!curves || curves.split(';').length !== values.length - 1) return false;
+    }
     var frames = new Set();
     return values.every(function (raw) {
       var parts = raw.trim().split(/\s*,\s*|\s+/);
       if (!(transform ? sizes[type] : [1]).includes(parts.length)) return false;
-      if (!parts.every(function (v) { return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(v) && Number.isFinite(Number(v)); })) return false;
+      if (!parts.every(numeric)) return false;
       var frame = parts.map(Number);
       if (transform && parts.length === 1) {
         if (type === 'scale') frame.push(frame[0]);

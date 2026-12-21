@@ -127,17 +127,25 @@ def _plays(parent, track):
             return False
         initial = '1' if kind == 'scale' else '0'
     else:
-        if not opacity and parent.tag.rpartition('}')[2] not in _COORDS.get(key, ()):
+        if not opacity and key != 'stroke-dashoffset' and parent.tag.rpartition('}')[2] not in _COORDS.get(key, ()):
             return False
         initial = parent.get(key) or ('1' if opacity else '0')
     sequence = track.get('values', '').strip()
     values = sequence.removesuffix(';').split(';') if sequence else [track.get('from') or initial, track.get('to', '')]
+    mode = track.get('calcMode')
     if timing := track.get('keyTimes', '').strip():
         parts = timing.removesuffix(';').split(';')
         if len(parts) != len(values) or not all(_NUMBER.fullmatch(part.strip()) for part in parts):
             return False
         times = list(map(float, parts))
-        if times[0] != 0 or times[-1] != 1 or any(b < a for a, b in zip(times, times[1:])):
+        if times[0] != 0 or times[-1] > 1 or (mode != 'discrete' and times[-1] != 1):
+            return False
+        if any(b < a for a, b in zip(times, times[1:])):
+            return False
+    # The filter checks each curve. Here we know the number of intervals, even with implicit keyTimes.
+    if mode == 'spline' or 'keySplines' in track.attrib:
+        curves = track.get('keySplines', '').strip().removesuffix(';')
+        if not curves or len(curves.split(';')) != len(values) - 1:
             return False
     frames = set()
     for raw in values:
