@@ -374,7 +374,7 @@ test('a slow save serializes later changes and Close waits for the last revision
   expect(pending).toContain('Opslaan begint zo');
   await expect.poll(() => writes.length).toBe(1);
   await expect(status).toHaveText('Wijzigingen opslaan…');
-  await status.scrollIntoViewIfNeeded();
+  await status.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
   await expect(status).toBeInViewport();
   await rate(page, 3);
   await rate(page, 5);

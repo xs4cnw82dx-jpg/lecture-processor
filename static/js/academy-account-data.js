@@ -202,6 +202,9 @@
       balanceDialog.close();
       refreshBalances(action);
     };
+    // Safari doesn't focus a button activated by a tap. Give the dialog a return
+    // target for Escape, Cancel and the refresh following a confirmed change.
+    (removing ? deleteCopies : toggleLinks).focus({ preventScroll: true });
     balanceDialog.showModal();
   }
   byId('balances-cancel').onclick = () => balanceDialog.close();

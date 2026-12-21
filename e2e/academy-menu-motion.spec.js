@@ -45,6 +45,13 @@ test('export, group and date menus ease in and out', async ({academyPage: page, 
   await checkMotion(page, '.ac-own-period > summary', '#academy-date-filter');
 });
 
+test('the expedition status menu eases in and out', async ({academyPage: page, academyOrigin, request}) => {
+  const id = await createCourse(request, academyOrigin);
+  await page.goto(academyOrigin + '/expedities');
+  const row = '[data-expedition-row="' + id + '"] ';
+  await checkMotion(page, row + '.ac-course-state.is-interactive', row + '.ac-status-menu');
+});
+
 test('the account and custom date popovers ease in and out', async ({academyPage: page, academyOrigin, request}) => {
   await openResults(page, request, academyOrigin);
   await checkMotion(page, '#ac-settings-toggle', '#ac-settings-popover');

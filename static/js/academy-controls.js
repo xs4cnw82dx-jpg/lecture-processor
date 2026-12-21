@@ -375,10 +375,12 @@
   function init() {
     enhanceSelects(doc);
     if (studio) {
-      // Safari can move focus to the page on mouse down. Keep the calendar or action menu
-      // open until the click chooses a date or activates the requested action.
+      // On Safari a tap can send mousedown after pointerup and move focus to the page.
+      // Keep the calendar or menu open until the click reaches the requested action.
       doc.addEventListener('mousedown', event => {
-        if (event.button === 0 && event.target.closest?.('.app-date button, .app-menu-panel [role="menuitem"]')) event.preventDefault();
+        if (event.button === 0 && event.target.closest?.(
+          '.app-date button, .app-menu-panel [role="menuitem"], .el-dd.is-open button'
+        )) event.preventDefault();
       });
       initSelectTypeahead();
       initMenuTypeahead();
