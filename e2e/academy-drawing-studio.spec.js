@@ -226,12 +226,12 @@ test('a new drawing on a slide guides the author through the prompt and validate
   await page.getByRole('button', { name: 'Tekening of animatie toevoegen' }).press('Enter');
   await expect(editor.getByRole('button', { name: 'Kies uit Tekeningen' })).toBeVisible();
   await editor.getByRole('button', { name: 'Animatie', exact: true }).click();
-  await editor.getByLabel('Wat wil je laten bewegen?').fill('De zon komt op');
+  await editor.getByLabel('Wat wil je animeren?').fill('De zon komt op');
   await editor.getByRole('button', { name: 'Kopieer de opdracht' }).click();
   await expect(field).toBeFocused();
   const prompt = await page.evaluate(() => window.copied);
-  expect(prompt).toContain('De zon komt op');
-  expect(prompt).toContain('één rustige beweging');
+  expect(prompt).toContain('Wat de animatie laat zien: De zon komt op');
+  expect(prompt).toContain('keyTimes');
   expect(prompt).toContain('<tspan>');
   await field.fill('<svg><script>alert(1)</script></svg>');
   await expect(editor.locator('.xd-code-status')).toContainText('geen zichtbare onderdelen');

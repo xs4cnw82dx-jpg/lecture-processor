@@ -681,8 +681,10 @@ _SVG_ATTRS = set(
 _SVG_OFFSET = re.compile(r'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:em|px|%)?')
 _SVG_TEXT_EMPHASIS = {'font-style': ('normal', 'italic'), 'text-decoration': ('none', 'underline')}
 _SAFE_SVG_FONT_RE = re.compile(r'^[A-Za-z0-9 ,\'"-]+$')
-_ANIM_ATTRS = {'attributeName', 'type', 'from', 'to', 'values', 'dur', 'repeatCount', 'keyTimes'}
-_ANIM_TARGETS = {'opacity', 'fill-opacity', 'stroke-opacity', 'transform', 'r', 'rx', 'ry', 'cx', 'cy', 'x', 'y'}
+_ANIM_ATTRS = {'attributeName', 'type', 'from', 'to', 'values', 'dur', 'repeatCount', 'keyTimes', 'calcMode', 'keySplines'}
+_ANIM_TARGETS = {'opacity', 'fill-opacity', 'stroke-opacity', 'stroke-dashoffset', 'transform',
+                 'r', 'rx', 'ry', 'cx', 'cy', 'x', 'y'}
+_SPLINE_NUMBER = re.compile(r'[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?')
 # The longest drawing code a course or the drawings library keeps, counted after cleaning.
 MAX_SVG_CHARS = 45000
 
@@ -692,12 +694,27 @@ def course_unavailable(course) -> bool:
     return not course or bool(course.get('deleted') or course.get('copying') or course.get('trashedAt'))
 
 
+def _valid_key_splines(value):
+    # Each time interval has two control points, with both coordinates in the unit square.
+    for curve in value.strip().removesuffix(';').split(';'):
+        parts = re.split(r'\s*,\s*|\s+', curve.strip())
+        if len(parts) != 4 or not all(_SPLINE_NUMBER.fullmatch(p) and 0 <= float(p) <= 1 for p in parts):
+            return False
+    return True
+
+
 def _drawing_attribute(tag, name, value, academy):
+    if tag in ('animate', 'animateTransform'):
+        if name == 'calcMode':
+            return value in ('linear', 'discrete', 'paced', 'spline')
+        if name == 'keySplines':
+            return _valid_key_splines(value)
+        return name in _ANIM_ATTRS
     if name in _SVG_TEXT_EMPHASIS:
         return academy and tag in ('text', 'tspan') and value in _SVG_TEXT_EMPHASIS[name]
     if name in ('dx', 'dy'):
         return academy and tag in ('text', 'tspan') and _SVG_OFFSET.fullmatch(value)
-    return name in (_ANIM_ATTRS if tag in ('animate', 'animateTransform') else _SVG_ATTRS)
+    return name in _SVG_ATTRS
 
 
 def sanitize_svg_markup(raw: object, *, academy=False) -> str:

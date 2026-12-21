@@ -53,12 +53,10 @@
   background: var(--theme-surface);
   box-shadow: var(--ac-shadow-popover);
   transform-origin: top left;
-  animation: ac-status-pop 150ms var(--ac-ease) both;
 }
-@keyframes ac-status-pop { from { opacity: 0; transform: translateY(-4px) scale(.97); } to { opacity: 1; transform: none; } }
 /* Near the bottom of the screen the status menu opens upwards. */
 .ac-status-menu.is-up { inset-block: auto calc(100% + 6px); transform-origin: bottom left; }
-@media (prefers-reduced-motion: reduce) { .ac-status-menu { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ac-course-state.is-interactive::after { transition: none; } }
 .ac-status-option {
   display: grid;
   gap: 2px;

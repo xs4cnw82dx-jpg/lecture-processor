@@ -32,6 +32,7 @@ test('only confirmed changes reach the administrator endpoint and deleting copie
   await expect(dialog).toContainText('niet ongedaan maken');
   await expect(dialog).toContainText('alle deelnemers');
   await button(dialog, 'Annuleren').click();
+  await expect(button(panel, 'Alles verwijderen')).toBeFocused();
   expect(writes).toHaveLength(1);
   await button(panel, 'Alles verwijderen').click();
   await button(dialog, 'Definitief verwijderen').click();

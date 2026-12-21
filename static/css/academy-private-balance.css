@@ -84,11 +84,9 @@
 .xp-private-actions { width: min(100%, 360px); margin: 0 auto; text-align: center; }
 .xp-private-image-note { margin-top: -6px; }
 .xp-private-sync {
-  position: sticky;
-  bottom: 0;
-  z-index: 4;
-  padding: 10px 12px max(10px, env(safe-area-inset-bottom));
+  padding: 10px 12px;
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   justify-content: center;
@@ -108,12 +106,8 @@
 }
 .xp-private-sync .el-icon { flex: none; }
 .xp-private-sync [hidden] { display: none; }
-.xp-private-sync .xped-btn { max-width: 11em; padding-inline: 12px; }
-#xb-private-main :is(.xb-sheet, .xb-panels button, .xb-panels input) { scroll-margin-bottom: calc(90px + env(safe-area-inset-bottom)); }
+.xp-private-sync .xped-btn { max-width: 100%; padding-inline: 12px; }
 #xb-private-main .xl-question-card { margin-block-start: 0; }
-@media (max-height: 460px) {
-  .xp-private-sync { position: static; }
-}
 @media print {
   .xp-private-dialog, #xb-private-main .xp-private-stack, .xp-private-sync { display: none; }
 }

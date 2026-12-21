@@ -23,7 +23,7 @@
         <details class="ac-prompt" data-prompt-kind="{{ kind }}">
           <summary>{{ name }}</summary>
           <label for="acct-{{ kind }}">{{ xped_t('settings.prompts.base') }}</label>
-          <textarea id="acct-{{ kind }}" rows="10" maxlength="8000" spellcheck="false"></textarea>
+          <textarea id="acct-{{ kind }}" rows="10" maxlength="{{ drawing_prompt_limit }}" spellcheck="false"></textarea>
           <div class="acct-actions">
             <button type="button" class="btn" data-reset>{{ xped_t('settings.prompts.reset') }}</button>
             <button type="button" class="btn primary" data-save>{{ xped_t('settings.prompts.save') }}</button>

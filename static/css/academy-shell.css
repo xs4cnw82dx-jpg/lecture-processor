@@ -146,10 +146,6 @@ html[lang="nl"] .ac-brand-signature { width: 129px; }
   border: 1px solid var(--ac-coast); border-radius: var(--ac-radius-surface); box-shadow: var(--ac-sheet-shadow);
   transform-origin: top right;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .ac-popover:not([hidden]) { animation: ac-pop-in var(--ac-motion-medium) var(--ac-ease, ease); }
-  @keyframes ac-pop-in { from { opacity: 0; transform: translateY(-6px) scale(.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
-}
 .ac-pop-identity { padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--theme-line); }
 .ac-pop-identity strong { display: block; font-size: var(--ac-type-label); font-weight: 600; color: var(--theme-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ac-pop-identity small { display: block; font-size: 12px; color: var(--theme-muted-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -202,7 +198,7 @@ html[lang="nl"] .ac-brand-signature { width: 129px; }
   html[data-ac-folded] .ac-fold svg { transform: scaleX(-1); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ac-rail-top, .ac-route, .ac-route span, .ac-fold svg { transition: none; }
+  .ac-rail-top, .ac-route, .ac-route span, .ac-fold svg, .ac-settings-trigger .ac-settings-caret { transition: none; }
   /* The summary arrow and the expanding panel use different motion durations. */
   [data-product="academy"] details {
     --ac-motion-fast: 0s;

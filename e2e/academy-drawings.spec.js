@@ -51,7 +51,14 @@ test('an author pastes what an AI model answered, recolours it, keeps it in a fo
   // One colour changes everywhere; one part changes on its own.
   await pick(page, editor.locator('.xd-palette-panel .xd-colour[data-value="#ffd617"]'), 'Koraal');
   await expect(editor.locator('.xd-stage svg circle')).toHaveAttribute('fill', '#f27874');
-  await editor.locator('.xd-stage svg text').click();
+  // Playwright's WebKit coordinates for SVG text can miss the scaling of the viewBox.
+  const word = editor.locator('.xd-stage svg text');
+  await word.scrollIntoViewIfNeeded();
+  const point = await word.evaluate(node => {
+    const box = node.getBoundingClientRect();
+    return [box.x + box.width / 2, box.y + box.height / 2];
+  });
+  await page.mouse.click(...point);
   await expect(editor.locator('.xd-picked')).toContainText('Tekst: Zee');
   await pick(page, editor.locator('.xd-picked .xd-colour'), 'Donkerblauw');
   await expect(editor.locator('.xd-stage svg text')).toHaveAttribute('fill', '#062940');

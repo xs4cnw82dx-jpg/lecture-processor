@@ -174,6 +174,41 @@ test.describe('A private copy across devices', () => {
     await expect(second).toHaveValue('0524');
   });
 
+  test('autosave and retry stay below the choices as the participant scrolls', async ({
+    academyPage: page, academyOrigin, request,
+  }) => {
+    await revisit(page, request, academyOrigin);
+    const status = page.locator('.xp-private-sync').getByRole('status');
+    const retry = button(page, 'Opnieuw proberen');
+    const choice = button(page, 'Werkdruk, nog geen score');
+    async function checkChoice() {
+      // Bring the choice into the bottom of the screen without Playwright
+      // scrolling it away from an overlapping control before a tap.
+      const reachable = await choice.evaluate(tile => {
+        const rect = tile.getBoundingClientRect();
+        scrollBy(0, rect.top + rect.height / 2 - innerHeight + 24);
+        const { left, top, width, height } = tile.getBoundingClientRect();
+        return tile.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+      });
+      expect(reachable).toBe(true);
+      await expect(status).not.toBeInViewport();
+    }
+
+    await expect(status).toContainText('Automatisch opslaan');
+    await checkChoice();
+    await page.route(academyOrigin + api + 'save', route => route.abort('internetdisconnected'), { times: 1 });
+    await button(page, 'Slecht slapen, 4 van 5').click();
+    await rate(page, 2);
+    await expect(status).toContainText('Controleer je verbinding');
+    await checkChoice();
+    await retry.focus();
+    await expect(retry).toBeInViewport();
+    await expect(status).toBeInViewport();
+    await retry.press('Enter');
+    await expect(status).toHaveText('Je wijzigingen zijn opgeslagen.');
+    await checkChoice();
+  });
+
   for (const live of [true, false]) {
     test((live ? 'live' : 'self-paced') + ' keeps the original response separate from edits and optional feedback', async ({
       academyPage: page, academyOrigin, request, browser,
@@ -339,6 +374,7 @@ test('a slow save serializes later changes and Close waits for the last revision
   expect(pending).toContain('Opslaan begint zo');
   await expect.poll(() => writes.length).toBe(1);
   await expect(status).toHaveText('Wijzigingen opslaan…');
+  await status.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
   await expect(status).toBeInViewport();
   await rate(page, 3);
   await rate(page, 5);
@@ -476,6 +512,7 @@ test('failed close keeps edits in memory for retry, then pagehide flushes and lo
   await page.route(save, route => route.abort('internetdisconnected'), { times: 1 });
   await rate(page, 5);
   await expect(page.locator('.xp-private-status')).toContainText('Controleer je verbinding');
+  await button(page, 'Opnieuw proberen').scrollIntoViewIfNeeded();
   await expect(button(page, 'Opnieuw proberen')).toBeInViewport();
   expect(await page.evaluate(() => document.querySelector('.xb-sheet.is-open').getBoundingClientRect().bottom
     <= document.querySelector('.xp-private-sync').getBoundingClientRect().top)).toBe(true);
@@ -609,5 +646,17 @@ test('German on a small dark screen keeps the link and return controls in German
   await page.locator('.xb-panel.is-active .xb-tile').first().click();
   await rate(page, 5);
   await expect(page.locator('.xp-private-status')).toHaveText('Ihre Änderungen sind gespeichert.');
+  await page.route(academyOrigin + api + 'save', route => route.abort('internetdisconnected'), { times: 1 });
+  await rate(page, 3);
+  const retry = button(page, 'Erneut versuchen');
+  await retry.scrollIntoViewIfNeeded();
+  // The longer German label should fit without breaking a word inside the button.
+  expect(await retry.evaluate(node => {
+    const label = document.createRange();
+    label.selectNodeContents(node);
+    return label.getClientRects().length;
+  })).toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await retry.click();
+  await expect(page.locator('.xp-private-status')).toHaveText('Ihre Änderungen sind gespeichert.');
 });

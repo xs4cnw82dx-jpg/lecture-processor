@@ -51,21 +51,21 @@
   border: solid var(--theme-muted);
   border-width: 0 1.4px 1.4px 0;
   transform: translateY(-1.5px) rotate(45deg);
-  transition: transform 180ms var(--ac-ease);
+  transition: transform var(--ac-motion-medium) var(--ac-ease);
 }
-[data-product="academy"] :is(.academy-filter-menu, .academy-report-exports)[open] > summary {
+[data-product="academy"] :is(.academy-filter-menu, .academy-report-exports) > summary[aria-expanded="true"] {
   border-color: var(--ac-pine);
   background: var(--ac-selected);
   color: var(--ac-selected-ink);
 }
-[data-product="academy"] :is(.academy-filter-menu, .academy-report-exports)[open] > summary::after {
+[data-product="academy"] :is(.academy-filter-menu, .academy-report-exports) > summary[aria-expanded="true"]::after {
   transform: translateY(1.5px) rotate(-135deg);
 }
 [data-product="academy"] :is(.academy-filter-menu, .academy-report-exports) > summary:hover {
   border-color: var(--btn-hover-border);
   background: var(--theme-surface);
 }
-[data-product="academy"] :is(.academy-filter-menu, .academy-report-exports)[open] > summary:hover {
+[data-product="academy"] :is(.academy-filter-menu, .academy-report-exports) > summary[aria-expanded="true"]:hover {
   background: var(--ac-selected);
 }
 .academy-filter-menu > :is(fieldset,form),
@@ -84,10 +84,6 @@
   background: var(--theme-surface);
   box-shadow: var(--ac-shadow-popover);
   transform-origin: top right;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .academy-filter-menu[open] > :is(fieldset,form),
-  .academy-report-exports[open] > .academy-export-panel { animation: ac-report-pop 160ms var(--ac-ease) both; }
 }
 .academy-filter-menu:first-child > fieldset { inset-inline: 0 auto; transform-origin: top left; }
 /* Phones: the menus open under the whole action row and keep their full width. */
@@ -115,10 +111,6 @@
   width: 100%;
   justify-content: flex-start;
   text-align: start;
-}
-@keyframes ac-report-pop {
-  from { opacity: 0; transform: translateY(-4px) scale(.97); }
-  to { opacity: 1; transform: none; }
 }
 .academy-report-scroll,.academy-chart-table { overflow-x: auto; max-width: 100%; }
 :is(.academy-report-scroll,.academy-chart-table) table { width: 100%; border-collapse: collapse; font-size: .875rem; text-align: start; font-variant-numeric: tabular-nums; }

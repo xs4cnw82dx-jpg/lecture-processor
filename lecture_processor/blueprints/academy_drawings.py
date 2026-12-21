@@ -26,7 +26,7 @@ academy_drawings_bp = Blueprint('academy_drawings', __name__, url_prefix='/api/a
 SEEDED = 'academy_meta/drawings_seeded'
 PROMPTS = 'academy_meta/drawing_prompts'
 PROMPT_TYPES = ('drawing', 'animation')
-MAX_PROMPT = 8000
+MAX_PROMPT = 10_000
 MAX_FOLDERS = 60
 MAX_SVG = 45000
 
@@ -66,7 +66,7 @@ def drawing_prompts():
         for key, value in patch.items():
             if value is not None:
                 if not isinstance(value, str) or not value.strip() or len(value) > MAX_PROMPT:
-                    raise model.ElearningError('Enter a prompt of up to 8000 characters.', 400)
+                    raise model.ElearningError(f'Enter a prompt of up to {MAX_PROMPT} characters.', 400)
                 patch[key] = value.strip()
 
         def update(unit):

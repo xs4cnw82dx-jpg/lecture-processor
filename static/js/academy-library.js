@@ -232,9 +232,9 @@
   }
 
   function closeStatusMenus(except) {
-    grid.querySelectorAll('.ac-status-menu:not([hidden])').forEach(menu => {
+    grid.querySelectorAll('.ac-status-menu:not([hidden], [inert])').forEach(menu => {
       if (menu === except) return;
-      menu.hidden = true;
+      window.XpedAcademyControls.setPopover(menu, false);
       menu.previousElementSibling?.setAttribute('aria-expanded', 'false');
     });
   }
@@ -243,7 +243,7 @@
   });
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
-    const open = grid.querySelector('.ac-status-menu:not([hidden])');
+    const open = grid.querySelector('.ac-status-menu:not([hidden], [inert])');
     const returnFocus = open?.contains(document.activeElement);
     closeStatusMenus();
     if (returnFocus) open.previousElementSibling?.focus();
@@ -299,7 +299,7 @@
     const items = () => [...menu.querySelectorAll('[role="menuitemradio"]')];
     function openMenu(focusLast) {
       closeStatusMenus(menu);
-      menu.hidden = false;
+      window.XpedAcademyControls.setPopover(menu, true);
       // Near the bottom of the screen the menu opens upwards, as the row menu does.
       const box = trigger.getBoundingClientRect();
       const below = window.innerHeight - box.bottom;
@@ -310,7 +310,7 @@
     }
     trigger.addEventListener('click', event => {
       event.stopPropagation();
-      if (menu.hidden) openMenu(false);
+      if (menu.hidden || menu.inert) openMenu(false);
       else closeStatusMenus();
     });
     trigger.addEventListener('keydown', event => {

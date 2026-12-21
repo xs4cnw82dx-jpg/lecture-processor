@@ -14,10 +14,154 @@ async function interceptClipboard(page) {
   });
 }
 
-async function copyPrompt(editor, page) {
-  await editor.getByRole('button', { name: 'Kopieer de opdracht' }).click();
+async function copyPrompt(editor, page, name = 'Kopieer de opdracht') {
+  await editor.getByRole('button', { name, exact: true }).click();
   await expect(editor.locator('.xd-code')).toBeFocused();
   return page.evaluate(() => window.copied);
+}
+
+const wizard = {
+  nl: {
+    drawing: 'Tekening', animation: 'Animatie', subject: 'Wat moet de tekening laten zien?', motion: 'Wat wil je animeren?',
+    copy: 'Kopieer de opdracht', repair: 'Kopieer herstelopdracht', phone: 'Telefoon', back: 'Terug naar je idee',
+    idea: 'De zon boven zee', drawingPrefix: 'Wat de tekening laat zien', animationPrefix: 'Wat de animatie laat zien',
+    language: 'in het Nederlands', correction: 'Herstel je vorige antwoord', answer: 'alleen de SVG-code',
+    saved: 'Opgeslagen', preview: 'Bekijk de opdracht', sketch: /schets/i,
+  },
+  de: {
+    drawing: 'Zeichnung', animation: 'Animation', subject: 'Was soll die Zeichnung zeigen?', motion: 'Was möchten Sie animieren?',
+    copy: 'Auftrag kopieren', repair: 'Korrekturauftrag kopieren', phone: 'Smartphone', back: 'Zurück zur Idee',
+    idea: 'Die Sonne über dem Meer', drawingPrefix: 'Was die Zeichnung zeigt', animationPrefix: 'Was die Animation zeigt',
+    language: 'auf Deutsch', correction: 'Korrigiere deine letzte Antwort', answer: 'nur mit dem SVG-Code',
+    saved: 'Gespeichert', preview: 'Auftrag ansehen', sketch: /Skizze/i,
+  },
+};
+
+async function checkCopies(page, origin, labels, bases) {
+  await page.goto(origin + '/tekeningen');
+  await page.locator('#xd-new').click();
+  const editor = page.getByRole('dialog');
+  const button = name => editor.getByRole('button', { name, exact: true });
+  for (const phone of [false, true]) {
+    // The output format is chosen on the paste step, independently of the browser viewport.
+    if (phone) await button(labels.phone).click();
+    for (const kind of ['drawing', 'animation']) {
+      const animated = kind === 'animation';
+      if (phone || animated) await button(labels.back).click();
+      await button(labels[kind]).click();
+      await editor.getByLabel(animated ? labels.motion : labels.subject).fill(labels.idea);
+      const prompt = await copyPrompt(editor, page, labels.copy);
+      expect(await editor.locator('.xd-prompt').textContent()).toBe(prompt);
+      expect(prompt.startsWith(bases[kind] + '\n'), 'full ' + kind + ' text from settings').toBe(true);
+      const lines = prompt.slice(bases[kind].length + 1).split('\n');
+      expect(lines[0]).toBe((animated ? labels.animationPrefix : labels.drawingPrefix) + ': ' + labels.idea);
+      expect(lines[1]).toContain(phone ? 'viewBox="0 0 720 900"' : 'viewBox="0 0 1120 500"');
+      expect(lines[2]).toContain(labels.language);
+      expect(lines.some(line => line.includes(labels.correction))).toBe(false);
+      expect(lines.some(line => /<animateTransform>.*values.*keyTimes/.test(line))).toBe(animated);
+      expect(lines.at(-1)).toContain(labels.answer);
+
+      await editor.locator('.xd-code').fill('<svg><circle />');
+      const fix = button(labels.repair);
+      await fix.click();
+      await expect(fix).toBeEnabled();
+      const repaired = (await page.evaluate(() => window.copied)).split('\n');
+      const extra = repaired.filter(line => line.startsWith(labels.correction));
+      expect(extra).toHaveLength(1);
+      expect(repaired.filter(line => line !== extra[0]).join('\n')).toBe(prompt);
+    }
+  }
+}
+
+for (const [language, labels] of Object.entries(wizard)) {
+  test(language + ' wizard copies the full edited and reset texts for both formats and repairs', async ({
+    academyPage: page, academyOrigin, request,
+  }) => {
+    await page.context().addCookies([{ name: 'xped-language', value: language, url: academyOrigin }]);
+    await interceptClipboard(page);
+    const url = academyOrigin + '/api/academy/drawing-prompts';
+    const defaults = {};
+    const edited = {};
+    try {
+      for (const reset of [false, true]) {
+        await page.goto(academyOrigin + '/instellingen');
+        for (const kind of ['drawing', 'animation']) {
+          const section = page.locator('[data-prompt-kind=' + kind + ']');
+          await section.locator('summary').click();
+          const input = section.getByRole('textbox');
+          if (reset) {
+            await expect(input).toHaveValue(edited[kind]);
+            await section.locator('[data-reset]').click();
+            await expect(input).toHaveValue(defaults[kind]);
+          } else {
+            defaults[kind] = await input.inputValue();
+            expect(defaults[kind].length).toBeGreaterThan(kind === 'drawing' ? 3000 : 6000);
+            expect(defaults[kind]).toMatch(labels.sketch);
+            edited[kind] = defaults[kind].replace('xPED', language === 'nl' ? 'Lesatelier' : 'Lernatelier');
+            expect(edited[kind]).not.toBe(defaults[kind]);
+            await input.fill(edited[kind]);
+            await expect(input).toHaveValue(edited[kind]);
+          }
+          await section.locator('[data-save]').click();
+          await expect(section.getByRole('status')).toContainText(labels.saved);
+        }
+        const response = await request.get(url, { headers: ADMIN });
+        expect((await response.json()).prompts).toEqual(reset ? { drawing: null, animation: null } : edited);
+        await checkCopies(page, academyOrigin, labels, reset ? defaults : edited);
+      }
+    } finally {
+      await request.patch(url, { headers: ADMIN, data: { drawing: null, animation: null } });
+    }
+  });
+
+  test(language + ' wizard keeps the sketch tip and long preview readable on laptop and phone', async ({
+    academyPage: page, academyOrigin,
+  }, info) => {
+    await page.context().addCookies([{ name: 'xped-language', value: language, url: academyOrigin }]);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    for (const viewport of [{ width: 1280, height: 720 }, { width: 375, height: 812 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto(academyOrigin + '/tekeningen');
+      await page.locator('#xd-new').click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('button', { name: labels.animation, exact: true }).click();
+      await dialog.getByLabel(labels.motion).fill(labels.idea);
+      await page.evaluate(() => document.fonts.ready);
+      const directions = dialog.locator('.xd-hand-off');
+      await expect(directions.getByRole('listitem')).toHaveCount(3);
+      const tip = directions.getByRole('paragraph').filter({ hasText: labels.sketch });
+      await expect(tip).toContainText(language === 'nl' ? 'Tip:' : 'Tipp:');
+      expect(await tip.evaluate(node => node.closest('li') === null)).toBe(true);
+      const toggle = directions.getByText(labels.preview, { exact: true });
+      await expect(dialog.getByRole('button', { name: labels.copy, exact: true })).toBeInViewport({ ratio: 1 });
+      await expect(dialog).toBeInViewport({ ratio: 1 });
+      if (viewport.width === 375) await toggle.scrollIntoViewIfNeeded();
+      else expect(await dialog.locator('.el-dialog-body').evaluate(node => node.scrollHeight - node.clientHeight)).toBeLessThan(2);
+      await page.screenshot({ path: info.outputPath('steps-' + viewport.width + '.png'), animations: 'disabled' });
+      await expect(tip).toBeInViewport({ ratio: 1 });
+      await expect(toggle).toBeInViewport({ ratio: 1 });
+      await toggle.click();
+      const preview = directions.getByRole('region', { name: labels.preview });
+      await expect(preview).toContainText(labels.animationPrefix + ': ' + labels.idea);
+      await expect(preview).toContainText(labels.answer);
+      await preview.evaluate(node => node.scrollIntoView({ block: 'center' }));
+      await expect(preview).toBeInViewport({ ratio: 1 });
+      await page.screenshot({ path: info.outputPath('preview-' + viewport.width + '.png'), animations: 'disabled' });
+      expect(await dialog.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThan(2);
+      const box = await preview.evaluate(node => ({
+        font: parseFloat(getComputedStyle(node).fontSize),
+        lines: node.clientHeight / parseFloat(getComputedStyle(node).lineHeight),
+        overflow: node.scrollWidth - node.clientWidth,
+        unread: node.scrollHeight - node.clientHeight - node.scrollTop,
+      }));
+      expect(box.font).toBeGreaterThanOrEqual(14);
+      expect(box.lines).toBeGreaterThan(7);
+      expect(box.overflow).toBeLessThan(2);
+      expect(box.unread).toBeGreaterThan(0);
+      await preview.press('End');
+      await expect.poll(() => preview.evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop)).toBeLessThan(2);
+    }
+  });
 }
 
 test('the admin can change each global prompt independently for the next copy by a second author', async ({
@@ -58,7 +202,8 @@ test('the admin can change each global prompt independently for the next copy by
     await modal.getByRole('button', { name: 'Terug naar je idee' }).click();
     await modal.getByRole('button', { name: 'Animatie', exact: true }).click();
     const unchanged = await copyPrompt(modal, editor);
-    expect(unchanged).toContain('één rustige beweging');
+    expect(unchanged).toContain('Wat de animatie laat zien: Uitzicht op zee');
+    expect(unchanged).toContain('keyTimes');
     expect(unchanged).not.toContain('Gebruik een ronde zon');
     await patch('animation', 'Laat de zon langzaam ondergaan.');
 
@@ -75,7 +220,7 @@ test('the admin can change each global prompt independently for the next copy by
     await editor.locator('.el-step-row[data-step-id=stp_new]').click();
     await editor.getByRole('button', { name: 'Tekening of animatie toevoegen' }).click();
     await modal.getByRole('button', { name: 'Animatie', exact: true }).click();
-    await modal.getByLabel('Wat wil je laten bewegen?').fill('Zon boven zee');
+    await modal.getByLabel('Wat wil je animeren?').fill('Zon boven zee');
     const motion = await copyPrompt(modal, editor);
     expect(motion).toContain('Laat de zon langzaam ondergaan.');
     expect(motion).toContain('animateTransform');
@@ -111,7 +256,7 @@ test('the animated flow keeps the draft, guides recovery, and can explicitly kee
   await page.locator('#xd-new').click();
   const editor = page.getByRole('dialog');
   await editor.getByRole('button', { name: 'Animatie', exact: true }).click();
-  await editor.getByLabel('Wat wil je laten bewegen?').fill('Een gele zon');
+  await editor.getByLabel('Wat wil je animeren?').fill('Een gele zon');
   await expect(editor.locator('[aria-current=step]')).toHaveText('1. Beschrijf je idee');
   await copyPrompt(editor, page);
   await expect(editor.locator('[aria-current=step]')).toHaveText('2. Plak en bewerk');
@@ -121,7 +266,7 @@ test('the animated flow keeps the draft, guides recovery, and can explicitly kee
   await code.fill(invalid);
   await expect(status).toContainText('meerdere tekeningen');
   await editor.getByRole('button', { name: 'Terug naar je idee' }).click();
-  await expect(editor.getByLabel('Wat wil je laten bewegen?')).toHaveValue('Een gele zon');
+  await expect(editor.getByLabel('Wat wil je animeren?')).toHaveValue('Een gele zon');
   await editor.getByRole('button', { name: 'Ik heb al code' }).click();
   await expect(code).toHaveValue(invalid);
   await code.fill('<svg><image href="https://example.invalid/image.svg"/></svg>');

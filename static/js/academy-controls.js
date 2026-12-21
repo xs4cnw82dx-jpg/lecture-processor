@@ -8,6 +8,48 @@
   const trackSelector = segmentSelector + ', .el-mode-tabs, .ac-choice, .ao-pills, .ac-segments';
   const optionSelector = 'select:not([multiple]):not([size]):not([data-app-select]):not([hidden])';
 
+  // Keep the panel painted during dismissal, but take it out of the tab order immediately.
+  const popoverMotions = new WeakMap();
+  function setPopover(target, open) {
+    const details = target.tagName === 'DETAILS';
+    const panel = details ? target.querySelector(':scope > :not(summary)') : target;
+    const visible = details ? target.open : !panel.hidden;
+    if (open === (visible && !panel.inert)) return false;
+    const show = value => {
+      if (details) target.open = value;
+      else panel.hidden = !value;
+    };
+    if (details) target.querySelector('summary').setAttribute('aria-expanded', String(open));
+    if (open) show(true);
+    panel.inert = !open;
+    const previous = popoverMotions.get(panel);
+    const style = getComputedStyle(panel);
+    const collapsed = { opacity: 0, transform: 'translateY(-6px) scale(.97)' };
+    const expanded = { opacity: 1, transform: 'none' };
+    // A quick second press continues from what is currently on screen.
+    const from = previous ? { opacity: style.opacity, transform: style.transform } : open ? collapsed : expanded;
+    previous?.cancel();
+    const finish = () => {
+      if (!open) show(false);
+      panel.inert = false;
+      popoverMotions.delete(panel);
+    };
+    if (!panel.animate || root.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      finish();
+    } else {
+      const motion = panel.animate([from, open ? expanded : collapsed], {
+        duration: 180, easing: style.getPropertyValue('--ac-ease').trim() || 'ease', fill: 'both',
+      });
+      popoverMotions.set(panel, motion);
+      motion.onfinish = () => {
+        if (popoverMotions.get(panel) !== motion) return;
+        finish();
+        motion.cancel();
+      };
+    }
+    return true;
+  }
+
   function enhanceSelects(scope) {
     const ux = root.Xped?.ux;
     if (!studio || !ux?.enhanceNativeSelect) return;
@@ -333,10 +375,12 @@
   function init() {
     enhanceSelects(doc);
     if (studio) {
-      // Safari moves focus out of the calendar on mouse down. Keep it open until the
-      // click chooses the day or month and the calendar moves focus to the next control.
+      // On Safari a tap can send mousedown after pointerup and move focus to the page.
+      // Keep the calendar or menu open until the click reaches the requested action.
       doc.addEventListener('mousedown', event => {
-        if (event.button === 0 && event.target.closest?.('.app-date button')) event.preventDefault();
+        if (event.button === 0 && event.target.closest?.(
+          '.app-date button, .app-menu-panel [role="menuitem"], .el-dd.is-open button'
+        )) event.preventDefault();
       });
       initSelectTypeahead();
       initMenuTypeahead();
@@ -380,7 +424,7 @@
     return badge;
   }
 
-  root.XpedAcademyControls = { routeStrip, busy, initials, avatar, repositionSegments };
+  root.XpedAcademyControls = { routeStrip, busy, initials, avatar, repositionSegments, setPopover };
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', init);
   else init();
 })(window);

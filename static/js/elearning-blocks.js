@@ -3154,11 +3154,20 @@
   };
   var SAFE_ANIM_ATTRS = {
     attributeName: 1, type: 1, from: 1, to: 1, values: 1, dur: 1, repeatCount: 1, keyTimes: 1,
+    calcMode: 1, keySplines: 1,
   };
   var SAFE_ANIM_TARGETS = {
-    opacity: 1, 'fill-opacity': 1, 'stroke-opacity': 1, transform: 1,
+    opacity: 1, 'fill-opacity': 1, 'stroke-opacity': 1, 'stroke-dashoffset': 1, transform: 1,
     r: 1, rx: 1, ry: 1, cx: 1, cy: 1, x: 1, y: 1,
   };
+  function validKeySplines(value) {
+    return value.trim().replace(/;$/, '').split(';').every(function (curve) {
+      var parts = curve.trim().split(/\s*,\s*|\s+/);
+      return parts.length === 4 && parts.every(function (part) {
+        return /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(part) && Number(part) >= 0 && Number(part) <= 1;
+      });
+    });
+  }
   var SAFE_SVG_FONT_RE = /^[A-Za-z0-9 ,'"-]+$/;
   var SVG_TEXT_EMPHASIS = { 'font-style': ['normal', 'italic'], 'text-decoration': ['none', 'underline'] };
   function allowedEmphasis(tag, name, value) {
@@ -3222,10 +3231,10 @@
       }
       if (node.nodeType !== 1) return null;
       var tag = node.localName;
-      if (!SAFE_SVG_TAGS[tag]) return null;
+      if (!Object.hasOwn(SAFE_SVG_TAGS, tag)) return null;
       var isAnim = tag === 'animate' || tag === 'animateTransform';
       if (isAnim && still) return null;
-      if (isAnim && !SAFE_ANIM_TARGETS[node.getAttribute('attributeName') || '']) return null;
+      if (isAnim && !Object.hasOwn(SAFE_ANIM_TARGETS, node.getAttribute('attributeName'))) return null;
       var allowed = isAnim ? SAFE_ANIM_ATTRS : SAFE_SVG_ATTRS;
       var clean = document.createElementNS(svgNs, tag);
       for (var i = 0; i < node.attributes.length; i += 1) {
@@ -3237,7 +3246,9 @@
         } else if (name === 'dx' || name === 'dy') {
           if (!learnerControls() || (tag !== 'text' && tag !== 'tspan')
               || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:em|px|%)?$/.test(val)) continue;
-        } else if (!allowed[name]) continue;
+        } else if (!Object.hasOwn(allowed, name)) continue;
+        if (name === 'calcMode' && !['linear', 'discrete', 'paced', 'spline'].includes(val)) continue;
+        if (name === 'keySplines' && !validKeySplines(val)) continue;
         if (name === 'font-family' && !SAFE_SVG_FONT_RE.test(val)) continue;
         if ((name === 'fill' || name === 'stroke' || name === 'clip-path' || name === 'mask')
             && (val.indexOf('(') !== -1 || val.indexOf(')') !== -1)

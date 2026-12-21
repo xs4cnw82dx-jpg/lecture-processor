@@ -1,5 +1,6 @@
 """The Academy defaults are shared by all authors, and changed only by the Studio administrator."""
 import pytest
+from lxml import html
 
 from tests.test_academy_drawings import headers, library as library_fixture
 
@@ -25,7 +26,18 @@ def test_global_prompt_overrides_and_reset_are_independent(library):
     assert client.get(URL, headers=headers()).json['prompts'] == {'drawing': None, 'animation': None}
 
 
-@pytest.mark.parametrize('bad', [{}, {'drawing': False}, {'drawing': '  '}, {'drawing': 'x' * 8001},
+def test_admin_can_save_a_long_animation_up_to_the_same_limit_as_the_form(library):
+    client, _ = library
+    page = html.fromstring(client.get('/instellingen').data)
+    limits = page.xpath('//*[@data-prompt-kind]//textarea/@maxlength')
+    assert limits == ['10000', '10000']
+    value = 'Ü' * int(limits[1])
+    assert client.patch(URL, headers=ADMIN, json={'animation': value}).status_code == 200
+    assert client.patch(URL, headers=ADMIN, json={'animation': value + '!'}).status_code == 400
+    assert client.get(URL, headers=headers()).json['prompts']['animation'] == value
+
+
+@pytest.mark.parametrize('bad', [{}, {'drawing': False}, {'drawing': '  '}, {'drawing': 'x' * 10001},
                                  {'animation': ['test']}, {'animation': 'Test', 'role': 'admin'}])
 def test_bad_prompt_writes_are_rejected_without_changing_the_other_prompt(library, bad):
     client, _ = library
