@@ -29,16 +29,16 @@
   }
 
   function closeSettings(focusButton) {
-    if (!panel || panel.hidden) return;
-    panel.hidden = true;
+    if (!panel || panel.hidden || panel.inert) return;
+    window.XpedAcademyControls.setPopover(panel, false);
     settings.setAttribute('aria-expanded', 'false');
     if (focusButton) settings.focus();
   }
 
   if (settings && panel) {
     settings.addEventListener('click', function () {
-      if (!panel.hidden) { closeSettings(false); return; }
-      panel.hidden = false;
+      if (!panel.hidden && !panel.inert) { closeSettings(false); return; }
+      window.XpedAcademyControls.setPopover(panel, true);
       settings.setAttribute('aria-expanded', 'true');
       requestAnimationFrame(function () { window.XpedAcademyControls?.repositionSegments?.(); });
     });

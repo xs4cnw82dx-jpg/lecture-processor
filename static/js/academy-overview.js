@@ -367,7 +367,7 @@
     el('period-toggle').setAttribute('aria-expanded', String(!el('period').hidden && !el('period').inert));
     const kind = filters.get('kind') || '';
     kinds.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.kind === kind)));
-    el('dates').hidden = !customDatesOpen;
+    window.XpedAcademyControls.setPopover(el('dates'), customDatesOpen);
     el('custom').setAttribute('aria-expanded', String(customDatesOpen));
     const selected = customDatesOpen || filters.has('from');
     el('custom').setAttribute('aria-pressed', String(selected));
@@ -819,7 +819,12 @@
     el('period-toggle').addEventListener('click',() => {
       const row = el('period');
       const open = row.hidden || row.inert;
-      const height = row.getBoundingClientRect().height;
+      const style = getComputedStyle(row);
+      const frame = () => ({
+        height: row.getBoundingClientRect().height + 'px', opacity: style.opacity,
+        marginTop: style.marginTop, paddingTop: style.paddingTop, borderTopWidth: style.borderTopWidth,
+      });
+      const current = motion && frame();
       motion?.cancel();
       row.hidden = false;
       row.inert = !open;
@@ -833,17 +838,20 @@
         if (open) window.XpedAcademyControls?.repositionSegments?.();
       };
       if (!row.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return finish();
-      const full = row.getBoundingClientRect().height;
-      const gap = parseFloat(getComputedStyle(el('filters')).rowGap) || 0;
-      const frame = size => ({
-        height: size + 'px', opacity: Math.min(1, size / Math.max(full, 1)),
-        marginTop: size ? '0px' : -gap + 'px', paddingTop: size ? getComputedStyle(row).paddingTop : '0px',
-      });
+      const expanded = frame();
+      const collapsed = {
+        height: '0px', opacity: 0, marginTop: '0px', paddingTop: '0px', borderTopWidth: '0px',
+      };
       row.dataset.changing = '';
-      motion = row.animate([frame(height), frame(open ? full : 0)], {
-        duration: open ? 210 : 160, easing: 'cubic-bezier(.22,.7,.25,1)',
+      motion = row.animate([current || (open ? collapsed : expanded), open ? expanded : collapsed], {
+        // Hold the final size until the row is hidden to avoid one frame at full height.
+        duration: open ? 210 : 160, easing: 'cubic-bezier(.22,.7,.25,1)', fill: 'both',
       });
-      motion.onfinish = finish;
+      motion.onfinish = event => {
+        if (event.target !== motion) return;
+        finish();
+        event.target.cancel();
+      };
     });
     el('cohort').addEventListener('change',event => {
       if (event.target.value) filters.set('cohort',event.target.value);

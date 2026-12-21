@@ -902,6 +902,9 @@
     subject.rows = creating ? 4 : 2;
     subject.value = options.subject || '';
     var instruction = el('pre', 'xd-prompt');
+    instruction.tabIndex = 0;
+    instruction.setAttribute('role', 'region');
+    instruction.setAttribute('aria-label', uiText('drawing.showPrompt'));
     // Choosing another prompt does not consent to overwriting an animated original.
     var protectMotion = plays('wide') || plays('upright');
     var animation = options.start === 'animation' || protectMotion;
@@ -962,15 +965,17 @@
     promptActions.append(copyPrompt, format);
     promptBody.append(promptType, topic, promptActions, copied);
     var instructions = el('aside', 'xd-hand-off');
+    var tip = el('p', 'xd-example-tip');
+    tip.append(el('strong', '', uiText('drawing.flow.tipLabel')), ' ', uiText('drawing.flow.tip'));
     if (creating) {
       instructions.append(el('h3', '', uiText('drawing.flow.ai')));
       var directions = el('ol');
       directions.append(el('li', '', uiText('drawing.flow.copy')),
         el('li', '', uiText('drawing.flow.ask')), el('li', '', uiText('drawing.flow.answer')));
-      instructions.append(directions, promptBox);
+      instructions.append(directions, tip, promptBox);
       step1.append(promptBody, instructions);
     } else {
-      promptBody.append(el('p', 'xd-help', uiText('drawing.step1Help')), promptBox);
+      promptBody.append(el('p', 'xd-help', uiText('drawing.step1Help')), tip, promptBox);
       step1.append(el('summary', '', uiText('drawing.step1')), promptBody);
     }
 

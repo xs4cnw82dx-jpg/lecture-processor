@@ -16,7 +16,7 @@ from google.api_core.exceptions import GoogleAPICallError
 from werkzeug.exceptions import HTTPException
 
 from lecture_processor.blueprints.academy_collaboration import collaboration
-from lecture_processor.blueprints.academy_drawings import academy_drawings_bp
+from lecture_processor.blueprints.academy_drawings import MAX_PROMPT, academy_drawings_bp
 from lecture_processor.blueprints.academy_error_reports import academy_error_reports_bp
 from lecture_processor.blueprints.academy_folders import academy_folders_bp
 from lecture_processor.blueprints.academy_language import academy_language_bp
@@ -272,6 +272,7 @@ def create_app():
             'legal_contact_email': os.environ.get('LEGAL_CONTACT_EMAIL', '').strip(),
             'csp_nonce': getattr(g, 'csp_nonce', ''),
             'academy_app_version': app_version,
+            'drawing_prompt_limit': MAX_PROMPT,
         }
 
     @app.after_request

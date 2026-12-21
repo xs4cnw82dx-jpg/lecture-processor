@@ -949,6 +949,8 @@
     var summary = details.querySelector(':scope > summary');
     var panel = details.querySelector(':scope > .app-menu-panel');
     if (!panel || !summary) return;
+    // Focus can leave on pointerdown before the same outside click dismisses the menu.
+    if (academyBuild && !opening && details.classList.contains('is-menu-closing')) return;
     if (panel._menuAnimation) panel._menuAnimation.cancel();
     panel._menuAnimation = null;
     if (opening) {

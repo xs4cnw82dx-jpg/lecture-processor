@@ -57,10 +57,12 @@
 }
 .ao-filters {
   display: flex; align-items: end; flex-wrap: wrap;
-  gap: var(--ac-space-3) var(--ac-space-5);
-  padding: var(--ac-space-3) var(--ac-space-4);
+  column-gap: var(--ac-space-5);
+  padding: 0 var(--ac-space-4) var(--ac-space-3);
   margin: 0 0 var(--ac-space-4);
 }
+/* The period row can collapse its own spacing. A fixed row-gap would vanish in one frame. */
+.ao .ao-filters > * { margin-top: var(--ac-space-3); }
 .ao-filters[data-needs-period] > :not(#ao-period) { display: none; }
 .ao-filters[data-needs-period] #ao-period { padding-top: 0; border-top: 0; text-align: start; }
 .ao-filters fieldset { border: 0; padding: 0; min-width: 0; }
@@ -104,10 +106,6 @@
 }
 .ao-date-field { display: grid; gap: 4px; min-width: 0; flex: 1 1 135px; }
 .ao-dates button[type=submit] { flex: 1 0 auto; }
-@media (prefers-reduced-motion: no-preference) {
-  .ao-dates:not([hidden]) { animation: ao-dates-in var(--ac-motion-medium) var(--ac-ease, ease); }
-  @keyframes ao-dates-in { from { opacity:0; transform:translateY(-6px) scale(.97); } to { opacity:1; transform:translateY(0) scale(1); } }
-}
 
 /* A group or meeting opens its filtered report in a single keyboard stop. */
 #ao-activity { margin-bottom: var(--ac-section-gap); }
@@ -262,7 +260,7 @@
 .ao #ao-feedback-list a:hover { text-decoration: underline; }
 .ao #ao-table-empty { margin: var(--ac-space-3); }
 @container ao (max-width: 1000px) {
-  .ao-filters { gap: 12px; }
+  .ao-filters { column-gap: 12px; }
   .ao-filters .ac-segments button { padding-inline: 9px; }
 }
 @container ao (max-width: 870px) {
@@ -296,7 +294,7 @@
 }
 @container ao (max-width: 720px) {
   .ao-filters { display: grid; grid-template-columns: minmax(0,1fr); }
-  #ao-period-toggle { margin: 0; }
+  #ao-period-toggle { margin-inline: 0; }
   .ao-filters .ac-segments { display: flex; }
   .ao-filters .ac-segments button { flex: 1 0 auto; }
   .ao-session { grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; gap: 10px 12px; }
@@ -310,7 +308,7 @@
   .ao-tools { flex-direction: column-reverse; align-items: stretch; }
   .ao-order .app-select { flex: 1; max-width: none; }
   .ao-figures button, .ao-no-completion { padding: 12px; }
-  .ao .ao-filters { padding: 12px; }
+  .ao .ao-filters { padding-inline: 12px; }
   #ao-activity-find { flex-basis: 100%; }
   .ao-session { padding: 14px; }
   .ao-session-group, .ao-session-course { grid-column: 1 / 3; }

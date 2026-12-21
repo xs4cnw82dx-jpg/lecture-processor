@@ -107,12 +107,30 @@ test('each custom prompt keeps the subject, language and requested format, inclu
   assert.match(still, /auf Deutsch/);
   assert.match(still, /720 900/);
   assert.doesNotMatch(still, /Levende illustratie/);
-  const motion = Colors.prompt({ animation: true, prompts, repair: true });
+  const motion = Colors.prompt({ animation: true, prompts, repair: true, subject: 'Een groene fiets' });
   assert.match(motion, /^Levende illustratie\./);
-  assert.match(motion, /<animate attributeName="opacity"/);
+  assert.match(motion, /Wat de animatie laat zien: Een groene fiets/);
+  assert.match(motion, /<animate>.*<animateTransform>.*values.*keyTimes/);
   assert.match(motion, /Herstel je vorige antwoord/);
   assert.match(motion, /1120 500/);
   assert.match(motion, /in het Nederlands/);
   assert.doesNotMatch(motion, /Stilstaand beeld/);
   assert.equal(Colors.prompt({ prompts: { drawing: null } }), Colors.prompt({}));
+});
+
+test('repair adds one instruction to the same animation request, including the phone layout', () => {
+  for (const lang of ['nl', 'de']) {
+    const options = { lang, animation: true, upright: true, subject: 'xPED' };
+    const original = Colors.prompt(options);
+    const repair = Colors.prompt({ ...options, repair: true });
+    const added = repair.split('\n').filter(line => !original.split('\n').includes(line));
+    assert.equal(added.length, 1);
+    assert.match(added[0], lang === 'nl' ? /^Herstel/ : /^Korrigiere/);
+    assert.equal(repair.replace(added[0] + '\n', ''), original);
+    assert.ok(original.startsWith(Colors.basePrompt(lang, true)));
+    assert.match(original, /<clipPath\b/);
+    assert.match(original, /keyTimes="0;0\.67;1"/);
+    assert.match(original, /viewBox="0 0 720 900"/);
+    assert.doesNotMatch(Colors.basePrompt(lang, false), /<animate(?:Transform)?\b/);
+  }
 });

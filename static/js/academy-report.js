@@ -119,14 +119,8 @@
     toDate.setCustomValidity('');
   }
   function focusPeriod() {
-    // Announce the applied value immediately, before the queued details toggle.
-    syncPeriod();
     (periodSelect._appSelectInstance?.button || periodSelect).focus();
   }
-  dateMenu.addEventListener('toggle', function () {
-    if (dateMenu.open) (fromDate._appDateInstance?.trigger || fromDate).focus();
-    else syncPeriod();
-  });
   dates.addEventListener('submit', function (event) {
     event.preventDefault();
     if (fromDate.value && toDate.value && toDate.value < fromDate.value) {
@@ -135,18 +129,11 @@
       return;
     }
     period = { days: '', from: fromDate.value, to: toDate.value };
-    dateMenu.open = false;
+    setFilterOpen(dateMenu, false);
     focusPeriod();
     loadResponses();
   });
   dates.addEventListener('input',function () { toDate.setCustomValidity(''); });
-  // A filter panel that opens near the bottom of the screen brings itself into view, its last button included.
-  document.querySelectorAll('.ac-filter .academy-filter-menu').forEach(function (menu) {
-    menu.addEventListener('toggle', function () {
-      var panel = menu.open && menu.querySelector(':scope > :not(summary)');
-      if (panel && panel.getBoundingClientRect().bottom > window.innerHeight) panel.scrollIntoView({ block: 'nearest' });
-    });
-  });
   // The hero matches the other course tabs: status, size of the route, one main button and the picture.
   var heroCoverKey = '';
   var heroCoverURL = '';
@@ -327,7 +314,7 @@
   // One choice for the period: an own period opens its two dates.
   periodSelect.addEventListener('change', function () {
     if (periodSelect.value === 'custom') {
-      dateMenu.open = true;
+      setFilterOpen(dateMenu, true);
       return;
     }
     period = { days: periodSelect.value, from: '', to: '' };
@@ -343,18 +330,36 @@
 
   // Floating filter/export <details> popovers close on outside click, Escape, or opening another popover.
   var filterPopovers = Array.from(document.querySelectorAll('details.academy-filter-menu, details.academy-report-exports'));
+  function filterOpen(menu) {
+    return menu.open && !menu.querySelector(':scope > [inert]');
+  }
+  function setFilterOpen(menu, open) {
+    if (!window.XpedAcademyControls.setPopover(menu, open)) return;
+    if (!open) {
+      if (menu === dateMenu) syncPeriod();
+      return;
+    }
+    filterPopovers.forEach(function (other) {
+      if (other !== menu && filterOpen(other)) setFilterOpen(other, false);
+    });
+    // Let the select return focus before moving it to the dates and scrolling the panel into view.
+    requestAnimationFrame(function () {
+      if (!filterOpen(menu)) return;
+      if (menu === dateMenu) (fromDate._appDateInstance?.trigger || fromDate).focus();
+      var panel = menu.querySelector(':scope > :not(summary)');
+      if (panel.getBoundingClientRect().bottom > window.innerHeight) panel.scrollIntoView({ block: 'nearest' });
+    });
+  }
   filterPopovers.forEach(function (menu) {
-    menu.addEventListener('toggle', function () {
-      if (!menu.open) return;
-      filterPopovers.forEach(function (other) {
-        if (other !== menu && other.open) other.open = false;
-      });
+    menu.querySelector('summary').addEventListener('click', function (event) {
+      event.preventDefault();
+      setFilterOpen(menu, !filterOpen(menu));
     });
   });
   document.addEventListener('click', function (event) {
     // Choosing the current option again does not fire a select change.
     if (event.target.closest('#el-resp-period-menu [data-value="custom"]')) {
-      dateMenu.open = true;
+      setFilterOpen(dateMenu, true);
       return;
     }
     // The calendar replaces its arrows on each month change before the click reaches us.
@@ -362,14 +367,14 @@
     // Otherwise the enclosing label activates the hidden date input and steals focus.
     if (path.includes(dates) && path.some(node => node.classList?.contains('app-date-heading'))) event.preventDefault();
     filterPopovers.forEach(function (menu) {
-      if (menu.open && !path.includes(menu)) menu.open = false;
+      if (filterOpen(menu) && !path.includes(menu)) setFilterOpen(menu, false);
     });
   });
   document.addEventListener('keydown', function (event) {
     if (event.key !== 'Escape') return;
     filterPopovers.forEach(function (menu) {
-      if (menu.open) {
-        menu.open = false;
+      if (filterOpen(menu)) {
+        setFilterOpen(menu, false);
         if (menu === dateMenu) focusPeriod();
         else menu.querySelector('summary').focus();
       }
@@ -1824,7 +1829,7 @@
         var problem = await readJson(resp);
         if (problem && problem.error_code === 'workbook_too_large') {
           var menu = exportFilteredBtn.closest('details');
-          menu.open = true;
+          setFilterOpen(menu, true);
           exportFilteredBtn.focus();
         }
         throw new Error(serverError(problem, uiText('Could not export responses.')));
@@ -1838,12 +1843,12 @@
 
   if (exportFilteredBtn) exportFilteredBtn.addEventListener('click', function () {
     var menu = exportFilteredBtn.closest('details');
-    if (menu) menu.open = false;
+    if (menu) setFilterOpen(menu, false);
     downloadResults('csv');
   });
   exportXlsxBtn.addEventListener('click', function () {
     var menu = exportXlsxBtn.closest('details');
-    if (menu) menu.open = false;
+    if (menu) setFilterOpen(menu, false);
     downloadResults('xlsx');
   });
 

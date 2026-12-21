@@ -139,7 +139,13 @@ button[aria-pressed="true"] > .xd-tab-count { color: inherit; }
 details.xd-step:not([open]) { gap: 0; }
 .xd-row { display: flex; flex-wrap: wrap; gap: var(--ac-space-2); }
 .xd-segments { justify-self: start; }
-.xd-prompt, .xd-manual { max-height: 220px; margin: var(--ac-space-2) 0 0; padding: var(--ac-space-3); overflow: auto; border-radius: var(--ac-radius-control); background: var(--theme-surface-soft); color: var(--theme-ink); font: 400 13px/1.55 var(--ac-font); white-space: pre-wrap; }
+.xd-prompt, .xd-manual {
+  max-height: clamp(200px, 36dvh, 360px); margin: var(--ac-space-2) 0 0; padding: var(--ac-space-3);
+  overflow: auto; border-radius: var(--ac-radius-control); background: var(--theme-surface-soft);
+  color: var(--theme-ink); font: 400 14px/1.55 var(--ac-font); white-space: pre-wrap;
+}
+.xd-example-tip { margin: 0; font: 400 14px/1.5 var(--ac-font); color: var(--theme-muted-strong); }
+.xd-example-tip strong { color: var(--theme-ink); }
 [data-product="academy"] .xd-code { min-height: 150px; }
 .xd-code-status { min-height: 1.5em; margin: 0; font-size: 14px; font-weight: 600; }
 .xd-code-status[data-state="ok"] { color: var(--theme-success-ink); }
