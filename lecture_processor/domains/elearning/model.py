@@ -684,7 +684,7 @@ _SAFE_SVG_FONT_RE = re.compile(r'^[A-Za-z0-9 ,\'"-]+$')
 _ANIM_ATTRS = {'attributeName', 'type', 'from', 'to', 'values', 'dur', 'repeatCount', 'keyTimes', 'calcMode', 'keySplines'}
 _ANIM_TARGETS = {'opacity', 'fill-opacity', 'stroke-opacity', 'stroke-dashoffset', 'transform',
                  'r', 'rx', 'ry', 'cx', 'cy', 'x', 'y'}
-_SPLINE_NUMBER = re.compile(r'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?')
+_SPLINE_NUMBER = re.compile(r'[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?')
 # The longest drawing code a course or the drawings library keeps, counted after cleaning.
 MAX_SVG_CHARS = 45000
 

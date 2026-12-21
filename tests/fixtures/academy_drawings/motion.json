@@ -20,6 +20,46 @@
     "plays": true
   },
   {
+    "track": "<animate attributeName='stroke-dashoffset' values='100px;0px' dur='3s'/>",
+    "plays": true
+  },
+  {
+    "track": "<animate attributeName='stroke-dashoffset' from='70%' to='10%' dur='3s'/>",
+    "plays": true
+  },
+  {
+    "track": "<animate attributeName='stroke-dashoffset' values='100;100px' dur='3s'/>",
+    "plays": false
+  },
+  {
+    "track": "<animate attributeName='stroke-dashoffset' values='0px;0%' dur='3s'/>",
+    "plays": false
+  },
+  {
+    "track": "<animate attributeName='stroke-dashoffset' values='100.;0' dur='3s'/>",
+    "plays": false
+  },
+  {
+    "track": "<animate attributeName='stroke-dashoffset' values='100;0' calcMode='spline' keyTimes='0;1' keySplines='0. 0 1. 1' dur='3s'/>",
+    "drop": ["keySplines"], "plays": false
+  },
+  {
+    "track": "<animate attributeName='stroke-dashoffset' values='100;0' calcMode='paced' keyTimes='0;.3;1' dur='3s'/>",
+    "plays": true
+  },
+  {
+    "track": "<animate attributeName='stroke-dashoffset' values='100;0' calcMode='paced' keyTimes='0;.3' dur='3s'/>",
+    "plays": true
+  },
+  {
+    "track": "<animate attributeName='opacity' values='0;1' calcMode='linear' keyTimes='0;1' keySplines='0 0 1 1;0 0 1 1' dur='3s'/>",
+    "plays": false
+  },
+  {
+    "track": "<animate attributeName='opacity' values='0;1' calcMode='linear' keySplines='0 0 1 1;0 0 1 1' dur='3s'/>",
+    "plays": true
+  },
+  {
     "track": "<animate attributeName='opacity' values='0;1;0' keyTimes='0;.5;1' calcMode='spline' keySplines='0 0 1 1' dur='3s'/>",
     "plays": false
   },

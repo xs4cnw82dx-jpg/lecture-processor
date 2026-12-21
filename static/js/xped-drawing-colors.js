@@ -277,6 +277,7 @@ Handige oplossingen:
 - Draaien om een punt: zet het draaipunt in elke waarde, bijvoorbeeld values="0 200 150;12 200 150;0 200 150".
 - Groeien vanuit een punt: buitenste <g transform="translate(x y)">, daarbinnen een <g> met de scale-animatie en de vorm getekend rond 0,0.
 - Laat een lijn van 300 eenheden zichzelf tekenen. Zet stroke-dasharray="300" stroke-dashoffset="0" op de lijn en plaats daarin <animate attributeName="stroke-dashoffset" values="300;0" keyTimes="0;1" dur="3s"/>.
+- xPED verwijdert pathLength. Weet je de lengte van een bocht niet precies? Rond de lengte naar boven af voor zowel de streep als de beginafstand. Zo voorkom je gaten in de lijn.
 - Je kunt een lijn ook onthullen met een clipPath. Schuif een rechthoek in een clipPath over de lijn. Voorbeeld: <clipPath id="lijn1"><rect x="200" y="80" width="300" height="60"><animateTransform attributeName="transform" type="translate" values="-300 0;-300 0;0 0" keyTimes="0;0.4;1" dur="3s"/></rect></clipPath> en op de lijn clip-path="url(#lijn1)".
 - Iets langs een bocht laten reizen: geef translate meerdere punten van de route achter elkaar in values, met bijpassende keyTimes. Iets dat aan het eind weg moet zijn, krijgt gewoon opacity="0" en is alleen tijdens de animatie zichtbaar.
 - Van kleur veranderen: leg twee versies op elkaar en laat de bovenste verschijnen of verdwijnen.
@@ -389,6 +390,7 @@ Praktische Lösungen
 - Für eine Drehung um einen Punkt gib den Drehpunkt bei jedem Wert an, etwa values="0 200 150;12 200 150;0 200 150".
 - Soll eine Form von einem Punkt aus wachsen, verwende außen <g transform="translate(x y)">. Darin liegt die Gruppe mit der scale-Animation und der um 0,0 gezeichneten Form.
 - Lass eine 300 Einheiten lange Linie sich selbst zeichnen. Gib der Linie stroke-dasharray="300" stroke-dashoffset="0" und füge darin <animate attributeName="stroke-dashoffset" values="300;0" keyTimes="0;1" dur="3s"/> ein.
+- xPED entfernt pathLength. Kennst du die Länge einer Kurve nicht genau? Runde sie für die Strichlänge und den Anfangsversatz auf. So vermeidest du Lücken in der Linie.
 - Du kannst eine Linie auch mit einem clipPath aufdecken. Schiebe ein Rechteck in einem clipPath über die Linie. Beispiel: <clipPath id="linie1"><rect x="200" y="80" width="300" height="60"><animateTransform attributeName="transform" type="translate" values="-300 0;-300 0;0 0" keyTimes="0;0.4;1" dur="3s"/></rect></clipPath> und auf der Linie clip-path="url(#linie1)".
 - Für eine Bewegung entlang einer Kurve gib translate in values nacheinander mehrere Punkte des Weges mit passenden keyTimes. Was am Ende verschwinden soll, bekommt als normales Attribut opacity="0" und ist nur während der Animation sichtbar.
 - Für einen Farbwechsel lege zwei Versionen übereinander und blende die obere ein oder aus.
@@ -464,19 +466,27 @@ PRÜFE VOR DER ANTWORT
     var values = get('values') ? get('values').replace(/;$/, '').split(';') : [get('from') || initial, get('to')];
     var mode = get('calcMode');
     function numeric(v) { return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(v) && Number.isFinite(Number(v)); }
-    if (get('keyTimes')) {
-      var times = get('keyTimes').replace(/;$/, '').split(';').map(function (part) {
+    var times = get('keyTimes') ? get('keyTimes').replace(/;$/, '').split(';') : null;
+    if (times && mode !== 'paced') {
+      times = times.map(function (part) {
         return numeric(part.trim()) ? Number(part) : NaN;
       });
       if (times.length !== values.length || times[0] !== 0 || (mode !== 'discrete' && times[times.length - 1] !== 1) ||
           times.some(function (v, i) { return !Number.isFinite(v) || v > 1 || (i && v < times[i - 1]); })) return false;
     }
-    if (mode === 'spline' || track.hasAttribute('keySplines')) {
+    if (mode === 'spline' || (times && track.hasAttribute('keySplines'))) {
       var curves = get('keySplines').replace(/;$/, '');
-      if (!curves || curves.split(';').length !== values.length - 1) return false;
+      if (!curves || curves.split(';').length !== (times || values).length - 1) return false;
     }
     var frames = new Set();
     return values.every(function (raw) {
+      if (key === 'stroke-dashoffset') {
+        var offset = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)(px|%)?$/.exec(raw.trim());
+        if (!offset || !Number.isFinite(Number(offset[1]))) return false;
+        var distance = Number(offset[1]);
+        frames.add(distance && offset[2] === '%' ? distance + '%' : distance);
+        return true;
+      }
       var parts = raw.trim().split(/\s*,\s*|\s+/);
       if (!(transform ? sizes[type] : [1]).includes(parts.length)) return false;
       if (!parts.every(numeric)) return false;

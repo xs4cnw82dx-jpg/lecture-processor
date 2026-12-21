@@ -3164,7 +3164,7 @@
     return value.trim().replace(/;$/, '').split(';').every(function (curve) {
       var parts = curve.trim().split(/\s*,\s*|\s+/);
       return parts.length === 4 && parts.every(function (part) {
-        return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(part) && Number(part) >= 0 && Number(part) <= 1;
+        return /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(part) && Number(part) >= 0 && Number(part) <= 1;
       });
     });
   }

@@ -108,6 +108,7 @@ _COORDS = {'x': ('rect', 'text', 'tspan', 'svg'), 'y': ('rect', 'text', 'tspan',
            'cx': ('circle', 'ellipse'), 'cy': ('circle', 'ellipse')}
 _TRANSFORMS = {'translate': (1, 2), 'scale': (1, 2), 'rotate': (1, 3), 'skewX': (1,), 'skewY': (1,)}
 _NUMBER = re.compile(r'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?')
+_DASH_OFFSET = re.compile(r'([+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)(px|%)?')
 
 
 def _plays(parent, track):
@@ -133,22 +134,31 @@ def _plays(parent, track):
     sequence = track.get('values', '').strip()
     values = sequence.removesuffix(';').split(';') if sequence else [track.get('from') or initial, track.get('to', '')]
     mode = track.get('calcMode')
-    if timing := track.get('keyTimes', '').strip():
-        parts = timing.removesuffix(';').split(';')
-        if len(parts) != len(values) or not all(_NUMBER.fullmatch(part.strip()) for part in parts):
+    timing = track.get('keyTimes', '').strip()
+    key_times = timing.removesuffix(';').split(';') if timing else []
+    # Paced tracks use distances instead of the supplied clock.
+    if key_times and mode != 'paced':
+        if len(key_times) != len(values) or not all(_NUMBER.fullmatch(part.strip()) for part in key_times):
             return False
-        times = list(map(float, parts))
+        times = list(map(float, key_times))
         if times[0] != 0 or times[-1] > 1 or (mode != 'discrete' and times[-1] != 1):
             return False
         if any(b < a for a, b in zip(times, times[1:])):
             return False
-    # The filter checks each curve. Here we know the number of intervals, even with implicit keyTimes.
-    if mode == 'spline' or 'keySplines' in track.attrib:
+    # Require one curve per explicit interval. Only spline mode needs curves for implicit times.
+    if mode == 'spline' or (key_times and 'keySplines' in track.attrib):
         curves = track.get('keySplines', '').strip().removesuffix(';')
-        if not curves or len(curves.split(';')) != len(values) - 1:
+        if not curves or len(curves.split(';')) != len(key_times or values) - 1:
             return False
     frames = set()
     for raw in values:
+        if key == 'stroke-dashoffset':
+            offset = _DASH_OFFSET.fullmatch(raw.strip())
+            if not offset or not math.isfinite(distance := float(offset[1])):
+                return False
+            # A bare distance and its px equivalent are identical. Zero has no unit.
+            frames.add((distance, distance != 0 and offset[2] == '%'))
+            continue
         parts = re.split(r'\s*,\s*|\s+', raw.strip())
         if len(parts) not in _TRANSFORMS.get(kind, (1,)) or not all(_NUMBER.fullmatch(v) for v in parts):
             return False
