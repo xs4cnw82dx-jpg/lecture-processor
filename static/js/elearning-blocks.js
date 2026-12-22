@@ -3193,6 +3193,7 @@
         makeEditable(words, name, true, function (v) { onEdit(block, side + 'Title', v); }, notifyFocus);
         nameEditable(words, name);
       } else if (!words.textContent.trim()) return;
+      else root.XpedInline?.breakAtSlash(words);
       var heading = el('h3', 'xped-flip-head is-' + side);
       heading.append(mark(side), words);
       heads.appendChild(heading);

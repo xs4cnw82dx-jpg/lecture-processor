@@ -1567,7 +1567,7 @@
     ['negative', 'positive'].forEach(function (side) {
       if (!loc(blk.data[side + 'Title']).trim()) return;
       var heading = el('h2', 'xped-flip-head is-' + side);
-      heading.append(mark(side), authored('span', '', blk.data[side + 'Title']));
+      heading.append(mark(side), window.XpedInline.breakAtSlash(authored('span', '', blk.data[side + 'Title'])));
       heads.append(heading);
     });
     var list = el('ul', 'xped-flip-list');

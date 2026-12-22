@@ -144,10 +144,21 @@ for (const width of [320, 390]) test('statements fit a phone of ' + width + ' pi
     expect(await noSidewaysScroll(page)).toBe(true);
     const boxes = await buttons.evaluateAll(all => all.map(button => button.getBoundingClientRect().toJSON()));
     expect(new Set(boxes.map(box => box.x)).size).toBe(1);
-    // "Negatieve" and "uitspraken/gedachten" both stay whole.
-    for (const heading of await page.locator('.xped-flip-head > span:last-child').all()) {
-      expect(await heading.evaluate(node => Math.round(node.getBoundingClientRect().height / parseFloat(getComputedStyle(node).lineHeight)))).toBeLessThanOrEqual(2);
-    }
+    // No word of a heading is cut in two, also with larger letters.
+    const cutWords = () => page.locator('.xped-flip-head > span:last-child').evaluateAll(headings => headings.flatMap(heading => {
+      const walker = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT), cut = [];
+      while (walker.nextNode()) for (const word of walker.currentNode.data.matchAll(/[\p{L}]+/gu)) {
+        const range = document.createRange();
+        range.setStart(walker.currentNode, word.index);
+        range.setEnd(walker.currentNode, word.index + word[0].length);
+        if (new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size > 1) cut.push(word[0]);
+      }
+      return cut;
+    }));
+    expect(await page.locator('.xped-flip-head').allTextContents()).toEqual(['Negatieve uitspraken/gedachten', 'Positieve uitspraken/gedachten']);
+    expect(await cutWords()).toEqual([]);
+    await page.locator('.xped-flip-head').evaluateAll(heads => heads.forEach(head => { head.style.fontSize = '26px'; }));
+    expect(await cutWords()).toEqual([]);
   } finally { await context.close(); }
 });
 
