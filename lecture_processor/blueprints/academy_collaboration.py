@@ -10,7 +10,7 @@ from google.api_core.exceptions import GoogleAPICallError
 from lecture_processor.blueprints.elearning import storage_error_response
 from lecture_processor.domains.elearning import model, reporting
 from lecture_processor.runtime.container import get_runtime
-from lecture_processor.services import academy_trash, academy_versions, elearning_live, elearning_service as studio, elearning_storage
+from lecture_processor.services import academy_editor_updates, academy_trash, academy_versions, elearning_live, elearning_service as studio, elearning_storage
 
 collaboration = Blueprint('academy_collaboration', __name__, url_prefix='/api/academy')
 # Every response of the Academy may start the hourly look for courses whose time in the trash is over.
@@ -236,8 +236,10 @@ def _quick_edit(expedition_id, build_changes, *, cover_asset=None, extra_fields=
             changes['_summary'] = summary
         academy_versions.keep(unit, expedition_id, before, changes, changed=True)
         unit.update_fields(studio._exp_path(expedition_id), changes)
+        return True
 
-    studio._store(runtime).atomic(save)
+    if studio._store(runtime).atomic(save):
+        academy_editor_updates.changed(expedition_id)
 
 
 _AVATAR_TONES = ('mint', 'blue', 'amber', 'coral', 'navy')

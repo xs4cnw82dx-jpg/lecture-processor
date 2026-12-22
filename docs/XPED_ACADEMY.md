@@ -82,6 +82,10 @@ A step may have its own text for the phone (`phoneText`). Without it the phone s
 
 ## Saving in the editor
 
+Only one tab has the editing turn. The editor still groups keystrokes for 700 ms, renews its turn every 40 seconds and lets an abandoned turn expire after 60 seconds. A reader follows committed changes at the current step. On handoff the previous editor stops renewing, keeps any local draft available to download and waits for an explicit takeover before merging it.
+
+Visible Academy tabs follow changes through the revision endpoint. In the single worker, a short-lived cursor bound to the browser and course can answer only that nothing changed. Saves and turn changes invalidate the relevant cursors. Every update requires a fresh access check. The server rechecks storage after at most 10 seconds for a holder or 20 seconds for a reader, or earlier at turn expiry. Up to two requests may wait for two seconds. Live presentations interrupt these waits, and additional editors check the in-memory marker without tying up a thread. Hidden tabs stop following and check again on return.
+
 The editor stops each text at the length the server keeps (`Model.LIMITS` in `static/js/elearning-model.js` mirrors `lecture_processor/domains/elearning/model.py`), and a refused save names the field with `field`, `limit` and `length`. Every save reply includes `documentBytes` and `documentLimit`, the stored size of the course and its limit of about 1 MB, and the editor shows a warning from 80%. When a save meets a conflict (409) because a colleague or translator saved or the editing turn ran out, the editor takes the turn again, merges the changes and saves once more by itself; a second conflict in a row waits for the author.
 
 Translation CSV exports use UTF-8. Imports accept commas or semicolons and preserve quoted text and line breaks. When an older Excel file could be read as either Windows or Mac text, the editor shows both readings before importing. A file with stale translations is rejected before any row is changed.

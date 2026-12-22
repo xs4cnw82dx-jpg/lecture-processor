@@ -28,7 +28,7 @@ from lecture_processor.domains.elearning import balance, mini_plan, model, repor
 from lecture_processor.domains.rate_limit import limiter
 from lecture_processor.domains.shared import sanitize_csv_cell, sanitize_csv_row
 from lecture_processor.repositories.elearning_repo import DOCUMENT_LIMIT, ElearningStore, document_size
-from lecture_processor.services import academy_limits, access_service, book_storage, elearning_storage
+from lecture_processor.services import academy_editor_updates, academy_limits, access_service, book_storage, elearning_storage
 
 logger = logging.getLogger(__name__)
 
@@ -769,15 +769,51 @@ def get_expedition(runtime, expedition_id: str):
 
 
 def revision(runtime, expedition_id: str):
+    updates = current_app.extensions.get('academy_editor_updates')
+    mode = request.headers.get('X-Xped-Follow')
+    if updates and request.method == 'GET' and mode in ('read', 'hold') and request.headers.get('X-Elearning-Session'):
+        reply = updates.follow(expedition_id, mode, lambda: _editor_revision(runtime, expedition_id, mode))
+        reply['checkAfterMs'] = academy_limits.editor_poll_delay(reply['checkAfterMs'])
+        return jsonify(reply)
     _, exp, _, _, _ = access(runtime, expedition_id, required='translate',
                              course_fields=('revision', 'updated_at', 'lease'))
+    return jsonify(_revision_view(exp))
+
+
+def _editor_revision(runtime, expedition_id, mode):
+    db, exp, role, who, grant_lang = access(runtime, expedition_id, required='edit',
+                                            course_fields=('revision', 'updated_at', 'lease'))
+    # As in get_expedition, load the whole document only after authorisation.
+    # Return it in this response to save a round trip, and only to a reader behind the saved version.
+    known = request.headers.get('X-Xped-Revision')
+    behind = mode == 'read' and known and known != str(exp.get('revision', 1))
+    if behind:
+        latest = db.get(_exp_path(expedition_id))
+        if model.course_unavailable(latest):
+            raise model.ElearningError('This expedition is unavailable.', 404)
+        # A sharing or ownership change can race the projected read. Let the next check
+        # authorize again before returning content under a possibly different role.
+        if any(latest.get(key) != exp.get(key) for key in _ACCESS_FIELDS):
+            raise model.ElearningError('You do not have access to this expedition.', 403)
+        exp = model.with_feedback_defaults(latest)
+    result = _revision_view(exp)
+    if behind:
+        result['expedition'] = _public_studio_view(exp, role, grant_lang)
+    lease = exp.get('lease') or {}
+    result['same_account'] = bool(result['editor'] and lease.get('user_id') == who['id'])
+    result['held_here'] = result['same_account'] and lease.get('session') == request.headers.get('X-Elearning-Session')
+    shared = role == 'edit' or 'edit' in (exp.get('members') or {}).values()
+    return result, shared
+
+
+def _revision_view(exp):
     lease = exp.get('lease') or {}
     editor = {
         'name': lease.get('name', ''),
         'expires_at': lease.get('expires_at', 0),
         'updated_at': lease.get('updated_at', 0),
     } if lease.get('expires_at', 0) > now() else None
-    return jsonify(revision=exp.get('revision', 1), updatedAt=exp.get('updated_at', 0), editor=editor)
+    return dict(revision=exp.get('revision', 1), updatedAt=exp.get('updated_at', 0), editor=editor)
 
 
 def lease(runtime, expedition_id: str):
@@ -803,6 +839,7 @@ def lease(runtime, expedition_id: str):
             if is_mine and (given is None or secrets.compare_digest(
                     str(cur_lease.get('token_hash', '')), _digest(str(given)))):
                 unit.update_fields(path, {'lease': {}})
+                return {'released': True, '_changed': True, 'revision': current.get('revision', 1)}
             return {'released': True, 'revision': current.get('revision', 1)}
         if active and not is_mine and not body.get('takeover'):
             return {
@@ -827,12 +864,15 @@ def lease(runtime, expedition_id: str):
         }})
         return {
             'granted': True,
+            '_changed': not is_mine,
             'lease_token': token,
             'expires_at': expires_at,
             'revision': current.get('revision', 1),
         }
 
     result = _store(runtime).atomic(txn)
+    if result.pop('_changed', False):
+        academy_editor_updates.changed(expedition_id, turn=True)
     return jsonify(result)
 
 
@@ -877,6 +917,7 @@ def save_expedition(runtime, expedition_id: str):
         # The editor names the field and its limit in the author's language.
         return jsonify(error=str(error), error_code=error.code, field=error.field or [], kind=error.kind,
                        limit=error.limit, length=error.length), error.status
+    academy_editor_updates.changed(expedition_id)
     # Only drawings that differ from the stored version are looked up, so an autosave costs nothing extra.
     drawings = _keep_drawings(db, saved, before)
     # How full the stored document is, so the editor can say so before saving stops.
@@ -1323,7 +1364,10 @@ def sharing(runtime, expedition_id: str, *, admin=False):
 
         raise model.ElearningError('Unsupported sharing action.', 400)
 
-    return _store(runtime).atomic(change)
+    result = _store(runtime).atomic(change)
+    if payload().get('action') in ('remove_member', 'add_member', 'restore_member'):
+        academy_editor_updates.changed(expedition_id, turn=True)
+    return result
 
 
 def exchange_grant(runtime):
@@ -1403,6 +1447,8 @@ def save_translations(runtime, expedition_id: str):
         return patched, role, grant_lang, None, False
 
     saved, role, grant_lang, conflicts, unchanged = _store(runtime).atomic(txn)
+    if not conflicts and not unchanged:
+        academy_editor_updates.changed(expedition_id)
     drawings = {}
     if not conflicts and not unchanged and not grant_lang and media_updates_of(payload()):
         # A drawing an author chose for a language also goes to the shared library. Someone with a translator link
@@ -1544,6 +1590,8 @@ def import_translations_csv(runtime, expedition_id: str):
         return patched, list(filtered), role, grant_lang
 
     saved, applied_keys, role, grant_lang = _store(runtime).atomic(txn)
+    if applied_keys:
+        academy_editor_updates.changed(expedition_id)
     # Older clients use the count. Academy can also refresh just these fields in undo history.
     details = {'appliedKeys': applied_keys} if current_app.config.get('XPED_ACADEMY') else {}
     return jsonify(expedition=_public_studio_view(saved, role, grant_lang), appliedCount=len(applied_keys), **details)
