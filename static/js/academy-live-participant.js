@@ -1557,50 +1557,17 @@
   function statementCard(blk) {
     var pairs = (blk.data.items || []).filter(function (pair) { return loc(pair.label).trim() && loc(pair.detail).trim(); });
     if (!pairs.length) return [];
-    function mark(side) {
-      var node = el('span', 'xped-flip-mark' + (side ? ' is-' + side : ''));
-      node.setAttribute('aria-hidden', 'true');
-      return node;
-    }
-    var box = el('div', 'xped-flip-card');
-    var heads = el('div', 'xped-flip-heads');
-    ['negative', 'positive'].forEach(function (side) {
-      if (!loc(blk.data[side + 'Title']).trim()) return;
-      var heading = el('h2', 'xped-flip-head is-' + side);
-      heading.append(mark(side), window.XpedInline.breakAtSlash(authored('span', '', blk.data[side + 'Title'])));
-      heads.append(heading);
-    });
-    var list = el('ul', 'xped-flip-list');
-    list.setAttribute('role', 'list');
-    var keys = pairs.map(function (pair) { return blk.id + ':' + pair.id; });
-    function draw() {
-      var count = keys.filter(function (key) { return turnedStatements.has(key); }).length;
-      box.classList.toggle('has-positive', count > 0);
-      box.classList.toggle('is-positive', count === keys.length);
-    }
-    pairs.forEach(function (pair, index) {
-      var button = el('button', 'xped-flip-btn');
-      button.type = 'button';
-      button.setAttribute('aria-pressed', String(turnedStatements.has(keys[index])));
-      var sides = el('span', 'xped-flip-sides');
-      sides.append(authored('span', 'xped-flip-text is-negative', pair.label), authored('span', 'xped-flip-text is-positive', pair.detail));
-      button.append(mark(), sides);
-      button.addEventListener('click', function () {
-        var on = !turnedStatements.has(keys[index]);
-        if (on) turnedStatements.add(keys[index]);
-        else turnedStatements.delete(keys[index]);
-        button.setAttribute('aria-pressed', String(on));
-        draw();
-        announce(loc(on ? pair.detail : pair.label));
-      });
-      var row = el('li');
-      row.append(button);
-      list.append(row);
-    });
-    draw();
-    if (heads.childElementCount) box.append(heads);
-    box.append(list);
-    return loc(blk.data.instruction).trim() ? [authored('p', 'xl-info-caption', blk.data.instruction), box] : [box];
+    function key(id) { return blk.id + ':' + id; }
+    var card = window.AcademyStatements.card({
+      headings: ['negative', 'positive'].filter(function (side) { return loc(blk.data[side + 'Title']).trim(); }).map(function (side) {
+        return window.AcademyStatements.heading('h2', side, window.XpedInline.breakAtSlash(authored('span', '', blk.data[side + 'Title'])));
+      }),
+      pairs: pairs.map(function (pair) { return { id: pair.id, negative: authored('span', '', pair.label), positive: authored('span', '', pair.detail) }; }),
+      turned: pairs.map(function (pair) { return pair.id; }).filter(function (id) { return turnedStatements.has(key(id)); }),
+      say: announce,
+      onTurn: function (id, on) { turnedStatements[on ? 'add' : 'delete'](key(id)); },
+    }).node;
+    return loc(blk.data.instruction).trim() ? [authored('p', 'xl-info-caption', blk.data.instruction), card] : [card];
   }
 
   function renderInfoSlide(slide) {
@@ -1645,7 +1612,7 @@
           card.append(row);
         });
       }
-      if (blk.type === 'statement_flip') statementCard(blk).forEach(function (part) { card.append(part); });
+      if (blk.type === 'statement_flip') card.append.apply(card, statementCard(blk));
       if (blk.type === 'data_table') {
         // What the numbers stand for, as the big screen says above its table.
         var heading = loc(blk.data.title);
@@ -1669,7 +1636,8 @@
         card.append(button('xped-btn xped-btn-secondary xl-secondary-btn', uiText('live.showDrawing'), function () { openDrawing(source, loc(blk.data.alt)); }));
       }
     });
-    card.append(el('p', 'xl-hint', uiText('live.lookAtScreenHelp')));
+    // Statements to turn around are something to do on the phone itself.
+    if (!card.querySelector('.xped-flip-card')) card.append(el('p', 'xl-hint', uiText('live.lookAtScreenHelp')));
     return card;
   }
 

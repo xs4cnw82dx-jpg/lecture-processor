@@ -903,7 +903,10 @@ p.xp-anonymous > .el-icon { flex: none; margin-block-start: calc((1.3em - 20px) 
 /* Statements that turn into their positive counterpart, large enough for the back of the room. Many of them take two
    columns. */
 .xp-canvas .xped-flip-instruction { margin: 0 0 14px; }
-.xp-canvas .xped-flip-card { padding: 22px 24px 24px; border-width: 3px; }
+.xp-canvas .xped-flip-card { padding: 22px 24px 28px; border-width: 3px; margin-block-end: 24px; }
+.xp-canvas .xped-flip-done { width: 44px; height: 44px; bottom: -23.5px; left: calc(50% - 22px); }
+.xp-canvas .xped-flip-line { inset: -3px; width: calc(100% + 6px); height: calc(100% + 6px); }
+.xp-canvas .xped-flip-done svg { width: 26px; height: 26px; }
 .xp-canvas .xped-flip-heads { gap: 8px 32px; margin: 0 0 18px; padding: 0 0 18px; border-bottom-width: 2px; }
 .xp-canvas .xped-flip-head { gap: 14px; font-size: 26px; }
 .xp-canvas .xped-flip-mark { width: 32px; height: 32px; }
@@ -912,7 +915,7 @@ p.xp-anonymous > .el-icon { flex: none; margin-block-start: calc((1.3em - 20px) 
 .xp-canvas .xped-flip-list:is([data-count="7"], [data-count="8"], [data-count="9"], [data-count="10"], [data-count="11"], [data-count="12"]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 /* Above two columns the headings stand together, so neither seems to belong to one column. */
 .xp-canvas .xped-flip-card:has(> .xped-flip-list:is([data-count="7"], [data-count="8"], [data-count="9"], [data-count="10"], [data-count="11"], [data-count="12"])) > .xped-flip-heads { display: flex; flex-wrap: wrap; gap: 8px 40px; }
-.xp-canvas .xped-flip-btn { gap: 16px; min-height: 72px; padding: 12px 20px; border-width: 2px; font-size: 24px; }
+.xp-canvas .xped-flip-btn { gap: 16px; min-height: 72px; padding: 12px 20px; border-width: 2px; font-size: 27px; }
 
 /* A written answer opened whole over the slide, as large as the room needs it. */
 .xp-card-dialog { width: min(920px, calc(100vw - 48px)); }
