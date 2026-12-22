@@ -1551,6 +1551,58 @@
   }
   if (privacyLink) privacyLink.addEventListener('click', updatePrivacyLink);
 
+  /* Statements that turn into their positive counterpart, as on the big screen. Everybody turns them on their own
+     phone; what was turned stays turned when the phone draws the slide again. */
+  var turnedStatements = new Set();
+  function statementCard(blk) {
+    var pairs = (blk.data.items || []).filter(function (pair) { return loc(pair.label).trim() && loc(pair.detail).trim(); });
+    if (!pairs.length) return [];
+    function mark(side) {
+      var node = el('span', 'xped-flip-mark' + (side ? ' is-' + side : ''));
+      node.setAttribute('aria-hidden', 'true');
+      return node;
+    }
+    var box = el('div', 'xped-flip-card');
+    var heads = el('div', 'xped-flip-heads');
+    ['negative', 'positive'].forEach(function (side) {
+      if (!loc(blk.data[side + 'Title']).trim()) return;
+      var heading = el('h2', 'xped-flip-head is-' + side);
+      heading.append(mark(side), authored('span', '', blk.data[side + 'Title']));
+      heads.append(heading);
+    });
+    var list = el('ul', 'xped-flip-list');
+    list.setAttribute('role', 'list');
+    var keys = pairs.map(function (pair) { return blk.id + ':' + pair.id; });
+    function draw() {
+      var count = keys.filter(function (key) { return turnedStatements.has(key); }).length;
+      box.classList.toggle('has-positive', count > 0);
+      box.classList.toggle('is-positive', count === keys.length);
+    }
+    pairs.forEach(function (pair, index) {
+      var button = el('button', 'xped-flip-btn');
+      button.type = 'button';
+      button.setAttribute('aria-pressed', String(turnedStatements.has(keys[index])));
+      var sides = el('span', 'xped-flip-sides');
+      sides.append(authored('span', 'xped-flip-text is-negative', pair.label), authored('span', 'xped-flip-text is-positive', pair.detail));
+      button.append(mark(), sides);
+      button.addEventListener('click', function () {
+        var on = !turnedStatements.has(keys[index]);
+        if (on) turnedStatements.add(keys[index]);
+        else turnedStatements.delete(keys[index]);
+        button.setAttribute('aria-pressed', String(on));
+        draw();
+        announce(loc(on ? pair.detail : pair.label));
+      });
+      var row = el('li');
+      row.append(button);
+      list.append(row);
+    });
+    draw();
+    if (heads.childElementCount) box.append(heads);
+    box.append(list);
+    return loc(blk.data.instruction).trim() ? [authored('p', 'xl-info-caption', blk.data.instruction), box] : [box];
+  }
+
   function renderInfoSlide(slide) {
     var blocks = slide.blocks || [];
     var card = el('section', 'xl-card xl-info-card');
@@ -1593,6 +1645,7 @@
           card.append(row);
         });
       }
+      if (blk.type === 'statement_flip') statementCard(blk).forEach(function (part) { card.append(part); });
       if (blk.type === 'data_table') {
         // What the numbers stand for, as the big screen says above its table.
         var heading = loc(blk.data.title);

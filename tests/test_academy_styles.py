@@ -128,5 +128,6 @@ def test_the_live_phone_sheet_leaves_out_the_studio_chrome(tmp_path):
             [href] = re.findall(r'<link rel="stylesheet" href="([^"]+)"', html)
             sheets[page] = client.get(href.replace('&amp;', '&')).data
     assert sheets['/doe-mee'] == sheets['/doe-mee/privacy']
-    # 43 KB compressed while it held the Studio's whole foundation layer.
-    assert len(gzip.compress(sheets["/doe-mee"])) < 38_000
+    # 43 KB compressed while it held the Studio's whole foundation layer. The statements that turn around on the
+    # phone itself took it just past 38 KB.
+    assert len(gzip.compress(sheets["/doe-mee"])) < 38_500

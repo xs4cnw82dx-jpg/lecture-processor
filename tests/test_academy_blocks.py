@@ -183,3 +183,44 @@ def test_a_crop_keeps_its_shape_and_zoom_and_refuses_anything_else():
     assert saved(crop=True, cropZoom=900)['cropZoom'] == 300
     # Pictures from before this choice stay exactly as they were.
     assert not {'cropRatio', 'cropZoom', 'decorative'} & set(saved(crop=True, cropRatio='7:2', cropZoom='150', decorative='ja'))
+
+
+def _statements(count=2, **data):
+    return {'id': 'blk_flip', 'type': 'statement_flip', 'data': {
+        'instruction': _text('Klik op een blokje.'), 'negativeTitle': _text('Negatief'), 'positiveTitle': _text('Positief'),
+        'items': [{'id': f'opt_{index}', 'label': _text(f'Min {index}'), 'detail': _text(f'Plus {index}')} for index in range(count)],
+        **data}}
+
+
+def test_statements_keep_both_sides_and_nothing_a_browser_adds():
+    raw = _statements()
+    raw['data']['items'][0].update(isCorrect=True, extra='x')
+    del raw['data']['items'][1]['detail']
+    raw['data']['mood'] = 'x'
+    data = _block(_course(raw))['data']
+    assert set(data) == {'instruction', 'negativeTitle', 'positiveTitle', 'items'}
+    assert data['items'] == [{'id': 'opt_0', 'label': _text('Min 0'), 'detail': _text('Plus 0')},
+                             {'id': 'opt_1', 'label': _text('Min 1'), 'detail': _text('')}]
+    # Saving the stored block again changes nothing.
+    assert _block(_course({'id': 'blk_flip', 'type': 'statement_flip', 'data': data}))['data'] == data
+
+
+def test_twelve_statements_are_kept_and_one_more_is_refused_with_a_reason():
+    assert len(_block(_course(_statements(12)))['data']['items']) == 12
+    with pytest.raises(model.ElearningError, match='12'):
+        _course(_statements(13))
+
+
+def test_translators_see_the_headings_and_both_sides_of_every_statement():
+    rows = model.extract_translation_rows(_course(_statements(1)), 'nl', 'de')
+    assert {'Klik op een blokje.', 'Negatief', 'Positief', 'Min 0', 'Plus 0'} <= {row['source'] for row in rows}
+
+
+def test_statements_ask_the_room_nothing(live_env):
+    client, db = live_env[0], live_env[1]
+    course = _seed_presentation_course(db)
+    course['modules'][0]['steps'] = _course(_statements())['modules'][0]['steps']
+    db.put('elearning_expeditions/pres-course', course)
+    code = _start(client)
+    assert _answer(client, code, 'lrn_phone_01', 'blk_flip', ['opt_0']).status_code == 400
+    assert 'blk_flip' not in client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth()).json['aggregates']

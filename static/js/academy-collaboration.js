@@ -922,7 +922,7 @@
         bps_triad: uiText('workspace.history.block.bps_triad'), mini_plan: uiText('workspace.history.block.mini_plan'),
         image_choice: uiText('workspace.history.block.image_choice'), image_cards: uiText('workspace.history.block.image_cards'),
         profile_form: uiText('workspace.history.block.profile_form'), data_table: uiText('workspace.history.block.data_table'),
-        custom_visual: uiText('workspace.history.block.custom_visual'),
+        statement_flip: uiText('workspace.history.block.statement_flip'), custom_visual: uiText('workspace.history.block.custom_visual'),
       },
       feedbackFields: window.XpedTranslation.feedbackLabels(),
       fields: {
@@ -947,6 +947,7 @@
         bioTitle: uiText('workspace.history.field.bioTitle'), bioBody: uiText('workspace.history.field.bioBody'),
         psychoTitle: uiText('workspace.history.field.psychoTitle'), psychoBody: uiText('workspace.history.field.psychoBody'),
         socialTitle: uiText('workspace.history.field.socialTitle'), socialBody: uiText('workspace.history.field.socialBody'),
+        negativeTitle: uiText('workspace.history.field.negativeTitle'), positiveTitle: uiText('workspace.history.field.positiveTitle'),
         value: uiText('workspace.history.field.value'), citation: uiText('workspace.history.field.citation'),
         detail: uiText('workspace.history.field.detail'), contact: uiText('workspace.history.field.contact'),
         note: uiText('workspace.history.field.note'), values: uiText('workspace.history.field.values'),

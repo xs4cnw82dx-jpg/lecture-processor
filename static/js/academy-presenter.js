@@ -190,6 +190,8 @@
       type: 'state',
       session: state.session,
       motion: state.slideNode?.motionAction(),
+      waiting: state.slideNode?.waiting(),
+      turned: state.slideNode?.turnedStatements(),
       participantCount: state.participantCount,
       answeredCount: state.answeredCount,
       aggregates: state.aggregates,
@@ -697,7 +699,7 @@
   window.addEventListener('online', pollNow);
 
   function position() {
-    return View.stepPosition(state.session, currentSlide(), state.slideNode?.motionAction());
+    return View.stepPosition(state.session, currentSlide(), state.slideNode?.waiting(), state.slideNode?.turnedStatements());
   }
 
   // A poll or a slide change started before this press can miss a phone's first vote.
@@ -753,7 +755,9 @@
       return;
     }
     pendingNext = null;
-    if (delta > 0 && state.slideNode?.motionAction() === 'play') return playMotion();
+    var waiting = delta > 0 && state.slideNode?.waiting();
+    if (waiting === 'motion') return playMotion();
+    if (waiting) return state.slideNode.turnStatement();
     if (delta > 0 && state.slideNode?.needsVoteCheck()) {
       pendingNext = { position: position(), intent: state.intent, fromNotes: fromNotes };
       return resumeNext();
@@ -852,6 +856,14 @@
 
   function renderSlide(slide) {
     var node = slides.renderSlide(slide, pollView());
+    // Statements turned on this slide stay turned when it is drawn again, for example in another language.
+    if (state.turned?.step === slide.stepId) node.showTurned(state.turned.ids);
+    else state.turned = null;
+    node.onTurn = function () {
+      state.turned = { step: slide.stepId, ids: node.turnedStatements() };
+      updateSlideControls();
+      broadcastNotes();
+    };
     node.dataset.dir = state.slideDir || 'next';
     canvas.show(node);
     node.showPart(Number(state.session.slidePart) || 0);
@@ -962,7 +974,7 @@
     var action = state.slideNode?.motionAction();
     slides.motionControl(btnMotion, action);
     var next = View.step(state.session, state.slides.length, state.slideNode, 1, !leader);
-    slides.nextControl(btnNext, next, action, endDialog);
+    slides.nextControl(btnNext, next, state.slideNode?.waiting(), endDialog);
     // The answer can be hidden, withdrawn or moved off screen while its dialog is open.
     if (expandedCard && (!state.session.resultsVisible || (state.session.hiddenReflections || []).includes(expandedCard.id)
       || !expandedCard.stillShown())) clearCard();
