@@ -1460,7 +1460,7 @@
 [data-product="academy"] .el-color-popover-item .el-color-check {
   margin-inline-start: auto;
 }
-[data-product="academy"] .el-color-popover-item .xped-domain-dot {
+[data-product="academy"] .el-color-popover-item :is(.xped-domain-dot, .xb-dot) {
   width: 14px;
   height: 14px;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--theme-ink) 15%, transparent);

@@ -107,6 +107,44 @@ test('an author picks a post per item, with the posts that fit first', async ({ 
   await expect(settings.getByText('Posts gekozen: 1 van 4 items')).toBeVisible();
 });
 
+test('a click anywhere on a line opens and closes the choice of a post', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.setViewportSize({ width: 1440, height: 700 });
+  const course = await createCourse(request, academyOrigin, data => {
+    Object.assign(data.factors[0], { post: 'Cslaap001', postTitle: text('Als pijn je wakker houdt') });
+  });
+  const { dialog, item } = await openPosts(page, academyOrigin, course);
+  const search = dialog.getByRole('searchbox', { name: 'Zoek een post' });
+  const name = label => item(label).getByText(label, { exact: true });
+  await name('Slecht slapen').click();
+  await expect(search).toBeFocused();
+  await expect(item('Slecht slapen').getByRole('button', { name: /^Andere post/ })).toHaveAttribute('aria-expanded', 'true');
+  // In the choice itself a click closes nothing.
+  await dialog.getByRole('heading', { name: 'Past bij dit item' }).click();
+  await expect(search).toBeVisible();
+  await name('Slecht slapen').click();
+  await expect(search).toHaveCount(0);
+  await expect(item('Slecht slapen').getByRole('button', { name: /^Andere post/ })).toBeFocused();
+
+  // Another line opens in place of the first and stays under the pointer.
+  await name('Slecht slapen').click();
+  await name('Wandelen').scrollIntoViewIfNeeded();
+  const before = (await name('Wandelen').boundingBox()).y;
+  await item('Wandelen').getByText('Geen post').click();
+  await expect(search).toHaveCount(1);
+  await expect(item('Wandelen').getByRole('searchbox')).toBeVisible();
+  const box = await name('Wandelen').boundingBox();
+  expect(box.y).toBeGreaterThan(0);
+  expect(box.y).toBeLessThanOrEqual(before + 1);
+  await name('Wandelen').click();
+  await expect(search).toHaveCount(0);
+
+  // The dot and the link to the post keep their own work.
+  await item('Slecht slapen').getByRole('button', { name: /^Categorie van Slecht slapen wijzigen/ }).click();
+  await expect(page.getByRole('menuitemradio', { name: 'Lichaam' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(search).toHaveCount(0);
+});
+
 test('a post of the author’s own reaches the end card of a participant', async ({ academyPage: page, academyOrigin, request }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const course = await createCourse(request, academyOrigin);

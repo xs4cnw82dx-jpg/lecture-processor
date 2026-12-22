@@ -92,13 +92,16 @@ test('adding, removing, moving, changing side or category, undo and the table al
   await expect(cards.nth(1).getByRole('button', { name: /^Kant/ })).toContainText('Belastbaarheid');
   await tile.locator('.el-factor-category').click();
   await page.getByRole('menuitemradio', { name: 'Overige' }).click();
-  await expect(cards.nth(1).getByRole('button', { name: /^Categorie/ })).toContainText('Overige');
+  // The settings follow the order of the slide: Overige is the last group of its side.
+  await expect(names).toHaveText(['Twee', 'Drie', 'Vier', 'Een']);
+  await expect(cards.nth(3).getByRole('button', { name: /^Categorie/ })).toContainText('Overige');
+  await expect(cards.nth(3).getByRole('button', { name: /omhoog/i })).toBeDisabled();
 
   await tile.locator('.el-item-menu').click();
   await page.getByRole('menuitem', { name: 'Verwijderen' }).click();
   await expect(names).toHaveText(['Twee', 'Drie', 'Vier']);
   await page.locator('#el-undo-btn').click();
-  await expect(names).toHaveText(['Twee', 'Een', 'Drie', 'Vier']);
+  await expect(names).toHaveText(['Twee', 'Drie', 'Vier', 'Een']);
   await page.locator('#el-redo-btn').click();
   await expect(names).toHaveText(['Twee', 'Drie', 'Vier']);
 
