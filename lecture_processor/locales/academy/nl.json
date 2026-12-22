@@ -2568,6 +2568,7 @@
     "statement.fact": "Feit",
     "statement.true": "Waar",
     "statement.false": "Niet waar",
+    "statement.allTurned": "Alle uitspraken zijn omgedraaid.",
     "statement.rightLead": "Klopt helemaal",
     "statement.explanationLead": "Toelichting",
     "statement.yourChoice": "Jouw keuze: {choice}",

@@ -26,6 +26,9 @@ async function createCourse(request, origin, stepBlocks, change) {
   };
 }
 const pressed = buttons => buttons.evaluateAll(all => all.map(button => button.getAttribute('aria-pressed') === 'true'));
+// How much of the border is blue, from 0 to 1, and whether the check has closed it.
+const blue = page => page.locator('.xped-flip-line path').first().evaluate(path => Math.round((1 - parseFloat(getComputedStyle(path).strokeDashoffset) / 100.5) * 100) / 100);
+const closed = page => page.locator('.xped-flip-done').evaluate(check => check.getBoundingClientRect().width > 20);
 const noSidewaysScroll = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
 test('a maker finds the block, sees an example and adds, changes, moves and removes statements', async ({ academyPage: page, academyOrigin, request }) => {
@@ -125,8 +128,23 @@ test('a participant turns statements with the mouse and the keyboard, each on it
   await page.keyboard.press('Enter');
   await expect(buttons.nth(3)).toBeFocused();
   expect(await pressed(buttons)).toEqual([false, false, false, true]);
-  for (const index of [0, 1, 2]) await buttons.nth(index).click();
+  // The border turns blue bit by bit; a check closes it when all are turned.
+  const spoken = page.locator('.xped-block-statement_flip [aria-live="polite"]');
+  for (const [index, part] of [[0, 0.5], [1, 0.75]]) {
+    await buttons.nth(index).click();
+    await expect.poll(() => blue(page)).toBe(part);
+    expect(await closed(page)).toBe(false);
+  }
+  await expect(spoken).not.toContainText('Alle uitspraken');
+  await buttons.nth(2).click();
   expect(await pressed(buttons)).toEqual([true, true, true, true]);
+  await expect.poll(() => blue(page)).toBe(1);
+  await expect.poll(() => closed(page)).toBe(true);
+  await expect(spoken).toContainText('Alle uitspraken zijn omgedraaid.');
+  await buttons.nth(2).click();
+  await expect.poll(() => blue(page)).toBe(0.75);
+  await expect.poll(() => closed(page)).toBe(false);
+  await buttons.nth(2).click();
   // Turning never makes the page jump.
   expect(await heights()).toEqual(before);
 });
@@ -205,12 +223,17 @@ test('the big screen turns statements one by one, the notes follow and a phone h
     await own.nth(2).tap();
     expect(await pressed(own)).toEqual([false, false, true, false]);
     expect(await noSidewaysScroll(phone)).toBe(true);
+    // There is something to do on this phone, so it does not say to only look at the big screen.
+    const onlyLook = phone.getByText('Op deze dia hoef je niets in te vullen.');
+    await expect(onlyLook).toHaveCount(0);
     await next.click();
     await expect(counter).toHaveText('2 / 2');
+    await expect(onlyLook).toBeVisible({ timeout: 8000 });
     await expect(own).toHaveCount(0, { timeout: 8000 });
     expect(await pressed(own)).toEqual([]);
     await beamer.locator('#xp-btn-prev').click();
     await expect(own).toHaveCount(4, { timeout: 8000 });
     expect(await pressed(own)).toEqual([false, false, true, false]);
+    await expect.poll(() => blue(phone)).toBe(0.25);
   } finally { await context.close(); }
 });

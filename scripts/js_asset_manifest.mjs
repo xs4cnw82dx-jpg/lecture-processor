@@ -30,6 +30,7 @@ export const minifiedTargets = [
   { entry: 'static/js/workout.js', out: 'static/js/workout.min.js' },
   { entry: 'static/js/workout-share.js', out: 'static/js/workout-share.min.js' },
   { entry: 'static/js/academy-inline.js', out: 'static/js/academy-inline.min.js' },
+  { entry: 'static/js/academy-statements.js', out: 'static/js/academy-statements.min.js' },
   { entry: 'static/js/academy-inline-editor.js', out: 'static/js/academy-inline-editor.min.js' },
   { entry: 'static/js/elearning-model.js', out: 'static/js/elearning-model.min.js' },
   { entry: 'static/js/elearning-icons.js', out: 'static/js/elearning-icons.min.js' },
