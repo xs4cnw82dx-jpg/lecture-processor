@@ -297,8 +297,12 @@ test('a former editor keeps an unsaved draft and never claims the released turn 
 
 // The owner misses a whole turn while the tab sleeps. On return the server grants it a
 // new turn, but the first read of the other author's changes is interrupted.
-for (const taken of [false, true]) {
-  test('an interrupted refresh in a returning tab ' + (taken ? 'respects a later takeover' : 'resumes its own turn'), async ({
+for (const [action, outcome] of [
+  ['wait', 'resumes its own turn'],
+  ['takeover', 'respects a later takeover'],
+  ['retry', 'responds to Retry even without automatic updates'],
+]) {
+  test('an interrupted refresh in a returning tab ' + outcome, async ({
     academyPage: page, academyOrigin, request,
   }) => {
     const course = await sharedCourse(request, academyOrigin);
@@ -330,9 +334,14 @@ for (const taken of [false, true]) {
     await expect(banner).toContainText('Lezen mislukt');
     const heading = page.locator('#el-canvas-card h1');
     await expect(heading).toHaveJSProperty('isContentEditable', false);
-    if (taken) expect((await (await claim()).json()).granted).toBe(true);
+    if (action === 'takeover') expect((await (await claim()).json()).granted).toBe(true);
+    if (action === 'retry') {
+      // Only a direct retry can help when the regular change checks are offline.
+      await page.route(base + '/revision', route => route.abort('internetdisconnected'));
+      await page.locator('#el-save-retry').click();
+    }
     await expect(heading).toHaveText('Van mijn collega', { timeout: 9000 });
-    if (taken) {
+    if (action === 'takeover') {
       await expect(banner).toContainText('editor bewerkt deze expeditie');
       await expect(heading).toHaveJSProperty('isContentEditable', false);
     } else {
@@ -342,6 +351,6 @@ for (const taken of [false, true]) {
       await expect(page.locator('#el-save-state')).toHaveText('Opgeslagen');
       expect((await stored(request, academyOrigin, course)).modules[0].steps[0].title.nl).toBe('Weer verder');
     }
-    expect(claims).toEqual(['POST']);
+    if (action !== 'retry') expect(claims).toEqual(['POST']);
   });
 }

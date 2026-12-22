@@ -472,7 +472,9 @@
   // Until the first answer about the turn arrives, the workspace waits (syncEditState) instead of showing itself read-only.
   var turnKnown = false;
   function readOnlyView() { return !!academyUi && canEditStructure() && turnKnown && !state.leaseToken; }
-  function canResumeSave() { return !readOnlyView() || !!interruptedGrant; }
+  // Only an unsaved draft can resume through saveNow. With nothing to save,
+  // the Retry button must still ask directly for the latest turn and course.
+  function canResumeSave() { return !readOnlyView() || (!!interruptedGrant && savedVersion !== saveVersion); }
   // Whether the editor offers ways to change the course now: typing on the slide, adding, moving and deleting.
   function canChange() { return canEditStructure() && !readOnlyView(); }
 
