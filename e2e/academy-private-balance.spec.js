@@ -8,7 +8,8 @@ const phone = { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile:
 const button = (where, name) => where.getByRole('button', { name, exact: true });
 const code = '0426';
 
-test.use({ reducedMotion: 'reduce' });
+// Playwright takes this one only through contextOptions; on its own it is ignored and the page scrolls smoothly.
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
 async function openCourse(page, request, origin, { live = false, several = false, included = true, lang = 'nl' } = {}) {
   const steps = (several ? ['Thuis', 'Op mijn werk', 'Niet meenemen'] : ['Thuis']).map((name, i) => {
@@ -374,11 +375,8 @@ test('a slow save serializes later changes and Close waits for the last revision
   expect(pending).toContain('Opslaan begint zo');
   await expect.poll(() => writes.length).toBe(1);
   await expect(status).toHaveText('Wijzigingen opslaan…');
-  // The page may still be scrolling smoothly to the opened panel; in WebKit that movement can undo this one.
-  await expect(async () => {
-    await status.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
-    await expect(status).toBeInViewport({ timeout: 500 });
-  }).toPass({ timeout: 5000 });
+  await status.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await expect(status).toBeInViewport();
   await rate(page, 3);
   await rate(page, 5);
   await button(page, 'Sluiten').click();

@@ -1541,22 +1541,28 @@
   }
   /* Texts of entries in a list (choices, background questions, balance factors, points on a picture, sources)
      are typed on the slide. The settings show them only so the author sees which entry the settings below
-     belong to. */
-  function optionContext(label, lang, className) {
-    var own = String((label && label[lang]) || '');
+     belong to; they follow the field the slide reports while the author types. */
+  function optionContext(label, lang, className, field) {
     var node = document.createElement('p');
     node.className = 'el-option-context' + (className ? ' ' + className : '');
-    if (own.trim()) {
-      node.textContent = own;
-      return node;
-    }
-    // A choice without text in this language: the text it shows until it is translated, or that it is empty.
-    var defLang = state.exp.defaultLanguage || 'nl';
-    var source = String(Model.getLocalized(label, defLang, defLang) || '').trim();
-    node.classList.add('xped-caption');
-    // Reading only, an empty entry is only said to be empty: typing on the slide waits for the editing turn.
-    node.textContent = source ? uiText('builder.optionNotTranslated', { text: source }) : canChange() ? uiText('builder.optionOnSlide') : uiText('builder.optionEmpty');
+    if (field) node.dataset.sync = field;
+    showOptionText(node, label, lang);
     return node;
+  }
+  function showOptionText(node, label, lang) {
+    var own = String((label && label[lang]) || '');
+    var text = own;
+    if (!own.trim()) {
+      // A choice without text in this language: the text it shows until it is translated, or that it is empty.
+      var defLang = state.exp.defaultLanguage || 'nl';
+      var source = String(Model.getLocalized(label, defLang, defLang) || '').trim();
+      // Reading only, an empty entry is only said to be empty: typing on the slide waits for the editing turn.
+      text = source ? uiText('builder.optionNotTranslated', { text: source }) : canChange() ? uiText('builder.optionOnSlide') : uiText('builder.optionEmpty');
+    }
+    node.classList.toggle('xped-caption', !own.trim());
+    // The same text node stays: replacing it would cut the browser's undo of what is being typed into single letters.
+    if (node.firstChild) node.firstChild.data = text;
+    else node.append(document.createTextNode(text));
   }
   /* An entry added in the settings gets its text on the slide: the keyboard goes there, on a phone to the slide pane. */
   function focusOnSlide(blockId, selector) {
@@ -2012,7 +2018,7 @@
         if (academyUi && (findLiveBlock(blk.id) !== blk || d.options[index] !== option || d.options.length <= 2)) return;
         mutate(function () { d.options.splice(index, 1); }, { label: uiText('builder.removePicture') });
       } : null, title));
-      card.appendChild(optionContext(option.label, lang));
+      card.appendChild(optionContext(option.label, lang, '', 'option:' + option.id));
       card.appendChild(buildVisualPicker(option.media, { id: blk.id, optionId: option.id }, async function (ref, asset) {
         if (academyUi && option.svgMarkup && !await checkDrawings([blk])) return;
         if (academyUi && (findLiveBlock(blk.id) !== blk || !d.options.includes(option))) return;
@@ -2067,7 +2073,7 @@
           d.options = d.options.filter(function (option) { return option.question !== question.id; });
         }, { label: uiText('builder.removeQuestion') });
       } : null, name));
-      card.append(academyUi ? optionContext(question.label, lang, 'is-title') : localizedField(uiText('builder.questionText'), question, 'label', lang), fieldCheck(uiText('Allow multiple selections'), question.multiple, function (v) {
+      card.append(academyUi ? optionContext(question.label, lang, 'is-title', 'profileQuestion:' + question.id) : localizedField(uiText('builder.questionText'), question, 'label', lang), fieldCheck(uiText('Allow multiple selections'), question.multiple, function (v) {
         mutate(function () { question.multiple = v; }, { label: uiText('Allow multiple selections') });
       }));
       var shown = Model.profileOptions(d, question.id);
@@ -2075,7 +2081,7 @@
         var row = document.createElement('div');
         row.className = 'el-option-row';
         var optionName = uiText('builder.optionNumber', { n: at + 1 });
-        row.append(optionContext(option.label, lang), listRow(at, shown.length, function (delta) {
+        row.append(optionContext(option.label, lang, '', 'option:' + option.id), listRow(at, shown.length, function (delta) {
           mutate(function () {
             // Swap within this question; the other questions' options stay where they are.
             swapEntries(d.options, d.options.indexOf(option), d.options.indexOf(shown[at + delta]));
@@ -3879,18 +3885,47 @@
     return slot;
   }
 
-  /* Typing on the slide writes the same value into its field in the settings, without drawing the panel again
-     on every key. Names elsewhere in the panel follow once typing pauses. */
-  var inspectorFollowTimer = 0;
-  function syncInspectorField(name, value) {
-    inspectorBodyEl.querySelectorAll('[data-sync="' + CSS.escape(name) + '"]').forEach(function (input) {
-      if (input !== document.activeElement && input.value !== value) input.value = value;
+  /* Typing on the slide shows at once in the settings, without drawing the panel again on every key. Returns
+     whether the panel shows this text. A field of the settings waits until the typing pauses or the author leaves
+     the slide: a new value in a field cuts the browser's undo of what is being typed into single letters. */
+  var fieldsBehind = new Map();
+  function syncInspectorField(name, value, localized) {
+    var key = CSS.escape(name);
+    var shown = inspectorBodyEl.querySelectorAll('[data-sync="' + key + '"], [data-field-key="' + key + '"]');
+    shown.forEach(function (node) {
+      if (node.matches('.el-option-context')) showOptionText(node, localized, state.editLang);
+      else fieldsBehind.set(node, { value: value, localized: localized });
     });
+    return shown.length > 0;
+  }
+  function fillFieldsBehind() {
+    fieldsBehind.forEach(function (text, node) {
+      if (node === document.activeElement) return;
+      if (node.value !== text.value) node.value = text.value;
+      // The bold and coloured words of the text belong to what was typed last.
+      if (node.followText) node.followText(text.localized);
+    });
+    fieldsBehind.clear();
+  }
+  canvasCardEl.addEventListener('focusout', fillFieldsBehind);
+  /* The same names elsewhere in the panel, such as on its buttons, follow once typing pauses. Somebody working in
+     the panel keeps their place: then it follows when they leave it. */
+  var inspectorFollowTimer = 0;
+  var inspectorBehind = false;
+  function followInInspector() {
     clearTimeout(inspectorFollowTimer);
     inspectorFollowTimer = setTimeout(function () {
-      if (state.exp && state.mode === 'edit' && !inspectorBodyEl.contains(document.activeElement)) renderInspector();
+      fillFieldsBehind();
+      if (!state.exp || state.mode !== 'edit') return;
+      if (inspectorBodyEl.contains(document.activeElement)) inspectorBehind = true;
+      else renderInspector();
     }, 800);
   }
+  inspectorBodyEl.addEventListener('focusout', function () {
+    if (!inspectorBehind) return;
+    inspectorBehind = false;
+    followInInspector();
+  });
   function syncKey(node, name) {
     var input = node.querySelector('input, textarea');
     if (input) input.dataset.sync = name;
@@ -3903,6 +3938,7 @@
     percentage: function (blk, value) {
       mutate(function () { blk.data.percentage = value; }, { recordUndo: false, rerender: false });
       syncInspectorField('percentage', String(value));
+      followInInspector();
     },
     addOption: function (blk) {
       mutate(function () {
@@ -4009,7 +4045,9 @@
         pair.step.status = 'draft';
       }
     }, { recordUndo: false, rerender: false });
-    if (target.sync || (blk.type === 'custom_visual' && (field === 'citation' || field === 'sourceUrl'))) syncInspectorField(field, val);
+    // The block's own texts have a field only in its own settings: another tab may use the same name.
+    var inSettings = target.sync || (target.own && state.inspectorTab === 'block' && state.selectedBlockId === blk.id);
+    if (inSettings && syncInspectorField(field, val, target.owner[target.key])) followInInspector();
   }
 
   // The block stays in this editor tab. Pasting gives the copy its own identity and answer history.
@@ -4787,7 +4825,10 @@
     if (fieldKey) inp.setAttribute('data-field-key', fieldKey);
     if (limit) inp.maxLength = limit;
     lab.htmlFor = inp.id = Model.uid('field');
-    if (arguments.length >= 7 && localized !== null && academyUi) window.XpedInlineEditor.bind(inp, localized, state.editLang);
+    if (arguments.length >= 7 && localized !== null && academyUi) {
+      inp.followText = function (text) { window.XpedInlineEditor.bind(inp, text, state.editLang); };
+      inp.followText(localized);
+    }
     inp.addEventListener('input', function () {
       if (multiline) inp.rows = Math.max(3, Math.min(8, inp.value.split('\n').length + 1));
       if (limit && inp.value.length >= limit) tellLimit(limit);
@@ -5105,6 +5146,8 @@
       lastInspectorKey = nextKey;
     }
     inspectorBodyEl.textContent = '';
+    fieldsBehind.clear();
+    inspectorBehind = false;
     if (!state.exp) return;
 
     var lang = state.editLang;
@@ -5435,7 +5478,7 @@
       }
       oCard.appendChild(oHead);
       if (note) oCard.appendChild(note);
-      if (academyUi) oCard.appendChild(optionContext(opt.label, lang));
+      if (academyUi) oCard.appendChild(optionContext(opt.label, lang, '', 'option:' + opt.id));
       else {
         oCard.appendChild(fieldText(uiText('Label'), (opt.label && opt.label[lang]) || '', function (v) {
           mutate(function () { opt.label = Model.setLocalized(opt.label, lang, v); }, { recordUndo: false });
@@ -5844,7 +5887,7 @@
 
       if (academyUi) {
         // The slide shows the texts of the chosen point under the picture; they are typed there.
-        pCard.append(optionContext(pin.label, lang, 'is-title'), optionContext(pin.detail, lang));
+        pCard.append(optionContext(pin.label, lang, 'is-title', 'pinLabel:' + pin.id), optionContext(pin.detail, lang, '', 'pinDetail:' + pin.id));
       } else {
         pCard.appendChild(syncKey(fieldText(uiText('Pin Title'), (pin.label && pin.label[lang]) || '', function (v) {
           mutate(function () { pin.label = Model.setLocalized(pin.label, lang, v); }, { recordUndo: false });
@@ -5932,6 +5975,10 @@
     inspectorBodyEl.appendChild(view);
     locField(uiText('Left Label (Load)'), 'loadLabel', false);
     locField(uiText('Right Label (Resources)'), 'resourceLabel', false);
+    // Every item below names its side with these words.
+    inspectorBodyEl.querySelectorAll('[data-field-key="loadLabel"], [data-field-key="resourceLabel"]').forEach(function (input) {
+      input.addEventListener('input', followInInspector);
+    });
     inspectorBodyEl.appendChild(fieldCheck(uiText('builder.ownFactors'), d.allowLearnerPersonalize !== false, function (v) {
       mutate(function () { d.allowLearnerPersonalize = v; }, { label: uiText('toggle learner personalization') });
     }));
@@ -5964,7 +6011,7 @@
         mutate(function () { d.factors.splice(d.factors.indexOf(f), 1); }, { label: academyUi ? uiText('balanceItems.removeUndo') : 'remove balance factor' });
       } : null, factorName);
       var fCard = inspectorCard(uiText('Factor ') + (idx + 1), tools);
-      fCard.appendChild(academyUi ? optionContext(f.label, lang) : syncKey(fieldText(uiText('Label'), (f.label && f.label[lang]) || '', function (v) {
+      fCard.appendChild(academyUi ? optionContext(f.label, lang, '', 'factorLabel:' + f.id) : syncKey(fieldText(uiText('Label'), (f.label && f.label[lang]) || '', function (v) {
         mutate(function () { f.label = Model.setLocalized(f.label, lang, v); }, { recordUndo: false });
       }, false, '', Model.LIMITS.entry.label), 'factorLabel:' + f.id));
       if (academyUi && d.scaleStyle !== 'classic') fCard.appendChild(balanceScoreFields(f, factorName, lang, defLang));
@@ -7392,7 +7439,7 @@
       });
       sHead.appendChild(rmSrc);
       sCard.appendChild(sHead);
-      sCard.appendChild(academyUi ? optionContext(item.citation, lang) : syncKey(fieldText(uiText('Citation (') + lang.toUpperCase() + ')', item.citation[lang], function (v) {
+      sCard.appendChild(academyUi ? optionContext(item.citation, lang, '', 'citation:' + item.id) : syncKey(fieldText(uiText('Citation (') + lang.toUpperCase() + ')', item.citation[lang], function (v) {
         mutate(function () { item.citation = Model.setLocalized(item.citation, lang, v); }, { recordUndo: false });
       }, true, 'citation', Model.LIMITS.entry.citation), 'citation:' + item.id));
       sCard.appendChild(fieldText(uiText('DOI or URL (e.g. 10.3174/ajnr.A4173)'), item.url || '', function (v) {
@@ -7430,7 +7477,7 @@
       }, d.items.length > 1 ? function () {
         removeWithUndo(blk.id, d, 'items', pair, index, { remove: uiText('builder.statementRemove'), removed: uiText('builder.statementRemoved'), restore: uiText('builder.statementRestore') });
       } : null, name));
-      card.append(optionContext(pair.label, lang, 'is-title'), optionContext(pair.detail, lang));
+      card.append(optionContext(pair.label, lang, 'is-title', 'statement:' + pair.id), optionContext(pair.detail, lang, '', 'counterpart:' + pair.id));
     });
     addButton(uiText('builder.statementAdd'), d.items.length >= Model.LIMITS.statements, function () {
       var id = Model.uid('opt');
