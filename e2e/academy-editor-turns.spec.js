@@ -55,6 +55,100 @@ test('a translation saved meanwhile is merged with the author\'s edit, without a
   expect(saved.startPage.title.de).toBe('Gemeinsam');
 });
 
+// A 409 after a translation renews our own turn. Losing the next read is different from losing the turn.
+async function interruptMerge(page, request, origin) {
+  const course = await sharedCourse(request, origin);
+  const url = origin + '/api/elearning/expeditions/' + course.id;
+  await openStep(page, origin, course);
+  expect((await request.post(url + '/translations', {
+    headers: COLLEAGUE, data: { targetLanguage: 'de', textUpdates: { 'startPage.title': 'Gemeinsam' } },
+  })).ok()).toBe(true);
+  let failed = false;
+  await page.route(url, route => {
+    if (failed || route.request().method() !== 'GET') return route.continue();
+    failed = true;
+    return route.fulfill({ status: 503, json: { error: 'Lezen mislukt' } });
+  });
+  await typeTitle(page, 'Mijn nieuwe titel');
+  await expect(page.locator('#el-lease-message')).toContainText('Lezen mislukt');
+  await expect(page.locator('#el-save-state')).toHaveText('Niet opgeslagen');
+  return course;
+}
+
+for (const trigger of ['online', 'hidden', 'visible', 'still open']) {
+  test('an interrupted merge saves both edits without a click when ' + trigger, async ({ academyPage: page, academyOrigin, request }) => {
+    const course = await interruptMerge(page, request, academyOrigin);
+    if (trigger === 'online') {
+      await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    } else if (trigger !== 'still open') {
+      if (trigger === 'visible') await page.route('**/expeditions/' + course.id + '/lease',
+        route => route.fulfill({ status: 503, json: { error: 'Nog offline' } }), { times: 1 });
+      await page.evaluate(() => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      if (trigger === 'visible') {
+        await expect(page.locator('#el-lease-message')).toContainText('Nog offline');
+        await page.evaluate(() => {
+          delete document.visibilityState;
+          document.dispatchEvent(new Event('visibilitychange'));
+        });
+      }
+    }
+    await expect.poll(async () => {
+      const saved = await stored(request, academyOrigin, course);
+      return [saved.modules[0].steps[0].title.nl, saved.startPage.title.de];
+    }, { timeout: 8500 }).toEqual(['Mijn nieuwe titel', 'Gemeinsam']);
+    await expect(page.locator('#el-lease-banner')).toBeHidden();
+    if (trigger === 'hidden') await page.close();
+  });
+}
+
+test('an interrupted merge leaves a draft but never takes a colleague’s released turn', async ({ academyPage: page, academyOrigin, request }) => {
+  const course = await interruptMerge(page, request, academyOrigin);
+  const url = academyOrigin + '/api/elearning/expeditions/' + course.id;
+  await expect(page.locator('#el-conflict-download')).toBeVisible();
+  const turn = await (await request.post(url + '/lease', {
+    headers: COLLEAGUE, data: { action: 'acquire', takeover: true },
+  })).json();
+  await expect(page.locator('#el-lease-message')).toContainText('editor bewerkt deze expeditie', { timeout: 8000 });
+  await request.post(url + '/lease', { headers: COLLEAGUE, data: { action: 'release', lease_token: turn.lease_token } });
+  await expect(page.locator('#el-lease-message')).toContainText('Niemand bewerkt');
+  await Promise.all([
+    page.waitForResponse(resp => resp.url() === url + '/revision' && resp.ok()),
+    page.evaluate(() => window.dispatchEvent(new Event('online'))),
+  ]);
+  await expect(page.locator('#el-conflict-download')).toBeVisible();
+  await expect(page.locator('#el-canvas-card h1')).toHaveText('Mijn nieuwe titel');
+  const current = await (await request.get(url + '/revision', { headers: AUTH })).json();
+  expect(current.editor).toBeNull();
+});
+
+test('a reader hears when access stops and resumes following when invited back', async ({ academyPage: page, academyOrigin, request, browser }) => {
+  const course = await sharedCourse(request, academyOrigin);
+  const share = academyOrigin + '/api/elearning/expeditions/' + course.id + '/sharing';
+  await openStep(page, academyOrigin, course);
+  const reader = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  try {
+    await signIn(reader, academyOrigin, { uid: 'preview-editor', email: 'editor@example.test', token: 'academy-preview-editor' });
+    await reader.goto(page.url());
+    await expect(reader.locator('#el-lease-banner')).toBeVisible();
+    expect((await request.post(share, {
+      headers: AUTH, data: { action: 'remove_member', email: 'editor@example.test' },
+    })).ok()).toBe(true);
+    const notice = reader.locator('#el-save-notices');
+    await expect(notice).toContainText('Je hebt geen toegang meer tot de editor.');
+    await typeTitle(page, 'Een nieuwe versie');
+    await expect(page.locator('#el-save-state')).toHaveText('Opgeslagen');
+    await expect(reader.locator('#el-canvas-card h1')).not.toHaveText('Een nieuwe versie');
+    expect((await request.post(share, {
+      headers: AUTH, data: { action: 'add_member', email: 'editor@example.test', role: 'edit' },
+    })).ok()).toBe(true);
+    await expect(reader.locator('#el-canvas-card h1')).toHaveText('Een nieuwe versie');
+    await expect(notice).not.toContainText('Je hebt geen toegang meer tot de editor.');
+  } finally { await reader.close(); }
+});
+
 test('a tab that has the editing turn hears within seconds that a co-author took it over', async ({ academyPage: page, academyOrigin, request }) => {
   await page.clock.install();
   const course = await sharedCourse(request, academyOrigin);

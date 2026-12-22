@@ -36,6 +36,9 @@
   var acceptedCourse = null;
   var resolveConflict = false;
   var renewBeforeSave = false;
+  // The server gave us the turn, but reading the newer course failed. Keep the
+  // workspace read-only until we merge, without giving up on the pending save.
+  var retryGrantedMerge = false;
   // One automatic retry after a save conflict; a second conflict in a row waits for the author.
   var conflictRetry = false;
   var mergedOnRetry = false;
@@ -469,6 +472,7 @@
   // Until the first answer about the turn arrives, the workspace waits (syncEditState) instead of showing itself read-only.
   var turnKnown = false;
   function readOnlyView() { return !!academyUi && canEditStructure() && turnKnown && !state.leaseToken; }
+  function canResumeSave() { return !readOnlyView() || retryGrantedMerge; }
   // Whether the editor offers ways to change the course now: typing on the slide, adding, moving and deleting.
   function canChange() { return canEditStructure() && !readOnlyView(); }
 
@@ -817,7 +821,7 @@
   }
 
   async function saveNow(options) {
-    if (leavingAccount || resolveConflict || readOnlyView() || savedVersion === saveVersion || !canEditStructure() || !state.exp) return;
+    if (leavingAccount || resolveConflict || !canResumeSave() || savedVersion === saveVersion || !canEditStructure() || !state.exp) return;
     if (!state.leaseToken || renewBeforeSave) {
       await acquireLease(false);
       if (!state.leaseToken) {
@@ -1038,7 +1042,7 @@
     conflictRetry = false;
     clearTimeout(state.saveTimer);
     setSaveStatus(uiText('Saving…'), false, false);
-    if (readOnlyView()) writing = writing.then(function () { return acquireLease(false); });
+    if (!canResumeSave()) writing = writing.then(function () { return acquireLease(false); });
     queueStructureSave();
   }
 
@@ -1191,10 +1195,14 @@
         var now = await api(courseUrl() + '/revision', { headers: headers, signal: watch.controller.signal });
         if (!current() || token !== state.leaseToken) return;
         watch.retry = 1000;
+        if (!now.unchanged) setNotice('access', '');
         // An older server still returns just the revision and the current editor.
         delay = now.cursor ? Math.max(100, Number(now.checkAfterMs) || 500) : mode === 'read' ? 20000 : 10000;
         if (!now.unchanged && mode === 'read') {
-          if (!leaseBanner.hidden) followWho(now.editor, now.same_account);
+          if (!leaseBanner.hidden) followWho(now.editor, now.same_account, now.held_here);
+          // A single failed read need not wait for a tab switch. Retry once
+          // after the server confirms our turn. retryStructureSave clears conflictRetry.
+          if (retryGrantedMerge && now.held_here && conflictRetry) retryStructureSave();
           if (now.revision > state.exp.revision && canFollowContent()) {
             var latest = now.expedition || (await api(courseUrl(), { signal: watch.controller.signal })).expedition;
             if (current() && canFollowContent() && latest.revision > state.exp.revision) followCourse(latest);
@@ -1211,6 +1219,12 @@
         }
         watch.cursor = now.cursor || '';
       } catch (error) {
+        if (current() && (error.status === 403 || error.status === 404)) {
+          retryGrantedMerge = false;
+          if (!document.getElementById('el-notice-access')) {
+            setNotice('access', 'warning', uiText(error.status === 403 ? 'builder.followDenied' : 'This expedition is no longer available.'));
+          }
+        }
         watch.cursor = '';
         delay = error.status === 429 ? 60000 : watch.retry;
         watch.retry = Math.min(20000, watch.retry * 2);
@@ -1247,8 +1261,9 @@
      the time since they were last active is not followed, so the live region stays quiet between changes. */
   // After an error in the banner, the next answer says again who edits; the turn this tab was just given (and could not
   // finish taking) is not named as someone else's.
-  function followWho(editor, sameAccount) {
-    if (whoShown === 'error' && editor && editor.expires_at === grantExpires) return;
+  function followWho(editor, sameAccount, heldHere) {
+    if (whoShown === 'error' && editor && (heldHere ?? editor.expires_at === grantExpires)) return;
+    retryGrantedMerge = false;
     if (!editor) {
       if (whoShown === 'free') return;
       whoShown = 'free';
@@ -1294,6 +1309,7 @@
   }
 
   function lostTurn(res) {
+    retryGrantedMerge = false;
     clearInterval(state.leaseTimer);
     clearTimeout(state.saveTimer);
     state.leaseToken = '';
@@ -1316,6 +1332,7 @@
         body: JSON.stringify({ action: 'acquire', takeover: !!takeover }),
       });
       if (res.granted) {
+        retryGrantedMerge = false;
         grantExpires = res.expires_at;
         if (openSaved || (res.revision && res.revision !== state.exp.revision && !hasPendingTranslations())) {
           state.leaseToken = '';
@@ -1381,6 +1398,8 @@
     } catch (err) {
       if (!state.leaseToken) {
         // The banner says what went wrong; the next check of who edits writes it again.
+        if (mergingSaved && savedVersion !== saveVersion) retryGrantedMerge = true;
+        document.getElementById('el-conflict-download').hidden = savedVersion === saveVersion;
         whoShown = 'error';
         leaseMsg.textContent = err.message;
         leaseBanner.hidden = false;
@@ -13326,14 +13345,15 @@
   function sendPendingNow(goingAway) {
     if (leavingAccount || !state.exp) return;
     var base = '/api/elearning/expeditions/' + encodeURIComponent(expeditionId);
-    if (canEditStructure() && !readOnlyView() && savedVersion !== saveVersion && !resolveConflict && sentOnHide !== saveVersion) {
+    if (canEditStructure() && canResumeSave() && savedVersion !== saveVersion && !resolveConflict && sentOnHide !== saveVersion) {
       clearTimeout(state.saveTimer);
-      if (goingAway) {
+      if (!goingAway) writing = writing.then(function () { return saveNow({ keepalive: true }); });
+      else if (state.leaseToken) {
         sentOnHide = saveVersion;
         sendDirectly(base, 'PUT', Object.assign({}, state.exp, {
           lease_token: state.leaseToken, base_revision: state.exp.revision || 1, editedLanguage: state.editLang, compactReply: true,
         }));
-      } else writing = writing.then(function () { return saveNow({ keepalive: true }); });
+      }
     }
     var mark = translationsMark(state.trTarget, state.trPendingTexts, state.trPendingMedia);
     if (hasPendingTranslations() && !state.trConflict && translationsSentOnHide !== mark && !(goingAway && translationSaving)) {
@@ -13357,7 +13377,7 @@
     window.addEventListener('online', function () {
       stopWatching();
       watchTurn();
-      if (!state.exp || leavingAccount || !canEditStructure() || readOnlyView() || resolveConflict || savedVersion === saveVersion) return;
+      if (!state.exp || leavingAccount || !canEditStructure() || !canResumeSave() || resolveConflict || savedVersion === saveVersion) return;
       retryStructureSave();
     });
   }
