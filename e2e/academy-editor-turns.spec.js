@@ -294,3 +294,54 @@ test('a former editor keeps an unsaved draft and never claims the released turn 
   expect(merged.modules[0].steps[0].title.nl).toBe(draft);
   expect(merged.title).toBe(latest.title);
 });
+
+// The owner misses a whole turn while the tab sleeps. On return the server grants it a
+// new turn, but the first read of the other author's changes is interrupted.
+for (const taken of [false, true]) {
+  test('an interrupted refresh in a returning tab ' + (taken ? 'respects a later takeover' : 'resumes its own turn'), async ({
+    academyPage: page, academyOrigin, request,
+  }) => {
+    const course = await sharedCourse(request, academyOrigin);
+    const base = academyOrigin + '/api/elearning/expeditions/' + course.id;
+    await openStep(page, academyOrigin, course);
+    const visibility = value => page.evaluate(state => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: state });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, value);
+    await visibility('hidden');
+    const claim = () => request.post(base + '/lease', {
+      headers: COLLEAGUE, data: { action: 'acquire', takeover: true },
+    });
+    const turn = await (await claim()).json();
+    const latest = await stored(request, academyOrigin, course);
+    latest.modules[0].steps[0].title.nl = 'Van mijn collega';
+    expect((await request.put(base, {
+      headers: COLLEAGUE, data: { ...latest, lease_token: turn.lease_token, base_revision: latest.revision },
+    })).ok()).toBe(true);
+    expect((await request.post(base + '/lease', {
+      headers: COLLEAGUE, data: { action: 'release', lease_token: turn.lease_token },
+    })).ok()).toBe(true);
+
+    const claims = [];
+    page.on('request', req => { if (req.url() === base + '/lease') claims.push(req.method()); });
+    await page.route(base, route => route.fulfill({ status: 503, json: { error: 'Lezen mislukt' } }), { times: 1 });
+    await visibility('visible');
+    const banner = page.locator('#el-lease-banner');
+    await expect(banner).toContainText('Lezen mislukt');
+    const heading = page.locator('#el-canvas-card h1');
+    await expect(heading).toHaveJSProperty('isContentEditable', false);
+    if (taken) expect((await (await claim()).json()).granted).toBe(true);
+    await expect(heading).toHaveText('Van mijn collega', { timeout: 9000 });
+    if (taken) {
+      await expect(banner).toContainText('editor bewerkt deze expeditie');
+      await expect(heading).toHaveJSProperty('isContentEditable', false);
+    } else {
+      await expect(banner).toBeHidden();
+      await expect(heading).toHaveJSProperty('isContentEditable', true);
+      await typeTitle(page, 'Weer verder');
+      await expect(page.locator('#el-save-state')).toHaveText('Opgeslagen');
+      expect((await stored(request, academyOrigin, course)).modules[0].steps[0].title.nl).toBe('Weer verder');
+    }
+    expect(claims).toEqual(['POST']);
+  });
+}

@@ -36,9 +36,9 @@
   var acceptedCourse = null;
   var resolveConflict = false;
   var renewBeforeSave = false;
-  // The server gave us the turn, but reading the newer course failed. Keep the
-  // workspace read-only until we merge, without giving up on the pending save.
-  var retryGrantedMerge = false;
+  // A turn granted just before a failed read stays inactive until the saved
+  // course is current again. Never expose a stale version for editing.
+  var interruptedGrant = '';
   // One automatic retry after a save conflict; a second conflict in a row waits for the author.
   var conflictRetry = false;
   var mergedOnRetry = false;
@@ -472,7 +472,7 @@
   // Until the first answer about the turn arrives, the workspace waits (syncEditState) instead of showing itself read-only.
   var turnKnown = false;
   function readOnlyView() { return !!academyUi && canEditStructure() && turnKnown && !state.leaseToken; }
-  function canResumeSave() { return !readOnlyView() || retryGrantedMerge; }
+  function canResumeSave() { return !readOnlyView() || !!interruptedGrant; }
   // Whether the editor offers ways to change the course now: typing on the slide, adding, moving and deleting.
   function canChange() { return canEditStructure() && !readOnlyView(); }
 
@@ -1202,10 +1202,18 @@
           if (!leaseBanner.hidden) followWho(now.editor, now.same_account, now.held_here);
           // A single failed read need not wait for a tab switch. Retry once
           // after the server confirms our turn. retryStructureSave clears conflictRetry.
-          if (retryGrantedMerge && now.held_here && conflictRetry) retryStructureSave();
+          if (interruptedGrant && now.held_here && conflictRetry) retryStructureSave();
           if (now.revision > state.exp.revision && canFollowContent()) {
             var latest = now.expedition || (await api(courseUrl(), { signal: watch.controller.signal })).expedition;
             if (current() && canFollowContent() && latest.revision > state.exp.revision) followCourse(latest);
+          }
+          // With no local draft, the follow response already contains everything
+          // needed to resume this exact turn. Never request another turn here.
+          if (current() && interruptedGrant && now.held_here && now.editor.expires_at === grantExpires &&
+              canFollowContent() && now.revision === state.exp.revision) {
+            startEditing(interruptedGrant);
+            if (syncEditState() && drawn) renderAll();
+            tellTurnTaken();
           }
         } else if (!now.unchanged && (!now.editor || now.held_here === false || now.editor.expires_at !== grantExpires)) {
           // A confirmed hand-off needs no second lease request. Finish any save in flight first.
@@ -1220,7 +1228,7 @@
         watch.cursor = now.cursor || '';
       } catch (error) {
         if (current() && (error.status === 403 || error.status === 404)) {
-          retryGrantedMerge = false;
+          interruptedGrant = '';
           if (!document.getElementById('el-notice-access')) {
             setNotice('access', 'warning', error.status === 403 ? uiText('builder.followDenied') : uiText('This expedition is no longer available.'));
           }
@@ -1263,7 +1271,7 @@
   // finish taking) is not named as someone else's.
   function followWho(editor, sameAccount, heldHere) {
     if (whoShown === 'error' && editor && (heldHere ?? editor.expires_at === grantExpires)) return;
-    retryGrantedMerge = false;
+    interruptedGrant = '';
     if (!editor) {
       if (whoShown === 'free') return;
       whoShown = 'free';
@@ -1309,7 +1317,7 @@
   }
 
   function lostTurn(res) {
-    retryGrantedMerge = false;
+    interruptedGrant = '';
     clearInterval(state.leaseTimer);
     clearTimeout(state.saveTimer);
     state.leaseToken = '';
@@ -1322,6 +1330,21 @@
     saveStateEl.className = 'el-save-chip is-warn';
   }
 
+  function startEditing(token) {
+    interruptedGrant = '';
+    state.leaseToken = token;
+    renewBeforeSave = false;
+    turnFree = false;
+    whoShown = '';
+    leaseBanner.hidden = true;
+    syncEditorNotices();
+    document.getElementById('el-conflict-download').hidden = true;
+    if (savedVersion === saveVersion) setSaveStatus(uiText('Saved'), true, false);
+    clearInterval(state.leaseTimer);
+    leaseRenewedAt = Date.now();
+    state.leaseTimer = setInterval(renewTurn, 40000);
+  }
+
   async function acquireLease(takeover, openSaved) {
     if (!canEditStructure() || !expeditionId) return;
     var wasReading = readOnlyShown;
@@ -1332,7 +1355,7 @@
         body: JSON.stringify({ action: 'acquire', takeover: !!takeover }),
       });
       if (res.granted) {
-        retryGrantedMerge = false;
+        interruptedGrant = '';
         grantExpires = res.expires_at;
         if (openSaved || (res.revision && res.revision !== state.exp.revision && !hasPendingTranslations())) {
           state.leaseToken = '';
@@ -1381,24 +1404,14 @@
           updateUndoButtons();
           renderAll();
         }
-        state.leaseToken = res.lease_token;
-        renewBeforeSave = false;
-        turnFree = false;
-        whoShown = '';
-        leaseBanner.hidden = true;
-        syncEditorNotices();
-        document.getElementById('el-conflict-download').hidden = true;
-        if (savedVersion === saveVersion) setSaveStatus(uiText('Saved'), true, false);
-        clearInterval(state.leaseTimer);
-        leaseRenewedAt = Date.now();
-        state.leaseTimer = setInterval(renewTurn, 40000);
+        startEditing(res.lease_token);
       } else {
         lostTurn(res);
       }
     } catch (err) {
       if (!state.leaseToken) {
         // The banner says what went wrong; the next check of who edits writes it again.
-        if (mergingSaved && savedVersion !== saveVersion) retryGrantedMerge = true;
+        if (mergingSaved && !resolveConflict) interruptedGrant = res.lease_token;
         document.getElementById('el-conflict-download').hidden = savedVersion === saveVersion;
         whoShown = 'error';
         leaseMsg.textContent = err.message;
