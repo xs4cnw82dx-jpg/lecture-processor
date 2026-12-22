@@ -938,23 +938,17 @@
 }
 
 /* ---- The items of a balance (elearning-builder.js, "Items bewerken") ---- */
-[data-product="academy"] .el-balance-items-open { width: 100%; min-height: var(--ac-touch-target); margin: 4px 0 18px; justify-content: center; font-size: 15px; }
-/* A post for an item: the searchable list, a link to the post and what the post is for. */
-/* min-width: 0 lets a long post title shorten in the settings instead of widening the card. */
-[data-product="academy"] .el-post-field { min-width: 0; margin-bottom: 0; }
-[data-product="academy"] .el-post-choice { display: flex; align-items: center; gap: 10px; min-width: 0; }
-[data-product="academy"] .el-post-choice .app-select { flex: 1 1 auto; min-width: 0; }
+[data-product="academy"] .el-balance-items-open { width: 100%; min-height: var(--ac-touch-target); margin: 4px 0; justify-content: center; font-size: 15px; }
+[data-product="academy"] .el-balance-items-open + .el-inspector-hint { margin: 4px 0 18px; }
+/* A link to a post on Instagram. */
 [data-product="academy"] .el-post-view {
   display: inline-flex; flex: none; align-items: center; min-height: var(--ac-touch-target);
   color: var(--theme-accent-ink); font: var(--xped-weight-semibold) 13px/1.2 var(--ac-font);
   text-decoration: underline; text-underline-offset: 3px; white-space: nowrap;
 }
 [data-product="academy"] .el-post-view:hover { text-decoration-thickness: 2px; }
-[data-product="academy"] .el-post-view svg { display: none; }
-/* Post titles are read in full in the list, also when the field is narrow. */
-[data-product="academy"] .el-post-field .app-select-menu:popover-open { min-width: min(320px, calc(100vw - 24px)); }
-[data-product="academy"] .el-post-help { margin: 2px 0 0; }
-[data-product="academy"] .el-inspector :is(.el-posts-failed, .el-other-clash) { margin: 0 0 16px; }
+[data-product="academy"] .el-post-view svg { flex: none; width: 16px; height: 16px; }
+[data-product="academy"] .el-inspector .el-other-clash { margin: 0 0 16px; }
 
 /* The course's vocabulary stays searchable in both directions. */
 [data-product="academy"] .el-tr-glossary > summary { gap: 10px; }
@@ -1301,21 +1295,28 @@
 [data-product="academy"] .el-items-lang-btn:focus-visible { position: relative; outline: var(--ac-focus-width) solid var(--focus-ring); outline-offset: var(--ac-focus-offset); }
 [data-product="academy"] .el-items-close { flex: none; min-height: var(--ac-touch-target); }
 
+/* The items and their posts, each on a tab. */
+[data-product="academy"] .el-items-tabs { display: flex; flex: none; gap: 4px; padding: 0 20px; border-bottom: 1px solid var(--theme-line); background: var(--theme-surface); }
+[data-product="academy"] .el-items-tab {
+  min-height: var(--ac-touch-target); padding: 0 14px; border: 0; border-bottom: 3px solid transparent; background: none;
+  color: var(--theme-ink-soft); font: var(--xped-weight-semibold) 15px/1.2 var(--ac-font); cursor: pointer;
+}
+[data-product="academy"] .el-items-tab:hover { color: var(--theme-ink); }
+[data-product="academy"] .el-items-tab[aria-selected="true"] { border-bottom-color: var(--ac-pine); color: var(--theme-ink); }
+[data-product="academy"] .el-items-tab:focus-visible { outline: var(--ac-focus-width) solid var(--focus-ring); outline-offset: -3px; border-radius: var(--ac-radius-control); }
 [data-product="academy"] .el-items-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: 14px; min-height: 0; padding: 18px 20px 0; }
+[data-product="academy"] .el-items-panel { display: flex; flex: 1 1 auto; flex-direction: column; gap: 14px; min-height: 0; }
+[data-product="academy"] .el-items-panel[hidden] { display: none; }
 [data-product="academy"] .el-items-body > .el-save-notices { flex: none; max-width: 78ch; padding: 0; }
 [data-product="academy"] .el-items-waiting { flex: none; max-width: 78ch; margin: 0; }
 [data-product="academy"] .el-items-intro { display: grid; flex: none; gap: 6px; max-width: 78ch; }
 [data-product="academy"] .el-items-intro p { margin: 0; color: var(--theme-ink-soft); font-size: 15px; line-height: 1.55; }
-[data-product="academy"] .el-items-intro :is(.el-items-posthelp, .el-items-question-note) { color: var(--theme-muted-strong); font-size: var(--ac-type-control); }
-[data-product="academy"] .el-items-posthelp strong { color: var(--theme-ink); font-weight: var(--xped-weight-semibold); }
-[data-product="academy"] .el-items-failed { flex: none; max-width: 78ch; }
-/* Without posts to pick and without a chosen post the column stays away. */
-[data-product="academy"] .el-items-table.has-no-posts .is-post { display: none; }
+[data-product="academy"] .el-items-intro .el-items-question-note { color: var(--theme-muted-strong); font-size: var(--ac-type-control); }
 /* The classic view asks no question and has no end labels. */
 [data-product="academy"] .el-items-table.is-classic :is(.is-question, .is-lowLabel, .is-highLabel) { display: none; }
 
-[data-product="academy"] .el-items-dialog :is(.el-items-field, .el-post-field) { position: relative; display: grid; gap: 4px; margin: 0; }
-[data-product="academy"] .el-items-dialog :is(.el-items-field, .el-post-field) :is(.el-items-input, .app-select-button) { width: 100%; min-height: var(--ac-touch-target); font-size: 14px; }
+[data-product="academy"] .el-items-dialog .el-items-field { position: relative; display: grid; gap: 4px; margin: 0; }
+[data-product="academy"] .el-items-dialog .el-items-field :is(.el-items-input, .app-select-button) { width: 100%; min-height: var(--ac-touch-target); font-size: 14px; }
 [data-product="academy"] .el-items-dialog .el-items-field .el-items-input { padding-inline: 9px; }
 [data-product="academy"] .el-items-dialog .el-items-field textarea.el-items-input { min-height: var(--ac-touch-target); padding-block: 11px; resize: none; field-sizing: content; max-height: 7.5lh; }
 [data-product="academy"] .el-items-cell.is-label .el-items-field { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 10px; }
@@ -1327,7 +1328,6 @@
 /* A hidden item stays, quieter. */
 [data-product="academy"] .el-items-row.is-hidden :is(.el-items-input, .app-select-label) { color: var(--theme-muted); }
 [data-product="academy"] .el-items-row.is-hidden .xped-domain-dot { opacity: .4; }
-[data-product="academy"] .el-items-cell.is-post .el-post-choice { gap: 6px; }
 /* A switch with room around it for a finger. */
 [data-product="academy"] .el-items-switch { display: flex; align-items: center; gap: 10px; width: fit-content; min-width: var(--ac-touch-target); min-height: var(--ac-touch-target); cursor: pointer; }
 [data-product="academy"] .el-items-switch-text { color: var(--theme-ink); font-size: 14px; }
@@ -1342,6 +1342,58 @@
 [data-product="academy"] .el-items-foot { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 4px 0 20px; }
 [data-product="academy"] .el-items-add { min-height: var(--ac-touch-target); }
 [data-product="academy"] .el-items-full { margin: 0; }
+
+/* The posts: every item on a line with its post. The choice opens under the item. */
+[data-product="academy"] .el-items-panel.is-posts { position: relative; overflow-y: auto; margin-inline: -20px; padding-inline: 20px; }
+[data-product="academy"] .el-posts { display: grid; gap: 16px; width: 100%; max-width: 860px; padding-bottom: 32px; }
+[data-product="academy"] .el-posts-intro { max-width: 78ch; margin: 0; color: var(--theme-ink-soft); font-size: 15px; line-height: 1.55; }
+[data-product="academy"] .el-posts-list { display: grid; gap: 20px; }
+[data-product="academy"] .el-posts-side > h3 { margin: 0 0 8px; color: var(--theme-ink); font: var(--xped-weight-semibold) 16px/1.3 var(--ac-font); }
+[data-product="academy"] .el-posts-items { margin: 0; padding: 0; border: 1px solid var(--theme-line); border-radius: var(--ac-radius-surface); background: var(--theme-surface); list-style: none; }
+[data-product="academy"] .el-posts-item + .el-posts-item { border-top: 1px solid var(--theme-line-soft); }
+[data-product="academy"] .el-posts-row { display: grid; grid-template-columns: auto minmax(0, 1fr) var(--ac-touch-target) auto; gap: 4px 12px; align-items: center; min-height: 60px; padding: 8px 12px 8px 16px; }
+[data-product="academy"] .el-posts-words { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 2px 16px; align-items: center; }
+[data-product="academy"] .el-posts-name { overflow-wrap: anywhere; color: var(--theme-ink); font: var(--xped-weight-semibold) 15px/1.35 var(--ac-font); }
+[data-product="academy"] .el-posts-chosen { grid-column: 2; grid-row: 1; overflow-wrap: anywhere; color: var(--theme-ink); font-size: 15px; line-height: 1.4; }
+[data-product="academy"] .el-posts-chosen.is-empty { color: var(--theme-muted-strong); }
+[data-product="academy"] .el-posts-date { color: var(--theme-muted-strong); font-size: var(--ac-type-label); line-height: 1.35; }
+[data-product="academy"] .el-posts-item.is-hidden :is(.el-posts-name, .el-posts-chosen) { color: var(--theme-muted-strong); }
+[data-product="academy"] .el-posts-item.is-hidden .xped-domain-dot { opacity: .4; }
+[data-product="academy"] .el-posts-row > .el-posts-pick { grid-column: 4; min-width: 128px; min-height: var(--ac-touch-target); }
+[data-product="academy"] .el-posts .el-post-view { justify-content: center; min-width: var(--ac-touch-target); border-radius: var(--ac-radius-control); }
+[data-product="academy"] .el-posts .el-post-view:hover { background: var(--theme-accent-soft); }
+[data-product="academy"] .el-posts .el-post-view-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+[data-product="academy"] .el-posts-item.is-open { background: var(--theme-surface-soft); }
+[data-product="academy"] .el-posts-panel { display: grid; gap: 12px; padding: 4px 16px 16px; }
+[data-product="academy"] .el-posts-panel .el-field { margin: 0; }
+[data-product="academy"] .el-posts-panel .el-field .el-items-input { width: 100%; min-height: var(--ac-touch-target); font-size: 15px; }
+[data-product="academy"] .el-posts-results { max-height: min(400px, 48dvh); overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--theme-line); border-radius: var(--ac-radius-control); background: var(--theme-surface); }
+[data-product="academy"] .el-posts-heading { margin: 0; padding: 12px 14px 4px; color: var(--theme-muted-strong); font: var(--xped-weight-semibold) var(--ac-type-label)/1.3 var(--ac-font); }
+[data-product="academy"] .el-posts-none { margin: 0; padding: 14px; color: var(--theme-ink-soft); font-size: 15px; line-height: 1.5; }
+[data-product="academy"] .el-posts-option { display: flex; align-items: center; gap: 4px; padding-inline-end: 6px; }
+[data-product="academy"] .el-posts-choice {
+  display: grid; flex: 1 1 auto; gap: 1px; min-width: 0; min-height: 52px; align-content: center; padding: 7px 14px; border: 0;
+  background: none; color: var(--theme-ink); font: 400 15px/1.4 var(--ac-font); text-align: start; overflow-wrap: anywhere; cursor: pointer;
+}
+[data-product="academy"] .el-posts-option:hover { background: var(--theme-surface-soft); }
+[data-product="academy"] .el-posts-option:has(.el-posts-choice[aria-pressed="true"]) { background: var(--ac-selected); }
+[data-product="academy"] .el-posts-choice[aria-pressed="true"] { color: var(--ac-selected-ink); font-weight: var(--xped-weight-semibold); }
+[data-product="academy"] .el-posts-choice[aria-pressed="true"] .el-posts-date { color: inherit; font-weight: 400; }
+[data-product="academy"] .el-posts-choice:focus-visible { outline: var(--ac-focus-width) solid var(--focus-ring); outline-offset: -3px; border-radius: var(--ac-radius-control); }
+[data-product="academy"] .el-posts .el-posts-panel .el-posts-own > summary { display: flex; align-items: center; gap: 6px; width: fit-content; padding-inline: 0; min-height: var(--ac-touch-target); color: var(--theme-accent-ink); font: var(--xped-weight-semibold) 15px/1.3 var(--ac-font); cursor: pointer; }
+[data-product="academy"] .el-posts-form { display: grid; gap: 12px; max-width: 560px; margin: 0; padding-top: 4px; }
+[data-product="academy"] .el-posts-form > .btn { justify-self: start; min-height: var(--ac-touch-target); }
+[data-product="academy"] .el-posts-help { margin: 0; color: var(--theme-ink-soft); font-size: 14px; line-height: 1.5; }
+@media (max-width: 640px) {
+  [data-product="academy"] .el-posts-row { grid-template-columns: auto minmax(0, 1fr) var(--ac-touch-target); padding-inline: 12px 8px; }
+  [data-product="academy"] .el-posts-words { grid-template-columns: minmax(0, 1fr); }
+  [data-product="academy"] .el-posts-chosen { grid-column: 1; grid-row: auto; }
+  [data-product="academy"] .el-posts-row > .xped-domain-dot { align-self: start; margin-top: 11px; }
+  [data-product="academy"] .el-posts-row > .el-posts-pick { grid-column: 2; justify-self: start; margin-block: 4px; }
+  [data-product="academy"] .el-posts-row > .el-post-view { grid-column: 3; grid-row: 1; }
+  [data-product="academy"] .el-posts-panel { padding-inline: 12px; }
+  [data-product="academy"] .el-posts-panel .el-field .el-items-input { font-size: 16px; }
+}
 
 /* The table: a header that stays on top, an item name that stays on the left, and every column in view.
    The question takes the room that is left and wraps. */
@@ -1361,7 +1413,6 @@
   [data-product="academy"] .el-items-th.is-category { width: 148px; }
   [data-product="academy"] .el-items-th.is-domain { width: clamp(156px, 12.2vw, 196px); }
   [data-product="academy"] .el-items-th:is(.is-lowLabel, .is-highLabel) { width: clamp(104px, 8.6vw, 128px); }
-  [data-product="academy"] .el-items-th.is-post { width: clamp(172px, 14vw, 216px); }
   [data-product="academy"] .el-items-th.is-hidden { width: 100px; text-align: center; }
   [data-product="academy"] .el-items-th.is-remove { width: 58px; padding-inline-end: 12px; }
   [data-product="academy"] .el-items-field .app-select-button { gap: 6px; padding: 0 8px 0 10px; }
@@ -1377,15 +1428,10 @@
   [data-product="academy"] .el-items-row:hover > .el-items-cell { background: color-mix(in srgb, var(--theme-surface-soft) 55%, var(--theme-surface)); }
   [data-product="academy"] .el-items-row:focus-within > .el-items-cell { background: color-mix(in srgb, var(--ac-selected) 35%, var(--theme-surface)); }
   /* The column heading names each field; the labels stay for screen readers. */
-  [data-product="academy"] :is(.el-items-label, .el-items-cell.is-post .el-post-field > label, .el-items-cell.is-post .el-post-view-text, .el-items-switch-text, .el-items-remove-text) {
+  [data-product="academy"] :is(.el-items-label, .el-items-switch-text, .el-items-remove-text) {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
   [data-product="academy"] :is(.el-items-switch, .el-items-remove) { margin-inline: auto; }
-  [data-product="academy"] .el-items-cell.is-post .el-post-view {
-    justify-content: center; width: var(--ac-touch-target); height: var(--ac-touch-target); border-radius: var(--ac-radius-control); color: var(--theme-accent-ink);
-  }
-  [data-product="academy"] .el-items-cell.is-post .el-post-view:hover { background: var(--theme-accent-soft); }
-  [data-product="academy"] .el-items-cell.is-post .el-post-view svg { display: block; flex: none; width: 16px; height: 16px; }
   /* The note under an empty question and the characters left show under the field being edited, over the row
      below, so no row changes height while the author moves through the table. */
   [data-product="academy"] .el-items-cell :is(.el-items-hint, .el-items-note) {
@@ -1401,6 +1447,8 @@
 /* Narrower, every item is a card with its own labels, two side by side where they fit; the whole dialog scrolls. */
 @media (max-width: 1279.98px) {
   [data-product="academy"] .el-items-body { gap: 12px; overflow-y: auto; }
+  [data-product="academy"] .el-items-panel { flex: none; }
+  [data-product="academy"] .el-items-panel.is-posts { overflow: visible; }
   [data-product="academy"] .el-items-scroll { flex: none; }
   [data-product="academy"] .el-items-table { display: block; }
   [data-product="academy"] .el-items-table thead { display: none; }
@@ -1411,14 +1459,12 @@
   }
   [data-product="academy"] .el-items-row.is-hidden { background: var(--theme-surface-soft); }
   [data-product="academy"] .el-items-row > .el-items-cell { display: block; min-width: 0; }
-  [data-product="academy"] .el-items-row > :is(.is-label, .is-question, .is-post) { grid-column: 1 / -1; }
+  [data-product="academy"] .el-items-row > :is(.is-label, .is-question) { grid-column: 1 / -1; }
   [data-product="academy"] .el-items-row > .is-hidden { display: flex; align-items: center; }
   [data-product="academy"] .el-items-row > .is-remove { display: flex; justify-content: flex-end; }
   /* The switch and the bin share the last line, under a rule. */
-  [data-product="academy"] .el-items-row > .el-items-cell.is-post { padding-bottom: 14px; border-bottom: 1px solid var(--theme-line-soft); }
-  [data-product="academy"] .el-items-table.has-no-posts .el-items-row > .el-items-cell:is(.is-hidden, .is-remove) { padding-top: 12px; border-top: 1px solid var(--theme-line-soft); }
-  [data-product="academy"] .el-items-cell.is-post .el-post-view { padding-inline: 4px; }
-  [data-product="academy"] .el-items-dialog :is(.el-items-label, .el-post-field > label) { color: var(--theme-ink-soft); font-size: 13px; font-weight: var(--xped-weight-medium); }
+  [data-product="academy"] .el-items-row > .el-items-cell:is(.is-hidden, .is-remove) { padding-top: 12px; border-top: 1px solid var(--theme-line-soft); }
+  [data-product="academy"] .el-items-dialog .el-items-label { color: var(--theme-ink-soft); font-size: 13px; font-weight: var(--xped-weight-medium); }
   [data-product="academy"] .el-items-cell.is-label .el-items-field > .el-items-label { grid-column: 1 / -1; }
   [data-product="academy"] .el-items-cell.is-label .xped-domain-dot { grid-row: 2; margin-top: 15px; }
   /* The note about questions of their own stands once above the cards. */

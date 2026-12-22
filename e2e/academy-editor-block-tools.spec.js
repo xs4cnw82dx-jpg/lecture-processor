@@ -35,7 +35,7 @@ async function fitsViewport(menu) {
   })).toBe(true);
 }
 
-test('inspector lists wrap inside short windows and the keyboard can choose a long post', async ({ academyPage, academyOrigin, request }) => {
+test('lists wrap inside short windows and the keyboard can choose a long post', async ({ academyPage, academyOrigin, request }) => {
   const long = 'Schmerzbewältigungsstrategien'.repeat(3);
   const posts = Array.from({ length: 10 }, (_, n) => ({
     shortcode: 'Cpost00' + n, title_nl: 'Bewegen ' + n, title_de: long + ' ' + n,
@@ -55,20 +55,27 @@ test('inspector lists wrap inside short windows and the keyboard can choose a lo
   await page.keyboard.press('Escape');
   await expect(short).toBeFocused();
 
-  const field = inspector.getByRole('button', { name: /^Instagram-Beitrag/ }).first();
-  await field.click();
-  const menu = inspector.getByRole('dialog');
-  const search = menu.getByRole('combobox');
+  await inspector.getByRole('button', { name: 'Instagram-Beiträge' }).press('Enter');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('button', { name: /^Beitrag wählen/ }).first()).toBeFocused();
+  await page.keyboard.press('Enter');
+  const search = dialog.getByRole('searchbox', { name: 'Beitrag suchen' });
   await expect(search).toBeFocused();
-  await fitsViewport(menu);
-  await page.setViewportSize({ width: 980, height: 535 });
-  await fitsViewport(menu);
-  await search.press('ArrowDown');
-  await expect(menu.getByRole('option', { name: long + ' 0' })).toBeInViewport();
-  await search.fill(' 7');
-  await search.press('Enter');
-  await expect(field).toBeFocused();
-  await expect(field).toContainText(long + ' 7');
+  // A long title wraps, at every width.
+  for (const size of [{ width: 1280, height: 480 }, { width: 980, height: 535 }]) {
+    await page.setViewportSize(size);
+    await expect(search).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => dialog.evaluate(node => [node, ...node.querySelectorAll('.el-posts, .el-posts-results, .el-posts-choice')]
+      .every(part => part.scrollWidth <= part.clientWidth + 1))).toBe(true);
+  }
+  await search.fill('7');
+  await page.keyboard.press('Tab');
+  const choice = dialog.getByRole('button', { name: long + ' 7' });
+  await expect(choice).toBeFocused();
+  await expect(choice).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('button', { name: /^Anderer Beitrag/ })).toBeFocused();
+  await expect(dialog.getByRole('listitem').first()).toContainText(long + ' 7');
   await expect.poll(async () => (await read()).steps[0].blocks[0].data.factors[0].post).toBe('Cpost007');
 });
 

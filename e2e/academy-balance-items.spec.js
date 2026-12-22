@@ -4,13 +4,6 @@ const { createRequire } = require('node:module');
 
 const Model = createRequire(__filename)('../static/js/elearning-model.js');
 const AUTH = { Authorization: 'Bearer academy-preview-token' };
-const POSTS = [
-  { shortcode: 'Cslaap001', url: 'https://www.instagram.com/p/Cslaap001/', date: '2024-02-11', title_nl: 'Slaap en pijn', title_de: 'Schlaf und Schmerz', topics: ['slaap'] },
-  { shortcode: 'Cbewegen2', url: 'https://www.instagram.com/p/Cbewegen2/', date: '2024-04-03', title_nl: 'Bewegen met pijn', title_de: 'Bewegen mit Schmerz', topics: ['bewegen'] },
-  ...['Piekeren', 'Werkdruk', 'Steun', 'Ontspanning', 'Angst', 'Moeheid'].map((title, index) => ({
-    shortcode: 'Cpost00' + index, url: 'https://www.instagram.com/p/Cpost00' + index + '/', date: '2024-0' + (index + 5) + '-01',
-    title_nl: title, title_de: title + ' DE', topics: [] })),
-];
 
 // A course with one balance of four items: two of each side. The items start without a question, end labels and a
 // post of their own, so the table shows what participants see instead.
@@ -32,9 +25,7 @@ async function savedBalance(request, origin, course) {
   return (await response.json()).expedition.modules[0].steps[0].blocks[0].data;
 }
 
-async function openItems(page, origin, course, posts = POSTS) {
-  await page.route(url => url.pathname.endsWith('/static/data/xped-instagram-posts.json'), route => (
-    posts ? route.fulfill({ json: posts }) : route.fulfill({ status: 500, body: 'unavailable' })));
+async function openItems(page, origin, course) {
   await page.goto(origin + '/expedities/' + course.id + '/bewerken?module=' + course.modules[0].id + '&step=' + course.modules[0].steps[0].id);
   const toggle = page.locator('.el-canvas-block-wrap').first().locator('.el-block-properties');
   if (await toggle.getAttribute('aria-pressed') === 'false') await toggle.click();
@@ -214,30 +205,10 @@ test('rows are added, hidden and removed; an item that may have answers is hidde
   await expect(open).toBeFocused();
 });
 
-test('an item links to an Instagram post that travels with its title, and Overige has its own colour', async ({ academyPage: page, academyOrigin, request }) => {
+test('Overige has its own colour, with a warning when a group has it too', async ({ academyPage: page, academyOrigin, request }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const course = await createCourse(request, academyOrigin);
-  const { dialog, rows } = await openItems(page, academyOrigin, course);
-  const first = rows.nth(0);
-  await expect(dialog.getByText('Deelnemers die dit item een 4 of 5 geven, zien deze post op hun eindkaart.')).toBeVisible();
-  await expect(first.getByRole('button', { name: /^Instagram-post/ })).toContainText('Geen post');
-  await expect(first.getByRole('link', { name: 'Bekijk post' })).toBeHidden();
-  await choose(first, 'Instagram-post', 'Bewegen met pijn');
-  const view = first.getByRole('link', { name: 'Bekijk post' });
-  await expect(view).toHaveAttribute('href', 'https://www.instagram.com/p/Cbewegen2/');
-  await expect(view).toHaveAttribute('rel', 'noopener noreferrer');
-  await expect(view).toHaveAttribute('target', '_blank');
-  await expect.poll(async () => {
-    const saved = await savedBalance(request, academyOrigin, course);
-    return [saved.factors[0].post, saved.factors[0].postTitle];
-  }, { timeout: 15_000 }).toEqual(['Cbewegen2', { nl: 'Bewegen met pijn', en: 'Bewegen met pijn', de: 'Bewegen mit Schmerz' }]);
-
-  // "Geen post" removes both.
-  await choose(first, 'Instagram-post', 'Geen post');
-  await expect.poll(async () => {
-    const saved = await savedBalance(request, academyOrigin, course);
-    return [saved.factors[0].post ?? null, saved.factors[0].postTitle ?? null];
-  }, { timeout: 15_000 }).toEqual([null, null]);
+  const { dialog } = await openItems(page, academyOrigin, course);
   await dialog.getByRole('button', { name: 'Sluiten' }).click();
 
   // The colour of Overige, from the colours of the stations.
@@ -255,42 +226,13 @@ test('an item links to an Instagram post that travels with its title, and Overig
   await expect.poll(async () => (await savedBalance(request, academyOrigin, course)).otherColor, { timeout: 15_000 }).toBe('general');
 });
 
-const SLEEP = 'Slaap en pijn: wat je zenuwstelsel ’s nachts doet en wat helpt';
-
-test('a chosen post stays when the list of posts cannot be loaded', async ({ academyPage: page, academyOrigin, request }) => {
-  await page.setViewportSize({ width: 1280, height: 860 });
-  const course = await createCourse(request, academyOrigin, data => {
-    data.factors[0].post = 'Cslaap001';
-    data.factors[0].postTitle = { nl: SLEEP, en: SLEEP, de: 'Schlaf und Schmerz' };
-  });
-  const { dialog, rows } = await openItems(page, academyOrigin, course, null);
-  await expect(dialog.getByRole('status').filter({ hasText: 'De lijst met posts kon niet worden geladen. Een gekozen post blijft bewaard.' })).toBeVisible();
-  await expect(rows.nth(0).getByRole('button', { name: /^Instagram-post/ })).toContainText('Slaap en pijn: wat');
-  await expect(rows.nth(0).getByRole('link', { name: 'Bekijk post' })).toHaveAttribute('href', 'https://www.instagram.com/p/Cslaap001/');
-  // Editing another field keeps the post.
-  await rows.nth(0).getByRole('textbox', { name: 'Vraag' }).fill('Hoe vaak slaap je slecht?');
-  await expect.poll(async () => {
-    const saved = await savedBalance(request, academyOrigin, course);
-    return [saved.factors[0].question?.nl, saved.factors[0].post, saved.factors[0].postTitle?.de];
-  }, { timeout: 15_000 }).toEqual(['Hoe vaak slaap je slecht?', 'Cslaap001', 'Schlaf und Schmerz']);
-  // The settings say it too, once, where the post of each item is chosen.
-  await dialog.getByRole('button', { name: 'Sluiten' }).click();
-  const settings = page.locator('#el-inspector-body');
-  await expect(settings.getByText('De lijst met posts kon niet worden geladen. Een gekozen post blijft bewaard.')).toHaveCount(1);
-  await expect(settings.getByRole('button', { name: /^Instagram-post/ }).first()).toContainText('Slaap en pijn: wat');
-  // A chosen post shortens its title instead of widening the item's card.
-  const fits = await settings.evaluate(node => Array.from(node.querySelectorAll('.el-insp-card'))
-    .every(card => card.getBoundingClientRect().right <= node.getBoundingClientRect().right + 0.5 && card.scrollWidth <= card.clientWidth));
-  expect(fits).toBe(true);
-});
-
 test('on a phone every item is a card with its own labels and large controls', async ({ academyPage: page, academyOrigin, request }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const course = await createCourse(request, academyOrigin);
   const { dialog, rows } = await openItems(page, academyOrigin, course);
   await expect(dialog.locator('thead')).toBeHidden();
   const first = rows.nth(0);
-  for (const label of ['Item', 'Kant', 'Categorie', 'Vraag', 'Wat betekent 1?', 'Wat betekent 5?', 'Instagram-post']) {
+  for (const label of ['Item', 'Kant', 'Categorie', 'Vraag', 'Wat betekent 1?', 'Wat betekent 5?']) {
     await expect(first.locator('label').getByText(label, { exact: true })).toBeVisible();
   }
   await expect(first.getByText('Verborgen', { exact: true })).toBeVisible();
@@ -320,7 +262,7 @@ test('in the classic view the table leaves out the question and end labels and k
   const low = { nl: 'Bijna nooit', en: '', de: '' };
   const course = await createCourse(request, academyOrigin, data => {
     data.scaleStyle = 'classic';
-    Object.assign(data.factors[0], { question, lowLabel: low, post: 'Cslaap001' });
+    Object.assign(data.factors[0], { question, lowLabel: low });
   });
   let { dialog, rows } = await openItems(page, academyOrigin, course);
   await expect(dialog.getByText('In de klassieke weergave tikken ze een item aan en tikken ze nog eens om het meer te laten meetellen.', { exact: false })).toBeVisible();
@@ -331,10 +273,6 @@ test('in the classic view the table leaves out the question and end labels and k
     await expect(rows.nth(0).getByRole('textbox', { name })).toHaveCount(0);
   }
   await expect(dialog.getByText('Geen eigen vraag', { exact: false }).filter({ visible: true })).toHaveCount(0);
-  // Posts stay: a chip at 'veel' is a score of 5.
-  await expect(dialog.getByRole('columnheader', { name: 'Instagram-post' })).toBeVisible();
-  await expect(rows.nth(0).getByRole('button', { name: /^Instagram-post/ })).toContainText('Slaap en pijn');
-  await expect(dialog.getByText('Deelnemers die dit item op ‘veel’ zetten, zien deze post op hun eindkaart.', { exact: false })).toBeVisible();
   // The columns that are left fill the table.
   expect(await dialog.evaluate(node => node.querySelector('.el-items-scroll').scrollWidth <= node.querySelector('.el-items-scroll').clientWidth)).toBe(true);
   await rows.nth(0).getByRole('textbox', { name: 'Item' }).fill('Slecht slapen door pijn');
@@ -359,27 +297,6 @@ test('in the classic view the table leaves out the question and end labels and k
   await expect(rows.nth(0).getByRole('textbox', { name: 'Vraag' })).toHaveValue('Hoe vaak slaap je slecht?');
   await expect(rows.nth(0).getByRole('textbox', { name: 'Wat betekent 1?' })).toHaveValue('Bijna nooit');
   await expect(dialog.getByText('Ze tikken erop en geven met 1 tot 5 aan', { exact: false })).toBeVisible();
-});
-
-test('without posts to pick the post column stays away, and a chosen post still shows', async ({ academyPage: page, academyOrigin, request }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const plain = await createCourse(request, academyOrigin);
-  let { dialog } = await openItems(page, academyOrigin, plain, []);
-  await expect(dialog.getByRole('columnheader', { name: 'Instagram-post' })).toBeHidden();
-  await expect(dialog.getByRole('button', { name: /^Instagram-post/ })).toHaveCount(0);
-  await expect(dialog.getByText('Deelnemers die dit item een 4 of 5 geven', { exact: false })).toBeHidden();
-  await dialog.getByRole('button', { name: 'Sluiten' }).click();
-  await expect(page.locator('#el-inspector-body').getByRole('button', { name: /^Instagram-post/ })).toHaveCount(0);
-
-  const linked = await createCourse(request, academyOrigin, data => {
-    data.factors[1].post = 'Cslaap001';
-    data.factors[1].postTitle = { nl: 'Slaap en pijn', en: 'Slaap en pijn', de: 'Schlaf und Schmerz' };
-  });
-  ({ dialog } = await openItems(page, academyOrigin, linked, []));
-  const rows = dialog.locator('tbody tr.el-items-row');
-  await expect(dialog.getByRole('columnheader', { name: 'Instagram-post' })).toBeVisible();
-  await expect(rows.nth(1).getByRole('button', { name: /^Instagram-post/ })).toContainText('Slaap en pijn');
-  await expect(rows.nth(0).getByRole('button', { name: /^Instagram-post/ })).toHaveCount(0);
 });
 
 test('typing goes on after a save that had to be merged with a newer version', async ({ academyPage: page, academyOrigin, request }) => {
