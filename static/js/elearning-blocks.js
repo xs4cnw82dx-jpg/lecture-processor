@@ -685,6 +685,7 @@
     image_cards: renderPicturesBlock,
     profile_form: renderProfileBlock,
     data_table: renderTableBlock,
+    statement_flip: renderStatementsBlock,
   };
 
   /* Text with an optional heading; editable with its own formatting bar. */
@@ -3160,6 +3161,123 @@
     opacity: 1, 'fill-opacity': 1, 'stroke-opacity': 1, 'stroke-dashoffset': 1, transform: 1,
     r: 1, rx: 1, ry: 1, cx: 1, cy: 1, x: 1, y: 1,
   };
+  /* Negative statements that turn into their positive counterpart on a click, and back again on the next one. Each
+     button keeps both texts in the same place, so turning one never moves the others. While editing, the two sides
+     of every pair stand beside each other. */
+  function renderStatementsBlock(scope) {
+    var block = scope.block, Model = scope.Model, lang = scope.lang, defLang = scope.defLang, editable = scope.editable,
+      onEdit = scope.onEdit, data = scope.data, field = scope.field, notifyFocus = scope.notifyFocus, wrap = scope.wrap;
+    function text(tag, className, localized) {
+      return field(el(tag, className, Model.getLocalized(localized, lang, defLang)), localized);
+    }
+    function mark(side) {
+      var node = el('span', 'xped-flip-mark' + (side ? ' is-' + side : ''));
+      node.setAttribute('aria-hidden', 'true');
+      return node;
+    }
+    var pairs = (data.items || []).filter(function (pair) {
+      return editable || (Model.getLocalized(pair.label, lang, defLang).trim() && Model.getLocalized(pair.detail, lang, defLang).trim());
+    });
+    if (!editable && !pairs.length) return document.createDocumentFragment();
+
+    var instruction = text('p', 'xped-caption xped-flip-instruction', data.instruction);
+    makeEditable(instruction, uiText('builder.statementInstruction'), editable, function (v) { onEdit(block, 'instruction', v); }, notifyFocus);
+    if (editable || instruction.textContent.trim()) wrap.appendChild(instruction);
+
+    var card = el('div', 'xped-flip-card' + (editable ? ' has-positive' : ''));
+    var heads = el('div', 'xped-flip-heads');
+    ['negative', 'positive'].forEach(function (side) {
+      var words = text('span', '', data[side + 'Title']);
+      if (editable) {
+        var name = side === 'negative' ? uiText('Heading of the negative side') : uiText('Heading of the positive side');
+        makeEditable(words, name, true, function (v) { onEdit(block, side + 'Title', v); }, notifyFocus);
+        nameEditable(words, name);
+      } else if (!words.textContent.trim()) return;
+      else root.XpedInline?.breakAtSlash(words);
+      var heading = el('h3', 'xped-flip-head is-' + side);
+      heading.append(mark(side), words);
+      heads.appendChild(heading);
+    });
+    if (heads.childElementCount) card.appendChild(heads);
+
+    var list = el('ul', 'xped-flip-list');
+    list.setAttribute('role', 'list');
+    list.dataset.count = String(pairs.length);
+    card.appendChild(list);
+    wrap.appendChild(card);
+
+    if (editable) {
+      pairs.forEach(function (pair, index) {
+        var row = el('li', 'xped-flip-pair');
+        [['negative', 'statement:', pair.label, uiText('builder.statementNegative', { n: index + 1 })],
+          ['positive', 'counterpart:', pair.detail, uiText('builder.statementPositive', { n: index + 1 })]].forEach(function (side) {
+          var words = text('span', 'xped-flip-text', side[2]);
+          makeEditable(words, side[3], true, function (v) { onEdit(block, side[1] + pair.id, v); }, notifyFocus);
+          slideText(words, side[1] + pair.id, side[3]);
+          var face = el('div', 'xped-flip-face is-' + side[0]);
+          face.append(mark(side[0]), words);
+          row.appendChild(face);
+        });
+        list.appendChild(row);
+      });
+      return wrap;
+    }
+
+    // Says the new text of the button that was just pressed; a changed name alone is not read out everywhere.
+    var spoken = el('span', 'sr-only');
+    spoken.setAttribute('aria-live', 'polite');
+    wrap.appendChild(spoken);
+    var turned = new Set();
+    // What was turned once needs no turn of its own any more when the presenter goes on.
+    var seen = new Set();
+    var buttons = new Map();
+    function draw() {
+      buttons.forEach(function (button, id) { button.setAttribute('aria-pressed', String(turned.has(id))); });
+      card.classList.toggle('has-positive', turned.size > 0);
+      card.classList.toggle('is-positive', turned.size === pairs.length);
+    }
+    function turn(pair) {
+      if (turned.has(pair.id)) turned.delete(pair.id);
+      else turned.add(pair.id);
+      seen.add(pair.id);
+      draw();
+      spoken.textContent = Model.getLocalized(turned.has(pair.id) ? pair.detail : pair.label, lang, defLang);
+      if (statements.onTurn) statements.onTurn();
+    }
+    pairs.forEach(function (pair) {
+      var button = el('button', 'xped-flip-btn');
+      button.type = 'button';
+      button.dataset.statement = pair.id;
+      var sides = el('span', 'xped-flip-sides');
+      sides.append(text('span', 'xped-flip-text is-negative', pair.label), text('span', 'xped-flip-text is-positive', pair.detail));
+      button.append(mark(), sides);
+      button.addEventListener('click', function () { turn(pair); });
+      buttons.set(pair.id, button);
+      var row = el('li');
+      row.appendChild(button);
+      list.appendChild(row);
+    });
+    /* For the beamer: whether a statement has not been turned yet, turning the next one, and which ones show their
+       positive side, so the presenter's second screen shows the same. */
+    var statements = {
+      waiting: function () { return pairs.some(function (pair) { return !seen.has(pair.id); }); },
+      next: function () {
+        var pair = pairs.find(function (other) { return !seen.has(other.id); });
+        if (pair) turn(pair);
+      },
+      turned: function () { return Array.from(turned); },
+      show: function (ids) {
+        turned = new Set(pairs.map(function (pair) { return pair.id; }).filter(function (id) { return ids.includes(id); }));
+        turned.forEach(function (id) { seen.add(id); });
+        draw();
+      },
+    };
+    wrap.statements = statements;
+    // The translation screen shows the side whose text is being translated.
+    statements.show([].concat(scope.ctx.previewStatement || []));
+    return wrap;
+  }
+
   function validKeySplines(value) {
     return value.trim().replace(/;$/, '').split(';').every(function (curve) {
       var parts = curve.trim().split(/\s*,\s*|\s+/);
@@ -3311,6 +3429,8 @@
     speakerName: { perLanguage: false },
     agentBrief: { perLanguage: false },
     videoUrl: { perLanguage: false, checked: true, limitKey: 'url' },
+    'statement:': { perLanguage: true, list: 'items', key: 'label', sync: true },
+    'counterpart:': { perLanguage: true, list: 'items', key: 'detail', limit: ['entry', 'detail'], sync: true },
     'citation:': { perLanguage: true, list: 'items', key: 'citation', limit: ['entry', 'citation'], sync: true },
     'factorLabel:': { perLanguage: true, list: 'factors', key: 'label', sync: true },
     'suggestionLabel:': { perLanguage: true, list: 'suggestions', key: 'label', sync: true },

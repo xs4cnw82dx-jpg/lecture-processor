@@ -26,6 +26,7 @@
     entry: { label: 400, feedback: 1200, detail: 1500, citation: 800, url: 600, question: 200, lowLabel: 80, highLabel: 80, postTitle: 80 },
     picture: { label: 400, detail: 300, alt: 400 },
     tableCell: 40,
+    statements: 12,
     url: 600,
     drawing: 45000,
     blocks: {
@@ -52,6 +53,7 @@
       image_cards: { title: 600 },
       profile_form: { title: 400, intro: 1000, alt: 400 },
       data_table: { title: 400, caption: 600, sourceLabel: 400, sourceUrl: 600 },
+      statement_flip: { instruction: 300, negativeTitle: 200, positiveTitle: 200 },
       custom_visual: { title: 300, caption: 600, alt: 400, agentBrief: 2500, citation: 600, sourceUrl: 600 },
     },
   };
@@ -798,6 +800,7 @@
     { type: 'profile_form', category: 'ask', academyOnly: true, label: uiText('model.profileForm'), desc: uiText('model.profileFormHelp'), aliases: ['dataverzameling', 'gegevens', 'over jou', 'achtergrond', 'opleiding', 'werk', 'pensioen', 'sport', 'profiel', 'daten', 'ausbildung', 'arbeit'] },
     { type: 'image_cards', category: 'explain', academyOnly: true, label: uiText('model.imageCards'), desc: uiText('model.imageCardsHelp'), aliases: ['drie vakken', 'kaarten', 'kolommen', 'plaatjes', 'vergelijken', 'karten', 'drei felder'] },
     { type: 'data_table', category: 'explain', academyOnly: true, label: uiText('model.dataTable'), desc: uiText('model.dataTableHelp'), aliases: ['tabel', 'cijfers', 'onderzoek', 'percentages', 'tabelle', 'zahlen'] },
+    { type: 'statement_flip', category: 'pain_tools', academyOnly: true, label: uiText('model.statementFlip'), desc: uiText('model.statementFlipHelp'), aliases: ['nocebo', 'placebo', 'omdraaien', 'omdraaikaart', 'uitspraken', 'gedachten', 'negatief', 'positief', 'tegenhanger', 'flip', 'umdrehen', 'aussagen', 'gedanken'] },
     { type: 'custom_visual', category: 'advanced', label: uiText('Custom SVG / Animation Slot'), desc: uiText('Reserve a stage for a coding agent SVG/animation or pick a built-in pain animation.'), aliases: ['svg', 'animatie', 'custom', 'visualisatie', 'agent', 'animation', 'grafikslot'] },
   ];
 
@@ -963,6 +966,8 @@
     psychoBody: uiText('Psychological explanation'),
     socialTitle: uiText('Social heading'),
     socialBody: uiText('Social explanation'),
+    negativeTitle: uiText('Heading of the negative side'),
+    positiveTitle: uiText('Heading of the positive side'),
     options: uiText('Option'),
     items: uiText('Item'),
     pins: uiText('Pin'),
@@ -972,6 +977,9 @@
     detail: uiText('Detail'),
     citation: uiText('Reference'),
   };
+
+  // The two sides of a statement that turns around, in place of the names other lists use.
+  var STATEMENT_LABELS = { label: uiText('Negative statement'), detail: uiText('Positive counterpart') };
 
   function getBlockMeta(type) {
     for (var i = 0; i < BLOCK_CATALOG.length; i += 1) {
@@ -1754,6 +1762,25 @@
         columns: [0, 1].map(function (index) { return { id: uid('col'), label: loc('Kolom ' + (index + 1), 'Column ' + (index + 1), 'Spalte ' + (index + 1)) }; }),
         rows: [0, 1].map(function (index) { return { id: uid('row'), label: loc('Rij ' + (index + 1), 'Row ' + (index + 1), 'Zeile ' + (index + 1)), values: ['', ''] }; }),
       };
+    } else if (type === 'statement_flip') {
+      // Each item is a pair: its label is the negative statement, its detail the positive one behind it.
+      data = {
+        instruction: loc('Klik op een blokje.', 'Click a statement.', 'Klicken Sie auf eine Aussage.'),
+        negativeTitle: loc('Negatieve uitspraken/gedachten', 'Negative statements/thoughts', 'Negative Aussagen/Gedanken'),
+        positiveTitle: loc('Positieve uitspraken/gedachten', 'Positive statements/thoughts', 'Positive Aussagen/Gedanken'),
+        items: [
+          [['Ik sta scheef', 'My body is crooked', 'Ich stehe schief'],
+            ['Elk lijf is anders, dit betekent niet dat het verkeerd is.', 'Every body is different, this does not mean that it is wrong.', 'Jeder Körper ist anders, das bedeutet nicht, dass er falsch ist.']],
+          [['Mijn spieren zijn zwak', 'My muscles are weak', 'Meine Muskeln sind schwach'],
+            ['Je spieren kunnen sterker worden en we bouwen het op.', 'Your muscles can get stronger and we build it up.', 'Ihre Muskeln können stärker werden und wir bauen das auf.']],
+          [['Mijn knie heeft slijtage', 'My knee is worn', 'Mein Knie hat Verschleiß'],
+            ['Je knie heeft verminderd kraakbeen, bewegen houdt het sterk.', 'Your knee has less cartilage, moving keeps it strong.', 'Ihr Knie hat weniger Knorpel, Bewegung hält es stark.']],
+          [['Mijn bekken of rug is instabiel', 'My pelvis or back is unstable', 'Mein Becken oder Rücken ist instabil'],
+            ['Je rug is een stevige constructie, geen kaartenhuis.', 'Your back is a sturdy structure, not a house of cards.', 'Ihr Rücken ist eine stabile Konstruktion, kein Kartenhaus.']],
+        ].map(function (pair) {
+          return { id: uid('opt'), label: loc.apply(null, pair[0]), detail: loc.apply(null, pair[1]) };
+        }),
+      };
     } else if (type === 'custom_visual') {
       data = {
         title: loc('Interactieve visualisatie', 'Interactive visual', 'Interaktive Visualisierung'),
@@ -2047,7 +2074,7 @@
                   if (sk === 'postTitle') return;
                   var sv = item[sk];
                   if (sv && typeof sv === 'object' && !Array.isArray(sv) && ('nl' in sv && 'en' in sv && 'de' in sv)) {
-                    var sfLab = FIELD_LABELS[sk] || sk;
+                    var sfLab = (blk.type === 'statement_flip' && STATEMENT_LABELS[sk]) || FIELD_LABELS[sk] || sk;
                     pushField(bKey + '.' + k + '.' + item.id + '.' + sk, bLab + ' · ' + fLab + ' ' + (iIdx + 1) + ' · ' + sfLab, sv, blk.id,
                       false, k === 'followUps' ? { actionId: item.actionId || '' } : undefined);
                   }

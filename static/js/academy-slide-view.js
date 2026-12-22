@@ -208,13 +208,13 @@
 
   // A delayed press on the notes screen must never show an answer for a different question or
   // skip a stage already taken on the projector. A change to the number of votes alone is harmless.
-  function stepPosition(session, slide, motion) {
+  function stepPosition(session, slide, waiting, turned) {
     // Back requests part 99 until the server confirms the actual last part of the slide.
     var part = session.slidePart || 0;
     var parts = session.slideParts;
     if (parts && parts.slide === session.currentSlideIndex && parts.count) part = Math.min(part, parts.count - 1);
     return [slide?.stepId, session.currentSlideIndex, part, session.cardPage || 0,
-      !!session.resultsVisible, !!session.revealCorrect, motion === 'play'].join('|');
+      !!session.resultsVisible, !!session.revealCorrect, waiting || '', (turned || []).join(',')].join('|');
   }
 
   // Keep the focused control's native Space action. Holding a clicker must not race through
@@ -492,12 +492,12 @@
     }
 
     // Keep the button in place while its tooltip and accessible description say what the next press does.
-    function nextControl(button, patch, motion, endDialog) {
-      var finish = motion !== 'play' && !patch && options.slides().length > 0;
+    function nextControl(button, patch, waiting, endDialog) {
+      var finish = !waiting && !patch && options.slides().length > 0;
       button.disabled = !options.slides().length;
       if (finish) button.setAttribute('aria-haspopup', 'dialog');
       else button.removeAttribute('aria-haspopup');
-      var hint = motion === 'play' ? uiText('motion.play') : finish ? uiText('presenter.endConfirmTitle')
+      var hint = waiting === 'motion' ? uiText('motion.play') : waiting ? uiText('presenter.nextStatement') : finish ? uiText('presenter.endConfirmTitle')
         : patch?.revealCorrect ? uiText('presenter.revealAnswer') : patch?.resultsVisible ? uiText('presenter.showResults') : '';
       button.setAttribute('aria-label', hint ? uiText('presenter.next') : uiText('presenter.nextSlide'));
       button.title = hint || uiText('presenter.nextSlide');
@@ -1594,6 +1594,24 @@
         if (action === 'play') playing.find(function (item) { return item.pending; }).play();
         else if (action) playing.forEach(function (item) { if (action === 'stop') item.stop(); else item.play(); });
       };
+      /* Statements that turn into their positive counterpart (elearning-blocks.js): "Volgende" and a clicker turn
+         them one by one before they go on, and a click on the slide turns any of them. */
+      function statementsHere() {
+        return parts.length ? parts[part].items.map(function (item) { return item.node.statements; }).filter(Boolean) : [];
+      }
+      var statements = items.map(function (item) { return item.node.statements; }).filter(Boolean);
+      statements.forEach(function (entry) { entry.onTurn = function () { if (frame.onTurn) frame.onTurn(); }; });
+      // What the next step forward does on this slide first: '' when it goes on.
+      frame.waiting = function () {
+        if (frame.motionAction() === 'play') return 'motion';
+        return statementsHere().some(function (entry) { return entry.waiting(); }) ? 'statement' : '';
+      };
+      frame.turnStatement = function () {
+        var entry = statementsHere().find(function (other) { return other.waiting(); });
+        if (entry) entry.next();
+      };
+      frame.turnedStatements = function () { return statements.flatMap(function (entry) { return entry.turned(); }); };
+      frame.showTurned = function (ids) { statements.forEach(function (entry) { entry.show(ids || []); }); };
       function showPart(index) {
         part = Math.max(0, Math.min(parts.length - 1, index));
         var current = parts[part];

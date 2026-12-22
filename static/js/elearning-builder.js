@@ -5103,6 +5103,7 @@
       hotspot: uiText('Click the image on the canvas to place pins, drag pins to reposition, and edit titles, colors & explanations below.'),
       balance_scale: academyUi ? uiText('balanceItems.help') : uiText('Edit heading on the canvas; configure Load vs. Resources factors and guidance tips below.'),
       bps_triad: uiText('Edit the Bio, Psycho, and Social tab explanations below.'),
+      statement_flip: uiText('builder.statementHelp'),
       stat_highlight: academyUi ? uiText('motion.figureHelp') : '',
       custom_visual: academyUi && d.preset !== 'percentage' ? uiText('drawing.studio.editorHelp')
         : uiText('Pick a built-in pain animation or keep a Coding Agent Blueprint slot with a brief.'),
@@ -5276,6 +5277,7 @@
     sources: buildSourcesInspector,
     bps_triad: buildTriadInspector,
     data_table: function (ctx) { buildTableInspector(ctx.d, ctx.lang, ctx.locField, ctx.sourceHint); },
+    statement_flip: buildStatementsInspector,
     // Media
     video: buildVideoInspector,
     image: buildImageInspector,
@@ -7342,6 +7344,26 @@
     inspectorBodyEl.appendChild(addSrc);
   }
 
+  /* Statements that turn around: the order of the pairs. Their texts are typed on the slide. */
+  function buildStatementsInspector(ctx) {
+    var blk = ctx.blk, d = ctx.d, lang = ctx.lang;
+    d.items.forEach(function (pair, index) {
+      var name = uiText('builder.statementNumber', { n: index + 1 });
+      var card = inspectorCard(name, listRow(index, d.items.length, function (delta) {
+        mutate(function () { moveEntry(d.items, pair, delta); }, { label: uiText('builder.statementMove') });
+      }, d.items.length > 1 ? function () {
+        removeWithUndo(blk.id, d, 'items', pair, index, { remove: uiText('builder.statementRemove'), removed: uiText('builder.statementRemoved'), restore: uiText('builder.statementRestore') });
+      } : null, name));
+      card.append(optionContext(pair.label, lang, 'is-title'), optionContext(pair.detail, lang));
+    });
+    addButton(uiText('builder.statementAdd'), d.items.length >= Model.LIMITS.statements, function () {
+      var id = Model.uid('opt');
+      if (mutate(function () {
+        d.items.push({ id: id, label: Model.loc('', '', ''), detail: Model.loc('', '', '') });
+      }, { label: uiText('builder.statementAdd') })) focusTextOnSlide(blk.id, 'statement:' + id);
+    });
+  }
+
   /* The biopsychosocial tabs: one explanation per domain. */
   function buildTriadInspector(ctx) {
     var locField = ctx.locField;
@@ -9064,6 +9086,7 @@
     stack.className = 'xped-blocks-stack';
     (step.blocks || []).forEach(function (blk) {
       const activeQuestion = academyUi && ctx.blockId === blk.id && state.trLastActiveKey.split('.followUps.')[1];
+      const activeStatement = blk.type === 'statement_flip' && ctx.blockId === blk.id && /\.items\.([^.]+)\.detail$/.exec(state.trLastActiveKey);
       stack.appendChild(Blocks.renderBlock(blk, {
         lang: state.trTarget,
         defaultLang: previewCourse.defaultLanguage,
@@ -9071,6 +9094,7 @@
         interactive: false,
         answerPreview: answerPreview(),
         previewQuestion: activeQuestion && activeQuestion.split('.')[0],
+        previewStatement: activeStatement && activeStatement[1],
         highlightBlockId: ctx.blockId || '',
         onLocalizedField: annotateField, assetUrl: assetUrl, setMediaSource: setMediaSource,
       }));
@@ -10833,6 +10857,7 @@
     image_cards: 'image',
     profile_form: 'list',
     data_table: 'chart',
+    statement_flip: 'refresh',
   };
 
   var pickerItem = null;
@@ -12595,6 +12620,11 @@
         if (delta > 0 && node.motionAction() === 'play') {
           event.stopImmediatePropagation();
           play.click();
+          return;
+        }
+        if (delta > 0 && node.waiting() === 'statement') {
+          event.stopImmediatePropagation();
+          node.turnStatement();
           return;
         }
         var page = node.currentPage() + delta;

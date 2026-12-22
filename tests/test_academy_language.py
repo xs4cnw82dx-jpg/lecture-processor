@@ -277,17 +277,19 @@ _MODEL_TEXTS_NOT_SHOWN = frozenset({
     'Clean readable explanation or story section.', 'Collapsible academic references drawer.', 'Confidence (0–10)',
     'Confidence Slider', 'Coral Red', 'Custom SVG / Animation Slot', 'Daily impact (0–10)', 'Deep Navy',
     'Description', 'Designer brief', 'Detail', 'Emerald Mint', 'Explain & illustrate', 'Explanation', 'Factor',
-    'Feedback', 'Heading', 'Heading & Text', 'Helper note', 'High end label', 'Image & Visual',
+    'Feedback', 'Heading', 'Heading & Text', 'Heading of the negative side',
+    'Heading of the positive side', 'Helper note', 'High end label', 'Image & Visual',
     'Image description (alt text)', 'Indigo', 'Input placeholder', 'Instruction',
     'Interactive Bio · Psycho · Sociaal explorer.', 'Interactive diagram hotspots with text fallback.',
     'Interactive scale of load and resources.', 'Item', 'Key Takeaway',
     'Large visual percentage or number with bar and source.', 'Load side label', 'Low end label',
     'Mentimeter-style 0–10 belief or readiness scale.', 'model.dataTable', 'model.dataTableHelp', 'model.imageCards',
     'model.imageCardsHelp', 'model.imageChoice', 'model.imageChoiceHelp', 'model.profileForm',
-    'model.profileFormHelp', 'Modern accessible Feit of Fabel reveal card.', 'Multiple Choice / Poll',
-    'Myth vs. Fact', 'Open Reflection', 'Option', 'Order personal values, activities, or coping tips.',
+    'model.profileFormHelp', 'model.statementFlip', 'model.statementFlipHelp',
+    'Modern accessible Feit of Fabel reveal card.', 'Multiple Choice / Poll',
+    'Myth vs. Fact', 'Negative statement', 'Open Reflection', 'Option', 'Order personal values, activities, or coping tips.',
     'Overload guidance', 'Pain education tools', 'Patient / Expert Story', 'Personal Mini-Plan', 'Pin',
-    'Pin on Image', 'Priority Ranking', 'Privacy-friendly embed with optional start/end timestamps.', 'Prompt',
+    'Pin on Image', 'Positive counterpart', 'Priority Ranking', 'Privacy-friendly embed with optional start/end timestamps.', 'Prompt',
     'Psychological explanation', 'Psychological heading', 'Question',
     'Quick 1–3 word associations with optional peer cloud.', 'Quote', 'Readiness to try (0–10)',
     'Ready-to-preview pilot with a filled Myth vs. Fact, explainer step, balance scale, and mini-plan.', 'Reference',
@@ -306,6 +308,7 @@ _MODEL_TEXTS_NOT_SHOWN = frozenset({
 })
 # The texts of questions and slides in the blocks; the drawings page uses only the drawing editor of the blocks.
 _BLOCK_TEXTS_NOT_SHOWN = frozenset({
+    'Heading of the negative side', 'Heading of the positive side',
     '+ Add option', 'Add a scientific reference…', 'Add a YouTube or Vimeo Video',
     'Add an explanation in properties.', 'Agent brief text to copy', 'Alarm sensitivity dial',
     'Audio exercise title…', 'Average: ', 'Balance feedback', 'Biopsychosocial heading…', 'Bold text',
@@ -345,7 +348,7 @@ ONLY_ON_ONE_PAGE = {
     'presenter': {
         # The live Next control belongs to the beamer and speaker notes. The editor uses its own toolbar.
         'academy-slide-view.js': {
-            'presenter.endConfirmTitle', 'presenter.next', 'presenter.nextSlide',
+            'presenter.endConfirmTitle', 'presenter.next', 'presenter.nextSlide', 'presenter.nextStatement',
             'presenter.revealAnswer', 'presenter.showResults',
         },
     },
@@ -355,7 +358,7 @@ ONLY_ON_ONE_PAGE = {
             'builder.addPictureHint', 'builder.optionLetter', 'builder.optionNumber', 'builder.pictureDetail',
             'builder.pictureDetailOf', 'builder.pictureNumber', 'builder.pointDetail', 'builder.pointTitle',
             'builder.profileQuestion', 'builder.styleHeading', 'builder.styleSmallHeading', 'builder.styleText',
-            'builder.tableTitle', 'builder.writeParagraph',
+            'builder.statementInstruction', 'builder.statementNegative', 'builder.statementPositive', 'builder.tableTitle', 'builder.writeParagraph',
             'Percentage (0–100)', 'Source URL or DOI', 'Source citation', 'diagram.citationHint', 'diagram.percentRange',
         },
         # The workspace uses the card captions but leaves undo and reusing a previous text to the editor.

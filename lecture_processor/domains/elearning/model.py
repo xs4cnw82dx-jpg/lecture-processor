@@ -56,6 +56,7 @@ VALID_BLOCK_TYPES = (
     'image_cards',
     'profile_form',
     'data_table',
+    'statement_flip',
     'custom_visual',
 )
 
@@ -69,6 +70,7 @@ MEETING_ID_RE = re.compile(r'live-(\d{8})-([a-z0-9]{6})')
 MAX_FACTORS = 30
 MAX_PICTURES = 4
 MAX_PROFILE_QUESTIONS = 8
+MAX_STATEMENTS = 12
 _COHORT_SLUG_RE = re.compile(r'^[a-zA-Z0-9_.-]{1,48}$')
 
 _ID_RE = re.compile(r'^[a-zA-Z0-9_-]{2,80}$')
@@ -110,6 +112,7 @@ BLOCK_LOCATION_LABELS = {
     'image_cards': 'Picture Cards',
     'profile_form': 'About You',
     'data_table': 'Table',
+    'statement_flip': 'Turn Statements Around',
     'custom_visual': 'Custom Visual / Animation',
 }
 
@@ -166,6 +169,8 @@ FIELD_LOCATION_LABELS = {
     'psychoBody': 'Psychological explanation',
     'socialTitle': 'Social heading',
     'socialBody': 'Social explanation',
+    'negativeTitle': 'Heading of the negative side',
+    'positiveTitle': 'Heading of the positive side',
     'options': 'Option',
     'items': 'Item',
     'pins': 'Pin',
@@ -175,6 +180,8 @@ FIELD_LOCATION_LABELS = {
     'detail': 'Detail',
     'citation': 'Reference',
 }
+# The two sides of a statement that turns around, in place of the names other lists use.
+STATEMENT_LOCATION_LABELS = {'label': 'Negative statement', 'detail': 'Positive counterpart'}
 
 
 class ElearningError(Exception):
@@ -1435,6 +1442,17 @@ def normalize_block(raw: object, default_lang: str = 'nl', academy=False) -> dic
             'sourceUrl': safe_external_url(data.get('sourceUrl', '')),
             **_normalize_table(data, default_lang),
         }
+    elif btype == 'statement_flip':
+        # Each item is a pair: its label is the negative statement, its detail the positive one behind it.
+        pairs = [{**entry, 'detail': entry.get('detail')} if isinstance(entry, dict) else entry
+                 for entry in (data.get('items') if isinstance(data.get('items'), list) else [])]
+        norm_data = {
+            'instruction': normalize_localized(data.get('instruction'), 300, default_lang),
+            'negativeTitle': normalize_localized(data.get('negativeTitle'), 200, default_lang),
+            'positiveTitle': normalize_localized(data.get('positiveTitle'), 200, default_lang),
+            'items': [{key: item[key] for key in ('id', 'label', 'detail')}
+                      for item in _normalize_option_list(pairs, default_lang, MAX_STATEMENTS)],
+        }
     elif btype == 'custom_visual':
         height_mode = str(data.get('height') or 'medium').strip()
         if height_mode not in ('compact', 'medium', 'tall'):
@@ -1903,6 +1921,8 @@ def _walk_localized_fields(expedition: dict, *, notes: bool = True, include_repe
                                     continue
                                 if isinstance(subval, dict) and all(lang in subval for lang in SUPPORTED_LANGUAGES):
                                     sf_label = FIELD_LOCATION_LABELS.get(subkey, subkey)
+                                    if blk['type'] == 'statement_flip':
+                                        sf_label = STATEMENT_LOCATION_LABELS.get(subkey, sf_label)
                                     if key == 'followUps':
                                         assigned = next((i for i, action in enumerate(data['suggestions'], 1)
                                                          if action['id'] == item.get('actionId')), None)

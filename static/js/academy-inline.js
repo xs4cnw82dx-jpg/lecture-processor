@@ -60,5 +60,17 @@
     return spans?.length ? draw(node, node.textContent, spans) : node;
   }
 
-  root.XpedInline = { runs, draw, paint, excerpt, shared };
+  // Lets "uitspraken/gedachten" go on after its slash on a narrow phone, so no word is cut in the middle.
+  function breakAtSlash(node) {
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    const texts = [];
+    while (walker.nextNode()) texts.push(walker.currentNode);
+    for (const text of texts) {
+      const parts = text.data.split('/');
+      if (parts.length > 1) text.replaceWith(...parts.flatMap((part, index) => index ? ['/', document.createElement('wbr'), part] : [part]));
+    }
+    return node;
+  }
+
+  root.XpedInline = { runs, draw, paint, excerpt, shared, breakAtSlash };
 })(window);

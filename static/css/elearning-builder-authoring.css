@@ -1659,3 +1659,10 @@
 @media (pointer: coarse) {
   .ac-inline-tools.el-fmt-bar .el-fmt-btn { width: 44px; height: 44px; }
 }
+
+/* Statements that turn around (xped-theme.css). While editing, both sides of a pair stand beside
+   each other, or below each other on a narrow slide. */
+.xped-flip-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 8px; }
+.xped-flip-face > .xped-flip-text { flex: 1; }
+.xped-flip-card:has(.xped-flip-pair) .xped-flip-heads { grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 6px 8px; }
+.xped-flip-card:has(.xped-flip-pair) .xped-flip-head { padding-inline: 15px; }

@@ -129,6 +129,7 @@ Wanneer je een educatief diagram maakt (zoals de 5 stappen van pijnverwerking, h
   - `ranking` (`question`, `items`: `[{id, label}]`)
   - `reflection` (`prompt`, `placeholder`)
   - `mini_plan` (`title`, `instruction`, `allowCustom`, `goals`: `[{id, label}]`, `suggestions`: `[{id, label}]`)
+  - `statement_flip` (`instruction`, `negativeTitle`, `positiveTitle`, `items`: `[{id, label, detail}]`, ten hoogste 12): een klik op een negatieve uitspraak (`label`) toont de positieve tegenhanger (`detail`), nog een klik weer de negatieve. Op het grote scherm draait "Volgende" ze ook één voor één om.
   - `bps_triad` (`title`, `intro`, `bioTitle`, `bioBody`, `psychoTitle`, `psychoBody`, `socialTitle`, `socialBody`)
 
 > **Let op bij `mini_plan`:** Gebruik in `data` zowel `suggestions` (voor de e-learning speler) als `goals` (identieke lijst voor de live presentatiemodus) of laat `suggestions` gevuld — controleer altijd met `model.normalize_expedition_payload(raw)` in Python!

@@ -147,7 +147,8 @@
     // Next come the following written answers of this slide, the rest of the slide, or the next slide.
     const page = nowNode ? nowNode.currentPage() : 0;
     const nextStep = View.step(session, slides.length, nowNode, 1, true);
-    view.nextControl($('xpn-next'), nextStep, live.motion, $('xpn-end-dialog'));
+    if (nowNode && live.turned) nowNode.showTurned(live.turned);
+    view.nextControl($('xpn-next'), nextStep, live.waiting, $('xpn-end-dialog'));
     const morePages = nextStep && 'cardPage' in nextStep;
     // Keep the following slide in view while the presenter discusses the votes on this one.
     const more = nextStep && !nextStep.resultsVisible && !('currentSlideIndex' in nextStep);
@@ -569,7 +570,7 @@
   }
   // The beamer knows how its slide is divided, so a beamer in this browser takes the step itself.
   function position() {
-    return View.stepPosition(session, slideAt(session.currentSlideIndex), live.motion);
+    return View.stepPosition(session, slideAt(session.currentSlideIndex), live.waiting, live.turned);
   }
   // Only a notes screen on its own device checks the count here. An earlier poll can still
   // be in flight, with the same slide version but without a vote that has just been accepted.

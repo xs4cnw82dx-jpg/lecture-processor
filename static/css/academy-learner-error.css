@@ -22,6 +22,7 @@
     --xped-mint-soft: #173d36;
     --xped-coral: #ffa89d;
     --xped-coral-soft: #492e30;
+    --xped-statement-coral: var(--xped-coral);
     --learner-on-bright: #0b2330;
     --journey-ink: var(--xped-ink);
     --journey-meadow: #214638;
