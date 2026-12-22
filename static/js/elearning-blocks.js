@@ -2696,7 +2696,24 @@
       field(balance.headings[side], data[key]);
       makeEditable(balance.headings[side], uiText('Column title'), editable, function (v) { onEdit(block, key, v); });
     });
-    if (editable && scope.ctx.balanceEditor) scope.ctx.balanceEditor(balance, block);
+    if (editable && scope.ctx.balanceEditor) {
+      scope.ctx.balanceEditor(balance, block);
+      // The line above the items and the line on the scale are typed here. Empty, they show the built-in text as
+      // participants see it. The other words have a tab of their own next to the items.
+      var builtInWords = Balance.styleOf(data) === 'classic' ? Balance.classicWords(lang) : Balance.words(lang);
+      // The hand before the line is drawn on the paragraph, so the text is typed in an element of its own.
+      var tapLine = el('p', 'xb-intro xb-tap-hint');
+      var tapHint = el('span', 'xb-tap-text');
+      tapLine.append(tapHint);
+      balance.hint.before(tapLine);
+      [[tapHint, Balance.styleOf(data) === 'classic' ? 'textHint' : 'textChooseScore'], [balance.status, 'textEmpty']].forEach(function ([node, key]) {
+        node.textContent = balanceLoc(data[key]);
+        node.dataset.builtIn = '';
+        field(node, data[key]);
+        makeEditable(node, builtInWords[Balance.TEXTS[key]], true, function (v) { onEdit(block, key, v); });
+        slideText(node, key, Model.BALANCE_TEXTS[key]);
+      });
+    }
     wrap.append(balance, tipWrap);
     drawTip(answers[block.id]);
     return wrap;

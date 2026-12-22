@@ -201,3 +201,22 @@ test('a tag in a light colour has dark blue letters and a tag in a dark colour w
   assert.equal(Balance.inkOn('#ffd617'), '#062940');
   assert.equal(Balance.inkOn('#76f6cf'), '#062940');
 });
+
+test('an author can word a balance; an empty text is the built-in one, and classic asks for a name with one text', () => {
+  const own = { textDone: { nl: 'Sluiten' }, textEmpty: { nl: '  ' }, textAddName: { nl: 'Wat mist er?' } };
+  const built = Balance.words('nl');
+  const words = Balance.wordsOf(own, 'nl', nl);
+  assert.equal(words.done, 'Sluiten');
+  assert.equal(words.empty, built.empty);
+  assert.equal(built.done, 'Klaar', 'the built-in words stay as they are');
+  assert.equal(Balance.wordsOf({ ...own, scaleStyle: 'classic' }, 'nl', nl).addLoad, 'Wat mist er?');
+  // Every field takes the place of a word that exists in one of the two views (chooseScore is in the Academy's catalogue).
+  const known = { ...Balance.classicWords('nl'), ...built, chooseScore: '' };
+  for (const [field, word] of Object.entries(Balance.TEXTS)) assert.ok(word in known, field);
+});
+
+test('the heading an author gave the tips travels with them', () => {
+  const block = heading => ({ data: { ...heading, factors: [factor('slaap', 'load', 'bio', { post: 'Cslaap001' })] } });
+  assert.equal(Balance.tips(block({ textTipsTitle: { nl: 'Verder lezen' } }), v2({ slaap: 5 }), nl, 'nl')[0].heading, 'Verder lezen');
+  assert.ok(!('heading' in Balance.tips(block(), v2({ slaap: 5 }), nl, 'nl')[0]));
+});

@@ -926,6 +926,7 @@
       },
       feedbackFields: window.XpedTranslation.feedbackLabels(),
       fields: {
+        ...window.XpedElearningModel?.BALANCE_TEXTS,
         title: uiText('workspace.history.field.title'), heading: uiText('workspace.history.field.heading'),
         headline: uiText('workspace.history.field.heading'), body: uiText('workspace.history.field.body'),
         subtitle: uiText('workspace.history.field.subtitle'), caption: uiText('workspace.history.field.caption'),

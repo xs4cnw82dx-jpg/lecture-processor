@@ -336,10 +336,20 @@ _BLOCK_TEXTS_NOT_SHOWN = frozenset({
     'Video URL', 'Visual / animation title…', 'Write a concise takeaway message…',
     'Write a patient or clinician quote…',
 })
+# The names of the words of a balance: the version history shows them, the drawings page does not.
+_BALANCE_TEXT_NAMES = frozenset({
+    'balanceTexts.add', 'balanceTexts.addButton', 'balanceTexts.addName', 'balanceTexts.addPlaceholder',
+    'balanceTexts.addTile', 'balanceTexts.area', 'balanceTexts.chooseScore', 'balanceTexts.done',
+    'balanceTexts.empty', 'balanceTexts.even', 'balanceTexts.heavier', 'balanceTexts.hint', 'balanceTexts.lighter',
+    'balanceTexts.loadHigh', 'balanceTexts.loadLow', 'balanceTexts.loadQuestion', 'balanceTexts.needName',
+    'balanceTexts.needScore', 'balanceTexts.other', 'balanceTexts.ownFull', 'balanceTexts.remove',
+    'balanceTexts.resourceHigh', 'balanceTexts.resourceLow', 'balanceTexts.resourceQuestion',
+    'balanceTexts.tipsTitle',
+})
 # Pages that load a shared script for one part of it, and the messages of the other parts, which they never show.
 TEXTS_A_PAGE_DOES_NOT_SHOW = {
     ('workspace', 'elearning-model.js'): _MODEL_TEXTS_NOT_SHOWN,
-    ('drawings', 'elearning-model.js'): _MODEL_TEXTS_NOT_SHOWN,
+    ('drawings', 'elearning-model.js'): _MODEL_TEXTS_NOT_SHOWN | _BALANCE_TEXT_NAMES,
     ('drawings', 'elearning-blocks.js'): _BLOCK_TEXTS_NOT_SHOWN,
 }
 # Messages that a shared script asks for only on one page: the editor's own texts and the course templates of the

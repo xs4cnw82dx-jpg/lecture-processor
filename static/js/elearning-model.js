@@ -45,7 +45,12 @@
       wordcloud: { question: 600, placeholder: 200 },
       ranking: { question: 600 },
       hotspot: { title: 400, instruction: 600, alt: 400 },
-      balance_scale: { title: 400, intro: 1000, loadLabel: 150, resourceLabel: 150, overloadTip: 1200, balancedTip: 1200 },
+      balance_scale: { title: 400, intro: 1000, loadLabel: 150, resourceLabel: 150, overloadTip: 1200, balancedTip: 1200,
+        textChooseScore: 200, textHint: 200, textEmpty: 120, textHeavier: 80, textEven: 80, textLighter: 80,
+        textLoadQuestion: 200, textLoadLow: 80, textLoadHigh: 80, textResourceQuestion: 200, textResourceLow: 80,
+        textResourceHigh: 80, textAddTile: 80, textAdd: 80, textAddName: 120, textAddPlaceholder: 120, textArea: 120,
+        textAddButton: 40, textNeedName: 200, textNeedScore: 200, textOwnFull: 200, textDone: 40, textRemove: 40,
+        textOther: 80, textTipsTitle: 120 },
       bps_triad: { title: 400, intro: 1000, bioTitle: 150, bioBody: 2000, psychoTitle: 150, psychoBody: 2000,
         socialTitle: 150, socialBody: 2000 },
       mini_plan: { title: 400, intro: 1000 },
@@ -924,7 +929,38 @@
     },
   };
 
+  /* The words of a balance that an Academy author can write (XpedBalance.TEXTS), with the name of each field. A block
+     holds one only once it is written; an empty one shows the built-in word. */
+  var BALANCE_TEXTS = {
+    textChooseScore: uiText('balanceTexts.chooseScore'),
+    textHint: uiText('balanceTexts.hint'),
+    textEmpty: uiText('balanceTexts.empty'),
+    textHeavier: uiText('balanceTexts.heavier'),
+    textEven: uiText('balanceTexts.even'),
+    textLighter: uiText('balanceTexts.lighter'),
+    textLoadQuestion: uiText('balanceTexts.loadQuestion'),
+    textLoadLow: uiText('balanceTexts.loadLow'),
+    textLoadHigh: uiText('balanceTexts.loadHigh'),
+    textResourceQuestion: uiText('balanceTexts.resourceQuestion'),
+    textResourceLow: uiText('balanceTexts.resourceLow'),
+    textResourceHigh: uiText('balanceTexts.resourceHigh'),
+    textAddTile: uiText('balanceTexts.addTile'),
+    textAdd: uiText('balanceTexts.add'),
+    textAddName: uiText('balanceTexts.addName'),
+    textAddPlaceholder: uiText('balanceTexts.addPlaceholder'),
+    textArea: uiText('balanceTexts.area'),
+    textAddButton: uiText('balanceTexts.addButton'),
+    textNeedName: uiText('balanceTexts.needName'),
+    textNeedScore: uiText('balanceTexts.needScore'),
+    textOwnFull: uiText('balanceTexts.ownFull'),
+    textDone: uiText('balanceTexts.done'),
+    textRemove: uiText('balanceTexts.remove'),
+    textOther: uiText('balanceTexts.other'),
+    textTipsTitle: uiText('balanceTexts.tipsTitle'),
+  };
+
   var FIELD_LABELS = {
+    ...BALANCE_TEXTS,
     'summaryTitle': uiText('Title'), 'summaryIntro': uiText('Introduction'), 'summaryPlanHeading': uiText('Mini-plan heading'), 'summaryClosing': uiText('Closing text'),
     heading: uiText('Heading'),
     body: uiText('Body text'),
@@ -2243,7 +2279,8 @@
       }
       var blockWords = 0;
       Object.keys(d).forEach(function (k) {
-        if (k === 'alt' || k === 'placeholder' || k === 'helperNote') return;
+        // Buttons and hints on the phone are no text to read on the slide.
+        if (k === 'alt' || k === 'placeholder' || k === 'helperNote' || BALANCE_TEXTS[k]) return;
         var isOptional = (blk.type === 'sources' && k === 'items')
           || (k === 'transcript' && (blk.type === 'video' || blk.type === 'audio'));
         var v = d[k];
@@ -2464,6 +2501,7 @@
     getLocalized: getLocalized,
     ownLocalized: ownLocalized,
     setLocalized: setLocalized,
+    BALANCE_TEXTS: BALANCE_TEXTS,
     replaceTranslationText: replaceTranslationText,
     notesIn: notesIn,
     bindEditableText: bindEditableText,

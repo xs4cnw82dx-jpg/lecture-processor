@@ -229,8 +229,10 @@ test('the overview keeps chosen posts when the list cannot be loaded, and opens 
   const choose = settings.getByRole('button', { name: 'Posts kiezen' });
   await choose.click();
   await expect(dialog.getByRole('tab', { name: 'Instagram-posts' })).toHaveAttribute('aria-selected', 'true');
-  // The other tab has the items; the arrow keys switch too.
+  // The other tabs have the fixed words and the items; the arrow keys switch too.
   await dialog.getByRole('tab', { name: 'Instagram-posts' }).focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(dialog.getByRole('tab', { name: 'Teksten' })).toBeFocused();
   await page.keyboard.press('ArrowLeft');
   await expect(dialog.getByRole('tab', { name: 'Items' })).toBeFocused();
   await dialog.locator('tbody tr.el-items-row').first().getByRole('textbox', { name: 'Item' }).fill('Slecht slapen door pijn');

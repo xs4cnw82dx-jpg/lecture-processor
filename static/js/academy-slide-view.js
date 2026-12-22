@@ -983,7 +983,7 @@
     function balancePoll(block) {
       var Balance = window.XpedBalance;
       var lang = options.lang();
-      var words = Balance.words(lang);
+      var words = Balance.wordsOf(block.data, lang, loc);
       var titles = { load: loc(block.data.loadLabel) || words.load, resource: loc(block.data.resourceLabel) || words.resource };
       var box = el('div', 'xp-balance-stage');
       var banner = el('p', 'xp-balance-who');
@@ -1016,7 +1016,7 @@
         var width = drawing.clientHeight ? Math.round(drawing.clientWidth * Balance.STAGE_HEIGHT / drawing.clientHeight) : 0;
         var state = JSON.stringify([shown, spotlight, view.spotlightNum, levels, sides.loadPoints, sides.resourcePoints, width]);
         if (previous && previous.state === state) return;
-        var picture = Balance.figure(sides, { variant: 'stage', width: width, lang: lang, group: !spotlight, loadLabel: titles.load, resourceLabel: titles.resource,
+        var picture = Balance.figure(sides, { variant: 'stage', width: width, lang: lang, words: words, group: !spotlight, loadLabel: titles.load, resourceLabel: titles.resource,
           colors: block.data.colors, otherColor: block.data.otherColor, from: previous ? previous.tilt : 0, earlier: previous && previous.places });
         drawing.replaceChildren(picture);
         banner.replaceChildren();

@@ -118,6 +118,8 @@ def _catalog_script(language_code, section):
         selected.update((key, value) for key, value in groups['builder'].items()
                         if key in ('feedbackEditor.title', 'Completion page', 'builder.trDrawings', 'builder.translationDrawings')
                         or key.startswith(('feedbackEditor.field.', 'endCards.')))
+        # So does it name the words of a balance.
+        selected.update((key, value) for key, value in groups['model'].items() if key.startswith('balanceTexts.'))
     selected.update(groups.get(section, {}))
     selected = {key: compile_message(value) for key, value in selected.items()}
     body = 'window.XpedMessages=' + json.dumps(selected, ensure_ascii=False, separators=(',', ':')) + ';'

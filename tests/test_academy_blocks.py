@@ -224,3 +224,36 @@ def test_statements_ask_the_room_nothing(live_env):
     code = _start(client)
     assert _answer(client, code, 'lrn_phone_01', 'blk_flip', ['opt_0']).status_code == 400
     assert 'blk_flip' not in client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth()).json['aggregates']
+
+
+def _worded_balance(**words):
+    return {'id': 'blk_balance', 'type': 'balance_scale', 'data': {
+        'factors': [{'id': 'sleep', 'label': _text('Slecht slapen'), 'category': 'load', 'domain': 'bio'},
+                    {'id': 'walk', 'label': _text('Wandelen'), 'category': 'resource', 'domain': 'bio'}], **words}}
+
+
+def test_a_balance_holds_its_own_words_only_once_an_author_wrote_them():
+    plain = _block(_course(_worded_balance()))['data']
+    assert not set(model.BALANCE_OWN_TEXTS) & set(plain)
+    data = _block(_course(_worded_balance(textDone=_text('Sluiten'), textEmpty=_text(''), textUnknown=_text('x'))))['data']
+    assert data['textDone'] == _text('Sluiten')
+    assert data['textEmpty'] == _text('')
+    assert 'textUnknown' not in data
+    assert _block(_course({'id': 'blk_balance', 'type': 'balance_scale', 'data': data}))['data'] == data
+
+
+@pytest.mark.parametrize(('field', 'limit'), model.BALANCE_OWN_TEXTS.items())
+def test_each_word_of_a_balance_keeps_to_its_limit(field, limit):
+    assert _block(_course(_worded_balance(**{field: _text('x' * limit)})))['data'][field]['nl'] == 'x' * limit
+    with pytest.raises(model.CourseSizeLimit) as refused:
+        _course(_worded_balance(**{field: _text('x' * (limit + 1))}))
+    assert refused.value.limit == limit
+
+
+def test_translators_get_the_words_an_author_wrote_and_a_cleared_one_is_complete_in_the_course_language():
+    course = _course(_worded_balance(textDone=_text('Sluiten'), textRemove={'nl': '', 'de': 'Entfernen', 'en': ''}))
+    rows = {row['key'].rpartition('.')[2]: row for row in model.extract_translation_rows(course, 'nl', 'de', canonical_source=True)}
+    assert rows['textDone']['source'] == 'Sluiten'
+    assert rows['textDone']['location'].endswith('Button to close')
+    coverage = model.compute_language_coverage(course, canonical_source=True)
+    assert coverage['nl']['translated'] == coverage['nl']['total']
