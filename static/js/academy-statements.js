@@ -59,7 +59,7 @@
     if (root.ResizeObserver) new root.ResizeObserver(measure).observe(card);
     return function (part) {
       // Just past the start when nothing is turned, so not even a dot shows.
-      halves.forEach(function (path) { path.style.strokeDashoffset = 100.5 * (1 - part); });
+      halves.forEach(function (path) { path.setAttribute('stroke-dashoffset', String(100.5 * (1 - part))); });
     };
   }
 
