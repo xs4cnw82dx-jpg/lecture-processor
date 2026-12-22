@@ -409,14 +409,6 @@ test('the table of balance items opens to read while a co-author edits, and scro
   await page.goto(academyOrigin + '/expedities/' + course.id + '/bewerken?module=' + station.id + '&step=' + step.id);
   await expect(page.locator('#el-lease-banner')).toBeVisible();
   await page.locator('[data-wrap-block-id="' + balance.id + '"]').click();
-  // A list changed directly, as assistive software may do, shows its stored choice again.
-  const list = page.locator('#el-inspector-body select[data-read-only]').first();
-  const stored = await list.inputValue();
-  expect(await list.evaluate(node => {
-    node.value = [...node.options].find(option => option.value !== node.value).value;
-    node.dispatchEvent(new Event('change', { bubbles: true }));
-    return node.value;
-  })).toBe(stored);
   await page.getByRole('button', { name: 'Items bekijken' }).click();
   const dialog = page.getByRole('dialog', { name: 'Items van de weegschaal' });
   await expect(dialog).toContainText('editor bewerkt deze expeditie');
@@ -429,6 +421,14 @@ test('the table of balance items opens to read while a co-author edits, and scro
   await page.keyboard.type('xyz');
   await expect(first).toHaveValue(balance.data.factors[0].label.nl);
   await expect(dialog.getByRole('button', { name: 'Item toevoegen' })).toBeHidden();
+  // A list changed directly, as assistive software may do, shows its stored choice again.
+  const list = dialog.locator('select[data-read-only]').first();
+  const stored = await list.inputValue();
+  expect(await list.evaluate(node => {
+    node.value = [...node.options].find(option => option.value !== node.value).value;
+    node.dispatchEvent(new Event('change', { bubbles: true }));
+    return node.value;
+  })).toBe(stored);
   const table = dialog.locator('.el-items-scroll');
   await table.hover();
   await page.mouse.wheel(0, 600);
