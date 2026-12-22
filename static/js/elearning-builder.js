@@ -9506,16 +9506,32 @@
 
   // Keep the dialog's changes out of the draft until the revision-checked save succeeds.
   // A translator can have submitted work between opening the dialog and saving the terms.
+  async function checkGlossaryAfterHandoff(before) {
+    // The handoff can arrive before Save is pressed. Check the agreement without
+    // reclaiming the turn, and leave the open dialog's draft in place.
+    var latest = (await api(courseUrl())).expedition;
+    if (leavingAccount) return uiText('glossary.noTurn');
+    var changed = JSON.stringify(before) !== JSON.stringify(latest.glossary || []);
+    if (canFollowContent() && !resolveConflict && !state.trConflict && latest.revision > state.exp.revision) {
+      followCourse(latest);
+    } else if (changed) {
+      renderTranslateGlossary(latest.glossary || []);
+    }
+    return uiText(changed ? 'glossary.changed' : 'glossary.noTurn');
+  }
+
   function saveGlossary(before, next) {
     writing = writing.then(async function () {
-      if (leavingAccount || !canEditStructure() || !state.leaseToken) return uiText('glossary.noTurn');
+      if (leavingAccount || !canEditStructure()) return uiText('glossary.noTurn');
+      if (!state.leaseToken) return checkGlossaryAfterHandoff(before);
       if (resolveConflict || state.trConflict || savedVersion !== saveVersion) return uiText('glossary.resolve');
       if (hasPendingTranslations()) {
         clearTimeout(state.trSaveTimer);
         if (!await persistTranslations() || hasPendingTranslations()) return uiText('glossary.resolve');
       }
       for (var attempt = 0; attempt < 2; attempt++) {
-        if (leavingAccount || !state.leaseToken) return uiText('glossary.noTurn');
+        if (leavingAccount) return uiText('glossary.noTurn');
+        if (!state.leaseToken) return checkGlossaryAfterHandoff(before);
         if (JSON.stringify(before) !== JSON.stringify(state.exp.glossary || [])) return uiText('glossary.changed');
         var body = JSON.stringify(Object.assign({}, acceptedCourse, {
           glossary: next, lease_token: state.leaseToken, base_revision: acceptedCourse.revision,
@@ -9544,10 +9560,10 @@
     return writing;
   }
 
-  function renderTranslateGlossary() {
+  function renderTranslateGlossary(entries) {
     if (academyUi && window.XpedCourseGlossary) {
       window.XpedCourseGlossary.render({
-        entries: state.exp.glossary || [], source: state.trSource, target: state.trTarget,
+        entries: entries || state.exp.glossary || [], source: state.trSource, target: state.trTarget,
         editable: canEditStructure() && !!state.leaseToken, save: saveGlossary, notify: showToast,
       });
       return;
