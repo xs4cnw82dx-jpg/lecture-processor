@@ -415,7 +415,10 @@ test('the table of balance items opens to read while a co-author edits, and scro
   // The table is read, so it does not speak of saving or filling in.
   await expect(dialog).toContainText('Grijze tekst is wat deelnemers zien zolang er niets is ingevuld.');
   await expect(dialog).not.toContainText('Wijzigingen worden meteen opgeslagen.');
-  const first = dialog.getByRole('textbox', { name: 'Item' }).first();
+  const first = dialog.locator('tr[data-factor-id="' + balance.data.factors[0].id + '"]').getByRole('textbox', { name: 'Item' });
+  // While reading, the dots show their colour and open nothing.
+  await expect(dialog.locator('tbody .xb-dot')).toHaveCount(balance.data.factors.length);
+  await expect(dialog.getByRole('button', { name: /^Categorie van / })).toHaveCount(0);
   await expect(first).toHaveValue(balance.data.factors[0].label.nl);
   await first.click();
   await page.keyboard.type('xyz');
