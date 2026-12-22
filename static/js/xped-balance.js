@@ -180,6 +180,28 @@
   function classicWords(lang) {
     return catalogueWords(lang || 'nl') || Object.assign({}, WORDS[lang] || WORDS.nl, CLASSIC[lang] || CLASSIC.nl);
   }
+  /* The texts an Academy author can word for one balance: the field of the block, and the word it takes the place of.
+     A block holds a field only once an author has written it; empty is the built-in text. As in model.py. */
+  var TEXTS = {
+    textChooseScore: 'chooseScore', textHint: 'hint', textEmpty: 'empty', textHeavier: 'heavier', textEven: 'even', textLighter: 'lighter',
+    textLoadQuestion: 'loadQuestion', textLoadLow: 'loadLow', textLoadHigh: 'loadHigh',
+    textResourceQuestion: 'resourceQuestion', textResourceLow: 'resourceLow', textResourceHigh: 'resourceHigh',
+    textAddTile: 'addTile', textAdd: 'add', textAddName: 'addName', textAddPlaceholder: 'addPlaceholder', textArea: 'area', textAddButton: 'addButton',
+    textNeedName: 'needName', textNeedScore: 'needScore', textOwnFull: 'ownFull',
+    textDone: 'done', textRemove: 'remove', textOther: 'other', textTipsTitle: 'tipsTitle',
+  };
+  /* The words of one balance: the author's own, else the built-in ones in the shown language. */
+  function wordsOf(data, lang, loc) {
+    var text = Object.assign({}, styleOf(data) === 'classic' ? classicWords(lang) : words(lang));
+    Object.keys(TEXTS).forEach(function (field) {
+      var own = data && data[field] && String(loc(data[field]) || '').trim();
+      if (!own) return;
+      text[TEXTS[field]] = own;
+      // The classic view asks for the name per side.
+      if (field === 'textAddName') text.addLoad = text.addResource = own;
+    });
+    return text;
+  }
   // Puts values in a text such as '{item}, {n} van 5'; a name with braces of its own stays as it is.
   function fill(text, values) {
     return String(text).replace(/\{(\w+)\}/g, function (all, key) { return Object.prototype.hasOwnProperty.call(values, key) ? String(values[key]) : all; });
@@ -324,8 +346,8 @@
     return (sides.resourcePoints - sides.loadPoints) / Math.max(total, 10) * MAX_TILT;
   }
 
-  function sentence(sides, lang, group) {
-    var text = words(lang);
+  function sentence(sides, lang, group, own) {
+    var text = own || words(lang);
     var total = sides.loadPoints + sides.resourcePoints;
     var difference = sides.resourcePoints - sides.loadPoints;
     if (!total) return group ? text.groupEmpty : text.empty;
@@ -338,6 +360,7 @@
     var data = (block && block.data) || {};
     var found = scoresOf(answer).factors;
     var text = words(lang);
+    var heading = data.textTipsTitle && String(loc(data.textTipsTitle) || '').trim();
     var seen = {};
     return (data.factors || []).map(function (factor, index) {
       return { factor: factor, index: index, score: factor && has(found, factor.id) ? found[factor.id] : 0 };
@@ -350,7 +373,10 @@
     }).map(function (entry) {
       var label = loc(entry.factor.label) || '';
       var title = String((entry.factor.postTitle && loc(entry.factor.postTitle)) || '').trim().slice(0, 80);
-      return { post: entry.factor.post, url: 'https://www.instagram.com/p/' + entry.factor.post + '/', title: title || fill(text.tipFallback, { item: label }), label: label, score: entry.score };
+      var tip = { post: entry.factor.post, url: 'https://www.instagram.com/p/' + entry.factor.post + '/', title: title || fill(text.tipFallback, { item: label }), label: label, score: entry.score };
+      // The author's own heading above the tips travels with them to the end card.
+      if (heading) tip.heading = heading;
+      return tip;
     });
   }
 
@@ -593,7 +619,7 @@
 
   function figure(sides, options) {
     options = options || {};
-    var text = words(options.lang);
+    var text = options.words || words(options.lang);
     var box = layout(options.variant, sides, options.width);
     var id = 'xbf' + (serial += 1) + '-';
     var now = tilt(sides);
@@ -605,7 +631,7 @@
     var tint = sideColours(options.colors);
     var center = box.center, k = box.base, foot = box.foot, y = box.beam, arm = box.arm;
     var svg = shape('svg', { xmlns: NS, viewBox: '0 0 ' + box.width + ' ' + box.height, class: 'xped-balance-figure', preserveAspectRatio: 'xMidYMax meet', role: 'img', 'data-tilt': round(now), 'data-side': now < -0.5 ? 'load' : now > 0.5 ? 'resource' : 'even' });
-    svg.setAttribute('aria-label', [sentence(sides, options.lang, options.group)].concat(['load', 'resource'].filter(function (side) { return sides[side].length; }).map(function (side) {
+    svg.setAttribute('aria-label', [sentence(sides, options.lang, options.group, text)].concat(['load', 'resource'].filter(function (side) { return sides[side].length; }).map(function (side) {
       return titles[side] + ': ' + sides[side].map(function (item) { return item.label; }).join(', ') + '.';
     })).join(' '));
 
@@ -742,8 +768,7 @@
   /* What both views share: at the top the scale with its sentence and a tab per side, which stay in view while the
      items under them scroll, and a panel per side under them. In the editor both sides show, with their titles.
      onSelect(side) runs before a tab is shown. */
-  function shell(options, intro, onSelect) {
-    var text = words(options.lang);
+  function shell(options, text, intro, onSelect) {
     var data = options.data || {};
     var editing = !!options.editable;
     var id = 'xb-' + Math.random().toString(36).slice(2, 8);
@@ -783,6 +808,7 @@
         hint.classList.add('xb-tap-hint');
       }
     }
+    if (view.participant) root.XpedInline?.paint(hint, data[styleOf(data) === 'classic' ? 'textHint' : 'textChooseScore'], options.lang, options.defaultLang);
     choices.append(edge, head, hint, panels);
     view.updateAdvice = function () {
       if (!advice) return;
@@ -926,12 +952,13 @@
     view.draw = function (answer) {
       var sides = sidesOf(data, answer, options.loc);
       var next = tilt(sides);
-      var picture = figure(sides, { variant: 'phone', lang: options.lang, loadLabel: labels.load, resourceLabel: labels.resource, otherColor: data.otherColor,
+      var picture = figure(sides, { variant: 'phone', lang: options.lang, words: text, loadLabel: labels.load, resourceLabel: labels.resource, otherColor: data.otherColor,
         colors: options.colors || data.colors, from: angle === null ? next : angle, earlier: places });
       places = picture.places;
       drawing.replaceChildren(picture);
       angle = next;
-      status.textContent = sentence(sides, options.lang);
+      status.textContent = sentence(sides, options.lang, false, text);
+      if (!sides.loadPoints && !sides.resourcePoints) root.XpedInline?.paint(status, data.textEmpty, options.lang, options.defaultLang);
       if (advice) {
         var both = sides.loadPoints && sides.resourcePoints;
         tipKey = both ? (sides.loadPoints > sides.resourcePoints ? 'overloadTip' : 'balancedTip') : '';
@@ -941,6 +968,8 @@
       view.parts.resource.count.textContent = String(sides.resource.length);
     };
     box.headings = { load: view.parts.load.heading, resource: view.parts.resource.heading };
+    box.status = status;
+    box.hint = hint;
     return view;
   }
 
@@ -951,9 +980,9 @@
      focus stays where it is. A balance in the classic view gets that view instead (classicPicker). */
   function picker(options) {
     if (styleOf(options.data) === 'classic') return classicPicker(options);
-    var text = words(options.lang);
     var data = options.data || {};
     var loc = options.loc;
+    var text = wordsOf(data, options.lang, loc);
     var editing = !!options.editable;
     var adding = !!options.own && !options.disabled && !editing;
     var tone = toneOf(data.otherColor);
@@ -962,7 +991,7 @@
     var own = start.own;
     var sheet = null;
     var count = 0;
-    var view = shell(options, text.intro, function (side) { if (side !== view.active && sheet) close(false); });
+    var view = shell(options, text, text.intro, function (side) { if (side !== view.active && sheet) close(false); });
     var id = view.id, labels = view.labels, parts = view.parts, box = view.box, clearOfHead = view.clearOfHead;
 
     SIDES.forEach(function (side) {
@@ -1337,9 +1366,9 @@
      Items of one's own get a name and a group, start at medium and go round from a little to a lot; the cross next
      to them takes them away. Takes the same options as picker. */
   function classicPicker(options) {
-    var text = classicWords(options.lang);
     var data = options.data || {};
     var loc = options.loc;
+    var text = wordsOf(data, options.lang, loc);
     var editing = !!options.editable;
     var adding = !!options.own && !options.disabled && !editing;
     var tone = toneOf(data.otherColor);
@@ -1347,7 +1376,7 @@
     var value = start.value;
     var own = start.own;
     var forms = {};
-    var view = shell(options, text.hint);
+    var view = shell(options, text, text.hint);
     var parts = view.parts;
     SIDES.forEach(function (side) {
       parts[side].chips = el('div', 'xb-chips');
@@ -1532,7 +1561,7 @@
     categories: function () { return Array.from(palette.values()); },
     setCategories: setCategories, allGroups: allGroups, groupsFor: groupsFor, groupName: groupName,
     STAGE_HEIGHT: STAGE_HEIGHT, MAX_OWN: MAX_OWN, MAX_SCORE: MAX_SCORE, GROUPS: GROUPS, TONES: TONES,
-    picker: picker, words: words, fill: fill, scoresOf: scoresOf, pointsOf: pointsOf, groupOf: groupOf, sideOf: sideOf, toneOf: toneOf,
+    picker: picker, words: words, wordsOf: wordsOf, TEXTS: TEXTS, fill: fill, scoresOf: scoresOf, pointsOf: pointsOf, groupOf: groupOf, sideOf: sideOf, toneOf: toneOf,
     sidesOf: sidesOf, groupSides: groupSides, tilt: tilt, sentence: sentence, byColour: byColour, tips: tips,
     colour: colour, ringed: ringed, mark: mark, scoreFor: scoreFor, groupFor: groupFor, figure: figure,
     SIDE_COLOURS: SIDE_COLOURS, sideColours: sideColours, sideLabels: sideLabels, storedColour: storedColour, inkOn: inkOn,

@@ -656,7 +656,7 @@
       for (var first = 0; first < all.length; first += TIPS_PER_CARD) tipCard(all.slice(first, first + TIPS_PER_CARD), text, maker, glyph);
     }
     function tipCard(tips, text, maker, glyph) {
-      var current = page(text.tipsTitle, 'balance');
+      var current = page(tips[0].heading || text.tipsTitle, 'balance');
       var codes = tips.map(function (tip) {
         try { return maker ? maker.matrix('https://www.instagram.com/p/' + tip.post + '/') : null; } catch (_) { return null; }
       });
@@ -1022,7 +1022,7 @@
           return card;
         });
         // Three fit one row, with the code above the words on an upright sheet; more are two by two.
-        rows('tips', tipText.tipsTitle, cards, cards.length === 3 ? 3 : Math.min(2, cards.length), scanned ? el('p', 'xs-print-footnote', tipText.qrFooter) : null);
+        rows('tips', tips[0].heading || tipText.tipsTitle, cards, cards.length === 3 ? 3 : Math.min(2, cards.length), scanned ? el('p', 'xs-print-footnote', tipText.qrFooter) : null);
       }
     });
 
@@ -1169,10 +1169,11 @@
   function tipLinks(tips, lang) {
     var text = root.XpedBalance.words(lang);
     var list = tipList(tips, text);
+    var own = tips[0].heading;
     if (tips.length > 1) {
       var shell = el('section', 'xped-sources-shell xs-tips');
       // The same heading as with one tip, for screen readers; the line of the box says it on the screen.
-      var hidden = el('h2', 'sr-only', text.tipsTitle);
+      var hidden = el('h2', 'sr-only', own || text.tipsTitle);
       hidden.id = 'xs-tips-' + Math.random().toString(36).slice(2, 8);
       shell.setAttribute('aria-labelledby', hidden.id);
       shell.append(hidden);
@@ -1182,7 +1183,7 @@
       var summary = el('summary', 'xped-sources-summary');
       var tri = el('span', 'xped-sources-tri');
       tri.setAttribute('aria-hidden', 'true');
-      summary.append(tri, el('span', 'xped-sources-label', root.XpedBalance.fill(text.tipsCount, { count: tips.length })));
+      summary.append(tri, el('span', 'xped-sources-label', own ? own + ' (' + tips.length + ')' : root.XpedBalance.fill(text.tipsCount, { count: tips.length })));
       var body = el('div', 'xped-details-body xped-sources-body xs-tips-body');
       body.append(list);
       box.append(summary, body);
@@ -1190,7 +1191,7 @@
       return shell;
     }
     var part = el('section', 'xs-tips');
-    var heading = el('h2', 'xs-tips-title', text.tipsTitle);
+    var heading = el('h2', 'xs-tips-title', own || text.tipsTitle);
     heading.id = 'xs-tips-' + Math.random().toString(36).slice(2, 8);
     part.setAttribute('aria-labelledby', heading.id);
     part.append(heading, list);

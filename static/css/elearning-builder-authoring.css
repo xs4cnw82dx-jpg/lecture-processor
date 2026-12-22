@@ -1400,6 +1400,19 @@
 [data-product="academy"] .el-posts-form { display: grid; gap: 12px; max-width: 560px; margin: 0; padding-top: 4px; }
 [data-product="academy"] .el-posts-form > .btn { justify-self: start; min-height: var(--ac-touch-target); }
 [data-product="academy"] .el-posts-help { margin: 0; color: var(--theme-ink-soft); font-size: 14px; line-height: 1.5; }
+
+[data-product="academy"] #el-canvas-card .xb-tap-text { flex: 1; min-width: 0; }
+/* The fixed words of a balance: groups of fields, two side by side where they fit. */
+[data-product="academy"] .el-balance-texts { display: grid; gap: 20px; width: 100%; max-width: 980px; padding-bottom: 32px; }
+[data-product="academy"] .el-balance-texts-list { display: grid; gap: 16px; }
+[data-product="academy"] .el-balance-texts-group { padding: 16px; border: 1px solid var(--theme-line); border-radius: var(--ac-radius-surface); background: var(--theme-surface); }
+[data-product="academy"] .el-balance-texts-group > h3 { margin: 0 0 12px; color: var(--theme-ink); font: var(--xped-weight-semibold) 16px/1.35 var(--ac-font); }
+[data-product="academy"] .el-balance-texts-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 14px 16px; align-items: start; }
+[data-product="academy"] .el-balance-texts-fields .el-field { margin: 0; }
+[data-product="academy"] .el-balance-texts-fields .el-items-input { width: 100%; min-height: var(--ac-touch-target); padding-block: 11px; font-size: 15px; resize: none; field-sizing: content; max-height: 7.5lh; }
+[data-product="academy"] .el-balance-texts-fields .el-field:has([data-balance-text="textChooseScore"], [data-balance-text="textHint"], [data-balance-text="textLoadQuestion"], [data-balance-text="textResourceQuestion"]) { grid-column: 1 / -1; }
+@media (max-width: 640px) { [data-product="academy"] .el-balance-texts-fields .el-items-input { font-size: 16px; } }
+
 @media (max-width: 640px) {
   [data-product="academy"] .el-posts-row { grid-template-columns: auto minmax(0, 1fr) var(--ac-touch-target); padding-inline: 12px 8px; }
   [data-product="academy"] .el-posts-words { grid-template-columns: minmax(0, 1fr); }

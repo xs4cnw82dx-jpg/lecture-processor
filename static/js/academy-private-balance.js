@@ -27,6 +27,7 @@
     const data = { factors, colors: source.colors, otherColor: source.otherColor,
       allowLearnerPersonalize: source.allowLearnerPersonalize !== false, scaleStyle: balance.styleOf(source) };
     for (const key of ['title', 'intro', 'loadLabel', 'resourceLabel', 'overloadTip', 'balancedTip']) data[key] = loc(source[key]);
+    for (const key of Object.keys(balance.TEXTS)) if (source[key]) data[key] = loc(source[key]);
     return { title: title || data.title, data, value, grant };
   }
 

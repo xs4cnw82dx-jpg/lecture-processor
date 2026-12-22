@@ -533,8 +533,8 @@
             if (!sides.load.length && !sides.resource.length) return;
             var snapshot = root.XpedPrivateBalance?.snapshot(b, ans, balanceLoc(s.title), balanceLoc);
             if (snapshot) privateBalances.push(snapshot);
-            var balanceWords = root.XpedBalance.words(lang);
-            balances.push({ sides: sides, colors: b.data.colors, otherColor: b.data.otherColor, style: root.XpedBalance.styleOf(b.data), tips: root.XpedBalance.tips(b, ans, balanceLoc, lang), titles: {
+            var balanceWords = root.XpedBalance.wordsOf(b.data, lang, balanceLoc);
+            balances.push({ sides: sides, words: balanceWords, colors: b.data.colors, otherColor: b.data.otherColor, style: root.XpedBalance.styleOf(b.data), tips: root.XpedBalance.tips(b, ans, balanceLoc, lang), titles: {
               load: Model.getLocalized(b.data.loadLabel, lang, defLang) || balanceWords.load,
               resource: Model.getLocalized(b.data.resourceLabel, lang, defLang) || balanceWords.resource,
             } });
@@ -565,10 +565,10 @@
       bh.textContent = Model.ui(lang, 'myBalance');
       bSec.appendChild(bh);
       balances.forEach(function (bal) {
-        bSec.appendChild(root.XpedBalance.figure(bal.sides, { variant: 'scale', named: true, lang: lang, loadLabel: bal.titles.load, resourceLabel: bal.titles.resource, colors: bal.colors, otherColor: bal.otherColor }));
+        bSec.appendChild(root.XpedBalance.figure(bal.sides, { variant: 'scale', named: true, lang: lang, words: bal.words, loadLabel: bal.titles.load, resourceLabel: bal.titles.resource, colors: bal.colors, otherColor: bal.otherColor }));
         var bSentence = document.createElement('p');
         bSentence.className = 'el-summary-balance-sentence';
-        bSentence.textContent = root.XpedBalance.sentence(bal.sides, lang);
+        bSentence.textContent = root.XpedBalance.sentence(bal.sides, lang, false, bal.words);
         bSec.appendChild(bSentence);
         var bGrid = document.createElement('div');
         bGrid.className = 'el-summary-balance-grid';

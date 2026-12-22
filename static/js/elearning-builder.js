@@ -2784,7 +2784,7 @@
     pop.setAttribute('role', 'menu');
     pop.setAttribute('aria-label', uiText('Choose color theme'));
     var custom = academyUi ? (state.exp.theme?.categories || []).filter(function (item) { return item.id.startsWith('cat_'); }) : [];
-    var options = balance ? balanceGroupChoices() : DOMAIN_COLOR_CHOICES.concat(custom.map(function (item) { return [item.id, item.name]; }));
+    var options = balance ? balanceGroupChoices(balance.data) : DOMAIN_COLOR_CHOICES.concat(custom.map(function (item) { return [item.id, item.name]; }));
     if (allowInherit) options = [['inherit', uiText('Same as station')]].concat(options);
     options.forEach(function (entry) {
       var val = entry[0];
@@ -5950,7 +5950,7 @@
   function buildBalanceInspector(ctx) {
     var blk = ctx.blk, d = ctx.d, lang = ctx.lang, defLang = ctx.defLang, locField = ctx.locField;
     if (academyUi) {
-      [['items', readOnlyView() ? uiText('balanceItems.view') : uiText('balanceItems.open')], ['posts', uiText('balanceItems.posts')]].forEach(function ([view, text]) {
+      [['items', readOnlyView() ? uiText('balanceItems.view') : uiText('balanceItems.open')], ['texts', uiText('balanceTexts.open')], ['posts', uiText('balanceItems.posts')]].forEach(function ([view, text]) {
         inspectorBodyEl.appendChild(balanceItemsButton(blk.id, view, text));
       });
       // Which items have a post, without opening the overview.
@@ -5998,7 +5998,7 @@
       var clash = itemsNode('div', 'ac-notice el-other-clash');
       clash.dataset.tone = 'warning';
       clash.setAttribute('role', 'status');
-      var groupName = balanceGroupChoices().find(function (entry) { return entry[0] === otherColor; })[1];
+      var groupName = balanceGroupChoices(d).find(function (entry) { return entry[0] === otherColor; })[1];
       clash.appendChild(itemsNode('p', 'ac-notice-text', uiText('balanceItems.otherColorClash', { group: groupName })));
       inspectorBodyEl.appendChild(clash);
     }
@@ -6019,14 +6019,14 @@
       fCard.appendChild(academyUi ? optionContext(f.label, lang, '', 'factorLabel:' + f.id) : syncKey(fieldText(uiText('Label'), (f.label && f.label[lang]) || '', function (v) {
         mutate(function () { f.label = Model.setLocalized(f.label, lang, v); }, { recordUndo: false });
       }, false, '', Model.LIMITS.entry.label), 'factorLabel:' + f.id));
-      if (academyUi && d.scaleStyle !== 'classic') fCard.appendChild(balanceScoreFields(f, factorName, lang, defLang));
+      if (academyUi && d.scaleStyle !== 'classic') fCard.appendChild(balanceScoreFields(f, factorName, lang, defLang, d));
       fCard.appendChild(fieldCheck(uiText('builder.factorHidden'), !!f.hidden, function (v) {
         mutate(function () { if (v) f.hidden = true; else delete f.hidden; }, { label: uiText('builder.factorHidden') });
       }));
       fCard.appendChild(fieldSelect(academyUi ? uiText('balanceItems.side') : 'Side', f.category === 'resource' ? 'resource' : 'load', balanceSides(d, lang, defLang), function (v) {
         mutate(function () { f.category = v; }, { label: academyUi ? uiText('balanceItems.changeSide') : 'change factor side' });
       }));
-      fCard.appendChild(fieldSelect(academyUi ? uiText('balanceItems.group') : 'Group', balanceGroup(f.domain), balanceGroupChoices(), function (v) {
+      fCard.appendChild(fieldSelect(academyUi ? uiText('balanceItems.group') : 'Group', balanceGroup(f.domain), balanceGroupChoices(d), function (v) {
         // A colour from before the groups stays until the author picks another group.
         if (v !== balanceGroup(f.domain)) mutate(function () { f.domain = v; }, { label: academyUi ? uiText('balanceItems.changeGroup') : 'change factor color' });
       }));
@@ -6055,7 +6055,7 @@
     locField(uiText('Tip: High Load'), 'overloadTip', true);
     locField(uiText('Tip: Balanced'), 'balancedTip', true);
   }
-  // Opens the items of a balance, or the posts that go with them.
+  // Opens the items of a balance, its other words, or the posts that go with the items.
   function balanceItemsButton(blockId, view, text) {
     var open = itemsNode('button', 'el-btn el-balance-items-open' + (view === 'items' ? ' el-btn-primary' : ''), text);
     open.type = 'button';
@@ -6073,9 +6073,11 @@
   /* ---- The items of a balance ---- */
   // Coral and general in earlier courses count as Overige. Keep their stored colours until they change groups.
   function balanceGroup(domain) { return window.XpedBalance.groupOf(domain); }
-  function balanceGroupChoices() {
+  function balanceGroupChoices(d) {
     var names = academyUi ? { bio: uiText('balance.bio'), psycho: uiText('balance.psycho'), social: uiText('balance.social'), other: uiText('balanceItems.groupOther') }
       : { bio: 'Body', psycho: 'Thoughts and feelings', social: 'Environment and work', other: 'Other' };
+    // Overige can have a name of its own in this balance.
+    if (academyUi && d) names.other = Model.getLocalized(d.textOther, state.editLang, state.exp.defaultLanguage).trim() || names.other;
     return window.XpedBalance.allGroups().map(function (group) {
       return [group, window.XpedBalance.groupName(group, names)];
     });
@@ -6155,7 +6157,7 @@
   function editBalanceTiles(box, block) {
     var data = block.data;
     var sideNames = new Map(balanceSides(data, state.editLang, state.exp.defaultLanguage));
-    var groupNames = new Map(balanceGroupChoices());
+    var groupNames = new Map(balanceGroupChoices(data));
     var dragging = null;
     var target = null;
     box.querySelector('.xb-intro').textContent = uiText('categories.hint');
@@ -6298,8 +6300,8 @@
     dot.setAttribute('aria-hidden', 'true');
     return dot;
   }
-  function nameBalanceDot(button, factor, name) {
-    var group = balanceGroupChoices().find(function (entry) { return entry[0] === balanceGroup(factor.domain); });
+  function nameBalanceDot(button, factor, name, d) {
+    var group = balanceGroupChoices(d).find(function (entry) { return entry[0] === balanceGroup(factor.domain); });
     button.title = uiText('categories.pick', { item: name }) + ' · ' + group[1];
     button.setAttribute('aria-label', button.title);
   }
@@ -6312,7 +6314,7 @@
     button.setAttribute('aria-haspopup', 'menu');
     button.setAttribute('aria-expanded', 'false');
     var group = balanceGroup(factor.domain);
-    nameBalanceDot(button, factor, name);
+    nameBalanceDot(button, factor, name, d);
     button.append(balanceDot(d, factor));
     button.addEventListener('click', function () {
       var other = factor.category === 'resource' ? 'load' : 'resource';
@@ -6326,16 +6328,16 @@
   // The grey text of an empty field: what participants see in this language until the author writes it. The question
   // and end labels of a side come from the same words the participants' pages use (XpedBalance.words).
   var ASK_WORDS = { question: 'Question', lowLabel: 'Low', highLabel: 'High' };
-  function balancePlaceholder(factor, key, lang, defLang) {
+  function balancePlaceholder(factor, key, lang, defLang, d) {
     var other = Model.getLocalized(factor[key], lang, defLang);
     if (String(other || '').trim()) return other;
     if (key === 'label') return uiText('balanceItems.namePlaceholder');
-    var words = window.XpedBalance && window.XpedBalance.words ? window.XpedBalance.words(lang) : {};
+    var words = window.XpedBalance ? window.XpedBalance.wordsOf(d, lang, function (text) { return Model.getLocalized(text, lang, defLang); }) : {};
     return words[(factor.category === 'resource' ? 'resource' : 'load') + ASK_WORDS[key]] || '';
   }
 
   // The compact settings and the full table use the same participant defaults, limits and language.
-  function balanceTextInput(factor, key, lang, defLang, wrap) {
+  function balanceTextInput(factor, key, lang, defLang, wrap, d) {
     var input = itemsNode(wrap ? 'textarea' : 'input', 'el-items-input');
     input.id = Model.uid('item');
     if (wrap) input.rows = 1;
@@ -6343,7 +6345,7 @@
     var limit = Model.textLimit('entry', key);
     input.maxLength = limit;
     input.value = factor[key]?.[lang] || '';
-    input.placeholder = balancePlaceholder(factor, key, lang, defLang);
+    input.placeholder = balancePlaceholder(factor, key, lang, defLang, d);
     window.XpedInlineEditor?.bind(input, factor[key], lang);
     input.addEventListener('keydown', function (event) {
       if (event.key === 'Enter' && !event.isComposing) event.preventDefault();
@@ -6356,7 +6358,7 @@
     return input;
   }
 
-  function balanceScoreFields(factor, name, lang, defLang) {
+  function balanceScoreFields(factor, name, lang, defLang, d) {
     var table = itemsNode('table', 'el-score-words');
     table.setAttribute('aria-label', name);
     var rows = table.createTBody();
@@ -6365,7 +6367,7 @@
       var row = rows.insertRow();
       var head = itemsNode('th');
       head.scope = 'row';
-      var input = balanceTextInput(factor, key, lang, defLang, true);
+      var input = balanceTextInput(factor, key, lang, defLang, true, d);
       var label = itemsNode('label', '', score || title);
       label.htmlFor = input.id;
       if (score) input.setAttribute('aria-label', title);
@@ -6379,7 +6381,7 @@
       input.addEventListener('input', function () {
         mutate(function () { factor[key] = Model.setLocalized(factor[key], lang, input.value); }, { recordUndo: false });
         if (!input.value) {
-          input.placeholder = balancePlaceholder(factor, key, lang, defLang);
+          input.placeholder = balancePlaceholder(factor, key, lang, defLang, d);
           field.dataset.hint = input.placeholder;
         }
       });
@@ -6757,12 +6759,99 @@
     };
   }
 
+  /* The fixed words of a balance: the lines and buttons participants see. Grey is the built-in word; what an author
+     types takes its place, and an emptied field brings it back. Only the words of the chosen view are listed. */
+  function createTextsView(items) {
+    var root = itemsNode('div', 'el-balance-texts');
+    var intro = itemsNode('p', 'el-posts-intro');
+    intro.id = 'el-texts-intro';
+    var list = itemsNode('div', 'el-balance-texts-list');
+    root.append(intro, list);
+    function groups(d) {
+      var classic = d.scaleStyle === 'classic';
+      var own = d.allowLearnerPersonalize !== false;
+      return [
+        [uiText('balanceTexts.groupScale'), [classic ? 'textHint' : 'textChooseScore', 'textEmpty', 'textHeavier', 'textEven', 'textLighter']],
+        [uiText('balanceTexts.groupQuestions'), classic ? [] : ['textLoadQuestion', 'textLoadLow', 'textLoadHigh', 'textResourceQuestion', 'textResourceLow', 'textResourceHigh']],
+        [uiText('balanceTexts.groupOwn'), !own ? [] : classic ? ['textAdd', 'textAddName', 'textArea', 'textAddButton', 'textNeedName', 'textOwnFull']
+          : ['textAddTile', 'textAddName', 'textAddPlaceholder', 'textAddButton', 'textNeedName', 'textNeedScore', 'textOwnFull']],
+        [uiText('balanceTexts.groupButtons'), classic ? [] : ['textDone', 'textRemove']],
+        [uiText('balanceTexts.groupMore'), ['textOther', 'textTipsTitle']],
+      ].filter(function (group) { return group[1].length; });
+    }
+    function builtIn(d, key, lang) {
+      var words = window.XpedBalance[d.scaleStyle === 'classic' ? 'classicWords' : 'words'](lang);
+      var side = Model.getLocalized(d.loadLabel, lang, state.exp.defaultLanguage || 'nl') || words.load;
+      // The classic view asks for the name per side; one text takes the place of both.
+      return d.scaleStyle === 'classic' && key === 'textAddName' ? window.XpedBalance.fill(words.addLoad, { side: side }) : words[window.XpedBalance.TEXTS[key]];
+    }
+    function textField(d, key, lang) {
+      var defLang = state.exp.defaultLanguage || 'nl';
+      var field = itemsNode('div', 'el-field');
+      var input = itemsNode('textarea', 'el-items-input');
+      input.rows = 1;
+      input.id = 'el-balance-' + key;
+      input.dataset.balanceText = key;
+      var limit = input.maxLength = Model.textLimit('balance_scale', key);
+      function show() {
+        var live = items.data() || d;
+        input.value = (live[key] && live[key][lang]) || '';
+        input.placeholder = Model.getLocalized(live[key], lang, defLang).trim() || builtIn(live, key, lang);
+      }
+      show();
+      var label = itemsNode('label', '', Model.BALANCE_TEXTS[key]);
+      label.htmlFor = input.id;
+      input.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' && !event.isComposing) event.preventDefault();
+      });
+      input.addEventListener('input', function () {
+        var text = clipText(input.value.replace(/\n/g, ' '), limit);
+        if (text !== input.value) input.value = text;
+        if (Array.from(text).length >= limit) tellLimit(limit);
+        var live = items.data();
+        if (!live) return;
+        if (!items.change(function () { live[key] = Model.setLocalized(live[key], lang, text); }) || !text) show();
+      });
+      field.append(label, input);
+      return field;
+    }
+    function place() {
+      var active = document.activeElement;
+      return root.contains(active) && active.dataset.balanceText ? { text: active.dataset.balanceText, start: active.selectionStart, end: active.selectionEnd } : null;
+    }
+    function focusAt(at) {
+      var input = at && list.querySelector('[data-balance-text="' + CSS.escape(at.text) + '"]');
+      if (!input) return false;
+      input.focus();
+      if (typeof at.start === 'number') input.setSelectionRange(at.start, at.end);
+      return true;
+    }
+    function render() {
+      var d = items.data();
+      if (!d) return;
+      var keep = place();
+      intro.textContent = items.reading() ? uiText('balanceTexts.introRead') : uiText('balanceTexts.intro');
+      list.replaceChildren.apply(list, groups(d).map(function ([title, keys]) {
+        var section = itemsNode('section', 'el-balance-texts-group');
+        var fields = itemsNode('div', 'el-balance-texts-fields');
+        keys.forEach(function (key) { fields.append(textField(d, key, state.editLang)); });
+        section.append(itemsNode('h3', '', title), fields);
+        return section;
+      }));
+      if (items.reading()) lockForReading(list, true);
+      if (keep) focusAt(keep);
+    }
+    return { node: root, render: render, place: place, focusAt: focusAt, reset: function () { list.replaceChildren(); },
+      focusFirst: function () { list.querySelector('textarea')?.focus(); } };
+  }
+
   /* ---- "Items bewerken": every item of a balance in one table ----
      A full-screen dialog over the editor. Every change goes through mutate() like other edits, in the language being
      edited, and typing is saved as in the settings. The slide and the settings follow when the dialog closes.
      The save state and save problems show inside the dialog. While the editor has no editing turn (a save being
      merged, or someone else editing) the table waits, says why, and keeps the place of the keyboard.
-     From 1280 px it is a table; narrower, each row is a card with its own labels. A second tab has the posts. */
+     From 1280 px it is a table; narrower, each row is a card with its own labels. The other tabs have the fixed
+     words of the balance and the posts. */
   var itemsDialog = null;
   function openBalanceItems(blockId, opener, options) {
     if (!itemsDialog) itemsDialog = createItemsDialog();
@@ -6866,14 +6955,17 @@
     var full = itemsNode('p', 'xped-caption el-items-full');
     foot.append(addRow, full);
     var posts = createPostsView({ data: liveData, factor: liveFactor, change: change, move: moveItem, reading: function () { return shown.mode === 'lease'; } });
-    // The items and their posts, each on a tab.
+    var texts = createTextsView({ data: liveData, change: change, reading: function () { return shown.mode === 'lease'; } });
+    // The items, the other words and the posts, each on a tab.
     var tabs = itemsNode('div', 'el-items-tabs');
     tabs.setAttribute('role', 'tablist');
     tabs.setAttribute('aria-labelledby', title.id);
-    var panels = { items: itemsNode('div', 'el-items-panel'), posts: itemsNode('div', 'el-items-panel is-posts') };
+    var panels = { items: itemsNode('div', 'el-items-panel'), texts: itemsNode('div', 'el-items-panel is-posts'), posts: itemsNode('div', 'el-items-panel is-posts') };
     panels.items.append(intro, scroller, foot);
+    panels.texts.append(texts.node);
     panels.posts.append(posts.node);
-    var tabButtons = [['items', uiText('balanceItems.itemsTab')], ['posts', uiText('balanceItems.posts')]].map(function ([name, text]) {
+    var VIEWS = ['items', 'texts', 'posts'];
+    var tabButtons = [['items', uiText('balanceItems.itemsTab')], ['texts', uiText('balanceTexts.open')], ['posts', uiText('balanceItems.posts')]].map(function ([name, text]) {
       var tab = itemsNode('button', 'el-items-tab', text);
       tab.type = 'button';
       tab.id = 'el-items-tab-' + name;
@@ -6887,13 +6979,14 @@
       tab.addEventListener('keydown', function (event) {
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
         event.preventDefault();
-        showView(event.key === 'Home' ? 'items' : event.key === 'End' ? 'posts' : name === 'items' ? 'posts' : 'items');
+        var step = event.key === 'ArrowLeft' ? VIEWS.length - 1 : 1;
+        showView(event.key === 'Home' ? 'items' : event.key === 'End' ? 'posts' : VIEWS[(VIEWS.indexOf(name) + step) % VIEWS.length]);
         tabButtons.find(function (button) { return button.dataset.view === view; }).focus();
       });
       tabs.appendChild(tab);
       return tab;
     });
-    body.append(waiting, panels.items, panels.posts);
+    body.append(waiting, panels.items, panels.texts, panels.posts);
     dialog.append(head, tabs, body);
     document.body.appendChild(dialog);
 
@@ -6907,7 +7000,7 @@
         tab.tabIndex = on ? 0 : -1;
         panels[tab.dataset.view].hidden = !on;
       });
-      dialog.setAttribute('aria-describedby', view === 'posts' ? 'el-posts-intro' : explain.id);
+      dialog.setAttribute('aria-describedby', view === 'posts' ? 'el-posts-intro' : view === 'texts' ? 'el-texts-intro' : explain.id);
       body.scrollTo(0, 0);
     }
     dialog.addEventListener('cancel', function (event) {
@@ -6956,6 +7049,7 @@
       return { id: row.dataset.factorId, field: cell.dataset.itemsField, start: active.selectionStart, end: active.selectionEnd };
     }
     function focusAt(place) {
+      if (place && place.text) return texts.focusAt(place);
       if (place && place.key) return posts.focusAt(place);
       var row = place && rowOf(place.id);
       var cell = row && row.querySelector('[data-items-field="' + place.field + '"]');
@@ -6983,7 +7077,7 @@
       var field = itemsNode('div', 'el-field el-items-field');
       var label = itemsNode('label', 'el-items-label', labelText);
       // Names and questions wrap in the table; Enter still adds no line.
-      var input = balanceTextInput(factor, key, lang, defLang, key === 'question' || key === 'label');
+      var input = balanceTextInput(factor, key, lang, defLang, key === 'question' || key === 'label', liveData());
       label.htmlFor = input.id;
       var limit = input.maxLength;
       var hint = itemsNode('p', 'el-items-hint');
@@ -7009,7 +7103,7 @@
           input.value = (live[key] && live[key][lang]) || '';
           return;
         }
-        if (!input.value) input.placeholder = balancePlaceholder(live, key, lang, defLang);
+        if (!input.value) input.placeholder = balancePlaceholder(live, key, lang, defLang, liveData());
         describe();
         if (key === 'label') nameRow(cell.closest('tr'), live, lang, defLang);
         if (key === 'question') syncQuestionNote();
@@ -7041,7 +7135,7 @@
       if (holder) holder.textContent = name;
       var own = String(Model.getLocalized(factor.label, lang, defLang) || '').trim();
       var dot = row.querySelector('.el-items-dot');
-      if (dot) nameBalanceDot(dot, factor, name);
+      if (dot) nameBalanceDot(dot, factor, name, liveData());
       row.querySelector('.el-items-remove').setAttribute('aria-label', own ? uiText('builder.removeEntry', { name: own }) : uiText('balanceItems.remove'));
     }
     // The shared selects make their buttons once the row is on the page; the buttons get the same description.
@@ -7072,7 +7166,7 @@
           if (live) change(function () { live.category = side; }, uiText('balanceItems.changeSide'));
           redrawRow(factor.id);
         }));
-      row.appendChild(selectCell('domain', uiText('balanceItems.group'), balanceGroupChoices(), balanceGroup(factor.domain), function (group) {
+      row.appendChild(selectCell('domain', uiText('balanceItems.group'), balanceGroupChoices(d), balanceGroup(factor.domain), function (group) {
         var live = liveFactor(factor.id);
         // A colour from before the groups stays until the author picks another group.
         if (!live || group === balanceGroup(live.domain)) return;
@@ -7154,6 +7248,7 @@
       shown.lang = lang;
       shown.classic = classic;
       if (notice && shown.mode === 'edit') showAnswered(notice.dataset.item, notice.dataset.found);
+      texts.render();
       posts.render();
       if (keep) focusAt(keep);
     }
@@ -7199,12 +7294,12 @@
       }
       var now = mode();
       if (now !== shown.mode) {
-        if (shown.mode === 'edit') waitingFocus = focusPlace() || posts.place() || waitingFocus;
+        if (shown.mode === 'edit') waitingFocus = focusPlace() || texts.place() || posts.place() || waitingFocus;
         shown.mode = now;
         var editing = now === 'edit';
         // While someone else edits the table stays open to read and scroll, as the editor does; it waits only
         // while a save is merged in. The rows are drawn again, locked or editable.
-        scroller.inert = panels.posts.inert = now === 'wait';
+        scroller.inert = panels.texts.inert = panels.posts.inert = now === 'wait';
         foot.inert = !editing;
         foot.hidden = now === 'lease';
         dialog.toggleAttribute('data-read-only', now === 'lease');
@@ -7362,6 +7457,7 @@
       shown = { exp: null, lang: '', mode: '' };
       waitingFocus = null;
       tbody.replaceChildren();
+      texts.reset();
       posts.reset();
       // The slide and the settings show what changed in the table.
       if (state.exp) renderAll();
@@ -7393,6 +7489,7 @@
         sync();
         scroller.scrollTo(0, 0);
         if (first === 'posts') posts.focusFirst();
+        else if (first === 'texts') texts.focusFirst();
         else if (warning) showAnswered(warning.id, warning.found);
         else focusAt({ id: (liveData().factors[0] || {}).id || '', field: 'label' }) || addRow.focus();
         loadInstagramPosts().then(function () { if (dialog.open) posts.render(); });

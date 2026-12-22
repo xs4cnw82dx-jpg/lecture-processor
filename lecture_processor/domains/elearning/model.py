@@ -121,6 +121,15 @@ BLOCK_LOCATION_LABELS = {
 # with {address} where the address to join goes (academy-slide-view.js).
 START_PAGE_OWN_TEXTS = {'routeTitle': 120, 'routeCount': 120, 'highlightsTitle': 120,
                         'scanToJoin': 80, 'anonymousNotice': 120, 'joinLine': 300}
+# The words of a balance that an author can write, with their limits (XpedBalance.TEXTS). Like the texts above, a
+# block holds one only once it is written; empty is the built-in word.
+BALANCE_OWN_TEXTS = {
+    'textChooseScore': 200, 'textHint': 200, 'textEmpty': 120, 'textHeavier': 80, 'textEven': 80, 'textLighter': 80,
+    'textLoadQuestion': 200, 'textLoadLow': 80, 'textLoadHigh': 80, 'textResourceQuestion': 200,
+    'textResourceLow': 80, 'textResourceHigh': 80, 'textAddTile': 80, 'textAdd': 80, 'textAddName': 120,
+    'textAddPlaceholder': 120, 'textArea': 120, 'textAddButton': 40, 'textNeedName': 200, 'textNeedScore': 200,
+    'textOwnFull': 200, 'textDone': 40, 'textRemove': 40, 'textOther': 80, 'textTipsTitle': 120,
+}
 FEEDBACK_FIELDS = ('title', 'intro', 'clarity', 'engagement', 'comment', 'thanks')
 
 START_PAGE_TEXT_LOCATIONS = {
@@ -169,6 +178,31 @@ FIELD_LOCATION_LABELS = {
     'psychoBody': 'Psychological explanation',
     'socialTitle': 'Social heading',
     'socialBody': 'Social explanation',
+    'textChooseScore': 'Explanation above the items',
+    'textHint': 'Explanation above the items (classic)',
+    'textEmpty': 'Nothing chosen yet',
+    'textHeavier': 'More load',
+    'textEven': 'In balance',
+    'textLighter': 'More resources',
+    'textLoadQuestion': 'Question for load',
+    'textLoadLow': 'Meaning of 1 for load',
+    'textLoadHigh': 'Meaning of 5 for load',
+    'textResourceQuestion': 'Question for resources',
+    'textResourceLow': 'Meaning of 1 for resources',
+    'textResourceHigh': 'Meaning of 5 for resources',
+    'textAddTile': 'Button for an own item',
+    'textAdd': 'Button for an own item (classic)',
+    'textAddName': 'Question for the name',
+    'textAddPlaceholder': 'Example in the name field',
+    'textArea': 'Question for the category',
+    'textAddButton': 'Button to add',
+    'textNeedName': 'Notice without a name',
+    'textNeedScore': 'Notice without a score',
+    'textOwnFull': 'Notice with six own items',
+    'textDone': 'Button to close',
+    'textRemove': 'Button to remove',
+    'textOther': 'Name of the category Other',
+    'textTipsTitle': 'Heading above the tips',
     'negativeTitle': 'Heading of the negative side',
     'positiveTitle': 'Heading of the positive side',
     'options': 'Option',
@@ -1366,6 +1400,9 @@ def normalize_block(raw: object, default_lang: str = 'nl', academy=False) -> dic
             'balancedTip': normalize_localized(data.get('balancedTip'), 1200, default_lang),
             'allowLearnerPersonalize': bool(data.get('allowLearnerPersonalize', True)),
         }
+        for key, limit in BALANCE_OWN_TEXTS.items():
+            if key in data:
+                norm_data[key] = normalize_localized(data[key], limit, default_lang)
         # Colours the author chose for parts of the scale; a part without one keeps the xPED colour.
         raw_colours = data.get('colors') if isinstance(data.get('colors'), dict) else {}
         colours = {key: raw_colours[key].lower() for key in BALANCE_COLOURS
@@ -2020,7 +2057,8 @@ def compute_language_coverage(expedition: dict, *, canonical_source=False, extra
             continue
         review_map = loc.get('_review') if isinstance(loc.get('_review'), dict) else {}
         # Clearing an optional Academy label restores its built-in wording in the source language.
-        has_default = canonical_source and key.removeprefix('startPage.') in START_PAGE_OWN_TEXTS
+        has_default = canonical_source and (key.removeprefix('startPage.') in START_PAGE_OWN_TEXTS
+                                            or key.rpartition('.')[2] in BALANCE_OWN_TEXTS)
         for lang, stats in coverage.items():
             stats['total'] += 1
             if str(loc.get(lang, '') or '').strip() or (has_default and lang == default_lang):
