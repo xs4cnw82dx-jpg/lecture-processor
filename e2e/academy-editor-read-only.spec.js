@@ -71,7 +71,7 @@ function writesOf(page) {
   return writes;
 }
 
-test('while a co-author edits, every part of the editor opens and scrolls, and nothing changes or is sent', async ({ academyPage: page, academyOrigin, request }) => {
+test('while a co-author edits, every part of the editor opens and scrolls, and nothing changes or is sent', async ({ academyPage: page, academyOrigin, request, browserName }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const course = await courseInColleagueHands(request, academyOrigin);
   const writes = writesOf(page);
@@ -133,7 +133,7 @@ test('while a co-author edits, every part of the editor opens and scrolls, and n
   // With the keyboard on it, the field keeps the look of a value that cannot be changed.
   expect(await stationName.evaluate(node => getComputedStyle(node).backgroundColor)).not.toBe('rgb(255, 255, 255)');
   // The switches and choices that follow can be reached with the keyboard, say they are unavailable, and stay as set.
-  await page.keyboard.press('Tab');
+  await page.keyboard.press(browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab');
   expect(await page.evaluate(() => document.activeElement.getAttribute('aria-disabled'))).toBe('true');
   const visible = inspector.getByRole('switch', { name: /Zichtbaar via de deelnemerslink/ });
   await expect(visible).toHaveAttribute('aria-disabled', 'true');
@@ -284,8 +284,10 @@ test('the course is not replaced while this tab has edits of its own that are no
   await page.setViewportSize({ width: 1280, height: 800 });
   const course = await sharedCourse(request, academyOrigin);
   const station = course.modules[0];
-  const asked = [];
-  page.on('request', req => { if (new URL(req.url()).pathname.endsWith('/revision')) asked.push(req.url()); });
+  const fetched = [];
+  page.on('request', req => {
+    if (req.method() === 'GET' && new URL(req.url()).pathname === '/api/elearning/expeditions/' + course.id) fetched.push(req.url());
+  });
   await page.route(url => url.pathname === '/api/elearning/expeditions/' + course.id, route => (
     route.request().method() === 'PUT' ? route.fulfill({ status: 503, json: { error: 'Tijdelijk niet bereikbaar' } }) : route.continue()));
   await page.goto(academyOrigin + '/expedities/' + course.id + '/bewerken?module=' + station.id + '&step=' + station.steps[3].id);
@@ -301,9 +303,16 @@ test('the course is not replaced while this tab has edits of its own that are no
   await page.clock.fastForward('00:41');
   await expect(page.locator('#el-lease-banner')).toContainText('editor bewerkt deze expeditie');
   await expect(page.locator('#el-mode-edit')).toHaveAttribute('data-read-only', '');
-  asked.length = 0;
+  // The reader can hear who has the turn again without fetching the other
+  // author's course, either in the revision response or in a separate request.
+  fetched.length = 0;
+  const [check] = await Promise.all([
+    page.waitForResponse(resp => resp.url().endsWith('/revision') && resp.ok() && !resp.request().headers()['x-xped-cursor']),
+    page.evaluate(() => window.dispatchEvent(new Event('online'))),
+  ]);
+  expect(await check.json()).not.toHaveProperty('expedition');
   await page.clock.fastForward('01:05');
-  expect(asked).toEqual([]);
+  expect(fetched).toEqual([]);
   await expect(page.locator('#el-author-notes')).toHaveValue('Mijn notitie');
   await expect(page.locator('#el-outline')).not.toContainText('Wat is pijn voor jou?');
   await expect(page.getByRole('button', { name: 'Mijn concept downloaden' })).toBeVisible();
@@ -344,6 +353,8 @@ test('when the turn goes to a co-author, what was open to change the course clos
 test('when the saved version cannot be fetched during a take-over, the editor stays open to read and can try again', async ({ academyPage: page, academyOrigin, request }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const course = await courseInColleagueHands(request, academyOrigin);
+  // The reader has not received the latest save yet when they take over.
+  await page.route(url => url.pathname.endsWith('/revision'), route => route.abort('internetdisconnected'));
   await page.goto(academyOrigin + '/expedities/' + course.id + '/bewerken');
   const banner = page.locator('#el-lease-banner');
   await expect(banner).toBeVisible();

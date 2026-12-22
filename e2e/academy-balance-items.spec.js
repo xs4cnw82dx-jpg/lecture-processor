@@ -466,22 +466,25 @@ for (const [width, height, table] of [[1024, 768, false], [1280, 800, true], [14
 test('when someone else has the editing turn, the table says so and can take it back', async ({ academyPage: page, academyOrigin, request }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const course = await createCourse(request, academyOrigin);
-  let puts = 0;
-  let refused = false;
-  await page.route(url => url.pathname === '/api/elearning/expeditions/' + course.id, route => (
-    route.request().method() === 'PUT' && ++puts === 1 ? route.fulfill({ status: 409, json: { error: 'This expedition changed elsewhere.' } }) : route.continue()));
-  // After the refused save a colleague holds the turn, until the author takes it over.
-  await page.route(url => url.pathname.endsWith('/lease'), route => {
-    if (puts === 1 && !refused) {
-      refused = true;
-      return route.fulfill({ json: { granted: false, editor: { name: 'Mila', updated_at: Math.floor(Date.now() / 1000) - 5 } } });
-    }
-    return route.continue();
-  });
+  const base = academyOrigin + '/api/elearning/expeditions/' + course.id;
+  expect((await request.post(base + '/sharing', {
+    headers: AUTH, data: { action: 'add_member', email: 'editor@example.test', role: 'edit' },
+  })).ok()).toBe(true);
   const { dialog, rows } = await openItems(page, academyOrigin, course);
+  // The actual turn changes just as the first save reaches the server. Both the
+  // refused save and the revision check must see the same colleague.
+  await page.route(base, async route => {
+    expect(route.request().method()).toBe('PUT');
+    const taken = await request.post(base + '/lease', {
+      headers: { Authorization: 'Bearer academy-preview-editor', 'X-Elearning-Session': 'ses_colleague_tab' },
+      data: { action: 'acquire', takeover: true },
+    });
+    expect((await taken.json()).granted).toBe(true);
+    await route.continue();
+  }, { times: 1 });
   const name = rows.nth(0).getByRole('textbox', { name: 'Item' });
   await name.fill('Slecht slapen bij pijn');
-  const turn = dialog.locator('.ac-notice').filter({ hasText: 'Mila bewerkt deze expeditie' });
+  const turn = dialog.locator('.ac-notice').filter({ hasText: 'editor bewerkt deze expeditie' });
   await expect(turn).toBeVisible();
   // The table stays open to read and scroll; its fields wait for the editing turn.
   await expect(dialog.locator('.el-items-scroll')).not.toHaveAttribute('inert', '');

@@ -257,6 +257,8 @@ test('a stale glossary dialog never overwrites an agreement saved by another edi
   const colleague = { Authorization: 'Bearer academy-preview-editor', 'X-Elearning-Session': 'ses_terms_colleague' };
   const lease = async data => (await request.post(endpoint + '/lease', { headers: colleague, data })).json();
   const { lease_token } = await lease({ action: 'acquire', takeover: true });
+  // The dialog stays open when the handoff is already visible in the editor.
+  await expect(page.locator('#el-mode-edit')).toHaveAttribute('data-read-only', '');
   const current = await read();
   const glossary = [{ ...term, de: 'Rhythmus' }];
   const saved = await request.put(endpoint, { headers: colleague, data: { ...current, glossary, lease_token, base_revision: current.revision } });
@@ -267,7 +269,9 @@ test('a stale glossary dialog never overwrites an agreement saved by another edi
   await expect(dialog.getByLabel('Duits')).toHaveValue('Takt');
   await dialog.press('Escape');
   await expect(section.getByText('Rhythmus', { exact: true })).toBeVisible();
-  expect((await read()).glossary).toEqual(glossary);
+  const updated = await read();
+  expect(updated.glossary).toEqual(glossary);
+  expect(updated.editor).toBeNull();
 });
 
 test('undoing a previous course edit leaves a later glossary agreement intact', async ({ academyPage: page, academyOrigin, request }) => {

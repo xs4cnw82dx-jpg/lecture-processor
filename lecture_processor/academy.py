@@ -35,6 +35,7 @@ from lecture_processor.runtime.proxy import apply_proxy_fix
 from lecture_processor.runtime.static_assets import register_static_versioning
 from lecture_processor.academy_styles import register_academy_styles
 from lecture_processor.services.academy_accounts import academy_account_bp
+from lecture_processor.services.academy_editor_updates import EditorUpdates
 from lecture_processor.services import academy_limits, academy_private_balances, auth_service, elearning_service, rate_limit_service
 
 
@@ -262,6 +263,7 @@ def create_app():
             g.csp_nonce = secrets.token_urlsafe(18)
 
     # After the request is prepared, so a refused page still has its security headers.
+    app.extensions['academy_editor_updates'] = EditorUpdates()
     academy_limits.register(app)
 
     @app.context_processor

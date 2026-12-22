@@ -203,3 +203,28 @@ def test_read_pacing_is_shared_across_classes_and_recovers_after_a_burst(live_en
     assert delay(other, '192.0.2.1') >= .9
     now[0] += 3
     assert delay(other, '192.0.2.1') < .25
+
+
+def test_a_live_screen_frees_both_editor_waits_and_keeps_new_checks_short(live_env):
+    client, _, room, _ = _room(live_env)
+    url = '/api/elearning/expeditions/pres-course/revision'
+
+    def follow(headers):
+        return client.application.test_client().get(url, headers=headers).json
+
+    def reader(index):
+        headers = {**_auth(), 'X-Xped-Follow': 'read', 'X-Elearning-Session': 'tab-' + str(index)}
+        return {**headers, 'X-Xped-Cursor': follow(headers)['cursor']}
+
+    with ThreadPoolExecutor(3) as pool:
+        tabs = [reader(index) for index in range(3)]
+        waiting = [pool.submit(follow, tab) for tab in tabs[:2]]
+        for result in waiting:
+            with pytest.raises(TimeoutError):
+                result.result(timeout=0.1)
+        # A third editor is answered immediately, leaving room for ordinary work.
+        assert pool.submit(follow, tabs[2]).result(timeout=1)['unchanged']
+        assert client.get(room + '/presenter-state', headers={**_auth(), **WAIT}).status_code == 200
+        assert all(result.result(timeout=1)['unchanged'] for result in waiting)
+        for tab in tabs:
+            assert pool.submit(follow, tab).result(timeout=1)['unchanged']
