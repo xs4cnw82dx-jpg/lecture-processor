@@ -43,8 +43,10 @@ test('an item typed on the slide changes in the settings on every key, also when
 }) => {
   const { settings, names, slide } = await openBlock(page, request, academyOrigin, balance());
   await expect(names).toHaveText(['Een', 'Twee', 'Drie', 'Vier']);
+  // The clock stands still from here on: the name does not wait for a pause in the typing, and the panel is not drawn
+  // again while a slow computer is still on its way to the field.
   await page.clock.install();
-  // No time passes here: the name does not wait for a pause in the typing.
+  await page.clock.pauseAt(Date.now() + 1000);
   await slide('factorLabel:item1').fill('Drukke dagen');
   await expect(names).toHaveText(['Drukke dagen', 'Twee', 'Drie', 'Vier']);
   await slide('factorLabel:item2').fill('Weinig begrip');
@@ -92,13 +94,16 @@ test('adding, removing, moving, changing side or category, undo and the table al
   await expect(cards.nth(1).getByRole('button', { name: /^Kant/ })).toContainText('Belastbaarheid');
   await tile.locator('.el-factor-category').click();
   await page.getByRole('menuitemradio', { name: 'Overige' }).click();
-  await expect(cards.nth(1).getByRole('button', { name: /^Categorie/ })).toContainText('Overige');
+  // The settings follow the order of the slide: Overige is the last group of its side.
+  await expect(names).toHaveText(['Twee', 'Drie', 'Vier', 'Een']);
+  await expect(cards.nth(3).getByRole('button', { name: /^Categorie/ })).toContainText('Overige');
+  await expect(cards.nth(3).getByRole('button', { name: /omhoog/i })).toBeDisabled();
 
   await tile.locator('.el-item-menu').click();
   await page.getByRole('menuitem', { name: 'Verwijderen' }).click();
   await expect(names).toHaveText(['Twee', 'Drie', 'Vier']);
   await page.locator('#el-undo-btn').click();
-  await expect(names).toHaveText(['Twee', 'Een', 'Drie', 'Vier']);
+  await expect(names).toHaveText(['Twee', 'Drie', 'Vier', 'Een']);
   await page.locator('#el-redo-btn').click();
   await expect(names).toHaveText(['Twee', 'Drie', 'Vier']);
 

@@ -29,6 +29,19 @@ async function joinedPhone(browser, origin, code) {
   } };
 }
 
+/* A colleague edits the question on the slide: from its next question to the server on, the phone gets the question
+   as `edit` left it. The answer is made once, before it is needed: one that is fetched for every question breaks the
+   test when the phone closes while it is on its way. */
+async function editedSlide(page, request, url, edit) {
+  const asked = await page.waitForRequest(url);
+  const response = await request.get(url, { headers: { ...asked.headers(), 'if-none-match': '' } });
+  expect(response.status()).toBe(200);
+  const body = await response.json();
+  edit(body.currentSlide.blocks);
+  const headers = { ...response.headers(), etag: '"bewerkt"' };
+  await page.route(url, route => route.fulfill({ status: 200, headers, json: body }));
+}
+
 const fact = page => page.locator('.xl-question-card .xl-choice-btn').filter({ hasText: 'Feit' });
 
 test('a phone sends its answer again to a server that lost it, so the room keeps counting it', async ({ academyOrigin, browser, request }) => {
@@ -230,12 +243,9 @@ test('a participant typing an answer keeps the keyboard when a colleague edits t
     await field.click();
     await page.keyboard.type('Vermoeid');
     // From the next question on, the server sends the question as the colleague rewrote it.
-    await page.route(academyOrigin + '/api/elearning/public/live/' + live.code, async route => {
-      const response = await route.fetch({ headers: { ...route.request().headers(), 'if-none-match': '' } });
-      const body = await response.json();
-      const edited = body.currentSlide.blocks.find(item => item.id === block.id);
+    await editedSlide(page, request, academyOrigin + '/api/elearning/public/live/' + live.code, blocks => {
+      const edited = blocks.find(item => item.id === block.id);
       edited.data.question = { ...edited.data.question, nl: 'Welk woord past bij jouw week?' };
-      await route.fulfill({ response, headers: { ...response.headers(), etag: '"bewerkt"' }, json: body });
     });
     await expect(page.locator('.xl-question-card')).toContainText('Welk woord past bij jouw week?', { timeout: 10_000 });
     await expect(field).toBeFocused();
@@ -257,12 +267,9 @@ test('a participant keeps the choice in focus when a colleague removes a choice 
     const option = id => page.locator('.xl-question-card .xl-choice-btn[data-option="' + id + '"]');
     await option(kept.id).focus();
     // The colleague takes the first choice away; the server sends the question without it from now on.
-    await page.route(academyOrigin + '/api/elearning/public/live/' + live.code, async route => {
-      const response = await route.fetch({ headers: { ...route.request().headers(), 'if-none-match': '' } });
-      const body = await response.json();
-      const edited = body.currentSlide.blocks.find(item => item.id === block.id);
+    await editedSlide(page, request, academyOrigin + '/api/elearning/public/live/' + live.code, blocks => {
+      const edited = blocks.find(item => item.id === block.id);
       edited.data.options = edited.data.options.filter(item => item.id !== removed.id);
-      await route.fulfill({ response, headers: { ...response.headers(), etag: '"zonder-keuze"' }, json: body });
     });
     await expect(option(removed.id)).toHaveCount(0, { timeout: 10_000 });
     await expect(option(kept.id)).toBeFocused();

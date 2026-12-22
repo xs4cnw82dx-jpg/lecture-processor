@@ -38,7 +38,7 @@ async function openItems(page, origin, course) {
 
 // A choice of a list in a row, by the list's name and the choice.
 async function choose(row, list, option) {
-  await row.getByRole('button', { name: new RegExp('^' + list) }).click();
+  await row.getByRole('button', { name: new RegExp('^' + list + '(?! van )') }).click();
   const search = row.getByRole('combobox');
   if (await search.count()) {
     await search.fill(option);
@@ -81,11 +81,13 @@ test('authors edit names, questions and end labels per language, and sides and g
   await expect(dialog).toBeVisible();
 
   // An item from before the groups counts as Overige and keeps its colour until another group is picked.
-  const second = rows.nth(1);
-  await expect(second.getByRole('button', { name: /^Categorie/ })).toContainText('Overige');
+  const { factors } = course.modules[0].steps[0].blocks[0].data;
+  const item = index => dialog.locator('tr[data-factor-id="' + factors[index].id + '"]');
+  const second = item(1);
+  await expect(second.getByRole('button', { name: /^Categorie(?! van )/ })).toContainText('Overige');
   await choose(second, 'Kant', 'Belastbaarheid');
-  await choose(rows.nth(2), 'Categorie', 'Overige');
-  await expect(rows.nth(2).getByRole('textbox', { name: 'Vraag' })).toHaveAttribute('placeholder', 'Hoeveel helpt dit je nu?');
+  await choose(item(2), 'Categorie', 'Overige');
+  await expect(item(2).getByRole('textbox', { name: 'Vraag' })).toHaveAttribute('placeholder', 'Hoeveel helpt dit je nu?');
 
   // Near the limit the field says how many characters are left.
   await first.getByRole('textbox', { name: 'Wat betekent 1?' }).fill('x'.repeat(75));
@@ -105,10 +107,10 @@ test('authors edit names, questions and end labels per language, and sides and g
   await expect(first.getByRole('textbox', { name: 'Item' })).toHaveValue('Schlecht schlafen');
   await expect(first.getByRole('textbox', { name: 'Vraag' })).toHaveValue('');
   await expect(first.getByRole('textbox', { name: 'Vraag' })).toHaveAttribute('placeholder', 'Hoe vaak slaap je slecht?');
-  await expect(rows.nth(3).getByRole('textbox', { name: 'Vraag' })).toHaveAttribute('placeholder', 'Wie sehr hilft Ihnen das gerade?');
-  await choose(rows.nth(1), 'Kant', 'Belastung');
-  await expect(rows.nth(1).getByRole('textbox', { name: 'Vraag' })).toHaveAttribute('placeholder', 'Wie stark spielt das gerade mit?');
-  await expect(rows.nth(1).getByRole('textbox', { name: 'Wat betekent 5?' })).toHaveAttribute('placeholder', 'Sehr stark');
+  await expect(item(3).getByRole('textbox', { name: 'Vraag' })).toHaveAttribute('placeholder', 'Wie sehr hilft Ihnen das gerade?');
+  await choose(item(1), 'Kant', 'Belastung');
+  await expect(item(1).getByRole('textbox', { name: 'Vraag' })).toHaveAttribute('placeholder', 'Wie stark spielt das gerade mit?');
+  await expect(item(1).getByRole('textbox', { name: 'Wat betekent 5?' })).toHaveAttribute('placeholder', 'Sehr stark');
   await first.getByRole('textbox', { name: 'Vraag' }).fill('Wie oft schlafen Sie schlecht?');
   await first.getByRole('textbox', { name: 'Wat betekent 5?' }).fill('Jede Nacht');
   await expect.poll(async () => {
@@ -203,6 +205,68 @@ test('rows are added, hidden and removed; an item that may have answers is hidde
   await dialog.getByRole('button', { name: 'Sluiten' }).click();
   await expect(dialog).toBeHidden();
   await expect(open).toBeFocused();
+});
+
+// Every item with the colour of its dot, in the order it is shown.
+const shown = (root, name) => root.locator('[data-factor-id]').evaluateAll((nodes, selector) => nodes.map(node => {
+  const text = node.querySelector(selector);
+  return [text.value ?? text.textContent, getComputedStyle(node.querySelector('.xb-dot')).backgroundColor];
+}), name);
+
+test('the table and the posts have the order and the colours of the slide, and their dots open the same menu', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const course = await createCourse(request, academyOrigin, data => {
+    data.factors = [['busy', 'Drukke dagen', 'load', 'social'], ['walk', 'Wandelen', 'resource', 'bio'], ['sleep', 'Slecht slapen', 'load', 'bio'],
+      ['worry', 'Piekeren', 'load', 'psycho'], ['old', 'Van vroeger', 'load', 'coral'], ['limits', 'Over je grenzen gaan', 'load', 'bio']]
+      .map(([id, name, category, domain]) => ({ id, label: { nl: name, en: name, de: name }, category, domain }));
+  });
+  const { dialog, open } = await openItems(page, academyOrigin, course);
+  const slide = page.locator('#el-canvas-card');
+  const posts = dialog.getByRole('tabpanel', { name: 'Instagram-posts', includeHidden: true });
+  const same = async names => {
+    const onSlide = await shown(slide, '.xb-tile-name');
+    expect(onSlide.map(([name]) => name)).toEqual(names);
+    expect(await shown(dialog.locator('tbody'), '.el-items-input')).toEqual(onSlide);
+    expect(await shown(posts, '.el-posts-name')).toEqual(onSlide);
+  };
+  await same(['Slecht slapen', 'Over je grenzen gaan', 'Piekeren', 'Drukke dagen', 'Van vroeger', 'Wandelen']);
+
+  // Moved on the slide: the table shows it at its new place.
+  await dialog.getByRole('button', { name: 'Sluiten' }).click();
+  await slide.locator('[data-factor-id="sleep"] .el-factor-category').click();
+  await page.getByRole('menuitemradio', { name: 'Omgeving en werk' }).click();
+  await open.click();
+  await same(['Over je grenzen gaan', 'Piekeren', 'Drukke dagen', 'Slecht slapen', 'Van vroeger', 'Wandelen']);
+
+  // The dot in the table: another group, and the keyboard stays with the item.
+  const dot = name => dialog.getByRole('tabpanel').getByRole('button', { name: new RegExp('^Categorie van ' + name + ' wijzigen') });
+  await dot('Piekeren').click();
+  await expect(page.getByRole('menuitemradio', { name: 'Gedachten en gevoel' })).toBeFocused();
+  await page.getByRole('menuitemradio', { name: 'Lichaam' }).click();
+  await expect(dot('Piekeren')).toBeFocused();
+  await expect(dot('Piekeren')).toHaveAccessibleName(/Lichaam$/);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  // The lists of a row do the same.
+  await choose(dialog.locator('tr[data-factor-id="limits"]'), 'Kant', 'Belastbaarheid');
+
+  // Among the posts: the other side, and a colour of its own for a category.
+  await dialog.getByRole('tab', { name: 'Instagram-posts' }).click();
+  await dot('Drukke dagen').click();
+  await page.getByRole('menuitem', { name: 'Verplaats naar Belastbaarheid' }).click();
+  await expect(dot('Drukke dagen')).toBeFocused();
+  await dot('Drukke dagen').click();
+  await page.getByRole('menuitem', { name: 'Categorieën bewerken' }).click();
+  await page.getByRole('textbox', { name: 'Kleurcode · Bio' }).fill('#aa33cc');
+  await page.getByRole('button', { name: 'Opslaan', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(dialog.locator('.el-posts-item[data-factor-id="walk"] .xb-dot')).toHaveCSS('background-color', 'rgb(170, 51, 204)');
+  await dialog.getByRole('button', { name: 'Sluiten' }).click();
+  await open.click();
+  await same(['Piekeren', 'Slecht slapen', 'Van vroeger', 'Wandelen', 'Over je grenzen gaan', 'Drukke dagen']);
+  await expect.poll(async () => (await savedBalance(request, academyOrigin, course)).factors.map(item => [item.id, item.category, item.domain]), { timeout: 15_000 })
+    .toEqual([['busy', 'resource', 'social'], ['walk', 'resource', 'bio'], ['sleep', 'load', 'social'], ['worry', 'load', 'bio'], ['old', 'load', 'coral'], ['limits', 'resource', 'bio']]);
 });
 
 test('Overige has its own colour, with a warning when a group has it too', async ({ academyPage: page, academyOrigin, request }) => {

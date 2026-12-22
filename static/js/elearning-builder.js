@@ -2757,6 +2757,7 @@
     cancel.addEventListener('click', function () { dialog.close(); });
     dialog.addEventListener('close', function () {
       dialog.remove();
+      if (dialog.returnValue === 'saved' && itemsDialog) itemsDialog.redraw();
       var target = focusColorAnchor(anchor);
       if (target && canChange() && dialog.returnValue === 'saved') target.click();
     });
@@ -2794,8 +2795,8 @@
       item.setAttribute('role', 'menuitemradio');
       item.setAttribute('aria-checked', String(val === currentVal));
       var sw = document.createElement('span');
-      var tone = val === 'other' ? balance.data.otherColor || 'coral' : val;
-      sw.className = val === 'inherit' ? 'xped-domain-dot is-inherit' : ('xped-domain-dot domain-' + tone);
+      sw.className = val === 'inherit' ? 'xped-domain-dot is-inherit' : ('xped-domain-dot domain-' + val);
+      if (balance) sw = balanceDot(balance.data, { domain: val });
       var txt = document.createElement('span');
       txt.textContent = lbl;
       item.append(sw, txt);
@@ -2859,7 +2860,8 @@
     activeColorAnchor = anchorEl;
     if ('showPopover' in HTMLElement.prototype) {
       pop.popover = 'auto';
-      document.body.appendChild(pop);
+      // Outside an open dialog the menu could not be used.
+      (anchorEl.closest('dialog[open]') || document.body).appendChild(pop);
       pop.addEventListener('beforetoggle', function (ev) {
         if (ev.newState === 'closed' && activeColorPopover === pop) {
           closeColorPopover();
@@ -6000,10 +6002,16 @@
       clash.appendChild(itemsNode('p', 'ac-notice-text', uiText('balanceItems.otherColorClash', { group: groupName })));
       inspectorBodyEl.appendChild(clash);
     }
-    (d.factors || []).forEach(function (f, idx) {
+    // In the order of the slide; an item moves among the items of its own group.
+    var ordered = academyUi ? balanceInOrder(d) : d.factors || [];
+    ordered.forEach(function (f, idx) {
+      var near = academyUi ? ordered.filter(function (other) {
+        return other.category === f.category && (d.scaleStyle === 'classic' || balanceGroup(other.domain) === balanceGroup(f.domain));
+      }) : ordered;
+      var at = near.indexOf(f);
       var factorName = Model.getLocalized(f.label, lang, state.exp.defaultLanguage) || uiText('Factor ') + (idx + 1);
-      var tools = listRow(idx, d.factors.length, function (delta) {
-        mutate(function () { moveEntry(d.factors, f, delta); }, { label: uiText('builder.moveOption') });
+      var tools = listRow(at, near.length, function (delta) {
+        mutate(function () { swapEntries(d.factors, d.factors.indexOf(f), d.factors.indexOf(near[at + delta])); }, { label: uiText('builder.moveOption') });
       }, d.factors.length > 2 ? function () {
         mutate(function () { d.factors.splice(d.factors.indexOf(f), 1); }, { label: academyUi ? uiText('balanceItems.removeUndo') : 'remove balance factor' });
       } : null, factorName);
@@ -6274,13 +6282,46 @@
     return [['load', Model.getLocalized(d.loadLabel, lang, defLang) || uiText('Load (Draaglast)')],
       ['resource', Model.getLocalized(d.resourceLabel, lang, defLang) || uiText('Resource (Draagkracht)')]];
   }
-  // The dot of an item: its group's colour, and for Overige the colour the author chose.
+  // The items as the slide shows them: per side, and in the view with scores per group.
+  function balanceInOrder(d) {
+    var groups = window.XpedBalance.allGroups();
+    function place(factor) {
+      return (factor.category === 'resource' ? groups.length : 0) + (d.scaleStyle === 'classic' ? 0 : groups.indexOf(balanceGroup(factor.domain)));
+    }
+    return (d.factors || []).slice().sort(function (a, b) { return place(a) - place(b); });
+  }
+  // The dot of an item, as on the slide: its group's colour, and for Overige the colour the author chose.
   function balanceDot(d, factor) {
-    var dot = document.createElement('span');
-    var group = balanceGroup(factor.domain);
-    dot.className = 'xped-domain-dot domain-' + (group === 'other' ? (d.otherColor || 'coral') : group);
+    var dot = itemsNode('span', 'xb-dot');
+    dot.dataset.group = balanceGroup(factor.domain);
+    if (dot.dataset.group === 'other') dot.dataset.tone = d.otherColor || 'coral';
     dot.setAttribute('aria-hidden', 'true');
     return dot;
+  }
+  function nameBalanceDot(button, factor, name) {
+    var group = balanceGroupChoices().find(function (entry) { return entry[0] === balanceGroup(factor.domain); });
+    button.title = uiText('categories.pick', { item: name }) + ' · ' + group[1];
+    button.setAttribute('aria-label', button.title);
+  }
+  /* The dot in the table and in the overview of posts opens the same menu as the dot on the slide: another group,
+     the other side or the categories themselves. */
+  function balanceDotButton(d, factor, key, name, move) {
+    var button = itemsNode('button', 'el-items-dot');
+    button.type = 'button';
+    button.dataset.colorFor = key + ':' + factor.id;
+    button.setAttribute('aria-haspopup', 'menu');
+    button.setAttribute('aria-expanded', 'false');
+    var group = balanceGroup(factor.domain);
+    nameBalanceDot(button, factor, name);
+    button.append(balanceDot(d, factor));
+    button.addEventListener('click', function () {
+      var other = factor.category === 'resource' ? 'load' : 'resource';
+      var side = new Map(balanceSides(d, state.editLang, state.exp.defaultLanguage || 'nl')).get(other);
+      openDomainColorMenu(button, group, false, function (picked) {
+        if (picked !== group) move({ domain: picked }, button);
+      }, { data: d, label: uiText('categories.switchSide', { side: side }), switchSide: function () { move({ category: other }, button); } });
+    });
+    return button;
   }
   // The grey text of an empty field: what participants see in this language until the author writes it. The question
   // and end labels of a side come from the same words the participants' pages use (XpedBalance.words).
@@ -6452,7 +6493,7 @@
 
   /* The overview of the posts, next to the table of items: every item with the post it has. Choosing opens under the
      item: posts that fit it first, all others below, and a post of the author's own by its link.
-     items: { data, factor, change, reading } of the dialog around it. */
+     items: { data, factor, change, move, reading } of the dialog around it. */
   function createPostsView(items) {
     var root = itemsNode('div', 'el-posts');
     var intro = itemsNode('p', 'el-posts-intro');
@@ -6495,13 +6536,22 @@
       render();
       if (id) focusAt({ id: id, key: 'pick' });
     }
+    // Another line may close above the one that was clicked: that one stays where it is on the screen.
+    function steady(id, draw) {
+      function line() { return list.querySelector('[data-factor-id="' + CSS.escape(id) + '"]'); }
+      var before = line().getBoundingClientRect().top;
+      draw();
+      var scroller = root.closest('.el-items-body');
+      if (scroller.scrollHeight <= scroller.clientHeight) scroller = root.parentElement;
+      scroller.scrollTop += line().getBoundingClientRect().top - before;
+    }
     function toggle(factor) {
       if (open && open.id === factor.id) { close(); return; }
       var post = chosenPost(factor);
       // With nothing to pick from, a post of the author's own is the only choice.
       open = { id: factor.id, search: '', own: isOwn(post) || !anyPosts(), link: isOwn(post) ? postUrl(null, post.shortcode) : '',
         titles: isOwn(post) ? clone(post.titles) : {} };
-      render();
+      steady(factor.id, render);
       if (!focusAt({ id: factor.id, key: 'search' })) focusAt({ id: factor.id, key: 'link' });
       list.querySelector('.el-posts-item.is-open')?.scrollIntoView({ block: 'nearest' });
     }
@@ -6644,15 +6694,21 @@
       words.append(itemsNode('span', 'el-posts-name', name));
       if (factor.hidden) words.append(itemsNode('span', 'el-posts-date', uiText('balanceItems.hidden')));
       words.append(itemsNode('span', 'el-posts-chosen' + (factor.post ? '' : ' is-empty'), post ? postTitle(post) : uiText('balanceItems.postNone')));
-      line.append(balanceDot(items.data(), factor), words);
+      line.append(items.reading() ? balanceDot(items.data(), factor) : balanceDotButton(items.data(), factor, 'posts', name, items.move), words);
       if (factor.post) line.append(viewLink(post, factor.post));
       if (!items.reading()) {
         var button = keyed(itemsNode('button', 'btn el-posts-pick', factor.post ? uiText('balanceItems.postChange') : uiText('balanceItems.postPick')), 'pick');
         button.type = 'button';
         button.setAttribute('aria-label', button.textContent + ': ' + name);
+        button.append(Icons.icon('chevronDown', 16));
         button.setAttribute('aria-expanded', String(!!open && open.id === factor.id));
-        button.addEventListener('click', function () { toggle(factor); });
         line.append(button);
+        // The whole line opens and closes the choice, except the dot and the link to the post.
+        line.classList.add('is-clickable');
+        line.addEventListener('click', function (event) {
+          if (event.target.closest('.el-items-dot, a')) return;
+          toggle(factor);
+        });
       }
       item.append(line);
       if (open && open.id === factor.id) {
@@ -6672,7 +6728,7 @@
       failed.hidden = !(postList && postList.failed);
       list.replaceChildren.apply(list, balanceSides(d, now.lang, now.defLang).map(function ([side, title]) {
         var rows = itemsNode('ul', 'el-posts-items');
-        (d.factors || []).forEach(function (factor) {
+        balanceInOrder(d).forEach(function (factor) {
           if ((factor.category === 'resource' ? 'resource' : 'load') === side) rows.appendChild(row(factor));
         });
         var section = itemsNode('section', 'el-posts-side');
@@ -6809,7 +6865,7 @@
     addRow.type = 'button';
     var full = itemsNode('p', 'xped-caption el-items-full');
     foot.append(addRow, full);
-    var posts = createPostsView({ data: liveData, factor: liveFactor, change: change, reading: function () { return shown.mode === 'lease'; } });
+    var posts = createPostsView({ data: liveData, factor: liveFactor, change: change, move: moveItem, reading: function () { return shown.mode === 'lease'; } });
     // The items and their posts, each on a tab.
     var tabs = itemsNode('div', 'el-items-tabs');
     tabs.setAttribute('role', 'tablist');
@@ -6903,7 +6959,7 @@
       if (place && place.key) return posts.focusAt(place);
       var row = place && rowOf(place.id);
       var cell = row && row.querySelector('[data-items-field="' + place.field + '"]');
-      var target = cell && Array.from(cell.querySelectorAll('input, textarea, button, a[href]')).find(function (node) {
+      var target = cell && Array.from(cell.querySelectorAll('input, textarea, button:not(.el-items-dot), a[href]')).find(function (node) {
         return !node.hidden && !node.disabled && node.getClientRects().length;
       });
       if (!target) return false;
@@ -6984,6 +7040,8 @@
       var holder = row.querySelector('.el-items-name');
       if (holder) holder.textContent = name;
       var own = String(Model.getLocalized(factor.label, lang, defLang) || '').trim();
+      var dot = row.querySelector('.el-items-dot');
+      if (dot) nameBalanceDot(dot, factor, name);
       row.querySelector('.el-items-remove').setAttribute('aria-label', own ? uiText('builder.removeEntry', { name: own }) : uiText('balanceItems.remove'));
     }
     // The shared selects make their buttons once the row is on the page; the buttons get the same description.
@@ -7004,7 +7062,8 @@
       var holder = itemsNode('span', 'el-items-name', itemName(factor, lang, defLang));
       holder.id = nameId;
       holder.hidden = true;
-      name.querySelector('.el-items-field').prepend(balanceDot(d, factor));
+      name.querySelector('.el-items-field').prepend(shown.mode === 'lease' ? balanceDot(d, factor)
+        : balanceDotButton(d, factor, 'items', itemName(factor, lang, defLang), moveItem));
       name.appendChild(holder);
       row.appendChild(name);
       row.appendChild(selectCell('category', uiText('balanceItems.side'), balanceSides(d, lang, defLang),
@@ -7081,7 +7140,7 @@
       else explain.textContent = classic ? uiText('balanceItems.introClassic') : uiText('balanceItems.intro') + ' ' + uiText('balanceItems.greyHint');
       var rows = document.createDocumentFragment();
       var notice = tbody.querySelector('.el-items-notice-row');
-      (d.factors || []).forEach(function (factor) { rows.appendChild(buildRow(factor, d, lang, defLang)); });
+      balanceInOrder(d).forEach(function (factor) { rows.appendChild(buildRow(factor, d, lang, defLang)); });
       tbody.replaceChildren(rows);
       ux.enhanceMarkedSelects(tbody);
       tbody.querySelectorAll('tr[data-factor-id]').forEach(describeControls);
@@ -7098,12 +7157,28 @@
       posts.render();
       if (keep) focusAt(keep);
     }
+    // From the menu of a dot, in the table or among the posts.
+    function moveItem(to, button) {
+      var id = button.dataset.colorFor.split(':')[1];
+      var live = liveFactor(id);
+      if (!live || !change(function () { Object.assign(live, to); }, uiText('categories.move'))) return;
+      render();
+      var dot = focusColorAnchor(button);
+      if (dot) dot.closest('[data-factor-id]').scrollIntoView({ block: 'nearest' });
+    }
     function redrawRow(id) {
       var d = liveData();
       var factor = liveFactor(id);
       var old = rowOf(id);
       if (!d || !factor || !old) { render(); return; }
       var keep = focusPlace();
+      // An item in another group or on the other side goes to its new place, as on the slide.
+      var moved = balanceInOrder(d).some(function (item, index) { return tbody.querySelectorAll('tr[data-factor-id]')[index]?.dataset.factorId !== item.id; });
+      if (moved) {
+        render(keep);
+        rowOf(id)?.scrollIntoView({ block: 'nearest' });
+        return;
+      }
       var next = buildRow(factor, d, state.editLang, state.exp.defaultLanguage || 'nl');
       old.replaceWith(next);
       ux.enhanceMarkedSelects(next);
@@ -7179,7 +7254,7 @@
       var d = liveData();
       if (!d || (d.factors || []).length >= Model.MAX_FACTORS) return;
       // A new row continues where the last one is: the same side and group.
-      var last = d.factors[d.factors.length - 1];
+      var last = balanceInOrder(d).at(-1);
       var entry = { id: Model.uid('opt'), label: Model.loc('', '', ''), category: last && last.category === 'resource' ? 'resource' : 'load',
         domain: last ? balanceGroup(last.domain) : 'bio' };
       if (!change(function () { d.factors.push(entry); }, uiText('balanceItems.addUndo'))) return;
@@ -7260,10 +7335,11 @@
       var index = d ? d.factors.findIndex(function (factor) { return factor.id === id; }) : -1;
       if (index < 0 || d.factors.length <= 2) return;
       var removed = clone(d.factors[index]);
+      var ids = balanceInOrder(d).map(function (factor) { return factor.id; });
+      var at = ids.indexOf(id);
       if (!change(function () { d.factors.splice(index, 1); }, uiText('balanceItems.removeUndo'))) return;
-      var next = d.factors[Math.min(index, d.factors.length - 1)];
       render(null);
-      if (!(next && focusAt({ id: next.id, field: 'remove' }))) addRow.focus();
+      if (!focusAt({ id: ids[at + 1] || ids[at - 1], field: 'remove' })) addRow.focus();
       // The toast's undo puts the item back at its place, unless it is already there.
       showToast(uiText('balanceItems.removed'), function () {
         var live = liveData();
@@ -7323,6 +7399,8 @@
       },
       // After a change elsewhere (undo, a merged save, another language, the editing turn) the table follows.
       refresh: sync,
+      // The names and colours of the categories changed.
+      redraw: function () { if (dialog.open) render(); },
       isOpen: function () { return dialog.open; },
     };
   }
