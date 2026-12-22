@@ -1222,7 +1222,7 @@
         if (current() && (error.status === 403 || error.status === 404)) {
           retryGrantedMerge = false;
           if (!document.getElementById('el-notice-access')) {
-            setNotice('access', 'warning', uiText(error.status === 403 ? 'builder.followDenied' : 'This expedition is no longer available.'));
+            setNotice('access', 'warning', error.status === 403 ? uiText('builder.followDenied') : uiText('This expedition is no longer available.'));
           }
         }
         watch.cursor = '';

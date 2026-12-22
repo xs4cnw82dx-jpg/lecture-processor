@@ -1,5 +1,15 @@
 const { test, expect, signIn } = require('./helpers/academy-service');
+const { startAcademyServer } = require('./helpers/academy-server');
 const Model = require('../static/js/elearning-model');
+
+// These tests deliberately create many turns and saves on the same address.
+// Give them their own preview so earlier specs cannot exhaust the write budget.
+test.use({
+  academyOrigin: async ({}, use) => {
+    const server = await startAcademyServer();
+    try { await use(server.origin); } finally { await server.stop(); }
+  },
+});
 
 const AUTH = { Authorization: 'Bearer academy-preview-token' };
 const COLLEAGUE = { Authorization: 'Bearer academy-preview-editor', 'X-Elearning-Session': 'ses_colleague_tab' };
