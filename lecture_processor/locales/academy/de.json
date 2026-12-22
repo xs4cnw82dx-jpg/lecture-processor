@@ -2569,6 +2569,7 @@
     "statement.fact": "Fakt",
     "statement.true": "Wahr",
     "statement.false": "Falsch",
+    "statement.allTurned": "Alle Aussagen sind umgedreht.",
     "statement.rightLead": "Genau richtig",
     "statement.explanationLead": "Erläuterung",
     "statement.yourChoice": "Ihre Auswahl: {choice}",

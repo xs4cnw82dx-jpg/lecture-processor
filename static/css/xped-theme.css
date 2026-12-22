@@ -2479,13 +2479,47 @@ button.xped-profile-option:hover { border-color: var(--xped-blue); }
 .xped-flip-card {
   box-sizing: border-box;
   width: 100%;
-  padding: 16px;
+  padding: 16px 16px 24px;
+  position: relative;
+  margin-block-end: 18px;
   border: 2px solid var(--xped-statement-coral);
   border-radius: 14px;
   background: var(--xped-surface);
   transition: border-color 0.2s ease;
 }
-.xped-flip-card.is-positive { border-color: var(--xped-blue); }
+.xped-flip-card.is-positive { border-color: var(--xped-blue); transition-delay: 0.5s; }
+/* The blue part of the border grows with every turned statement (academy-statements.js). When its ends meet at the
+   bottom, a check closes them and the card gives one short push. */
+.xped-flip-line {
+  position: absolute;
+  inset: -2px;
+  width: calc(100% + 4px);
+  height: calc(100% + 4px);
+  pointer-events: none;
+}
+.xped-flip-line path { stroke: var(--xped-blue); transition: stroke-dashoffset 0.5s ease-in-out; }
+.xped-flip-done {
+  position: absolute;
+  bottom: -17px;
+  left: calc(50% - 16px);
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--xped-blue);
+  color: var(--xped-surface);
+  transform: scale(0);
+  transition: transform 0.2s ease;
+}
+.xped-flip-done svg { stroke-width: 2.75; }
+.xped-flip-card.is-positive > .xped-flip-done { transform: none; transition: transform 0.35s cubic-bezier(0.34, 1.7, 0.5, 1) 0.42s; }
+.xped-flip-card.is-closing { animation: xped-flip-close 0.55s ease-out 0.45s; }
+@keyframes xped-flip-close {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--xped-blue) 45%, transparent); }
+  30% { transform: scale(0.985); }
+  100% { box-shadow: 0 0 0 14px transparent; }
+}
 .xped-flip-heads { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 6px 20px; margin: 0 0 14px; padding: 0 0 14px; border-bottom: 1px solid var(--xped-border-strong); }
 .xped-flip-head {
   display: flex;
@@ -2495,7 +2529,6 @@ button.xped-profile-option:hover { border-color: var(--xped-blue); }
   margin: 0;
   color: var(--xped-navy);
   font: 700 1.1875rem/1.3 var(--xped-font-display);
-  transition: color 0.2s ease;
 }
 .xped-flip-head > span:last-child { flex: 1; min-width: 0; overflow-wrap: break-word; }
 /* The heading of a side that no statement shows steps back. */
@@ -2522,6 +2555,8 @@ button.xped-profile-option:hover { border-color: var(--xped-blue); }
 .xped-flip-mark::after { transform: rotate(90deg) scaleX(0); transition: transform 0.2s ease; }
 .xped-flip-mark.is-positive, .xped-flip-btn[aria-pressed="true"] > .xped-flip-mark { background: var(--xped-blue); }
 .xped-flip-mark.is-positive::after, .xped-flip-btn[aria-pressed="true"] > .xped-flip-mark::after { transform: rotate(90deg); }
+/* The minus, the plus and the check keep their own colours in a high-contrast theme. */
+.xped-flip-mark, .xped-flip-done { forced-color-adjust: none; }
 .xped-flip-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .xped-flip-list > li { min-width: 0; margin: 0; }
 .xped-flip-btn, .xped-flip-face {
@@ -2537,7 +2572,7 @@ button.xped-profile-option:hover { border-color: var(--xped-blue); }
   border-radius: 10px;
   background: var(--xped-canvas);
   color: var(--xped-navy);
-  font: 400 0.9375rem/1.4 var(--xped-font-body);
+  font: 400 1.0625rem/1.4 var(--xped-font-body);
   text-align: start;
 }
 .xped-flip-btn { height: 100%; cursor: pointer; transition: border-color 0.15s ease, background-color 0.2s ease; }
@@ -2545,18 +2580,14 @@ button.xped-profile-option:hover { border-color: var(--xped-blue); }
 @media (hover: hover) { .xped-flip-btn:hover { border-color: var(--xped-blue); } }
 .xped-flip-btn:focus-visible { outline: 3px solid var(--xped-blue); outline-offset: 2px; }
 .xped-flip-sides { display: grid; flex: 1; align-items: center; min-width: 0; }
-.xped-flip-text { min-width: 0; overflow-wrap: break-word; }
+.xped-flip-text { min-width: 0; overflow-wrap: break-word; text-wrap: pretty; }
 .xped-flip-sides > .xped-flip-text { grid-area: 1 / 1; transition: opacity 0.2s ease; }
 .xped-flip-btn[aria-pressed="false"] .xped-flip-text.is-positive,
 .xped-flip-btn[aria-pressed="true"] .xped-flip-text.is-negative { visibility: hidden; opacity: 0; transition: none; }
-/* Keeps a long word of a heading whole on the smallest phones. */
-@media (max-width: 359px) { .xped-flip-head { gap: 8px; font-size: 1.0625rem; } }
 @media (prefers-reduced-motion: reduce) {
-  .xped-flip-card, .xped-flip-head, .xped-flip-mark, .xped-flip-mark::after, .xped-flip-btn, .xped-flip-sides > .xped-flip-text { transition: none; }
-}
-@media (forced-colors: active) {
-  .xped-flip-mark { border: 1px solid; }
-  .xped-flip-mark::before, .xped-flip-mark::after { background: CanvasText; }
+  .xped-flip-card, .xped-flip-mark, .xped-flip-mark::after, .xped-flip-btn, .xped-flip-sides > .xped-flip-text, .xped-flip-line path,
+  .xped-flip-card > .xped-flip-done { transition: none !important; }
+  .xped-flip-card.is-closing { animation: none; }
 }
 
 /* The balance: one drawing, and per side the items as tiles in their groups. A tapped tile opens a panel
