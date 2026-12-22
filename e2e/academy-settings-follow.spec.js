@@ -43,8 +43,10 @@ test('an item typed on the slide changes in the settings on every key, also when
 }) => {
   const { settings, names, slide } = await openBlock(page, request, academyOrigin, balance());
   await expect(names).toHaveText(['Een', 'Twee', 'Drie', 'Vier']);
+  // The clock stands still from here on: the name does not wait for a pause in the typing, and the panel is not drawn
+  // again while a slow computer is still on its way to the field.
   await page.clock.install();
-  // No time passes here: the name does not wait for a pause in the typing.
+  await page.clock.pauseAt(Date.now() + 1000);
   await slide('factorLabel:item1').fill('Drukke dagen');
   await expect(names).toHaveText(['Drukke dagen', 'Twee', 'Drie', 'Vier']);
   await slide('factorLabel:item2').fill('Weinig begrip');
