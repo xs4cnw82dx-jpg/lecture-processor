@@ -5933,15 +5933,17 @@
   function buildBalanceInspector(ctx) {
     var blk = ctx.blk, d = ctx.d, lang = ctx.lang, defLang = ctx.defLang, locField = ctx.locField;
     if (academyUi) {
-      var open = document.createElement('button');
-      open.type = 'button';
-      open.className = 'el-btn el-btn-primary el-balance-items-open';
-      open.dataset.balanceItems = blk.id;
-      // Reading only, the table opens to read the items.
-      if (readOnlyView()) open.dataset.reading = '';
-      open.textContent = readOnlyView() ? uiText('balanceItems.view') : uiText('balanceItems.open');
-      open.addEventListener('click', function () { openBalanceItems(blk.id, open); });
-      inspectorBodyEl.appendChild(open);
+      [['items', readOnlyView() ? uiText('balanceItems.view') : uiText('balanceItems.open')], ['posts', uiText('balanceItems.posts')]].forEach(function ([view, text]) {
+        inspectorBodyEl.appendChild(balanceItemsButton(blk.id, view, text));
+      });
+      // Which items have a post, without opening the overview.
+      var visible = (d.factors || []).filter(function (factor) { return !factor.hidden; });
+      var posts = itemsNode('p', 'el-inspector-hint', uiText('balanceItems.postsCount', {
+        count: visible.filter(function (factor) { return !!factor.post; }).length, total: visible.length,
+      }));
+      posts.id = Model.uid('hint');
+      inspectorBodyEl.lastElementChild.setAttribute('aria-describedby', posts.id);
+      inspectorBodyEl.appendChild(posts);
     }
     // How people fill it in. Both views keep scores, so the author can switch at any time without losing answers.
     var viewLabel = academyUi ? uiText('builder.balanceView') : 'View';
@@ -5983,11 +5985,6 @@
       clash.appendChild(itemsNode('p', 'ac-notice-text', uiText('balanceItems.otherColorClash', { group: groupName })));
       inspectorBodyEl.appendChild(clash);
     }
-    var postsFailed = null;
-    if (academyUi) {
-      postsFailed = postsNotice();
-      inspectorBodyEl.appendChild(postsFailed);
-    }
     (d.factors || []).forEach(function (f, idx) {
       var factorName = Model.getLocalized(f.label, lang, state.exp.defaultLanguage) || uiText('Factor ') + (idx + 1);
       var tools = listRow(idx, d.factors.length, function (delta) {
@@ -6010,9 +6007,6 @@
         // A colour from before the groups stays until the author picks another group.
         if (v !== balanceGroup(f.domain)) mutate(function () { f.domain = v; }, { label: academyUi ? uiText('balanceItems.changeGroup') : 'change factor color' });
       }));
-      if (academyUi) fCard.appendChild(postField(f, function (post) {
-        mutate(function () { setFactorPost(f, post); }, { label: uiText('balanceItems.post') });
-      }, { classic: d.scaleStyle === 'classic', onLoaded: idx ? null : function (result) { postsFailed.hidden = !result.failed; } }));
     });
     var full = d.factors.length >= Model.MAX_FACTORS;
     addButton(uiText('+ Add Factor'), full, function () {
@@ -6037,6 +6031,17 @@
     }
     locField(uiText('Tip: High Load'), 'overloadTip', true);
     locField(uiText('Tip: Balanced'), 'balancedTip', true);
+  }
+  // Opens the items of a balance, or the posts that go with them.
+  function balanceItemsButton(blockId, view, text) {
+    var open = itemsNode('button', 'el-btn el-balance-items-open' + (view === 'items' ? ' el-btn-primary' : ''), text);
+    open.type = 'button';
+    open.dataset.balanceItems = blockId;
+    open.dataset.itemsView = view;
+    // Reading only, the overview opens to read.
+    if (readOnlyView()) open.dataset.reading = '';
+    open.addEventListener('click', function () { openBalanceItems(blockId, open, { view: view }); });
+    return open;
   }
   function itemLimitText() {
     return academyUi ? uiText('balanceItems.limit', { max: Model.MAX_FACTORS }) : 'A balance has at most ' + Model.MAX_FACTORS + ' items.';
@@ -6111,7 +6116,7 @@
     var index = factors.indexOf(factor);
     if (!button.isConnected || !canChange() || index < 0 || factors.length <= 2) return;
     // Keep the table's warning and "hide instead" choice for existing answers, including a failed check.
-    if (found !== 'no') return openBalanceItems(block.id, button, { id: factor.id, found: found });
+    if (found !== 'no') return openBalanceItems(block.id, button, { warning: { id: factor.id, found: found } });
     if (!mutate(function () { factors.splice(index, 1); }, { label: uiText('balanceItems.removeUndo') })) return;
     var next = factors[Math.min(index, factors.length - 1)];
     // Keep focus on the menu, outside the editable label, so Cmd/Ctrl+Z restores the removed item.
@@ -6331,7 +6336,7 @@
   var POST_CODE = /^[A-Za-z0-9_-]{5,64}$/;
   var instagramPosts = null;
   var postsFailedAt = 0;
-  // The list as last loaded, so the settings and the table know at once whether there is anything to pick.
+  // The list as last loaded, so the overview shows it at once the next time.
   var postList = null;
   function loadInstagramPosts() {
     if (instagramPosts && !(postsFailedAt && Date.now() - postsFailedAt > 60000)) return instagramPosts;
@@ -6355,7 +6360,6 @@
     });
     return instagramPosts;
   }
-  function canPickPosts() { return !!(postList && postList.posts.length); }
   // Said once where posts are chosen when the list did not load.
   function postsNotice() {
     var notice = itemsNode('div', 'ac-notice el-posts-failed');
@@ -6366,6 +6370,7 @@
     return notice;
   }
   function postTitle(post) {
+    if (post.titles) return Model.getLocalized(post.titles, academyUi.language, state.exp.defaultLanguage || 'nl').trim() || post.shortcode;
     var own = academyUi && typeof post['title_' + academyUi.language] === 'string' ? post['title_' + academyUi.language] : '';
     return (own || post.title_nl).trim();
   }
@@ -6377,7 +6382,8 @@
     var given = post && typeof post.url === 'string' ? post.url : '';
     return /^https:\/\/(www\.)?instagram\.com\//.test(given) ? given : 'https://www.instagram.com/p/' + encodeURIComponent(code) + '/';
   }
-  // Picking keeps the code and the title in every language; "Geen post" removes both.
+  // Picking keeps the code and the title in every language; "Geen post" removes both. The title of a post of the
+  // author's own is the one they typed.
   function setFactorPost(factor, post) {
     if (!post) {
       delete factor.post;
@@ -6386,81 +6392,298 @@
     }
     var title = function (text) { return clipText(String(text || '').trim(), Model.LIMITS.entry.postTitle); };
     factor.post = post.shortcode;
-    factor.postTitle = { nl: title(post.title_nl), en: title(post.title_nl), de: title(post.title_de || post.title_nl) };
+    if (post.titles) factor.postTitle = clone(post.titles);
+    else factor.postTitle = { nl: title(post.title_nl), en: title(post.title_nl), de: title(post.title_de || post.title_nl) };
   }
 
-  /* A searchable choice of a post for one item, a link to the chosen post, and what the post is for.
-     The list fills in once it has loaded; a chosen post that is not in the list stays a choice. Without
-     posts to pick and without a chosen post the field stays away. */
-  function postField(factor, onPick, options) {
-    var opts = options || {};
-    var wrap = document.createElement('div');
-    wrap.className = 'el-field el-post-field';
-    var label = document.createElement('label');
-    // The table names the column; the settings say what the post is for.
-    label.textContent = opts.describedBy ? uiText('balanceItems.post') : uiText('balanceItems.postPick');
-    var select = document.createElement('select');
-    select.dataset.appSelect = '';
-    select.setAttribute('data-app-select-search-label', uiText('balanceItems.post'));
-    label.htmlFor = select.id = Model.uid('post');
-    var row = document.createElement('div');
-    row.className = 'el-post-choice';
-    var view = document.createElement('a');
-    view.className = 'el-post-view';
-    view.target = '_blank';
-    view.rel = 'noopener noreferrer';
-    view.referrerPolicy = 'no-referrer';
-    // In the table the link is a square button; its words stay for screen readers and show elsewhere.
-    view.title = uiText('balanceItems.postView');
-    view.append(Icons.icon('external', 16), itemsNode('span', 'el-post-view-text', uiText('balanceItems.postView')));
-    row.append(select, view);
-    wrap.append(label, row);
-    if (opts.describedBy) select.dataset.describedBy = opts.describedBy;
-    else {
-      var help = document.createElement('p');
-      help.className = 'xped-caption el-post-help';
-      help.id = select.id + '-help';
-      help.textContent = opts.classic ? uiText('balanceItems.postHelpClassic') : uiText('balanceItems.postHelp');
-      select.dataset.describedBy = help.id;
-      wrap.appendChild(help);
-    }
-    var posts = postList ? postList.posts : [];
-    function fill() {
-      var current = factor.post || '';
-      var choices = [['', uiText('balanceItems.postNone')]];
-      posts.forEach(function (post) {
-        choices.push([post.shortcode, [postTitle(post), postDate(post)].filter(Boolean).join(' · ')]);
+  /* The posts of this course that are not in the list: the author added them with a link. The next item can use
+     them too, for as long as an item has them. */
+  function ownPosts(listed) {
+    var codes = new Set(listed.map(function (post) { return post.shortcode; }));
+    var found = [];
+    balanceBlocks().forEach(function (block) {
+      (block.data.factors || []).forEach(function (factor) {
+        if (!factor.post || codes.has(factor.post)) return;
+        codes.add(factor.post);
+        found.push({ shortcode: factor.post, titles: factor.postTitle || {} });
       });
-      if (current && !posts.some(function (post) { return post.shortcode === current; })) {
-        choices.push([current, Model.getLocalized(factor.postTitle, academyUi ? academyUi.language : 'nl', 'nl') || current]);
-      }
-      select.replaceChildren.apply(select, choices.map(function (choice) { return new Option(choice[1], choice[0], false, choice[0] === current); }));
-      select.value = current;
-      var chosen = posts.find(function (post) { return post.shortcode === current; });
-      view.hidden = !current;
-      if (current) view.href = postUrl(chosen, current);
-      wrap.hidden = !current && !posts.length;
-      var instance = select._appSelectInstance;
-      if (instance) {
-        ux.refreshEnhancedSelect(select);
-        if (!opts.describedBy) instance.button.setAttribute('aria-describedby', select.dataset.describedBy);
-      }
+    });
+    return found;
+  }
+  function balanceBlocks() {
+    return state.exp.modules.flatMap(function (mod) {
+      return (mod.steps || []).flatMap(function (step) {
+        return (step.blocks || []).filter(function (block) { return block.type === 'balance_scale'; });
+      });
+    });
+  }
+  /* The post in a pasted link: its code, and whether the link names another account. Null for any other link. */
+  var POST_ACCOUNT = 'xpeditie.pijn';
+  function postFromLink(link) {
+    var match = /^(?:https?:\/\/)?(?:www\.|m\.)?instagram\.com\/(?:([a-z0-9._]+)\/)?(?:p|reels?|tv)\/([a-z0-9_-]{5,64})(?:[/?#]|$)/i.exec(String(link || '').trim());
+    // A "share" link has a code of its own that leads nowhere on the end card.
+    if (!match || (match[1] || '').toLowerCase() === 'share') return null;
+    return { code: match[2], elsewhere: !!match[1] && match[1].toLowerCase() !== POST_ACCOUNT };
+  }
+  // How many of the subjects of a post are in the name of an item. A short subject must be the whole word.
+  function plainWords(text) {
+    return String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(Boolean);
+  }
+  function postFit(post, words) {
+    return plainWords((post.words || []).join(' ')).filter(function (subject) {
+      return words.some(function (word) { return subject.length > 3 ? word.startsWith(subject) : word === subject; });
+    }).length;
+  }
+
+  /* The overview of the posts, next to the table of items: every item with the post it has. Choosing opens under the
+     item: posts that fit it first, all others below, and a post of the author's own by its link.
+     items: { data, factor, change, reading } of the dialog around it. */
+  function createPostsView(items) {
+    var root = itemsNode('div', 'el-posts');
+    var intro = itemsNode('p', 'el-posts-intro');
+    intro.id = 'el-posts-intro';
+    var failed = postsNotice();
+    var list = itemsNode('div', 'el-posts-list');
+    root.append(intro, failed, list);
+    // The item being given a post, with what the author typed there, so a drawing in between loses nothing.
+    var open = null;
+
+    function languages() { return { lang: state.editLang, defLang: state.exp.defaultLanguage || 'nl' }; }
+    function nameOf(factor) {
+      var now = languages();
+      return String(Model.getLocalized(factor.label, now.lang, now.defLang) || '').trim() || uiText('balanceItems.namePlaceholder');
     }
-    select.addEventListener('change', function () {
-      var post = posts.find(function (entry) { return entry.shortcode === select.value; });
-      // A post that left the list keeps its title; choosing it again changes nothing.
-      if (select.value && !post) return;
-      onPick(post || null);
-      fill();
-    });
-    fill();
-    loadInstagramPosts().then(function (result) {
-      posts = result.posts;
-      fill();
-      if (opts.onLoaded) opts.onLoaded(result);
-    });
-    wrap.refresh = fill;
-    return wrap;
+    function listed() { return postList ? postList.posts : []; }
+    // While the list is missing, a chosen post may well be one of the list.
+    function isOwn(post) { return !!(post && post.titles && listed().length); }
+    function anyPosts() { return !!(listed().length || ownPosts(listed()).length); }
+    function chosenPost(factor) {
+      return factor.post ? listed().concat(ownPosts(listed())).find(function (post) { return post.shortcode === factor.post; }) : null;
+    }
+    // Every control has a key, so a new drawing puts the keyboard back where it was.
+    function keyed(node, key) { node.dataset.postsKey = key; return node; }
+    function place() {
+      var active = document.activeElement;
+      var row = root.contains(active) && active.closest('[data-factor-id]');
+      return row && active.dataset.postsKey ? { id: row.dataset.factorId, key: active.dataset.postsKey, start: active.selectionStart, end: active.selectionEnd } : null;
+    }
+    function focusAt(at) {
+      var target = at && list.querySelector('[data-factor-id="' + CSS.escape(at.id) + '"] [data-posts-key="' + CSS.escape(at.key) + '"]');
+      if (!target) return false;
+      target.focus();
+      if (typeof at.start === 'number' && typeof target.setSelectionRange === 'function') target.setSelectionRange(at.start, at.end);
+      return true;
+    }
+    function close() {
+      var id = open && open.id;
+      open = null;
+      render();
+      if (id) focusAt({ id: id, key: 'pick' });
+    }
+    function toggle(factor) {
+      if (open && open.id === factor.id) { close(); return; }
+      var post = chosenPost(factor);
+      // With nothing to pick from, a post of the author's own is the only choice.
+      open = { id: factor.id, search: '', own: isOwn(post) || !anyPosts(), link: isOwn(post) ? postUrl(null, post.shortcode) : '',
+        titles: isOwn(post) ? clone(post.titles) : {} };
+      render();
+      if (!focusAt({ id: factor.id, key: 'search' })) focusAt({ id: factor.id, key: 'link' });
+      list.querySelector('.el-posts-item.is-open')?.scrollIntoView({ block: 'nearest' });
+    }
+    function pick(id, edit) {
+      var live = items.factor(id);
+      if (live && items.change(function () { edit(live); }, uiText('balanceItems.post'))) close();
+    }
+
+    function viewLink(post, code) {
+      var link = itemsNode('a', 'el-post-view');
+      link.href = postUrl(post, code);
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.referrerPolicy = 'no-referrer';
+      link.title = uiText('balanceItems.postView');
+      link.append(Icons.icon('external', 16), itemsNode('span', 'el-post-view-text', uiText('balanceItems.postView')));
+      return link;
+    }
+    function option(factor, post) {
+      var row = itemsNode('div', 'el-posts-option');
+      var button = keyed(itemsNode('button', 'el-posts-choice'), 'post:' + (post ? post.shortcode : ''));
+      button.type = 'button';
+      button.setAttribute('aria-pressed', String((factor.post || '') === (post ? post.shortcode : '')));
+      button.append(itemsNode('span', 'el-posts-title', post ? postTitle(post) : uiText('balanceItems.postNone')));
+      var day = !post ? '' : isOwn(post) ? uiText('balanceItems.postOwn') : postDate(post);
+      if (day) button.append(itemsNode('span', 'el-posts-date', day));
+      button.addEventListener('click', function () { pick(factor.id, function (live) { setFactorPost(live, post); }); });
+      row.append(button);
+      if (post) row.append(viewLink(post, post.shortcode));
+      return row;
+    }
+    function results(factor, host) {
+      var all = ownPosts(listed()).concat(listed());
+      var search = plainWords(open.search);
+      var parts = [];
+      function section(title, posts) {
+        if (!posts.length) return;
+        if (title) parts.push(itemsNode('h4', 'el-posts-heading', title));
+        posts.forEach(function (post) { parts.push(option(factor, post)); });
+      }
+      if (search.length) {
+        section('', all.filter(function (post) {
+          var words = plainWords([post.title_nl, post.title_de].concat(Object.values(post.titles || {}).filter(function (text) { return typeof text === 'string'; }), post.topics || [], post.words || []).join(' '));
+          return search.every(function (part) { return words.some(function (word) { return word.startsWith(part); }); });
+        }));
+        if (!parts.length) parts.push(itemsNode('p', 'el-posts-none', uiText('balanceItems.postsNone')));
+      } else {
+        var label = factor.label || {};
+        var words = plainWords([label.nl, label.de].join(' '));
+        var fits = all.map(function (post) { return { post: post, fit: postFit(post, words) }; }).filter(function (entry) { return entry.fit; })
+          .sort(function (a, b) { return b.fit - a.fit; }).slice(0, 3).map(function (entry) { return entry.post; });
+        if (factor.post) parts.push(option(factor, null));
+        section(uiText('balanceItems.postsFit'), fits);
+        section(fits.length ? uiText('balanceItems.postsOther') : '', all.filter(function (post) { return !fits.includes(post); }));
+      }
+      host.replaceChildren.apply(host, parts);
+    }
+    function textField(labelText, key, value, limit, onInput) {
+      var field = itemsNode('div', 'el-field');
+      var label = itemsNode('label', '', labelText);
+      var input = keyed(itemsNode('input', 'el-items-input'), key);
+      input.type = key === 'search' ? 'search' : 'text';
+      input.value = value;
+      input.maxLength = limit;
+      input.autocomplete = 'off';
+      label.htmlFor = input.id = Model.uid('post');
+      input.addEventListener('input', function () { onInput(input.value); });
+      field.append(label, input);
+      return field;
+    }
+    /* A post that is not in the list: the link and the title people see on the end card. */
+    function ownForm(factor) {
+      var current = chosenPost(factor);
+      var box = itemsNode('details', 'el-posts-own');
+      box.open = open.own;
+      box.addEventListener('toggle', function () { if (open && box.isConnected) open.own = box.open; });
+      var form = itemsNode('form', 'el-posts-form');
+      form.noValidate = true;
+      var link = textField(uiText('balanceItems.postLink'), 'link', open.link, 300, function (text) { open.link = text; });
+      var enabled = state.exp.enabledLanguages || [];
+      var defLang = languages().defLang;
+      var titles = LANG_OPTIONS.filter(function (choice) { return choice.value === defLang || enabled.includes(choice.value); });
+      var fields = titles.map(function (choice) {
+        var text = titles.length > 1 ? uiText('balanceItems.postTitleIn', { language: choice.shortLabel }) : uiText('balanceItems.postTitle');
+        return textField(text, 'title:' + choice.value, open.titles[choice.value] || '', Model.LIMITS.entry.postTitle, function (value) { open.titles[choice.value] = value; });
+      });
+      var save = keyed(itemsNode('button', 'btn', uiText('balanceItems.postUse')), 'use');
+      save.type = 'submit';
+      form.append.apply(form, [itemsNode('p', 'el-posts-help', uiText('balanceItems.postOwnHelp')), link].concat(fields, save));
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        var found = postFromLink(open.link);
+        if (!found || found.elsewhere) {
+          fieldProblem(link.querySelector('input'), found ? uiText('balanceItems.postElsewhere') : uiText('balanceItems.postLinkInvalid'));
+          return;
+        }
+        // The link of a post in the list: that one has its titles already.
+        var known = listed().find(function (post) { return post.shortcode === found.code; });
+        if (known) { pick(factor.id, function (live) { setFactorPost(live, known); }); return; }
+        var names = Model.loc('', '', '');
+        titles.forEach(function (choice) { names[choice.value] = clipText(String(open.titles[choice.value] || '').trim(), Model.LIMITS.entry.postTitle); });
+        if (!names[defLang]) {
+          fieldProblem(form.querySelector('[data-posts-key="title:' + defLang + '"]'), uiText('balanceItems.postTitleMissing'));
+          return;
+        }
+        var post = { shortcode: found.code, titles: names };
+        pick(factor.id, function (live) {
+          setFactorPost(live, post);
+          // The same post has one title, also at the other items.
+          balanceBlocks().forEach(function (block) {
+            (block.data.factors || []).forEach(function (other) { if (other.post === post.shortcode) setFactorPost(other, post); });
+          });
+        });
+      });
+      box.append(keyed(itemsNode('summary', '', isOwn(current) ? uiText('balanceItems.postOwnEdit') : uiText('balanceItems.postOwnAdd')), 'own'), form);
+      return box;
+    }
+    function chooser(factor) {
+      var panel = itemsNode('div', 'el-posts-panel');
+      if (!anyPosts()) {
+        panel.append(ownForm(factor));
+        return panel;
+      }
+      var host = itemsNode('div', 'el-posts-results');
+      panel.append(textField(uiText('balanceItems.postSearch'), 'search', open.search, 80, function (text) {
+        open.search = text;
+        results(factor, host);
+        host.scrollTop = 0;
+      }), host, ownForm(factor));
+      results(factor, host);
+      return panel;
+    }
+    function row(factor) {
+      var name = nameOf(factor);
+      var item = itemsNode('li', 'el-posts-item' + (factor.hidden ? ' is-hidden' : ''));
+      item.dataset.factorId = factor.id;
+      var line = itemsNode('div', 'el-posts-row');
+      var words = itemsNode('div', 'el-posts-words');
+      var post = chosenPost(factor);
+      words.append(itemsNode('span', 'el-posts-name', name));
+      if (factor.hidden) words.append(itemsNode('span', 'el-posts-date', uiText('balanceItems.hidden')));
+      words.append(itemsNode('span', 'el-posts-chosen' + (factor.post ? '' : ' is-empty'), post ? postTitle(post) : uiText('balanceItems.postNone')));
+      line.append(balanceDot(items.data(), factor), words);
+      if (factor.post) line.append(viewLink(post, factor.post));
+      if (!items.reading()) {
+        var button = keyed(itemsNode('button', 'btn el-posts-pick', factor.post ? uiText('balanceItems.postChange') : uiText('balanceItems.postPick')), 'pick');
+        button.type = 'button';
+        button.setAttribute('aria-label', button.textContent + ': ' + name);
+        button.setAttribute('aria-expanded', String(!!open && open.id === factor.id));
+        button.addEventListener('click', function () { toggle(factor); });
+        line.append(button);
+      }
+      item.append(line);
+      if (open && open.id === factor.id) {
+        item.classList.add('is-open');
+        item.append(chooser(factor));
+      }
+      return item;
+    }
+    function render() {
+      var d = items.data();
+      if (!d) return;
+      var keep = place();
+      if (open && (items.reading() || !items.factor(open.id))) open = null;
+      var now = languages();
+      intro.textContent = (items.reading() ? '' : uiText('balanceItems.postsIntro') + ' ')
+        + (d.scaleStyle === 'classic' ? uiText('balanceItems.postsWhenClassic') : uiText('balanceItems.postsWhen'));
+      failed.hidden = !(postList && postList.failed);
+      list.replaceChildren.apply(list, balanceSides(d, now.lang, now.defLang).map(function ([side, title]) {
+        var rows = itemsNode('ul', 'el-posts-items');
+        (d.factors || []).forEach(function (factor) {
+          if ((factor.category === 'resource' ? 'resource' : 'load') === side) rows.appendChild(row(factor));
+        });
+        var section = itemsNode('section', 'el-posts-side');
+        section.append(itemsNode('h3', '', title), rows);
+        return section;
+      }).filter(function (section) { return section.querySelector('li'); }));
+      if (keep) focusAt(keep);
+    }
+    return {
+      node: root,
+      render: render,
+      place: place,
+      focusAt: focusAt,
+      focusFirst: function () {
+        var first = list.querySelector('.el-posts-pick, .el-post-view');
+        if (first) first.focus();
+        return !!first;
+      },
+      // Escape closes the choice first, then the dialog.
+      closeChoice: function () {
+        if (!open) return false;
+        close();
+        return true;
+      },
+      reset: function () { open = null; list.replaceChildren(); },
+    };
   }
 
   /* ---- "Items bewerken": every item of a balance in one table ----
@@ -6468,11 +6691,11 @@
      edited, and typing is saved as in the settings. The slide and the settings follow when the dialog closes.
      The save state and save problems show inside the dialog. While the editor has no editing turn (a save being
      merged, or someone else editing) the table waits, says why, and keeps the place of the keyboard.
-     From 1280 px it is a table; narrower, each row is a card with its own labels. */
+     From 1280 px it is a table; narrower, each row is a card with its own labels. A second tab has the posts. */
   var itemsDialog = null;
-  function openBalanceItems(blockId, opener, warning) {
+  function openBalanceItems(blockId, opener, options) {
     if (!itemsDialog) itemsDialog = createItemsDialog();
-    itemsDialog.open(blockId, opener, warning);
+    itemsDialog.open(blockId, opener, options || {});
   }
   function itemsNode(tag, className, text) {
     var node = document.createElement(tag);
@@ -6484,13 +6707,14 @@
   function createItemsDialog() {
     var COLUMNS = [['label', uiText('balanceItems.item')], ['category', uiText('balanceItems.side')], ['domain', uiText('balanceItems.group')],
       ['question', uiText('balanceItems.question')], ['lowLabel', uiText('balanceItems.low')], ['highLabel', uiText('balanceItems.high')],
-      ['post', uiText('balanceItems.post')], ['hidden', uiText('balanceItems.hidden')], ['remove', uiText('balanceItems.remove')]];
+      ['hidden', uiText('balanceItems.hidden')], ['remove', uiText('balanceItems.remove')]];
     var blockId = '';
     var opener = null;
     var savedIds = new Set();
     var answers = {};
     // What the table shows now, so a refresh rebuilds it only when the course, the language or the columns changed.
-    var shown = { exp: null, lang: '', posts: null, classic: null, mode: '' };
+    var shown = { exp: null, lang: '', classic: null, mode: '' };
+    var view = 'items';
     var waitingFocus = null;
     var noticeHome = null;
 
@@ -6544,19 +6768,12 @@
     // What the table is for; render() fills it in for the view of the balance.
     var explain = itemsNode('p', '');
     explain.id = 'el-items-intro';
-    var postHelp = itemsNode('p', 'el-items-posthelp');
-    postHelp.id = 'el-items-posthelp';
-    // Which score brings a post, said in the words of the view (render() sets it).
-    var postHelpText = document.createTextNode('');
-    postHelp.append(itemsNode('strong', '', uiText('balanceItems.post')), postHelpText);
     // In the cards the note about questions of their own stands here once, not under every card.
     var questionNote = itemsNode('p', 'el-items-question-note', uiText('balanceItems.noQuestion'));
-    intro.append(explain, postHelp, questionNote);
+    intro.append(explain, questionNote);
     // Why the table waits: a save being merged, or someone else editing (with the editor's own way out).
     var waiting = itemsNode('div', 'ac-notice el-items-waiting');
     waiting.hidden = true;
-    var failed = postsNotice();
-    failed.classList.add('el-items-failed');
     var scroller = itemsNode('div', 'el-items-scroll');
     var table = itemsNode('table', 'el-items-table');
     var headRow = itemsNode('tr');
@@ -6577,9 +6794,54 @@
     addRow.type = 'button';
     var full = itemsNode('p', 'xped-caption el-items-full');
     foot.append(addRow, full);
-    body.append(waiting, intro, failed, scroller, foot);
-    dialog.append(head, body);
+    var posts = createPostsView({ data: liveData, factor: liveFactor, change: change, reading: function () { return shown.mode === 'lease'; } });
+    // The items and their posts, each on a tab.
+    var tabs = itemsNode('div', 'el-items-tabs');
+    tabs.setAttribute('role', 'tablist');
+    tabs.setAttribute('aria-labelledby', title.id);
+    var panels = { items: itemsNode('div', 'el-items-panel'), posts: itemsNode('div', 'el-items-panel is-posts') };
+    panels.items.append(intro, scroller, foot);
+    panels.posts.append(posts.node);
+    var tabButtons = [['items', uiText('balanceItems.itemsTab')], ['posts', uiText('balanceItems.posts')]].map(function ([name, text]) {
+      var tab = itemsNode('button', 'el-items-tab', text);
+      tab.type = 'button';
+      tab.id = 'el-items-tab-' + name;
+      tab.dataset.view = name;
+      tab.setAttribute('role', 'tab');
+      panels[name].id = 'el-items-panel-' + name;
+      panels[name].setAttribute('role', 'tabpanel');
+      panels[name].setAttribute('aria-labelledby', tab.id);
+      tab.setAttribute('aria-controls', panels[name].id);
+      tab.addEventListener('click', function () { showView(name); });
+      tab.addEventListener('keydown', function (event) {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        showView(event.key === 'Home' ? 'items' : event.key === 'End' ? 'posts' : name === 'items' ? 'posts' : 'items');
+        tabButtons.find(function (button) { return button.dataset.view === view; }).focus();
+      });
+      tabs.appendChild(tab);
+      return tab;
+    });
+    body.append(waiting, panels.items, panels.posts);
+    dialog.append(head, tabs, body);
     document.body.appendChild(dialog);
+
+    // A change on one tab shows on the other: both are drawn from the course.
+    function showView(next) {
+      if (next !== view && dialog.open) render(null);
+      view = next;
+      tabButtons.forEach(function (tab) {
+        var on = tab.dataset.view === view;
+        tab.setAttribute('aria-selected', String(on));
+        tab.tabIndex = on ? 0 : -1;
+        panels[tab.dataset.view].hidden = !on;
+      });
+      dialog.setAttribute('aria-describedby', view === 'posts' ? 'el-posts-intro' : explain.id);
+      body.scrollTo(0, 0);
+    }
+    dialog.addEventListener('cancel', function (event) {
+      if (event.target === dialog && view === 'posts' && posts.closeChoice()) event.preventDefault();
+    });
 
     var saveWatch = new MutationObserver(syncSave);
     function syncSave() {
@@ -6603,11 +6865,8 @@
       return leaseBanner.hidden ? 'wait' : 'lease';
     }
     function rowOf(id) { return tbody.querySelector('tr[data-factor-id="' + CSS.escape(id) + '"]'); }
-    function showsPosts() {
-      return canPickPosts() || ((liveData() || {}).factors || []).some(function (factor) { return !!factor.post; });
-    }
     // The classic view asks no question and has no end labels, so those columns stay away; what is stored in them
-    // stays as it is and shows again in the view with scores. Posts stay: a chip at 'veel' is a score of 5.
+    // stays as it is and shows again in the view with scores.
     function isClassic() { return (liveData() || {}).scaleStyle === 'classic'; }
     // A change that cannot be made now (the editing turn is being renewed or someone else has it) leaves the table
     // waiting until the turn is back.
@@ -6626,6 +6885,7 @@
       return { id: row.dataset.factorId, field: cell.dataset.itemsField, start: active.selectionStart, end: active.selectionEnd };
     }
     function focusAt(place) {
+      if (place && place.key) return posts.focusAt(place);
       var row = place && rowOf(place.id);
       var cell = row && row.querySelector('[data-items-field="' + place.field + '"]');
       var target = cell && Array.from(cell.querySelectorAll('input, textarea, button, a[href]')).find(function (node) {
@@ -6748,12 +7008,6 @@
       row.appendChild(textCell(factor, 'question', uiText('balanceItems.question'), lang, defLang, nameId));
       row.appendChild(textCell(factor, 'lowLabel', uiText('balanceItems.low'), lang, defLang, nameId));
       row.appendChild(textCell(factor, 'highLabel', uiText('balanceItems.high'), lang, defLang, nameId));
-      var post = cellFor('post');
-      post.appendChild(postField(factor, function (picked) {
-        var live = liveFactor(factor.id);
-        if (live) change(function () { setFactorPost(live, picked); }, uiText('balanceItems.post'));
-      }, { describedBy: postHelp.id }));
-      row.appendChild(post);
       var hidden = cellFor('hidden');
       var toggle = itemsNode('label', 'el-items-switch');
       var box = itemsNode('input');
@@ -6803,10 +7057,6 @@
       var spot = blockPlace(blockId);
       where.textContent = spot ? Model.getLocalized(spot.step.title, lang, defLang) : '';
       where.hidden = !where.textContent.trim();
-      // Without posts to pick and without a chosen post the column stays away.
-      var posts = showsPosts();
-      table.classList.toggle('has-no-posts', !posts);
-      postHelp.hidden = !posts;
       var classic = isClassic();
       table.classList.toggle('is-classic', classic);
       // The grey texts are the questions and end labels people see; the classic view has none.
@@ -6814,7 +7064,6 @@
       var reading = shown.mode === 'lease';
       if (reading) explain.textContent = classic ? uiText('balanceItems.introClassicRead') : uiText('balanceItems.introRead') + ' ' + uiText('balanceItems.greyHintRead');
       else explain.textContent = classic ? uiText('balanceItems.introClassic') : uiText('balanceItems.intro') + ' ' + uiText('balanceItems.greyHint');
-      postHelpText.textContent = ' · ' + (classic ? uiText('balanceItems.postHelpClassic') : uiText('balanceItems.postHelp'));
       var rows = document.createDocumentFragment();
       var notice = tbody.querySelector('.el-items-notice-row');
       (d.factors || []).forEach(function (factor) { rows.appendChild(buildRow(factor, d, lang, defLang)); });
@@ -6829,10 +7078,9 @@
       syncQuestionNote();
       shown.exp = state.exp;
       shown.lang = lang;
-      shown.posts = posts;
       shown.classic = classic;
-      // The posts column can finish loading after the author opened a deletion warning on the slide.
       if (notice && shown.mode === 'edit') showAnswered(notice.dataset.item, notice.dataset.found);
+      posts.render();
       if (keep) focusAt(keep);
     }
     function redrawRow(id) {
@@ -6861,12 +7109,12 @@
       }
       var now = mode();
       if (now !== shown.mode) {
-        if (shown.mode === 'edit') waitingFocus = focusPlace() || waitingFocus;
+        if (shown.mode === 'edit') waitingFocus = focusPlace() || posts.place() || waitingFocus;
         shown.mode = now;
         var editing = now === 'edit';
         // While someone else edits the table stays open to read and scroll, as the editor does; it waits only
         // while a save is merged in. The rows are drawn again, locked or editable.
-        scroller.inert = now === 'wait';
+        scroller.inert = panels.posts.inert = now === 'wait';
         foot.inert = !editing;
         foot.hidden = now === 'lease';
         dialog.toggleAttribute('data-read-only', now === 'lease');
@@ -6876,7 +7124,7 @@
         delete waiting.dataset.said;
         if (!editing) showWaiting(now);
       } else if (now === 'lease') showWaiting(now);
-      if (state.exp !== shown.exp || state.editLang !== shown.lang || showsPosts() !== shown.posts || isClassic() !== shown.classic) {
+      if (state.exp !== shown.exp || state.editLang !== shown.lang || isClassic() !== shown.classic) {
         render(now === 'edit' && waitingFocus ? waitingFocus : undefined);
         if (now === 'edit') waitingFocus = null;
       } else if (now === 'edit' && waitingFocus) {
@@ -7020,19 +7268,20 @@
       noticeHome = null;
       var id = blockId;
       blockId = '';
-      shown = { exp: null, lang: '', posts: null, mode: '' };
+      shown = { exp: null, lang: '', mode: '' };
       waitingFocus = null;
       tbody.replaceChildren();
+      posts.reset();
       // The slide and the settings show what changed in the table.
       if (state.exp) renderAll();
-      var again = inspectorBodyEl.querySelector('[data-balance-items="' + CSS.escape(id) + '"]');
+      var again = inspectorBodyEl.querySelector('[data-balance-items="' + CSS.escape(id) + '"][data-items-view="' + view + '"]');
       var back = again || (opener && opener.isConnected ? opener : null);
       if (back) back.focus();
       opener = null;
     });
 
     return {
-      open: function (id, from, warning) {
+      open: function (id, from, { view: first = 'items', warning = null }) {
         if (!canEditStructure() || (!state.leaseToken && !readOnlyView())) return;
         blockId = id;
         if (!liveData()) { blockId = ''; return; }
@@ -7048,17 +7297,14 @@
         syncSave();
         saveWatch.observe(saveStateEl, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['class'] });
         if (saveRetryBtn) saveWatch.observe(saveRetryBtn, { attributes: true, attributeFilter: ['hidden'] });
-        failed.hidden = true;
+        showView(first);
         dialog.showModal();
         sync();
         scroller.scrollTo(0, 0);
-        if (warning) showAnswered(warning.id, warning.found);
+        if (first === 'posts') posts.focusFirst();
+        else if (warning) showAnswered(warning.id, warning.found);
         else focusAt({ id: (liveData().factors[0] || {}).id || '', field: 'label' }) || addRow.focus();
-        loadInstagramPosts().then(function (result) {
-          if (!dialog.open) return;
-          failed.hidden = !result.failed;
-          sync();
-        });
+        loadInstagramPosts().then(function () { if (dialog.open) posts.render(); });
       },
       // After a change elsewhere (undo, a merged save, another language, the editing turn) the table follows.
       refresh: sync,
@@ -8053,6 +8299,16 @@
     explain.className = 'xped-caption';
     explain.textContent = uiText('endCards.inspector');
     inspectorBodyEl.append(about, explain);
+    // The posts people see on these cards are chosen per item of a balance.
+    var balances = balanceBlocks();
+    if (!academyUi || !balances.length) return;
+    var posts = itemsNode('div', 'el-insp-section-title', uiText('balanceItems.posts'));
+    inspectorBodyEl.append(posts, itemsNode('p', 'xped-caption', uiText('endCards.posts')));
+    balances.forEach(function (block) {
+      var spot = blockPlace(block.id);
+      var step = balances.length > 1 ? Model.getLocalized(spot.step.title, state.editLang, state.exp.defaultLanguage || 'nl') : '';
+      inspectorBodyEl.appendChild(balanceItemsButton(block.id, 'posts', [uiText('endCards.postsOpen'), step].filter(Boolean).join(': ')));
+    });
   }
 
   /* The start page: its kind, illustration, intro video, highlights and completion page. */
