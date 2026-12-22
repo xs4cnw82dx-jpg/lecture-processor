@@ -777,7 +777,7 @@
 
   // Says that changes wait to be saved, unless they were saved meanwhile (afterTyping).
   function showSaving() {
-    if (savedVersion !== saveVersion) setSaveStatus(uiText('Saving…'), false, false);
+    if (savedVersion !== saveVersion && !readOnlyView()) setSaveStatus(uiText('Saving…'), false, false);
   }
   function scheduleSave() {
     saveVersion++;
@@ -817,7 +817,7 @@
   }
 
   async function saveNow(options) {
-    if (leavingAccount || resolveConflict || savedVersion === saveVersion || !canEditStructure() || !state.exp) return;
+    if (leavingAccount || resolveConflict || readOnlyView() || savedVersion === saveVersion || !canEditStructure() || !state.exp) return;
     if (!state.leaseToken || renewBeforeSave) {
       await acquireLease(false);
       if (!state.leaseToken) {
@@ -1038,6 +1038,7 @@
     conflictRetry = false;
     clearTimeout(state.saveTimer);
     setSaveStatus(uiText('Saving…'), false, false);
+    if (readOnlyView()) writing = writing.then(function () { return acquireLease(false); });
     queueStructureSave();
   }
 
@@ -1146,58 +1147,82 @@
     return edName;
   }
 
-  /* The Academy editor watches the editing turn while the tab shows. Reading only, it asks every 20 seconds for the
-     revision and draws the saved version where the reader is when it changed; nothing is replaced while this tab has
-     changes of its own that are not saved. With the turn, it asks every 10 seconds whether it still has it, so a
-     take-over elsewhere shows within seconds and not at the next renewal. One timer does both. */
-  var FOLLOW_EVERY = 20000;
-  var HOLD_EVERY = 10000;
-  var followTimer = 0;
-  var watching = '';
-  // When the turn this tab holds runs out, as the server said at the last grant.
+  // Only one change request at a time. A new turn, a different mode or a hidden page
+  // retires the request as well as its timer, even when the response is already on its way.
+  var turnWatch = null;
   var grantExpires = 0;
-  function watchTurn() {
-    var mode = !academyUi || !state.exp || leavingAccount ? '' : readOnlyShown ? 'read' : state.leaseToken ? 'hold' : '';
-    if (mode === watching && followTimer) return;
-    clearTimeout(followTimer);
-    followTimer = 0;
-    watching = mode;
-    if (!mode) return;
-    followTimer = setTimeout(async function () {
-      followTimer = 0;
-      try {
-        if (mode === 'read') await followCourse();
-        else await checkTurn();
-      } catch (_) {
-        /* Offline for a moment: the next question follows. */
-      } finally {
-        watchTurn();
-      }
-    }, mode === 'read' ? FOLLOW_EVERY : HOLD_EVERY);
-  }
   function courseUrl() { return '/api/elearning/expeditions/' + encodeURIComponent(expeditionId); }
-  async function checkTurn() {
-    var holding = function () {
-      return !!state.leaseToken && document.visibilityState === 'visible' && !mergingSaved && !resolveConflict && !leavingAccount;
-    };
-    if (!holding()) return;
-    var now = await api(courseUrl() + '/revision');
-    // Someone took the turn, or it ran out: asking for it again says which, and shows the course to read when it is gone.
-    if (holding() && (!now.editor || now.editor.expires_at !== grantExpires)) {
-      writing = writing.then(function () { return acquireLease(false); });
-    }
+  function followMode() {
+    if (!academyUi || !state.exp || leavingAccount || mergingSaved || resolveConflict) return '';
+    if (state.leaseToken) return 'hold';
+    return readOnlyView() && state.mode === 'edit' ? 'read' : '';
   }
-  async function followCourse() {
-    var calm = function () {
-      return readOnlyView() && state.mode === 'edit' && document.visibilityState === 'visible' && !mergingSaved
-        && !resolveConflict && !leavingAccount && savedVersion === saveVersion && !hasPendingTranslations();
+  function canFollowContent() {
+    // Keep tracking the turn when a local draft exists, but never replace that draft.
+    return savedVersion === saveVersion && !hasPendingTranslations();
+  }
+  function stopWatching() {
+    if (!turnWatch) return;
+    clearTimeout(turnWatch.timer);
+    turnWatch.controller?.abort();
+    turnWatch = null;
+  }
+  function watchTurn() {
+    var mode = followMode();
+    if (turnWatch && turnWatch.mode === mode) return;
+    stopWatching();
+    if (!mode || document.visibilityState !== 'visible') return;
+    var watch = { mode: mode, controller: null, cursor: '', retry: 1000 };
+    turnWatch = watch;
+    var current = function () {
+      return watch === turnWatch && document.visibilityState === 'visible' && mode === followMode();
     };
-    if (!calm()) return;
-    var now = await api(courseUrl() + '/revision');
-    if (calm() && !leaseBanner.hidden) followWho(now.editor);
-    if (!calm() || !state.exp || now.revision === state.exp.revision) return;
-    var latest = (await api(courseUrl())).expedition;
-    if (!calm()) return;
+    async function check() {
+      var delay = 1000;
+      var timeout;
+      try {
+        if (!current()) return;
+        var token = state.leaseToken;
+        var headers = { 'X-Xped-Follow': mode };
+        if (mode === 'read' && canFollowContent()) headers['X-Xped-Revision'] = String(state.exp.revision);
+        if (watch.cursor) headers['X-Xped-Cursor'] = watch.cursor;
+        watch.controller = new AbortController();
+        timeout = setTimeout(function () { watch.controller.abort(); }, 12000);
+        var now = await api(courseUrl() + '/revision', { headers: headers, signal: watch.controller.signal });
+        if (!current() || token !== state.leaseToken) return;
+        watch.retry = 1000;
+        // An older server still returns just the revision and the current editor.
+        delay = now.cursor ? Math.max(100, Number(now.checkAfterMs) || 500) : mode === 'read' ? 20000 : 10000;
+        if (!now.unchanged && mode === 'read') {
+          if (!leaseBanner.hidden) followWho(now.editor, now.same_account);
+          if (now.revision > state.exp.revision && canFollowContent()) {
+            var latest = now.expedition || (await api(courseUrl(), { signal: watch.controller.signal })).expedition;
+            if (current() && canFollowContent() && latest.revision > state.exp.revision) followCourse(latest);
+          }
+        } else if (!now.unchanged && (!now.editor || now.held_here === false || now.editor.expires_at !== grantExpires)) {
+          // A confirmed hand-off needs no second lease request. Finish any save in flight first.
+          writing = writing.then(function () {
+            if (!current() || token !== state.leaseToken) return;
+            if (!now.editor || now.held_here !== false) return acquireLease(false);
+            lostTurn(now);
+            if (syncEditState() && drawn && state.mode === 'edit') renderAll();
+          });
+          await writing;
+        }
+        watch.cursor = now.cursor || '';
+      } catch (error) {
+        watch.cursor = '';
+        delay = error.status === 429 ? 60000 : watch.retry;
+        watch.retry = Math.min(20000, watch.retry * 2);
+      } finally {
+        clearTimeout(timeout);
+        if (watch === turnWatch) watch.timer = setTimeout(check, delay);
+      }
+    }
+    // Give the author time to read a failed takeover before refreshing the banner.
+    watch.timer = setTimeout(check, whoShown === 'error' ? 4000 : 0);
+  }
+  function followCourse(latest) {
     acceptedCourse = clone(latest);
     state.exp = latest;
     if (state.selectedTarget.type === 'step' && !currentModuleAndStep().step) {
@@ -1212,15 +1237,17 @@
     var place = !row ? '' : row.dataset.stepId ? '.el-step-row[data-step-id="' + CSS.escape(row.dataset.stepId) + '"]'
       : row.dataset.toggleMod ? '[data-toggle-mod="' + CSS.escape(row.dataset.toggleMod) + '"]'
         : '[data-mod-id="' + CSS.escape(row.closest('[data-mod-id]').dataset.modId) + '"] .el-module-title-btn';
+    updateEditorHeading();
+    refreshEditLanguages();
     renderAll();
     if (place && !outlineModulesEl.contains(document.activeElement)) restoreOutlineFocus(place);
   }
 
   /* Follows who has the editing turn. The banner changes only when someone else takes it or nobody has it any more;
-     the time since they were last active is not followed, so the live region does not speak every 20 seconds. */
+     the time since they were last active is not followed, so the live region stays quiet between changes. */
   // After an error in the banner, the next answer says again who edits; the turn this tab was just given (and could not
   // finish taking) is not named as someone else's.
-  function followWho(editor) {
+  function followWho(editor, sameAccount) {
     if (whoShown === 'error' && editor && editor.expires_at === grantExpires) return;
     if (!editor) {
       if (whoShown === 'free') return;
@@ -1235,7 +1262,7 @@
       return;
     }
     var name = editor.name || uiText('A collaborator');
-    var same = whoShown.charAt(0) === '[' && JSON.parse(whoShown)[0] === name ? editsElsewhere : false;
+    var same = sameAccount ?? (whoShown.charAt(0) === '[' && JSON.parse(whoShown)[0] === name && editsElsewhere);
     if (JSON.stringify([name, same]) === whoShown) return;
     showWhoEdits({ same_account: same, editor: editor });
     setSaveStatus(same ? uiText('builder.openElsewhere') : uiText('{name} editing', { name: name }), false, false);
@@ -1258,9 +1285,31 @@
   var SERVER_FIELDS = ['revision', 'updated_at', 'created_at', 'editor', 'role', 'share', 'members', 'owner_uid', 'owner_email',
     'folder_id', 'grantTargetLanguage', 'deleted', 'trashedAt', 'copying'];
 
+  function renewTurn() {
+    var token = state.leaseToken;
+    writing = writing.then(function () {
+      // A renewal queued before a hand-off must not claim a turn the colleague has since released.
+      if (token && token === state.leaseToken && !leavingAccount) return acquireLease(false);
+    });
+  }
+
+  function lostTurn(res) {
+    clearInterval(state.leaseTimer);
+    clearTimeout(state.saveTimer);
+    state.leaseToken = '';
+    var edName = showWhoEdits(res);
+    leaseBanner.hidden = false;
+    syncEditorNotices();
+    // Edits that were not saved yet can still be kept as a file.
+    document.getElementById('el-conflict-download').hidden = savedVersion === saveVersion;
+    setSaveStatus(res.same_account ? (academyUi ? uiText('builder.openElsewhere') : uiText('Open in another tab')) : uiText('{name} editing', {name: edName}), false, false);
+    saveStateEl.className = 'el-save-chip is-warn';
+  }
+
   async function acquireLease(takeover, openSaved) {
     if (!canEditStructure() || !expeditionId) return;
     var wasReading = readOnlyShown;
+    if (wasReading) stopWatching();
     try {
       var res = await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/lease', {
         method: 'POST',
@@ -1325,16 +1374,9 @@
         if (savedVersion === saveVersion) setSaveStatus(uiText('Saved'), true, false);
         clearInterval(state.leaseTimer);
         leaseRenewedAt = Date.now();
-        state.leaseTimer = setInterval(function () { writing = writing.then(function () { return acquireLease(false); }); }, 40000);
+        state.leaseTimer = setInterval(renewTurn, 40000);
       } else {
-        state.leaseToken = '';
-        var edName = showWhoEdits(res);
-        leaseBanner.hidden = false;
-        syncEditorNotices();
-        // Edits that were not saved yet can still be kept as a file.
-        document.getElementById('el-conflict-download').hidden = savedVersion === saveVersion;
-        setSaveStatus(res.same_account ? (academyUi ? uiText('builder.openElsewhere') : uiText('Open in another tab')) : uiText('{name} editing', {name: edName}), false, false);
-        saveStateEl.className = 'el-save-chip is-warn';
+        lostTurn(res);
       }
     } catch (err) {
       if (!state.leaseToken) {
@@ -13268,7 +13310,7 @@
   function sendPendingNow(goingAway) {
     if (leavingAccount || !state.exp) return;
     var base = '/api/elearning/expeditions/' + encodeURIComponent(expeditionId);
-    if (canEditStructure() && savedVersion !== saveVersion && !resolveConflict && sentOnHide !== saveVersion) {
+    if (canEditStructure() && !readOnlyView() && savedVersion !== saveVersion && !resolveConflict && sentOnHide !== saveVersion) {
       clearTimeout(state.saveTimer);
       if (goingAway) {
         sentOnHide = saveVersion;
@@ -13293,11 +13335,13 @@
       request(url, { method: method, body: body, keepalive: keepaliveFits(body) }).catch(function () { /* the page is going */ });
     } catch (_) { /* signed out */ }
   }
-  window.addEventListener('pagehide', function () { sendPendingNow(true); });
+  window.addEventListener('pagehide', function () { stopWatching(); sendPendingNow(true); });
   // Back online, what waited is saved without a click (Academy).
   if (academyUi) {
     window.addEventListener('online', function () {
-      if (!state.exp || leavingAccount || !canEditStructure() || resolveConflict || savedVersion === saveVersion) return;
+      stopWatching();
+      watchTurn();
+      if (!state.exp || leavingAccount || !canEditStructure() || readOnlyView() || resolveConflict || savedVersion === saveVersion) return;
       retryStructureSave();
     });
   }
@@ -13305,19 +13349,21 @@
   // makes a save that arrived meanwhile take the turn again and merge.
   window.addEventListener('pageshow', function (event) {
     if (!event.persisted || !state.exp) return;
+    watchTurn();
     sentOnHide = -1;
     translationsSentOnHide = '';
     if (canEditStructure() && savedVersion !== saveVersion && !resolveConflict) queueStructureSave();
     if (hasPendingTranslations()) saveTranslationsNow();
   });
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'hidden') { sendPendingNow(false); return; }
+    if (document.visibilityState === 'hidden') { stopWatching(); sendPendingNow(false); return; }
+    watchTurn();
     sentOnHide = -1;
     translationsSentOnHide = '';
     // Anything still open is saved now: timers wait while a tab is hidden.
     if (state.exp && canEditStructure() && savedVersion !== saveVersion && !resolveConflict && !leavingAccount) queueStructureSave();
     if (!state.exp || leavingAccount || resolveConflict || !canEditStructure() || !state.leaseToken || Date.now() - leaseRenewedAt < 15000) return;
-    writing = writing.then(function () { return acquireLease(false); });
+    renewTurn();
   });
   if (grantToken) {
     loadExpedition();
@@ -13327,6 +13373,7 @@
     bootstrap.onAuthStateReady(auth, function (user) {
       if (loadedAccount && (activeUser?.uid || '') !== (user?.uid || '')) {
         leavingAccount = true;
+        stopWatching();
         clearTimeout(state.saveTimer);
         clearTimeout(state.trSaveTimer);
         clearInterval(state.leaseTimer);

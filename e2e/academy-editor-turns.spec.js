@@ -1,4 +1,4 @@
-const { test, expect } = require('./helpers/academy-service');
+const { test, expect, signIn } = require('./helpers/academy-service');
 const Model = require('../static/js/elearning-model');
 
 const AUTH = { Authorization: 'Bearer academy-preview-token' };
@@ -82,6 +82,8 @@ test('an edit made offline is saved once the connection is back, without a click
 test('a conflict with a co-author is named without speaking of two tabs', async ({ academyPage: page, academyOrigin, request }) => {
   const course = await sharedCourse(request, academyOrigin);
   await openStep(page, academyOrigin, course);
+  // Keep the turn check offline too, so this exercises the conflict found by retrying the save.
+  await page.route(url => url.pathname.endsWith('/revision'), route => route.abort('internetdisconnected'));
   let offline = true;
   await page.route(url => url.pathname === '/api/elearning/expeditions/' + course.id, route => (
     offline && route.request().method() === 'PUT' ? route.fulfill({ status: 503, json: { error: 'Tijdelijk niet bereikbaar' } }) : route.continue()));
@@ -112,4 +114,79 @@ test('a conflict with a co-author is named without speaking of two tabs', async 
     const iconRight = node.getBoundingClientRect().left + node.clientLeft + parseFloat(icon.left) + parseFloat(icon.width);
     return document.getElementById('el-lease-message').getBoundingClientRect().left >= iconRight + 4;
   })).toBe(true);
+});
+
+test('two authors see each save and swap turns in both directions without waiting for a timer', async ({
+  academyPage: owner, academyOrigin, request, browser,
+}) => {
+  const course = await sharedCourse(request, academyOrigin);
+  const colleague = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  try {
+    await signIn(colleague, academyOrigin, { uid: 'preview-editor', email: 'editor@example.test', token: 'academy-preview-editor' });
+    await openStep(owner, academyOrigin, course);
+    await colleague.goto(owner.url());
+    await expect(colleague.locator('#el-lease-banner')).toBeVisible();
+    for (const [author, reader, title] of [[owner, colleague, 'Eerst'], [colleague, owner, 'Daarna']]) {
+      await typeTitle(author, title);
+      await expect(author.locator('#el-save-state')).toHaveText('Opgeslagen');
+      await expect(reader.locator('#el-canvas-card h1')).toHaveText(title, { timeout: 5000 });
+      await reader.locator('#el-takeover-btn').click();
+      await expect(reader.locator('#el-canvas-card h1')).toHaveJSProperty('isContentEditable', true);
+      await expect(author.locator('#el-mode-edit')).toHaveAttribute('data-read-only', '', { timeout: 5000 });
+      await expect(author.locator('#el-canvas-card h1')).toHaveJSProperty('isContentEditable', false);
+    }
+    await owner.unrouteAll({ behavior: 'ignoreErrors' });
+    await owner.goto(academyOrigin + '/static/images/xped/logo_nl.svg');
+    await expect(colleague.locator('#el-lease-banner')).toContainText('Niemand bewerkt', { timeout: 5000 });
+    await expect(colleague.locator('#el-mode-edit')).toHaveAttribute('data-read-only', '');
+    await colleague.locator('#el-takeover-btn').click();
+    await expect(colleague.locator('#el-canvas-card h1')).toHaveJSProperty('isContentEditable', true);
+    expect((await stored(request, academyOrigin, course)).modules[0].steps[0].title.nl).toBe('Daarna');
+  } finally {
+    await colleague.close();
+  }
+});
+
+test('a former editor keeps an unsaved draft and never claims the released turn in the background', async ({
+  academyPage: page, academyOrigin, request,
+}) => {
+  await page.clock.install();
+  const course = await sharedCourse(request, academyOrigin);
+  const base = academyOrigin + '/api/elearning/expeditions/' + course.id;
+  await openStep(page, academyOrigin, course);
+  const draft = 'Mijn eigen concept';
+  await page.route(base, route => route.fulfill({ status: 503, json: { error: 'Even offline' } }), { times: 1 });
+  await typeTitle(page, draft);
+  await expect(page.locator('#el-save-state')).toHaveText('Niet opgeslagen');
+  const turn = await (await request.post(base + '/lease', {
+    headers: COLLEAGUE, data: { action: 'acquire', takeover: true },
+  })).json();
+  const banner = page.locator('#el-lease-banner');
+  await expect(banner).toContainText('editor bewerkt deze expeditie');
+  await expect(page.locator('#el-conflict-download')).toBeVisible();
+
+  const latest = await stored(request, academyOrigin, course);
+  latest.title = 'Gewijzigd door de ander';
+  expect((await request.put(base, {
+    headers: COLLEAGUE, data: { ...latest, lease_token: turn.lease_token, base_revision: latest.revision },
+  })).ok()).toBe(true);
+  expect((await request.post(base + '/lease', {
+    headers: COLLEAGUE, data: { action: 'release', lease_token: turn.lease_token },
+  })).ok()).toBe(true);
+  await expect(banner).toContainText('Niemand bewerkt');
+  const claims = [];
+  page.on('request', req => { if (req.url() === base + '/lease') claims.push(req.method()); });
+  await page.clock.fastForward('00:41');
+  await Promise.all([
+    page.waitForResponse(resp => resp.url() === base + '/revision' && resp.ok()),
+    page.evaluate(() => window.dispatchEvent(new Event('online'))),
+  ]);
+  expect(claims).toEqual([]);
+  await expect(page.locator('#el-canvas-card h1')).toHaveText(draft);
+  expect((await stored(request, academyOrigin, course)).modules[0].steps[0].title.nl).not.toBe(draft);
+  await page.locator('#el-takeover-btn').click();
+  await expect(page.locator('#el-save-state')).toHaveText('Opgeslagen');
+  const merged = await stored(request, academyOrigin, course);
+  expect(merged.modules[0].steps[0].title.nl).toBe(draft);
+  expect(merged.title).toBe(latest.title);
 });

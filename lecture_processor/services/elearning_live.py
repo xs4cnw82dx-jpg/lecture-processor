@@ -1760,6 +1760,9 @@ def _follow_live(entry, read, *, stage=False):
             or request.headers.get('Prefer') != 'wait=2'):
         return read()
 
+    editor_updates = current_app.extensions.get('academy_editor_updates')
+    if editor_updates:
+        editor_updates.prioritize_live()
     signal = entry['stage_updates' if stage else 'phone_updates']
     with _LIVE_LOCK:
         version = signal.version

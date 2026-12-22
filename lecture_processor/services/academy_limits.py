@@ -275,6 +275,13 @@ def phone_poll_delay(fast, regular):
     return min(regular, max(fast, round(pressure, 1)))
 
 
+def editor_poll_delay(milliseconds):
+    """Keep the last third of a busy network's Studio reads for ordinary work."""
+    if _limits().requests.wait('studio:' + address(), GET_LIMITS['studio'] * 2 // 3):
+        return max(milliseconds, 5000)
+    return milliseconds
+
+
 def _limit_reads():
     bucket = _GET_BUCKETS.get(request.endpoint)
     if bucket is None:
