@@ -108,7 +108,7 @@ test('workout mobile shell fits iPhone 13 and keeps primary targets tappable', a
   expect(touchIconResponse.headers()['content-type']).toContain('image/png');
 });
 
-test('real Workout template supports navigation, dialogs, progress, settings, and offline feedback', async ({ page }) => {
+test('real Workout template supports navigation, dialogs, progress, settings, and offline feedback', async ({ page }, testInfo) => {
   const browserErrors = [];
   page.on('pageerror', (error) => browserErrors.push(error.message));
   const fixture = workoutBootstrapFixture();
@@ -172,7 +172,7 @@ test('real Workout template supports navigation, dialogs, progress, settings, an
   for (const width of [1440, 390]) {
     await page.setViewportSize({width, height: 900});
     expect(await page.locator('#workout-logger').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    await page.screenshot({path: `/tmp/redesign-secondary-evidence/workout-logger-${width}.png`, animations: 'disabled'});
+    await page.screenshot({path: testInfo.outputPath(`workout-logger-${width}.png`), animations: 'disabled'});
   }
   await page.locator('#workout-finish-btn').click();
   await expect(page.locator('#workout-sheet-content')).toContainText('1 sets are complete');
@@ -222,14 +222,14 @@ test('real Workout template supports navigation, dialogs, progress, settings, an
     for (const name of ['Today', 'Routines', 'Progress', 'Settings']) {
       await page.getByRole('button', { name, exact: true }).last().click();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      await page.screenshot({path: `/tmp/redesign-secondary-evidence/workout-${name.toLowerCase()}-${width}.png`, fullPage: true, animations: 'disabled'});
+      await page.screenshot({path: testInfo.outputPath(`workout-${name.toLowerCase()}-${width}.png`), fullPage: true, animations: 'disabled'});
     }
   }
   await page.getByRole('button', {name: 'Today', exact: true}).click();
   await page.getByRole('button', {name: 'Manage plan', exact: true}).click();
   await expect(page.locator('#workout-cycle-start')).toHaveClass(/app-date-native/);
   await expectProductControls(page);
-  await page.screenshot({path: '/tmp/redesign-secondary-evidence/workout-plan-mobile.png', fullPage: true, animations: 'disabled'});
+  await page.screenshot({path: testInfo.outputPath('workout-plan-mobile.png'), fullPage: true, animations: 'disabled'});
   await page.locator('#workout-sheet-content button[type="submit"]').scrollIntoViewIfNeeded();
   await expect(page.locator('#workout-sheet-content button[type="submit"]')).toBeInViewport();
   await page.locator('#workout-sheet-close').click();

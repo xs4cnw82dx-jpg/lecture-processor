@@ -2611,7 +2611,7 @@ function closeActiveModalFromEscape() {
 }
 function openModal(ov, initialFocus) {
   if (!ov) return;
-  modalStateStack.push({ overlay: ov, restore: document.activeElement });
+  modalStateStack.push({ overlay: ov, restore: uxUtils.getReturnFocusTarget ? uxUtils.getReturnFocusTarget() : document.activeElement });
   ov.classList.add('entering');
   activeModalOverlay = ov;
   if (typeof uxUtils.openModalOverlay === 'function') {

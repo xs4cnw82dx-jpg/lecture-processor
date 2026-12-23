@@ -550,7 +550,7 @@
   function openSheet(title, eyebrow, content, onReady, options) {
     var sheetOptions = options || {};
     if (elements.toast) elements.toast.classList.remove('is-visible');
-    state.sheetReturnFocus = document.activeElement;
+    state.sheetReturnFocus = ux && ux.getReturnFocusTarget ? ux.getReturnFocusTarget() : document.activeElement;
     state.sheetDirtyCheck = null;
     byId('workout-sheet-title').textContent = title;
     byId('workout-sheet-eyebrow').textContent = eyebrow || 'Workout';

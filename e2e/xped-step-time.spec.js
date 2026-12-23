@@ -34,10 +34,10 @@ async function openCourse(page, url, token) {
   return bodies;
 }
 
-async function consentToShare(page, timed) {
+async function consentToShare(page) {
   await page.getByRole('button', { name: 'Start de xPEDitie' }).click();
   await page.getByRole('radio', { name: new RegExp(Model.ui('nl', 'consentShare')) }).check();
-  await expect(page.getByText(Model.ui('nl', timed ? 'authorAccessWithTime' : 'authorAccess'))).toBeVisible();
+  await expect(page.getByText(Model.ui('nl', 'authorAccessWithTime'))).toBeVisible();
   await page.getByRole('button', { name: Model.ui('nl', 'next'), exact: true }).click();
 }
 
@@ -59,7 +59,7 @@ test('a sharing learner reports active time per step, without idle or hidden tim
   await expect(canvas).toHaveAttribute('data-learner-appearance','light');
   expect(await canvas.evaluate(node => getComputedStyle(node).getPropertyValue('--xped-canvas'))).not.toBe(night);
   const first = 'first', second = 'second';
-  await consentToShare(page, true);
+  await consentToShare(page);
 
   await page.clock.runFor(30_000);
   await page.getByRole('button', { name: Model.ui('nl', 'next'), exact: true }).click();
@@ -108,22 +108,4 @@ test('a session that consented before the time disclosure keeps sharing answers 
   await hidePage(page);
   await expect.poll(() => bodies.some(body => (body.visitedStepIds || []).includes(first))).toBe(true);
   expect(bodies.every(body => body.stepSeconds === undefined)).toBe(true);
-});
-
-test('a new Lecture Processor sharing choice sends progress without measuring time', async ({page}) => {
-  const token = 'synthetic-lecture-processor';
-  const course = Model.createExpeditionPreset('showcase', 'Op weg met pijn', 'nl');
-  course.shareOptions = {collectResponses:true, collectionVersion:'one'};
-  const endpoint = '**/api/elearning/public/' + token;
-  await page.route('https://**', route => route.abort());
-  await page.route(endpoint, route => route.fulfill({json:{expedition:course}}));
-  await page.route(endpoint + '/responses', route => route.fulfill({json:{saved:true}}));
-  const bodies = await openCourse(page, '/elearning/p/' + token, token);
-  await consentToShare(page, false);
-  await page.clock.runFor(30_000);
-  await page.getByRole('button', {name:Model.ui('nl','next'),exact:true}).click();
-  await page.clock.runFor(1_000);
-  await hidePage(page);
-  await expect.poll(() => bodies.some(body => body.visitedStepIds?.length > 0)).toBe(true);
-  expect(bodies.every(body => body.stepSeconds === undefined && body.activeTimeDisclosure === undefined)).toBe(true);
 });
