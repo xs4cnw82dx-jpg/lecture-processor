@@ -128,7 +128,7 @@
     // The menu took that for a step outside and closed too early. A choice then landed on whatever lay under the menu,
     // and pressing the trigger again reopened it. So a press inside an open menu leaves the focus where it is.
     wrap.addEventListener('mousedown', function (event) {
-      if (isOpen && event.button === 0 && event.target.closest('button')) event.preventDefault();
+      if (isOpen && event.button === 0 && event.target.closest('button, a[href]')) event.preventDefault();
     });
     function setOpen(next) {
       if (!!next === isOpen) return;

@@ -1,3 +1,4 @@
+const { safariButtonFocus } = require('./helpers/safari-press');
 const { expectProductControls } = require('./helpers/control-audit');
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
@@ -108,7 +109,8 @@ test('workout mobile shell fits iPhone 13 and keeps primary targets tappable', a
   expect(touchIconResponse.headers()['content-type']).toContain('image/png');
 });
 
-test('real Workout template supports navigation, dialogs, progress, settings, and offline feedback', async ({ page }, testInfo) => {
+test('real Workout template supports navigation, dialogs, progress, settings, and offline feedback', async ({ page, context, browserName }, testInfo) => {
+  await safariButtonFocus({ context, browserName });
   const browserErrors = [];
   page.on('pageerror', (error) => browserErrors.push(error.message));
   const fixture = workoutBootstrapFixture();

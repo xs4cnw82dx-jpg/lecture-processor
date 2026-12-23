@@ -1,3 +1,4 @@
+const { safariButtonFocus } = require('./helpers/safari-press');
 const { expectProductControls } = require('./helpers/control-audit');
 const { test, expect } = require('@playwright/test');
 const { lineKeys } = require('./helpers/mac-webkit');
@@ -270,7 +271,8 @@ test('Study Plan controls and dialogs remain keyboard and screen-reader friendly
   await expect(createButton).toBeFocused();
 });
 
-test('session and calendar dialogs contain focus while their pickers remain usable', async ({ page }) => {
+test('session and calendar dialogs contain focus while their pickers remain usable', async ({ page, context, browserName }) => {
+  await safariButtonFocus({ context, browserName });
   await installSignedInPlanner(page);
   await page.goto('/plan?view=schedule');
   await page.locator('[data-calendar-session="session_today"]').click();

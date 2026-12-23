@@ -236,10 +236,10 @@ test('response filters keep their scope, counts and comment destinations clear',
 
 /* Safari does not focus a pressed button and moves the focus to the page around it, before the click. The menus of courses must
    react to a press all the same, with a mouse, a finger and the keyboard. */
-async function openMenuRow(page) {
+async function openMenuRow(page, options = {}) {
   await signedIn(page);
   const copied = [];
-  const expeditions = Array.from({ length: 20 }, (_, index) => expedition('course-' + index));
+  const expeditions = Array.from({ length: 20 }, (_, index) => expedition('course-' + index, options));
   await page.route(collection, route => route.fulfill({ json: { expeditions } }));
   await page.route(collection + '/*/duplicate', route => {
     copied.push(new URL(route.request().url()).pathname.split('/').at(-2));
@@ -272,6 +272,20 @@ for (const [way, press] of Object.entries(presses)) test.describe('with a ' + wa
     await press(choice);
     await expect(trigger).toHaveAttribute('aria-expanded', 'false');
     await expect.poll(() => copied).toEqual(['course-1']);
+  });
+
+  test('opening a learner link from the menu leaves the course library in place', async ({ page }) => {
+    const { trigger } = await openMenuRow(page, { shareEnabled: true, shareToken: 'example-course' });
+    await page.context().route('**/elearning/p/example-course', route =>
+      route.fulfill({ contentType: 'text/html', body: '<main>Example course</main>' }));
+    await press(trigger);
+    const link = page.getByRole('menuitem', { name: 'Open learner link' });
+    await expect(link).toHaveAttribute('href', '/elearning/p/example-course');
+    const [learner] = await Promise.all([page.waitForEvent('popup', { timeout: 5000 }), press(link)]);
+    await expect(learner.getByRole('main')).toHaveText('Example course');
+    await learner.close();
+    await expect(page).toHaveURL(/\/physio\/elearning$/);
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
   });
 
   test('pressing the button of an open menu closes it and the keyboard continues there', async ({ page }) => {
