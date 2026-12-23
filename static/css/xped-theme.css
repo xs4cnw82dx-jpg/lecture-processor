@@ -65,8 +65,8 @@
   --xped-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --xped-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --xped-menu-ease: cubic-bezier(0.16, 0.84, 0.24, 1);
-  /* Ink on strong fills. --xped-on-navy and --xped-on-fill follow the learner's dark mode
-     (academy-base.css); --xped-white stays white, for example behind drawings. */
+  /* Ink on strong fills. --xped-on-navy and --xped-on-fill follow the learner's dark mode.
+     Keep --xped-white white behind drawings. */
   --xped-white: #ffffff;
   --xped-on-navy: #ffffff;
   --xped-on-fill: #ffffff;
@@ -907,7 +907,7 @@ button.el-dropzone { width: 100%; font: inherit; }
 
 /* Sources: one look and one animation in the player, preview, editor and on the stage.
    The box animates its own content, so no other disclosure rule may animate it as well.
-   The box of Instagram tips under the take-home cards (.xs-tips-box, academy-summary-card.js) uses these classes too. */
+   The box of Instagram tips under the take-home cards (.xs-tips-box) uses these classes too. */
 .el-field textarea[data-field-key="citation"] { field-sizing: content; min-height: 5lh; }
 .xped-sources-shell { interpolate-size: allow-keywords; }
 .xped-sources-box {
@@ -1202,7 +1202,7 @@ details.xped-sources-box > summary.xped-sources-summary::after { content: none; 
 .xped-block-mcq > .el-quiet-add-step { margin-top: 8px; }
 .xped-block-balance_scale > .xped-caption { margin-bottom: 14px; }
 
-/* Custom-Styled Tactile Range Sliders. Academy pages use the shared slider in academy-base.css. */
+/* Range sliders in the Lecture Processor course player. */
 :where(html:not([data-product="academy"], [data-academy-player])) .xped-range {
   -webkit-appearance: none;
   appearance: none;
@@ -1914,8 +1914,7 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
   .xped-scale-wrap .xped-step-kicker-row .el-btn-row { display: flex; flex: 1; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 8px; }
 }
 /* ==========================================================================
-   Learner controls in the Academy: one look in the player and on the live phone,
-   which builds its questions with these classes too (academy-live-participant.js).
+   Learner controls in the player and phone layouts
    - A choice is a white row with a ring, or a box when more can be chosen, at its end.
    - Chosen is navy with a yellow check, everywhere: rows, picture cards, pills, numbers.
    - The right answer is mint with a check; one's own wrong choice is amber with a cross.
@@ -2488,7 +2487,7 @@ button.xped-profile-option:hover { border-color: var(--xped-blue); }
   transition: border-color 0.2s ease;
 }
 .xped-flip-card.is-positive { border-color: var(--xped-blue); transition-delay: 0.5s; }
-/* The blue part of the border grows with every turned statement (academy-statements.js). When its ends meet at the
+/* The blue part of the border grows with every turned statement. When its ends meet at the
    bottom, a check closes them and the card gives one short push. */
 .xped-flip-line {
   position: absolute;
@@ -2633,7 +2632,7 @@ button.xped-profile-option:hover { border-color: var(--xped-blue); }
    xped-balance.js, with dark letters on a light colour. */
 :is(.xb-tab, .xb-panel-title, .el-summary-balance-col strong)[data-side="load"] { --xb-side: var(--xb-load, var(--xped-balance-load)); --xb-side-ink: var(--xb-load-ink, var(--xped-white)); }
 :is(.xb-tab, .xb-panel-title, .el-summary-balance-col strong)[data-side="resource"] { --xb-side: var(--xb-resource, var(--xped-balance-resource)); --xb-side-ink: var(--xb-resource-ink, var(--xped-white)); }
-/* The side colours stay the same in the learner's dark appearance, so their letters do too (above academy-base.css). */
+/* The side colours stay the same in the learner's dark appearance, so their letters do too. */
 .xb-picker .xb-tabs > .xb-tab[data-side][aria-selected="true"] { color: var(--xb-side-ink); }
 .xb-tab:focus-visible { outline: 3px solid var(--xped-blue); outline-offset: 2px; }
 .xb-count { flex: none; min-width: 24px; box-sizing: border-box; padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, currentColor 14%, transparent); font-size: 0.85rem; line-height: 24px; text-align: center; font-variant-numeric: tabular-nums; }

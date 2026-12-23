@@ -12,7 +12,7 @@
 <html lang="{% block html_lang %}{{ academy_locale if academy_mode else 'en' }}{% endblock %}"{% if academy_mode %} data-product="academy"{% endif %}>
 <head>
   <meta charset="UTF-8">
-  {% include '_academy_head.html' if academy_mode else '_preferences_head.html' %}
+  {% include '_preferences_head.html' %}
   <meta name="viewport" content="{% block viewport %}width=device-width, initial-scale=1.0{% endblock %}">
   <title>{% block title %}Lecture Processor{% endblock %}</title>
 {% block head %}{% endblock %}

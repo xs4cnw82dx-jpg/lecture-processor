@@ -1,8 +1,0 @@
-<meta name="academy-signin" content="{{ url_for('academy.signin') }}">
-{% include 'academy/_favicons.html' %}
-{% include '_academy_locale_head.html' %}
-{% if academy_runtime_in_body|default(false) %}
-<link rel="preload" as="script" href="{{ url_for('static', filename='js/academy-runtime.min.js') }}">
-{% else %}
-<script src="{{ academy_script('js/academy-account.js') }}" defer></script>
-{% endif %}

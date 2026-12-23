@@ -4774,8 +4774,7 @@
     window.getSelection().removeAllRanges();
     window.getSelection().addRange(range);
   }
-  /* The join line of the waiting screen within its limit (academy-slide-view.js): the side typed in gives up the letters
-     over it first, then the other side, so a line is never sent longer than the server keeps. */
+  /* Trim the edited side of the join line first and then the other side to stay within the server limit. */
   function joinLineWithin(node, read, limit) {
     var line = read(node);
     if (Array.from(line).length <= limit) return line;
@@ -13058,9 +13057,8 @@
       fitTimer = setTimeout(showFit, 150);
     }
     var writable = canChange() ? {
-      /* An empty text shows the text the beamer shows in its place (academy-slide-view.js). The join line is written
-         on either side of the address: `read` says what the whole line holds, and each side shows its own words when
-         the language being edited has none yet. */
+      /* An empty field shows the default presenter text. The join line has two editable sides.
+         Read the full line to enforce the limit, but show each side's own fallback in a new language. */
       edit: function (field, node, placeholder, read) {
         markFallback(node, sp[field], node.textContent, read?.sides);
         Model.bindEditableText(node, placeholder || hints[field], true, function (value) {

@@ -27,8 +27,6 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, default=int(os.getenv('PORT', '5123')),
                         help='0 binds a free port; the preview prints the port it listens on')
-    parser.add_argument('--academy', action='store_true', help='Preview the standalone xPED Academy')
-    parser.add_argument('--academy-memory', action='store_true', help='Use an empty in-memory Academy course repository and synthetic test accounts')
     args = parser.parse_args()
     if args.port and not 1024 <= args.port <= 65535:
         parser.error('port must be 0 or between 1024 and 65535')
@@ -52,11 +50,6 @@ def main() -> None:
     # Changing cwd BEFORE importing the runtime isolates its relative uploads.
     with tempfile.TemporaryDirectory(prefix='lecture-ui-preview-') as storage:
         os.chdir(storage)
-        if args.academy or args.academy_memory:
-            from scripts.academy_preview import academy_preview
-            with academy_preview(Path(storage) / 'synthetic-firebase.json', memory=args.academy_memory) as academy_app:
-                _serve(academy_app, port, listener)
-            return
         from lecture_processor import create_app
         from lecture_processor.runtime.bootstrap import FirebaseInitResult
 
@@ -82,7 +75,7 @@ def _serve(app, port: int, listener: socket.socket | None) -> None:
     app.debug = False
     server = make_server('127.0.0.1', port, app, threaded=True, fd=listener.fileno())
     listener.close()  # The server keeps its own duplicate of the bound socket.
-    # e2e/helpers/academy-server.js reads this line to learn the port.
+    # A caller that asked for port 0 reads this line to learn the port.
     print(f'Preview listening on http://127.0.0.1:{port}', flush=True)
     server.serve_forever()
 

@@ -1,6 +1,6 @@
-"""Gunicorn settings shared by both web services, read from the folder Gunicorn starts in.
+"""Gunicorn settings, read from the folder Gunicorn starts in.
 
-Worker, thread, timeout and bind options stay on each service's start command.
+Worker, thread, timeout and bind options stay on the start command in the Dockerfile.
 """
 
 # Gunicorn 25 opens its control socket in a thread just before it forks the first
