@@ -17,7 +17,6 @@ from urllib.parse import quote
 from copy import deepcopy
 
 from flask import current_app, g, jsonify, request, send_file, url_for
-from google.api_core.exceptions import GoogleAPICallError, InvalidArgument, ResourceExhausted
 from google.cloud.firestore_v1.field_path import FieldPath
 from itsdangerous import BadData, URLSafeTimedSerializer
 from werkzeug.exceptions import RequestEntityTooLarge
@@ -56,7 +55,6 @@ NEW_SESSIONS_PER_COURSE = 3000
 # Reports and downloads hold every session of a course in memory at once.
 REPORT_ROW_LIMIT = 20_000
 MAX_STEP_COMMENTS = 60
-RESPONSE_RESET_PAGE = 50
 LEASE_SECONDS = 60
 MAX_AUDIO_BYTES = 15 * 1024 * 1024
 MAX_TRANSLATION_CSV_BYTES = 2 * 1024 * 1024
@@ -90,15 +88,8 @@ _public_lock = Lock()
 PUBLIC_STAMP_FIELDS = ('id', 'revision', 'updated_at', 'share', 'deleted', 'copying', 'trashedAt', '_statisticsReset',
                        'defaultLanguage', 'deliveryMode')
 PEER_STAMP_FIELDS = (*PUBLIC_STAMP_FIELDS, '_peerWithdrawalVersion')
-# Academy 4 includes the six preset feedback texts in translation progress on older courses.
-# Lecture Processor keeps 1: it counts that note and never refills older summaries.
-SUMMARY_VERSION = 4
-LP_SUMMARY_VERSION = 1
-
-
-def _summary_version() -> int:
-    return SUMMARY_VERSION if current_app.config.get('XPED_ACADEMY') else LP_SUMMARY_VERSION
-SUMMARY_BACKFILLS = 5
+# Version 1 is the format stored in Lecture Processor course cards.
+SUMMARY_VERSION = 1
 # The library, navigation and dashboard read these fields instead of whole courses.
 LIBRARY_FIELDS = ('id', 'owner_uid', 'owner_email', 'members', 'copying', 'deleted', 'trashedAt', 'title', 'defaultLanguage',
                   'enabledLanguages', 'deliveryMode', 'archivedAt', 'revision', 'share', 'publicRevisionWeeks', 'updated_at',
@@ -199,10 +190,6 @@ def _author_key(email):
 
 def academy_removal_key(email):
     return 'academy_account_removals/' + _digest(email)
-
-
-def academy_member_profile_key(email):
-    return 'academy_member_profiles/' + _digest(email)
 
 
 def _no_writes():
@@ -435,7 +422,7 @@ def _coverage(exp, *, extra_languages=(), include_repeated_choices=False) -> dic
 def course_summary(exp: dict) -> dict:
     """Card values derived from the whole course, stored so lists can skip its content."""
     return {
-        'v': _summary_version(),
+        'v': SUMMARY_VERSION,
         'revision': exp.get('revision', 1),
         'coverMedia': model.course_cover(exp),
         'languageCoverage': _coverage(exp),
@@ -448,54 +435,11 @@ def with_summary(exp: dict) -> dict:
     return exp
 
 
-def _remember_summary(db, expedition_id, exp):
-    """Store the card values of a course saved before they existed. A listing never fails on this."""
-    path, summary = _exp_path(expedition_id), course_summary(exp)
-
-    def store(tx):
-        current = tx.get(path, fields=['revision', 'updated_at', 'deleted', 'copying'])
-        if (current is None or current.get('deleted') or current.get('copying')
-                or (current.get('revision'), current.get('updated_at')) != (exp.get('revision'), exp.get('updated_at'))):
-            return
-        tx.update_fields(path, {'_summary': summary})
-
-    try:
-        db.atomic(store)
-    except (GoogleAPICallError, ValueError, model.ElearningError):
-        pass
-
-
 def current_summary(exp: dict):
     summary = exp.get('_summary')
-    if isinstance(summary, dict) and summary.get('v') == _summary_version() and summary.get('revision') == exp.get('revision', 1):
+    if isinstance(summary, dict) and summary.get('v') == SUMMARY_VERSION and summary.get('revision') == exp.get('revision', 1):
         return summary
     return None
-
-
-def quick_edit_summary(course: dict, changes: dict):
-    """Derive the stored summary after a field-level edit, or None if these fields cannot."""
-    previous = current_summary(course)
-    if previous is None:
-        return None
-    updated = {**course, **changes}
-    summary = deepcopy(previous)
-    summary['revision'] = updated.get('revision', 1)
-    summary['coverMedia'] = model.course_cover(updated)
-    if 'modules' in changes:
-        summary['outline'] = _outline(changes['modules'])
-    if 'startPage' in changes:
-        # Coverage sums independent fields. Replace the start page's contribution only.
-        def start_page(source):
-            return _coverage({'defaultLanguage': course.get('defaultLanguage', 'nl'),
-                              'enabledLanguages': course.get('enabledLanguages'),
-                              'startPage': source.get('startPage') or {}, 'modules': []})
-        before, after = start_page(course), start_page(updated)
-        if set(before) != set(summary['languageCoverage']):
-            return None
-        for lang, stats in summary['languageCoverage'].items():
-            for key in before[lang]:
-                stats[key] += after[lang][key] - before[lang][key]
-    return summary
 
 
 def _summary_card(exp: dict, role: str) -> dict:
@@ -545,15 +489,13 @@ def _assert_lease(exp: dict, who: dict, body: dict) -> None:
         raise model.ElearningError('A newer version was saved by a collaborator. Reload before saving.', 409)
 
 
-def accessible_expeditions(runtime, *, trash=None):
-    """Every course this account may open. Its owner's trashed courses go to the `trash` list instead."""
+def accessible_expeditions(runtime):
+    """Every course this account may open."""
     user = identity(runtime, required=True)
     db = _store(runtime)
     email = _verified_member_email(user)
-    academy = current_app.config.get('XPED_ACADEMY')
     can_create = _can_author(runtime, user, db)
-    # The Academy folder selector includes the owner's whole library, including transfers.
-    limit = None if academy else 200
+    limit = 200
     # Read only the card fields. A course whose stored summary matches its revision
     # stands in with its outline; any other course is read in full once.
     owned = (db.stream('elearning_expeditions', 'owner_uid', user['uid'], limit=limit, fields=LIBRARY_FIELDS)
@@ -571,13 +513,8 @@ def accessible_expeditions(runtime, *, trash=None):
 
     def permitted():
         seen = set()
-        # Each request completes a few older courses, so every library catches up without a migration.
-        backfills = SUMMARY_BACKFILLS if academy else 0
         for exp in chain(owned, shared):
             eid = exp.get('id') or exp.get('_id')
-            # A course whose erasing was interrupted stays in the trash until it is gone.
-            if trash is not None and exp.get('trashedAt') and exp.get('owner_uid') == user['uid']:
-                trash.append(exp)
             if not eid or eid in seen or not role_for(exp):
                 continue
             summary = current_summary(exp)
@@ -588,9 +525,6 @@ def accessible_expeditions(runtime, *, trash=None):
                 if not full:
                     continue
                 exp = dict(full, _id=eid)
-                if backfills and role_for(exp):
-                    backfills -= 1
-                    _remember_summary(db, eid, exp)
             role = role_for(exp)
             if not role:
                 continue
@@ -1838,20 +1772,6 @@ def _check_group_start(exp, token, cohort, *, starting=False):
     return name, signer.dumps(key)
 
 
-def public_start_group(runtime, share_token: str):
-    """Called on Start, never on a page view. Private progress stays entirely on the device."""
-    cohort = str(payload().get('cohort') or '').strip()
-    if not _COHORT_RE.fullmatch(cohort):
-        raise model.ElearningError('Invalid group.', 400)
-    _, exp = _resolve_public_expedition(runtime, share_token, fields=PUBLIC_STAMP_FIELDS)
-    marker = _check_group_start(exp, share_token, cohort, starting=True)
-    response = jsonify(started=True)
-    if marker:
-        response.set_cookie(*marker, max_age=GROUP_RETURN_SECONDS, httponly=True, samesite='Lax',
-                            secure=request.is_secure or current_app.config.get('SESSION_COOKIE_SECURE', False))
-    return response
-
-
 def public_payload(runtime, share_token: str) -> dict:
     db, exp = _resolve_public_expedition(runtime, share_token, fields=PUBLIC_STAMP_FIELDS)
     _check_group_start(exp, share_token, (request.args.get('cohort') or request.args.get('groep') or '').strip())
@@ -2420,74 +2340,6 @@ def public_get_aggregates(runtime, share_token: str, block_id: str):
     return jsonify(aggregate=_peer_totals(db, exp, course)[bid])
 
 
-def reset_statistics(runtime, expedition_id: str):
-    identity(runtime, required=True)
-    body = payload()
-    expected = body.get('version')
-    if not isinstance(expected, str) or not expected or not isinstance(body.get('confirmTitle'), str):
-        raise model.ElearningError('Confirm the expedition title and the statistics version.', 400)
-
-    page_limit = RESPONSE_RESET_PAGE
-    attempted_size = page_limit
-
-    def clear_page(tx):
-        nonlocal attempted_size
-        _, course, _, _, _ = access(runtime, expedition_id, required='owner', unit=tx,
-                                     course_fields=('id', 'title', 'share', '_statisticsReset'))
-        if course.get('title') != body['confirmTitle']:
-            raise model.ElearningError('The expedition title has changed.', 409)
-        reset = course.get('_statisticsReset') or {}
-        changes = {}
-        if reset.get('previous') == expected:
-            # A lost success response must never reset sessions collected afterwards.
-            if not reset['pending']:
-                return False
-        elif not reset.get('pending') and reporting.response_scope(course)[1] == expected:
-            reset = {'version': expedition_id + ':' + secrets.token_urlsafe(12), 'previous': expected}
-            changes['share'] = {**course.get('share', {}), 'collectionVersion': secrets.token_urlsafe(12)}
-            # Retire only the original assignments. Later pages can run after new answers arrive.
-            changes['share'].pop('meetings', None)
-        else:
-            raise model.ElearningError('The statistics have changed. Open the report again.', 409)
-
-        # Legacy sessions have no generation field. Their course index also includes
-        # new sessions; read only identifiers and protect the new generation here.
-        old_scope = ('expedition_id' if expected == expedition_id else 'statisticsScope', expected)
-        size = attempted_size = min(page_limit, reset.get('pageSize', RESPONSE_RESET_PAGE))
-        page = tx.response_page(old_scope, reset.get('after', ''), size + 1)
-        pending = len(page) > size
-        for row in page[:size]:
-            if row.get('expedition_id') == expedition_id and row.get('statisticsScope') != reset['version']:
-                tx.delete('elearning_responses/' + row['_id'])
-        reset['pending'] = pending
-        if pending:
-            reset['after'] = page[size - 1]['_id']
-            reset['pageSize'] = size
-        else:
-            reset.pop('after', None)
-            reset.pop('pageSize', None)
-        changes['_statisticsReset'] = reset
-        tx.update_fields(_exp_path(expedition_id), changes)
-        return pending
-
-    db = _store(runtime)
-    while True:
-        try:
-            pending = db.atomic(clear_page)
-            break
-        except (InvalidArgument, ResourceExhausted) as exc:
-            # Firestore includes deleted documents and their index entries in the
-            # transaction's 10 MiB limit. A failed commit made no changes.
-            message = str(exc).lower()
-            oversized = any(word in message for word in ('transaction', 'request', 'payload')) and any(
-                phrase in message for phrase in ('too large', 'too big', 'maximum request size', 'size limit',
-                                                 'size exceeds', '10485760', '10 mib', '10mib'))
-            if attempted_size == 1 or not oversized:
-                raise
-            page_limit = max(1, attempted_size // 2)
-    return jsonify(reset=True, pending=pending), 202 if pending else 200
-
-
 REPORT_FIELDS = ['session_id', 'cohort', 'language', 'answers', 'visitedStepIds', 'completed', 'pilotFeedback',
                  'stepComments', 'stepSeconds', 'activeTimeDisclosure', 'started_at', 'updated_at', 'liveSessionCode', 'meeting']
 
@@ -2851,76 +2703,6 @@ def _apply_group_changes(unit, exp, expedition_id, body, *, allow_pause=False):
     return {'groups': groups, 'meetings': links}, added
 
 
-def update_groups(runtime, expedition_id: str):
-    identity(runtime, required=True)
-    body = payload()
-
-    def change(unit):
-        _, exp, role, _, _ = access(runtime, expedition_id, 'edit', unit=unit,
-                                    course_fields=('id', 'share', '_statisticsReset', 'deliveryMode'))
-        changes, added = _apply_group_changes(unit, exp, expedition_id, body,
-                                              allow_pause=role == 'owner' and exp.get('deliveryMode') != 'presentation')
-        unit.update_fields(_exp_path(expedition_id), {'share': {**(exp.get('share') or {}), **changes}})
-        return jsonify(**changes, **({'added': added} if added else {}))
-
-    return _store(runtime).atomic(change)
-
-
-def meeting_participants(runtime, expedition_id: str, meeting: str):
-    """The owner confirms the whole meeting even when the report shows only one day."""
-    db, course, _, _, _ = access(runtime, expedition_id, required='owner', course_fields=('id', '_statisticsReset'))
-    count = sum(1 for _ in _meeting_rows(db, course, meeting))
-    if not count:
-        raise model.ElearningError('The statistics have changed. Open the report again.', 409)
-    return jsonify(id=meeting, participants=count, version=reporting.response_scope(course)[1])
-
-
-def erase_meeting(runtime, expedition_id: str):
-    """Remove the stored answers of one live meeting for good, for example after a rehearsal."""
-    db, course, _, _, _ = access(runtime, expedition_id, required='owner', course_fields=('id', '_statisticsReset'))
-    body = payload()
-    meeting = str(body.get('meeting') or '')
-    if body.get('version', expedition_id) != reporting.response_scope(course)[1]:
-        raise model.ElearningError('The statistics have changed. Open the report again.', 409)
-    found = list(_meeting_rows(db, course, meeting))
-    if not found or body.get('participants') != len(found):
-        raise model.ElearningError('The statistics have changed. Open the report again.', 409)
-    codes = sorted({str(row['liveSessionCode']) for row in found if row.get('liveSessionCode')})
-    if codes:
-        from lecture_processor.services import elearning_live
-        scope_field, scope = reporting.response_scope(course)
-        known = {row['_id'] for row in found}
-        for code in codes:
-            # A session that still runs ends first, so the room stops showing the answers and adds none.
-            elearning_live.close_erased_meeting(db, expedition_id, code, runtime=runtime, scope=(scope_field, scope))
-            # Answers that arrived since the report was read belong to the meeting too.
-            late = [row for row in db.list('elearning_responses', 'liveSessionCode', code, limit=None,
-                                           fields=[*_MEETING_FIELDS, scope_field])
-                    if row.get(scope_field) == scope and row['_id'] not in known]
-            found += [row for row in late if reporting.meeting_id(row) == meeting]
-            known.update(row['_id'] for row in late)
-    for start in range(0, len(found), RESPONSE_RESET_PAGE):
-        page = found[start:start + RESPONSE_RESET_PAGE]
-
-        def erase(unit, page=page, last=start + len(page) == len(found)):
-            _, current, _, _, _ = access(runtime, expedition_id, required='owner', unit=unit,
-                                         course_fields=('id', 'share', '_statisticsReset'))
-            if reporting.response_scope(current) != reporting.response_scope(course):
-                raise model.ElearningError('The statistics have changed. Open the report again.', 409)
-            share = current.get('share') or {}
-            changes = {}
-            if last and meeting in (share.get('meetings') or {}):
-                links = dict(share['meetings'])
-                del links[meeting]
-                changes['share'] = {**share, 'meetings': links}
-            _invalidate_overview(unit, expedition_id, **changes)
-            for row in page:
-                unit.delete('elearning_responses/' + (row.get('_id') or row['id']))
-
-        db.atomic(erase)
-    return jsonify(erased=len(found))
-
-
 def export_responses_csv(runtime, expedition_id: str):
     db, exp, _, _, _ = access(runtime, expedition_id, required='edit')
     cohort_filter = str(request.args.get('cohort') or '').strip()
@@ -2973,43 +2755,3 @@ def export_responses_csv(runtime, expedition_id: str):
         as_attachment=True,
         download_name=f'xped-responses-{expedition_id}{scope_suffix}.csv',
     )
-
-
-def outline_results(runtime, expedition_id):
-    if request.args.get('totalOnly') == '1':
-        # The deletion dialog needs only the number of sessions: count them in the index.
-        store, course, _, _, _ = access(runtime, expedition_id, required='edit',
-                                        course_fields=('id', '_statisticsReset'))
-        field, value = reporting.response_scope({**course, 'id': expedition_id})
-        return jsonify(totalSessions=store.count('elearning_responses', [(field, '==', value)]))
-    store, course, _, _, _ = access(runtime, expedition_id, required='edit')
-    block_ids = request.args.getlist('block')
-    if block_ids:
-        # Asked before questions are deleted: the sessions that answered at least one of them.
-        # Older questions can have names that are no longer accepted for new blocks.
-        # Treat each name as a literal key, including any dots or spaces.
-        fields = sorted({FieldPath('answers', bid).to_api_repr() for bid in block_ids if bid})
-        if not fields:
-            return jsonify(answers=0)
-        rows = store.stream('elearning_responses', *reporting.response_scope(course), limit=None, fields=fields)
-        factor_id = request.args.get('factor')
-        if factor_id and len(block_ids) == 1:
-            # Asked before one item of a balance is removed: the sessions that gave it a score.
-            return jsonify(answers=sum(factor_id in balance.scores((row.get('answers') or {}).get(block_ids[0]))['factors']
-                                       for row in rows))
-        return jsonify(answers=sum(any((row.get('answers') or {}).get(block_id) is not None for block_id in block_ids)
-                                   for row in rows))
-    ids = [step['id'] for module in course.get('modules', []) for step in module.get('steps', [])]
-    rows = store.list('elearning_responses', *reporting.response_scope(course), limit=None,
-                      fields=('visitedStepIds', 'activeTimeDisclosure', 'stepSeconds', 'cohort', 'meeting', 'liveSessionCode'))
-    visits = Counter()
-    samples = {sid: [] for sid in ids}
-    for row in rows:
-        visits.update(set(row.get('visitedStepIds') or []))
-        if reporting.meeting_id(row):
-            continue
-        for sid, seconds in reporting.measured_seconds(row).items():
-            if sid in samples:
-                samples[sid].append(seconds)
-    return jsonify(totalSessions=len(rows), steps={sid: {'reached': visits[sid], 'time': reporting.quartiles(samples[sid])}
-                                                   for sid in ids})

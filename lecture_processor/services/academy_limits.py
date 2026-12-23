@@ -6,10 +6,8 @@ from a class of 150 phones. Counters are local to the current process.
 from __future__ import annotations
 
 from collections import OrderedDict
-import hmac
 import ipaddress
 import re
-import secrets
 import threading
 import time
 
@@ -34,8 +32,6 @@ GET_LIMITS = {
     'studio': 2400,
 }
 WRITES_PER_ADDRESS = 180
-# Ten full rooms can each create their copies on the same school network.
-PRIVATE_CREATIONS_PER_ADDRESS_PER_DAY = 1_800
 # Unknown learner links and live codes: each one costs a database read.
 MISSES_PER_ADDRESS = 100
 MISS_WINDOW_SECONDS = 600
@@ -184,8 +180,6 @@ class AcademyLimits:
         self.requests = WindowCounter(WINDOW_SECONDS)
         self.poll_lock = threading.Lock()
         self.next_poll = 0.0
-        self.private_creations = WindowCounter(24 * 3600)
-        self.private_network_key = secrets.token_bytes(32)
 
 
 def _limits():
@@ -215,22 +209,6 @@ def network(remote_addr):
     return str(ipaddress.ip_network(f'{ip}/64', strict=False))
 
 
-def live_code_lookup(code, load):
-    """Look up a live code for a page, with the guard of the live API: a code that was missing a moment ago, or a
-    guess from an address that guesses too often, gets None without a database read."""
-    limits = current_app.extensions.get('academy_limits')
-    if limits is None:
-        return load()
-    if limits.live_codes.refusal(code, address())[0]:
-        return None
-    found = load()
-    if found is None:
-        limits.live_codes.missed(code, address())
-    else:
-        limits.live_codes.found(code)
-    return found
-
-
 def address():
     return network(request.remote_addr)
 
@@ -240,16 +218,6 @@ def _too_many(retry):
         # A page answers with the Academy's own error page.
         raise TooManyRequests(retry_after=retry)
     return jsonify(error='Please wait a moment before trying again.'), 429, {'Retry-After': str(retry)}
-
-
-def limit_private_creation():
-    """Count each eligible request once, outside any retried storage transaction."""
-    limits = _limits()
-    # Keep only an app-local digest in the longer window. The counter and its key
-    # disappear on restart and neither is associated with a copy.
-    key = hmac.digest(limits.private_network_key, address().encode(), 'sha256')
-    retry = limits.private_creations.take(key, PRIVATE_CREATIONS_PER_ADDRESS_PER_DAY)
-    return _too_many(retry) if retry else None
 
 
 def _live_code():

@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 import os
 
-from flask import Blueprint, current_app, g, jsonify, render_template, request
+from flask import Blueprint, g, jsonify, render_template, request
 from google.api_core.exceptions import (
     Aborted, BadGateway, DeadlineExceeded, GoogleAPICallError, InternalServerError, ServiceUnavailable, TooManyRequests,
 )
@@ -36,9 +36,7 @@ def _public_write_limit(runtime, address):
     allowed, retry = limiter.check_rate_limit(
         key='elearning:public-ip:' + address, limit=PUBLIC_WRITES_PER_ADDRESS, window_seconds=60, runtime=runtime,
     )
-    if not allowed or request.endpoint == 'elearning.api_public_group_start':
-        # Starting a group carries no learner id, including when a whole class
-        # starts privately on the same connection. Keep the classroom ceiling.
+    if not allowed:
         return allowed, retry
     body = service.request_json()
     session = body.get('sessionId') if isinstance(body, dict) else None
@@ -58,10 +56,6 @@ def _guard_rate_limits():
         # Bound public submissions independently of the app-wide lecture upload limit.
         if request.endpoint == 'elearning.api_expedition_upload_asset':
             request.max_content_length = service.MAX_AUDIO_BYTES + 1024 * 1024
-        elif (request.endpoint == 'elearning.api_expedition_translations_import'
-              and current_app.config.get('XPED_ACADEMY') and request.mimetype == 'multipart/form-data'):
-            # A full-size file still needs room for its multipart headers and the encoding choice.
-            request.max_content_length = service.MAX_TRANSLATION_CSV_BYTES + 64 * 1024
         elif request.endpoint in ('elearning.api_public_submit', 'elearning.api_public_live_answer'):
             request.max_content_length = 512 * 1024
         else:
@@ -101,7 +95,7 @@ def _apply_video_frame_csp(response):
             and response.status_code in (200, 206, 304)):
         response.headers['Cache-Control'] = 'private, no-store'
     response.headers['Referrer-Policy'] = 'strict-origin'
-    if not request.path.startswith('/api/') and not current_app.config.get('XPED_ACADEMY'):
+    if not request.path.startswith('/api/'):
         runtime = get_runtime()
         response.headers['Content-Security-Policy'] = build_content_security_policy(
             sentry_frontend_dsn=runtime.SENTRY_FRONTEND_DSN,
@@ -125,10 +119,7 @@ def _request_too_large(_error):
 def _handle_elearning_error(error: ElearningError):
     if error.status >= 409:
         logger.info('E-learning request declined: status=%s endpoint=%s', error.status, request.endpoint)
-    details = {'error': str(error)}
-    if current_app.config.get('XPED_ACADEMY') and getattr(error, 'code', ''):
-        details['error_code'] = error.code
-    return jsonify(details), error.status
+    return jsonify(error=str(error)), error.status
 
 
 UNAVAILABLE_MESSAGE = 'Cloud saving is temporarily unavailable. Please try again in a moment.'
@@ -160,8 +151,6 @@ def _handle_unavailable(error):
 
 
 def _studio_context(runtime):
-    if current_app.config.get('XPED_ACADEMY'):
-        return {}
     from lecture_processor.web.pages import _shell_context
 
     return _shell_context(runtime=runtime, page_key='physio-elearning')
@@ -366,18 +355,6 @@ def api_public_expedition(share_token: str):
 @elearning_bp.route('/api/elearning/public/<share_token>/assets/<asset_id>', methods=['GET'])
 def api_public_asset(share_token: str, asset_id: str):
     return service.public_get_asset(get_runtime(), share_token, asset_id)
-
-
-def api_public_group_start(share_token: str):
-    return service.public_start_group(get_runtime(), share_token)
-
-
-@elearning_bp.record_once
-def _register_academy_group_start(setup):
-    # Keep the Academy-only route under this blueprint's public rate limits,
-    # error handling and no-store policy without adding a Lecture Processor API.
-    if setup.app.config.get('XPED_ACADEMY'):
-        setup.add_url_rule('/api/elearning/public/<share_token>/start', view_func=api_public_group_start, methods=['POST'])
 
 
 @elearning_bp.route('/api/elearning/public/<share_token>/responses', methods=['POST'])

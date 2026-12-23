@@ -1,7 +1,6 @@
 """Course reports over consented response rows and the current course outline."""
 from collections import Counter
 from datetime import date, datetime, time, timedelta
-import json
 import math
 from zoneinfo import ZoneInfo
 
@@ -20,15 +19,6 @@ def local_midnight(day):
 
 def local_day(ts):
     return datetime.fromtimestamp(ts, ZONE).date()
-
-
-def local_iso(ts):
-    if isinstance(ts, bool) or not isinstance(ts, (int, float)) or not ts:
-        return ''
-    try:
-        return datetime.fromtimestamp(ts, ZONE).isoformat(timespec='seconds')
-    except (ValueError, OverflowError, OSError):
-        return ''
 
 
 def response_generation(course):
@@ -521,47 +511,6 @@ def cohort_summary(course, all_rows, args, now):
     return result
 
 
-def _local_label(value, default_lang='nl'):
-    if isinstance(value, str):
-        return value.strip()
-    if isinstance(value, dict):
-        for lang in (default_lang, 'nl', 'de', 'en'):
-            text = str(value.get(lang) or '').strip()
-            if text:
-                return text
-    return ''
-
-
 def pilot_comment(feedback):
     value = feedback.get('comment') if isinstance(feedback, dict) else None
     return value.strip() if isinstance(value, str) else ''
-
-
-def _step_comments(row):
-    return [note for note in row.get('stepComments') or [] if isinstance(note, dict) and note.get('comment')]
-
-
-def _export_rows(course, rows):
-    modules = [(module['id'], [s['id'] for s in steps]) for module, steps in route_steps(course.get('modules', []))]
-    step_ids = [sid for _, ids in modules for sid in ids]
-    block_ids = [b['id'] for m in course.get('modules', []) for s in m.get('steps', []) for b in s.get('blocks', [])
-                 if b['type'] in ANSWERED_TYPES]
-    yield (['deelnemer','cohort','language','started_on','updated_on','completed','clarity','engagement','pilot_comment',
-            'step_comments','active_seconds']
-           + ['station_seconds_' + mid for mid, _ in modules] + ['seconds_' + sid for sid in step_ids] + block_ids)
-    for number, row in enumerate(rows, start=1):
-        pf, answers = row.get('pilotFeedback') or {}, row.get('answers') or {}
-        seconds = measured_seconds(row)
-        active = sum(seconds.get(sid, 0) for sid in step_ids)
-        notes = '\n'.join(f"{note.get('stepTitle') or note.get('stepId') or ''}: {note['comment']}"
-                          for note in _step_comments(row))
-        data = [number,row.get('cohort','default'),row.get('language','nl'),
-                local_iso(row.get('started_at'))[:10],local_iso(row.get('updated_at'))[:10],
-                'yes' if row.get('completed') else 'no',pf.get('clarity',''),pf.get('engagement',''),pf.get('comment',''),
-                notes,active or '']
-        data.extend(sum(seconds.get(sid, 0) for sid in ids) or '' for _, ids in modules)
-        data.extend(seconds.get(sid,'') for sid in step_ids)
-        for bid in block_ids:
-            answer = answers.get(bid, '')
-            data.append(json.dumps(answer, ensure_ascii=False) if isinstance(answer, (list, dict)) else answer)
-        yield data
