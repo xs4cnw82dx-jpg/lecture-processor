@@ -172,6 +172,8 @@ test('the balance words come from the Academy catalogue in every language it has
   assert.equal(plain.XpedBalance.words('de').load, 'Belastung');
   assert.match(plain.XpedBalance.words('de').addName, /Sie/);
   assert.equal(plain.XpedBalance.words('de').other, 'Sonstiges');
+  assert.equal(plain.XpedBalance.words('en').load, 'Load');
+  assert.equal(plain.XpedBalance.classicWords('nl').add, 'Iets van jezelf toevoegen');
 });
 
 test('the names and dishes of a scale have the colours of the take-home card, also where an older default was stored', () => {

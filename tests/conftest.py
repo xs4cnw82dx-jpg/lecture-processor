@@ -6,6 +6,7 @@ from tests.support import (
     background_lecture_download,
     batch_slide_conversion,
     book_cloud_sync,
+    elearning_studio,
     interview_coding_background,
     pack_background_concurrency,
     pack_content_revision_concurrency,
@@ -72,8 +73,10 @@ def allow_account_writes(monkeypatch):
 background = pytest.fixture(pack_background_concurrency.make_background)
 cloud_setup = pytest.fixture(book_cloud_sync.make_cloud_setup)
 coding = pytest.fixture(interview_coding_background.make_coding)
+course_host = pytest.fixture(elearning_studio.make_course_host)
 downloads = pytest.fixture(background_lecture_download.make_downloads)
 editor = pytest.fixture(pack_content_revision_concurrency.make_editor)
+live_env = pytest.fixture(elearning_studio.make_live_env)
 october_clock = pytest.fixture(study_plan_daily.make_october_clock)
 processing = pytest.fixture(unified_processing_routes.make_processing)
 recovery_state = pytest.fixture(runtime_job_recovery.make_recovery_state)
