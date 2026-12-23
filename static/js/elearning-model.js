@@ -1207,7 +1207,7 @@
       ['Hoeveel begrip krijg je voor je pijn?', 'How much understanding do you get for your pain?', 'Wie viel Verständnis bekommen Sie für Ihre Schmerzen?'],
       ['Weinig', 'Little', 'Wenig'], ['Veel', 'A lot', 'Viel'], 'DfH3SuECOXI'],
   ];
-  // The title of each of those posts, in Dutch and German, as in static/data/xped-instagram-posts.json.
+  // Dutch and German titles for the posts referenced by stored courses.
   var BALANCE_POSTS = {
     DZaELprlpcO: ['Als pijn je wakker houdt: de 5-4-3-2-1-methode', 'Wenn Schmerz Sie wach hält: die 5-4-3-2-1-Methode'],
     DZCn1OxFQix: ['Energie verdelen: tussen te veel doen en vermijden', 'Energie einteilen: zwischen Überlastung und Vermeidung'],

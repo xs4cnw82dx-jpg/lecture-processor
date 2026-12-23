@@ -1,5 +1,4 @@
-// Lecture Processor's own e-learning player keeps its look and words; the Academy's learner controls
-// (xped-theme.css, academy-live-participant.js) only change Academy pages.
+// Protect the appearance and wording of the Lecture Processor course player.
 const { test, expect } = require('@playwright/test');
 const Model = require('../static/js/elearning-model');
 

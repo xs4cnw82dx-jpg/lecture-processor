@@ -16,7 +16,7 @@
     learnerScheme.addEventListener('change', updateLearnerScheme);
   }
 
-  // The editor shows this page in a frame of a real phone's size (academy-phone-frame.js).
+  // Use the dimensions of the phone preview when the editor supplies a frame.
   var phonePreview = window.XpedPhonePreview || {};
   var shareToken = document.body.dataset.shareToken || '';
   var params = new URLSearchParams(window.location.search);

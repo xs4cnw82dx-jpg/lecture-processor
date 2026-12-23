@@ -118,7 +118,7 @@ BLOCK_LOCATION_LABELS = {
 
 # Texts of the start page and the waiting screen that an Academy course can word itself, with their limits. A course
 # holds one only once an author has written it; empty is the built-in text in the shown language. The join line marks
-# with {address} where the address to join goes (academy-slide-view.js).
+# with {address} where the learner should see the joining address.
 START_PAGE_OWN_TEXTS = {'routeTitle': 120, 'routeCount': 120, 'highlightsTitle': 120,
                         'scanToJoin': 80, 'anonymousNotice': 120, 'joinLine': 300}
 # The words of a balance that an author can write, with their limits (XpedBalance.TEXTS). Like the texts above, a

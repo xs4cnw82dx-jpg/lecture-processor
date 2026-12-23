@@ -450,7 +450,7 @@
 .ac-phone-toolbar .is-off { opacity: .32; }
 .ac-phone-home { width: 136px; height: 5px; margin: auto auto 8px; border-radius: 3px; background: var(--phone-ink); }
 /* Safari's controls float above the page. Only the glass changes size, so a change of scroll direction
-   leaves the document in place. The frame reserves space below the last control (academy-phone-frame.js). */
+   leaves the document in place. The frame reserves space below the last control. */
 .ac-phone-device[data-phone^="iphone"] {
   --phone-metal: #38383c;
   --phone-rim: #66676a;
@@ -744,7 +744,7 @@
    focus ring sit just around the label. Beside the canvas the room left over goes between the tabs. When the
    room runs short, the space between the labels gives way first, down to 5px, then the right gutter (the
    ::after), down to the 4px the last tab reaches out. Labels that are still too long, such as the German ones
-   on a narrow panel, scroll with the fading edges of every tab row (academy-controls.js). */
+   on a narrow panel, scroll with fading edges on each tab row. */
 [data-product="academy"] .el-inspector .el-insp-tabs { column-gap: 1px; padding-inline: 14px 0; }
 [data-product="academy"] .el-inspector .el-insp-tabs::after { content: ""; flex: 0 1 13px; min-width: 3px; }
 [data-product="academy"] .el-inspector .el-insp-tab { margin-inline: 0 -4px; padding-inline: 4px; }

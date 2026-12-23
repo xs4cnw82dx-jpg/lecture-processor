@@ -3178,8 +3178,7 @@
     opacity: 1, 'fill-opacity': 1, 'stroke-opacity': 1, 'stroke-dashoffset': 1, transform: 1,
     r: 1, rx: 1, ry: 1, cx: 1, cy: 1, x: 1, y: 1,
   };
-  /* Negative statements that turn into their positive counterpart on a click, and back again on the next one
-     (academy-statements.js). While editing, the two sides of every pair stand beside each other. */
+  /* Each click turns a statement over. The editor shows the two sides next to each other. */
   function renderStatementsBlock(scope) {
     var block = scope.block, Model = scope.Model, lang = scope.lang, defLang = scope.defLang, editable = scope.editable,
       onEdit = scope.onEdit, data = scope.data, field = scope.field, notifyFocus = scope.notifyFocus, wrap = scope.wrap;
