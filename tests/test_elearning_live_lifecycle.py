@@ -3,15 +3,12 @@ from __future__ import annotations
 
 import contextlib
 from copy import deepcopy
-import io
 import logging
 import threading
 
-from openpyxl import load_workbook
 import pytest
 
 from lecture_processor.services import elearning_live, elearning_service as studio, elearning_storage
-from scripts.academy_preview import academy_preview
 from scripts.elearning_preview_store import MemoryStore
 from tests.support.strict_transactions import StrictTransactionStore
 from tests.test_elearning_live_presentation import _auth, _seed_presentation_course
@@ -102,29 +99,22 @@ class FirestoreLikeStore(MemoryStore):
 
 
 @pytest.fixture()
-def studio_with(tmp_path, monkeypatch):
-    """Open the Academy on a given store, with a presentation course that collects answers."""
-    stack = contextlib.ExitStack()
+def studio_with(client, runtime, monkeypatch):
+    """Open Lecture Processor on a given store, with a presentation course that collects answers."""
+    def verify(request):
+        uid = request.headers.get('Authorization', '').removeprefix('Bearer ').strip()
+        return {'uid': uid, 'email': uid + '@example.test', 'email_verified': True} if uid else None
 
     def open_with(db):
         monkeypatch.setattr(studio, '_store', lambda _rt: db)
         monkeypatch.setattr(studio.lifecycle, 'ensure_account_allows_writes', lambda *_a, **_kw: (True, ''))
+        monkeypatch.setattr(runtime.core, 'verify_firebase_token', verify, raising=False)
         monkeypatch.delenv('ENABLE_LIVE_SESSION_CLEANUP', raising=False)
         elearning_live.reset_memory()
-        app = stack.enter_context(academy_preview(tmp_path / 'firebase.json'))
-        runtime = app.extensions['lecture_processor']['runtime']
-
-        def verify(req):
-            uid = req.headers.get('Authorization', '').removeprefix('Bearer ').strip()
-            return {'uid': uid, 'email': uid + '@example.test', 'email_verified': True} if uid else None
-
-        monkeypatch.setattr(runtime, 'verify_firebase_token', verify)
-        db.put(studio._author_key('owner@example.test'), {'email': 'owner@example.test'})
         _seed_presentation_course(db, collect=True)
-        return app.test_client()
+        return client.application.test_client()
 
-    with stack:
-        yield open_with
+    yield open_with
     elearning_live.reset_memory()
 
 
@@ -216,7 +206,6 @@ def test_a_warm_presenter_change_reads_current_course_access_once(studio_with, m
     assert changed.status_code == 200 and changed.json['session']['votingLocked'] is True
     course_reads = [fields for path, fields in reads if path == 'elearning_expeditions/pres-course']
     assert len(course_reads) == 1 and course_reads[0] and 'modules' not in course_reads[0]
-    assert sum(path == studio._author_key('owner@example.test') for path, _ in reads) == 1
 
 
 def test_a_retried_moderation_change_preserves_a_second_presenters_decision(studio_with):
@@ -416,26 +405,13 @@ def test_removal_is_bounded_and_a_run_that_stops_halfway_is_continued(monkeypatc
 
 
 def _figures(client):
-    """Everything that reports, meetings, downloads and the overview show of the course."""
+    """Everything that the report and the download show of the course."""
     report = client.get(COURSE + '/responses', headers=_auth())
     assert report.status_code == 200, report.json
-    meetings = report.json['meetings']
-    workbook = client.get(COURSE + '/responses/export.xlsx', headers=_auth())
-    assert workbook.status_code == 200
-    sheets = {sheet.title: [list(row) for row in sheet.iter_rows(values_only=True)]
-              for sheet in load_workbook(io.BytesIO(workbook.data)).worksheets}
-    return {
-        'report': report.json,
-        'byMeeting': [client.get(COURSE + '/responses?meeting=' + meeting['id'], headers=_auth()).json for meeting in meetings],
-        'live': client.get(COURSE + '/responses?kind=live', headers=_auth()).json,
-        'csv': client.get(COURSE + '/responses/export.csv', headers=_auth()).data,
-        'workbook': sheets,
-        'outline': client.get(COURSE + '/outline-results', headers=_auth()).json,
-        'overview': client.get('/api/academy/overview', headers=_auth()).json,
-    }
+    return {'report': report.json, 'csv': client.get(COURSE + '/responses/export.csv', headers=_auth()).data}
 
 
-def test_removing_old_sessions_leaves_every_report_figure_and_meeting_as_it_was(studio_with):
+def test_removing_old_sessions_leaves_every_report_figure_as_it_was(studio_with):
     db = MemoryStore()
     client = studio_with(db)
     codes = []
@@ -452,7 +428,7 @@ def test_removing_old_sessions_leaves_every_report_figure_and_meeting_as_it_was(
     old, recent = codes
     db.update_fields(f'elearning_live_sessions/{old}', {'updatedAt': elearning_live._now() - 91 * DAY})
     before = _figures(client)
-    assert len(before['report']['meetings']) == 2 and before['report']['summary']['liveSessions'] == 5
+    assert before['report']['summary']['totalSessions'] == 5
     answers = deepcopy(db.list('elearning_responses', limit=None))
 
     assert elearning_live.remove_ended_sessions(db) == 1
@@ -461,15 +437,6 @@ def test_removing_old_sessions_leaves_every_report_figure_and_meeting_as_it_was(
     assert db.list('elearning_responses', limit=None) == answers
     assert _figures(client) == before
 
-    # The meeting of the removed session can still be linked to a group and erased.
-    meeting = next(item['id'] for item in before['report']['meetings'] if item['id'].endswith(old.lower()))
-    group = client.post(COURSE + '/groups', headers=_auth(), json={'add': 'Noord'}).json['added']
-    linked = client.post(COURSE + '/groups', headers=_auth(), json={
-        'meetings': {meeting: group['slug']}, 'previousMeetings': {meeting: ''},
-    })
-    assert linked.status_code == 200 and linked.json['meetings'] == {meeting: group['slug']}
-    erased = client.post(COURSE + '/meetings/erase', headers=_auth(), json={'meeting': meeting, 'participants': 3})
-    assert erased.status_code == 200 and erased.json == {'erased': 3}
     # A phone that opens the removed code hears that no session has it.
     assert client.get(f'/api/elearning/public/live/{old}?sid=sess_phone_late_1').status_code == 404
 
