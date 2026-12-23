@@ -1,7 +1,26 @@
 (function () {
   'use strict';
+  // Most texts are written out where they are used. These have only a name there.
+  var NAMED_TEXTS = {
+    'builder.collectResponses': 'Collect responses',
+    'builder.showPeerResults': 'Show group results',
+    'builder.collectPilotFeedback': 'End-of-course feedback',
+    'builder.allowStepComments': 'Comments on each step',
+    'builder.enablePrefix': 'Turn on: ',
+    'builder.ownFactors': 'Learners can add their own items',
+    'builder.factorHidden': 'Hide from learners',
+    'builder.restoreFactors': 'Restore standard items ({count})',
+    'builder.moveEntryUp': 'Move {name} up',
+    'builder.moveEntryDown': 'Move {name} down',
+    'builder.removeEntry': 'Remove {name}',
+    'builder.moveOption': 'move option',
+    'builder.removeOption': 'remove option',
+    'builder.sourceShownBelow': 'Learners find this source under Sources at the end of the step.',
+    'builder.saveMerged': 'Someone else had just saved. Your changes were added to their version and saved.',
+  };
   var uiText = typeof window !== 'undefined' && window.Xped && window.Xped.i18n ? window.Xped.i18n.t : function (message, values) {
-    return values ? message.replace(/\{(\w+)\}/g, function (field, name) { return values[name] ?? field; }) : message;
+    var text = NAMED_TEXTS[message] || message;
+    return values ? text.replace(/\{(\w+)\}/g, function (field, name) { return values[name] ?? field; }) : text;
   };
   var platformUx = window.ElearningHost.ux;
   var platformBootstrap = window.ElearningHost.bootstrap;
@@ -2491,7 +2510,7 @@
       okBtn.addEventListener('click', onOk);
       cancelBtn.addEventListener('click', onCancel);
       dlg.addEventListener('close', onClose);
-      dlg.showModal();
+      ux.showNativeDialog(dlg);
       if (choices) choices.querySelector('input:checked')?.focus();
     });
   }
@@ -10707,7 +10726,7 @@
         previewField.addEventListener('click', function () {
           focusContext();
           renderTranslatePreviewInto(trSheetStage);
-          trSheetDialog.showModal();
+          ux.showNativeDialog(trSheetDialog);
         });
         rightMeta.appendChild(previewField);
         var suggestion = academyUi && row.previous && window.XpedTranslation.previousText(row, targetLang, function () {
@@ -11831,7 +11850,7 @@
     var searchInp = document.getElementById('el-picker-search');
     if (searchInp) searchInp.value = '';
     renderBlockPickerList('');
-    blockPickerDialog.showModal();
+    ux.showNativeDialog(blockPickerDialog);
   }
 
   // Close the translation tools on outside click, Escape or an action.
@@ -11945,7 +11964,7 @@
     unusedFiles.replaceChildren();
     unusedRemove.disabled = true;
     unusedStatus.textContent = uiText('Checking saved media…');
-    unusedDialog.showModal();
+    ux.showNativeDialog(unusedDialog);
     try {
       if (uploadsInProgress) throw new Error(uiText('Wait for the upload to finish before removing media.'));
       await queueStructureSave();
@@ -12495,7 +12514,7 @@
     if (stNameInp) {
       stNameInp.value = 'Station ' + (((state.exp && state.exp.modules) || []).length + 1);
     }
-    moduleRecipeDialog.showModal();
+    ux.showNativeDialog(moduleRecipeDialog);
     if (stNameInp) { stNameInp.focus(); stNameInp.select(); }
   });
   moduleRecipeDialog.querySelectorAll('[data-recipe]').forEach(function (btn) {
@@ -13314,7 +13333,7 @@
   document.getElementById('el-tr-toggle-preview').addEventListener('click', function () {
     if (window.matchMedia('(max-width: 720px)').matches && trSheetDialog && trSheetStage) {
       renderTranslatePreviewInto(trSheetStage);
-      trSheetDialog.showModal();
+      ux.showNativeDialog(trSheetDialog);
       return;
     }
     state.trShowPreview = !state.trShowPreview;
@@ -13353,7 +13372,7 @@
       }
       var url = '/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/translations/export.csv?source=' + encodeURIComponent(source) + '&target=' + encodeURIComponent(target);
       var resp = await request(url);
-      if (!resp.ok) throw new Error(uiText('builder.csvExportFailed'));
+      if (!resp.ok) throw new Error(academyUi ? uiText('builder.csvExportFailed') : serverError(await readJson(resp), 'The translation file could not be downloaded. Please try again.'));
       var blob = await resp.blob();
       var a = document.createElement('a');
       a.href = URL.createObjectURL(blob);

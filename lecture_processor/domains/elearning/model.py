@@ -498,7 +498,8 @@ _LONE_SURROGATE_RE = re.compile('[\ud800-\udfff]')
 
 
 def safe_text(value: object, max_len: int = 4000) -> str:
-    if value is None:
+    # A number stays readable as text. A list or an object is no text: people would read its brackets and quotes.
+    if value is None or isinstance(value, (list, dict)):
         return ''
     text = _LONE_SURROGATE_RE.sub('', str(value).replace('\r\n', '\n').replace('\r', '\n'))
     return _apply_size_limit(text, max_len, f'Text is {len(text)} characters long. Use at most {max_len}.', source=value)
@@ -624,6 +625,10 @@ def _plain_text(value: object, default_lang: str) -> object:
     return ''
 
 
+def _single_text(value: object, max_len: int, default_lang: str) -> str:
+    return safe_text(_plain_text(value, default_lang), max_len)
+
+
 def _authored_int(value, default):
     """Convert an authored whole number; junk keeps the default, an infinite value is refused."""
     try:
@@ -664,12 +669,22 @@ def parse_timestamp_seconds(raw: object) -> int | None:
     return None
 
 
+def _parsed_url(url: str):
+    """The parts of a link, or None for text that is no address, such as https://[abc."""
+    try:
+        return urlparse(url)
+    except ValueError:
+        return None
+
+
 def parse_video_url(raw_url: object) -> dict:
     """Parse a YouTube or Vimeo URL into a safe embed descriptor."""
     url = safe_text(raw_url, 500).strip()
     if not url:
         return {'provider': '', 'videoId': '', 'embedUrl': '', 'startSeconds': None}
-    parsed = urlparse(url)
+    parsed = _parsed_url(url)
+    if parsed is None:
+        raise ElearningError('Unsupported video URL. Paste a valid YouTube or Vimeo link.', 400)
     if parsed.scheme not in ('http', 'https'):
         raise ElearningError('Video URL must start with https:// (YouTube or Vimeo).', 400)
     host = (parsed.hostname or '').lower()
@@ -838,8 +853,8 @@ def safe_external_url(raw: object) -> str:
     doi_match = _DOI_RE.fullmatch(url)
     if doi_match:
         return 'https://doi.org/' + doi_match.group(1)
-    parsed = urlparse(url)
-    if parsed.scheme not in ('http', 'https') or not parsed.hostname:
+    parsed = _parsed_url(url)
+    if parsed is None or parsed.scheme not in ('http', 'https') or not parsed.hostname:
         return ''
     return url
 
@@ -871,9 +886,8 @@ def _normalize_media_overrides(raw: object, kind: str = 'image') -> dict:
         if kind == 'video' and isinstance(val, str) and val.strip():
             parsed = parse_video_url(val)
             overrides[lang] = {'url': val.strip(), **parsed}
-        elif kind == 'video' and isinstance(val, dict) and str(val.get('url') or '').strip():
-            parsed = parse_video_url(val.get('url'))
-            overrides[lang] = {'url': str(val.get('url')).strip(), **parsed}
+        elif kind == 'video' and isinstance(val, dict) and (url := safe_text(val.get('url')).strip()):
+            overrides[lang] = {'url': url, **parse_video_url(url)}
         elif kind in ('image', 'audio') and isinstance(val, dict):
             ref = safe_media_ref(val)
             if ref['kind'] != 'none':
@@ -946,6 +960,10 @@ def _switch_drawing_language(norm_data: dict, raw: object, default_lang: str, *,
     norm_data.update(own)
     if not overrides:
         norm_data.pop('drawingOverrides')
+
+
+def _object_entries(raw: object) -> list[dict]:
+    return [entry for entry in raw if isinstance(entry, dict)] if isinstance(raw, list) else []
 
 
 def _normalize_option_list(raw: object, default_lang: str, max_items: int = MAX_OPTIONS) -> list[dict]:
@@ -1047,7 +1065,7 @@ def _normalize_takeaway(raw: dict, default_lang: str) -> dict:
     helpers = _normalize_option_list(entries, default_lang, 4)
     for helper, entry in zip(helpers, entries):
         helper['detail'] = normalize_localized(entry.get('detail'), 300, default_lang)
-        helper['contact'] = safe_text(entry.get('contact', ''), 160).strip()
+        helper['contact'] = _single_text(entry.get('contact', ''), 160, default_lang).strip()
     titles = raw.get('titles') if isinstance(raw.get('titles'), dict) else {}
     return {'points': points, 'help': helpers, 'note': normalize_localized(raw.get('note'), 300, default_lang),
             'titles': {key: normalize_localized(titles[key], 80, default_lang) for key in TAKEAWAY_TITLES if key in titles}}
@@ -1068,12 +1086,11 @@ def _normalize_pictures(raw: object, default_lang: str, *, academy) -> list[dict
 def _normalize_profile(data: dict, default_lang: str) -> dict:
     """Questions about someone's background, answered with buttons only, so nobody can type a name."""
     questions = _normalize_option_list(data.get('questions'), default_lang, MAX_PROFILE_QUESTIONS)
-    raw_questions = [entry for entry in data.get('questions') or [] if isinstance(entry, dict)]
+    raw_questions = _object_entries(data.get('questions'))
     for question, entry in zip(questions, raw_questions):
         question['multiple'] = bool(entry.get('multiple', False))
     renamed = {str(entry.get('id') or ''): question['id'] for question, entry in zip(questions, raw_questions)}
-    raw_options = [entry for entry in data.get('options') or []
-                   if isinstance(entry, dict) and str(entry.get('question') or '') in renamed]
+    raw_options = [entry for entry in _object_entries(data.get('options')) if str(entry.get('question') or '') in renamed]
     options = _normalize_option_list(raw_options, default_lang, MAX_PROFILE_QUESTIONS * 12)
     for option, entry in zip(options, raw_options):
         option['question'] = renamed[str(entry.get('question') or '')]
@@ -1085,11 +1102,11 @@ def _normalize_profile(data: dict, default_lang: str) -> dict:
 
 def _normalize_table(data: dict, default_lang: str) -> dict:
     columns = _normalize_option_list(data.get('columns'), default_lang, 5)
-    raw_rows = [entry for entry in data.get('rows') or [] if isinstance(entry, dict)]
+    raw_rows = _object_entries(data.get('rows'))
     rows = _normalize_option_list(raw_rows, default_lang, 10)
     for row, entry in zip(rows, raw_rows):
         values = entry.get('values') if isinstance(entry.get('values'), list) else []
-        row['values'] = [safe_text(value, 40).strip() for value in (values + [''] * len(columns))[:len(columns)]]
+        row['values'] = [_single_text(value, 40, default_lang).strip() for value in (values + [''] * len(columns))[:len(columns)]]
         # A cell's emphasis follows its column through moves and removals.
         formats = entry.get('_format')
         if isinstance(formats, dict):
@@ -1250,7 +1267,7 @@ def normalize_block(raw: object, default_lang: str = 'nl', academy=False) -> dic
         }
     elif btype == 'story':
         norm_data = {
-            'speakerName': safe_text(data.get('speakerName', ''), 120),
+            'speakerName': _single_text(data.get('speakerName', ''), 120, default_lang),
             'speakerRole': normalize_localized(data.get('speakerRole'), 200, default_lang),
             'quote': normalize_localized(data.get('quote'), 2500, default_lang),
             'media': safe_media_ref(data.get('media')),
@@ -1289,7 +1306,7 @@ def normalize_block(raw: object, default_lang: str = 'nl', academy=False) -> dic
         except (TypeError, ValueError, OverflowError):
             pct = 37.0
         norm_data = {
-            'value': safe_text(_plain_text(data.get('value', '37%'), default_lang), 24).strip() or '37%',
+            'value': _single_text(data.get('value', '37%'), 24, default_lang).strip() or '37%',
             'percent': pct,
             'tone': tone,
             'headline': normalize_localized(data.get('headline'), 300, default_lang),
@@ -1484,7 +1501,7 @@ def normalize_block(raw: object, default_lang: str = 'nl', academy=False) -> dic
             'title': normalize_localized(data.get('title'), 300, default_lang),
             'caption': normalize_localized(data.get('caption'), 600, default_lang),
             'alt': normalize_localized(data.get('alt'), 400, default_lang),
-            'agentBrief': safe_text(data.get('agentBrief', ''), 2500),
+            'agentBrief': _single_text(data.get('agentBrief', ''), 2500, default_lang),
             'slotId': safe_text(data.get('slotId', ''), 80),
             'height': height_mode,
             'preset': preset_anim,
@@ -1548,7 +1565,8 @@ def normalize_step(raw: object, default_lang: str = 'nl', academy=False) -> dict
     raw_branching = raw.get('branching') if isinstance(raw.get('branching'), list) else []
     branching = []
     for rule in _bounded_items(raw_branching, 10, 'branching rules per step'):
-        if not isinstance(rule, dict):
+        # An answer that is no text or number would be read as empty, and empty counts as 0 in a comparison.
+        if not isinstance(rule, dict) or isinstance(rule.get('value'), (list, dict)):
             continue
         block_id = str(rule.get('blockId') or '').strip()
         target_step_id = str(rule.get('targetStepId') or '').strip()
@@ -1568,7 +1586,7 @@ def normalize_step(raw: object, default_lang: str = 'nl', academy=False) -> dict
         'title': normalize_localized(raw.get('title'), 300, default_lang),
         'layout': layout,
         'status': status,
-        'authorNotes': safe_text(raw.get('authorNotes', ''), 4000),
+        'authorNotes': _single_text(raw.get('authorNotes', ''), 4000, default_lang),
         'blocks': blocks,
         'branching': branching,
     }
@@ -1926,8 +1944,8 @@ def _walk_localized_fields(expedition: dict, *, notes: bool = True, include_repe
                     # Translators edit these choices once. Participants may see only the repeat.
                     if key == 'options' and data.get('checkupOf') and not include_repeated_choices:
                         continue
-                    # Drawings per language are chosen, not typed.
-                    if key == 'drawingOverrides':
+                    # Drawings, films and pictures per language are chosen, not typed.
+                    if key in ('drawingOverrides', 'mediaOverrides'):
                         continue
                     f_label = FIELD_LOCATION_LABELS.get(key, key)
                     if isinstance(value, dict) and all(lang in value for lang in SUPPORTED_LANGUAGES):
@@ -2194,12 +2212,84 @@ def mark_translations_for_review(previous_exp: dict, next_exp: dict, edited_lang
     return next_exp
 
 
+def _item_ids(value):
+    if isinstance(value, dict):
+        yield str(value.get('id') or '')
+        value = value.values()
+    elif not isinstance(value, list):
+        return
+    for child in value:
+        yield from _item_ids(child)
+
+
+def _text_keys(expedition):
+    """The translation keys that hold text, or None when a text or the structure around it cannot be read."""
+    keys = set()
+    try:
+        for key, _, loc in _walk_localized_fields(expedition):
+            texts = [loc.get(lang, '') for lang in SUPPORTED_LANGUAGES]
+            if not all(isinstance(text, str) for text in texts) or not isinstance(loc.get('_review') or {}, dict):
+                return None
+            if any(text.strip() for text in texts):
+                keys.add(key)
+    except (KeyError, TypeError, AttributeError):
+        return None
+    return keys
+
+
+def _keeps_course_sections(stored, repaired):
+    """A translation may fill missing fields, but never discard content or a question identifier."""
+    start = stored.get('startPage')
+    if start is not None and not isinstance(start, dict):
+        return False
+    feedback = (start or {}).get('feedback')
+    if feedback is not None and not isinstance(feedback, dict):
+        return False
+    items = [stored]
+    for key in ('modules', 'steps', 'blocks'):
+        children = []
+        for parent in items:
+            rows = parent.get(key, [])
+            if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+                return False
+            children.extend(rows)
+        items = children
+    if any(not isinstance(block.get('data', {}), dict) for block in items):
+        return False
+    return stored is repaired or set(_item_ids(stored.get('modules'))) <= set(_item_ids(repaired.get('modules')))
+
+
+def readable_course(expedition: dict) -> tuple[dict, set]:
+    """The course itself, or a copy repaired the way a save repairs it when some of its texts cannot be read.
+
+    A damaged or incomplete record can lack its start page, or hold plain text or a number where a field keeps its
+    languages. Also returns the ids that only the repaired copy has: no translation file can refer to those."""
+    keys = _text_keys(expedition) if isinstance(expedition.get('enabledLanguages', []), list) else None
+    drawings = _stored_drawings.set(drawing_markups(expedition))
+    try:
+        repaired = {**expedition, **normalize_stored_for_export(expedition)}
+    except ElearningError:
+        # An old video link, for example, is refused in a save but hides no text.
+        if keys is None:
+            raise ElearningError('Part of this course is damaged, so its texts cannot be read. The course was not changed.', 409) from None
+        return expedition, set()
+    finally:
+        _stored_drawings.reset(drawings)
+    made = set(_item_ids(repaired)) - set(_item_ids(expedition))
+    if keys is not None and all(made.intersection(key.split('.')) for key in _text_keys(repaired) - keys):
+        return expedition, set()
+    return repaired, made
+
+
 def extract_translation_rows(expedition: dict, source_lang: str = 'nl', target_lang: str = 'de', *, canonical_source=False) -> list[dict]:
+    expedition, made = readable_course(expedition)
     src = normalize_lang(source_lang, 'nl')
     tgt = normalize_lang(target_lang, 'de')
     can_require_review = not canonical_source or tgt != expedition.get('defaultLanguage', 'nl')
     rows = []
     for key, location, loc in _translation_fields(expedition, audience=canonical_source):
+        if made.intersection(key.split('.')):
+            continue
         src_text = loc.get(src, '')
         en_text = loc.get('en', '')
         nl_text = loc.get('nl', '')
@@ -2360,6 +2450,10 @@ def apply_translation_patch(
     tgt = normalize_lang(target_lang, '')
     if not tgt:
         raise ElearningError('Choose a valid target language (nl, en, or de).', 400)
+    stored = expedition
+    expedition, _ = readable_course(stored)
+    if not _keeps_course_sections(stored, expedition):
+        raise ElearningError('Part of this course is damaged. Ask the author to repair it before translating.', 409)
     # Notes stored as one plain text become notes per language only when a translation of them arrives.
     notes_arrive = any(is_notes_key(str(key)) for key in text_updates or {})
     updated = deepcopy(with_localized_notes(expedition) if notes_arrive else expedition)
@@ -2372,6 +2466,9 @@ def apply_translation_patch(
     for key, raw_value in (text_updates or {}).items():
         if key not in field_index:
             raise ElearningError(f'Unknown translation field: {key}', 400)
+        # Reading it as empty would remove the translation that is there.
+        if isinstance(raw_value, (list, dict)):
+            raise ElearningError('Reload the translation editor and try saving again.', 400)
         loc = field_index[key]
         value = str(raw_value or '').replace('\r\n', '\n').replace('\r', '\n')
         feedback = source and key.startswith('startPage.feedback.')

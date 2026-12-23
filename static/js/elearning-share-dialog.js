@@ -142,6 +142,7 @@
             method: 'POST',
             body: JSON.stringify({ action: 'remove_member', email: m.email }),
           });
+          if (shareDialog.open && document.activeElement === rm) document.getElementById('el-member-email').focus();
           renderMembersList(res.members || []);
           showToast(uiText('Collaborator removed.'));
         });
@@ -332,7 +333,7 @@
         // UX-084: Show dialog shell immediately so clicks never feel unresponsive
         if (!shareDialog.open) {
           setShareTab('learners');
-          shareDialog.showModal();
+          root.ElearningHost.ux.showNativeDialog(shareDialog);
         }
         loadShareDialogData();
       },

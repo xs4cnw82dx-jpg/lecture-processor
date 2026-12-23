@@ -32,7 +32,7 @@ test('a new Lecture Processor sharing choice sends progress without measuring ti
   const course = Model.createExpeditionPreset('showcase', 'Op weg met pijn', 'nl');
   course.shareOptions = {collectResponses:true, collectionVersion:'one'};
   const endpoint = '**/api/elearning/public/' + token;
-  await page.route('https://**', route => route.abort());
+  await page.route(/^https:/, route => route.abort());
   await page.route(endpoint, route => route.fulfill({json:{expedition:course}}));
   await page.route(endpoint + '/responses', route => route.fulfill({json:{saved:true}}));
   const bodies = await openCourse(page, '/elearning/p/' + token, token);

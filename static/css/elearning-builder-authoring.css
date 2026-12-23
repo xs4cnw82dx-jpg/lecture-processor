@@ -56,8 +56,10 @@
   [data-product="academy"] .el-workspace.is-inspector-collapsed .el-inspector { display: none; }
 }
 #el-back-link { width: auto; gap: 5px; padding-inline: 8px; font-size: .82rem; font-weight: 700; }
-.el-insp-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
-.el-insp-tab { min-width: 0; padding-inline: 5px; }
+.el-insp-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.el-insp-tab { min-width: 0; padding-inline: 5px; white-space: normal; overflow-wrap: anywhere; }
+.el-feedback-settings-card { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.el-feedback-settings-card .el-btn { white-space: normal; max-width: 100%; }
 .el-mobile-expeditions { display: none; }
 #el-mode-edit .xped-richtext-editor { box-sizing: border-box; }
 #el-mode-edit .el-inline-edit:focus, #el-mode-edit .xped-richtext-editor:focus {

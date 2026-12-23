@@ -34,7 +34,7 @@ test('the Lecture Processor player shows the built-in headings and route line, a
   await page.setViewportSize({ width: 390, height: 844 });
   const course = Model.createExpeditionPreset('showcase', 'Een dag onderweg', 'en');
   Object.assign(course.startPage, OWN);
-  await page.route('https://**', route => route.abort());
+  await page.route(/^https:/, route => route.abort());
   await page.route('**/api/elearning/public/feedback', route => route.fulfill({ json: { expedition: course } }));
   await page.goto('/elearning/p/feedback?lang=en');
   await expect(page.locator('html')).not.toHaveAttribute('data-academy-player');

@@ -44,7 +44,7 @@ async function prepare(page, language, theme) {
   await page.addInitScript(preferences => {
     if (!localStorage.getItem('lp-preferences')) localStorage.setItem('lp-preferences', JSON.stringify(preferences));
   }, { language, theme });
-  await page.route('https://**', route => route.abort());
+  await page.route(/^https:/, route => route.abort());
   return errors;
 }
 

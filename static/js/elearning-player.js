@@ -45,6 +45,7 @@
   var groupProgressKey = groupKeyPrefix + cohort;
   var consentKey = groupProgressKey + ':consent';
   var revisionKey = groupProgressKey + ':revision';
+  var unsentKey = groupProgressKey + ':unsent';
   var lastProgress = null;
   var consentOnOpen = null;
   var state = {
@@ -79,11 +80,16 @@
     stepComments: [],
     pilotSent: false,
     syncTimer: null,
-    // A save that failed is sent again with backoff; the full state makes a repeat harmless.
+    // A change is unsynced until the server confirms it. A save that failed is sent again with backoff; the full
+    // state makes a repeat harmless.
     unsynced: false,
     unsyncedCompleted: false,
+    changes: 0,
     retryTimer: null,
     retryAttempt: 0,
+    unsentSessions: [],
+    unsentTimer: null,
+    unsentAttempt: 0,
   };
 
   // Active time per step. It is kept only for sessions whose consent included it.
@@ -352,6 +358,7 @@
   function setConsent(choice) {
     refreshProgress(true);
     resetSharing();
+    if (choice === 'private') storeUnsentSessions([]);
     // measuresTime marks consent given with the disclosure that includes active time per step.
     if (choice) state.consent = { choice: choice, cohort: cohort, version: state.exp.shareOptions.collectionVersion, sessionId: state.sessionId };
     if (stepTimer && choice === 'share') state.consent.measuresTime = true;
@@ -392,10 +399,20 @@
     });
   }
 
+  function postResponse(body, keepalive) {
+    return fetch('/api/elearning/public/' + encodeURIComponent(shareToken) + '/responses', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: body,
+      keepalive: !!keepalive,
+    });
+  }
+
   function sendResponse(completed, pilotFeedback, keepalive, draftComment) {
     if (!isSharing()) return Promise.resolve({ ok: false });
     var grant = state.consent;
-    var finished = completed || state.view === 'summary';
+    var sentChanges = state.changes;
+    var finished = completed || state.unsyncedCompleted || state.view === 'summary';
     var body = academyPlayer ? null : responseBody(finished, pilotFeedback);
     async function send() {
       if (!grantIsCurrent(grant) || !refreshProgress()) return { ok: false };
@@ -407,12 +424,7 @@
       }
       var response;
       try {
-        response = await fetch('/api/elearning/public/' + encodeURIComponent(shareToken) + '/responses', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: body,
-          keepalive: !!keepalive,
-        });
+        response = await postResponse(body, keepalive);
       } catch (_err) {
         // No connection: keep the answers and send them again later.
         if (grantIsCurrent(grant)) markUnsynced(academyPlayer ? finished : completed, null);
@@ -425,7 +437,8 @@
             updateAnswerNotice();
           }
           if (draftComment) state.stepComments.push(draftComment);
-          if (!academyPlayer || state.answerRevision === sentRevision) markSynced(finished);
+          // A newer change waits for its own confirmation.
+          if (academyPlayer ? state.answerRevision === sentRevision : state.changes === sentChanges) markSynced(finished);
           if (draftComment) saveLocalProgress();
         }
         return response;
@@ -471,9 +484,10 @@
   }
 
   function scheduleSync(completed) {
-    if (academyPlayer && completed && isSharing()) {
+    if ((completed || !academyPlayer) && isSharing()) {
       state.unsynced = true;
-      state.unsyncedCompleted = true;
+      state.unsyncedCompleted = state.unsyncedCompleted || completed;
+      state.changes += 1;
     }
     saveLocalProgress();
     clearTimeout(state.syncTimer);
@@ -504,10 +518,14 @@
     state.unsynced = true;
     state.unsyncedCompleted = state.unsyncedCompleted || !!completed || state.view === 'summary';
     saveLocalProgress();
-    // 2, 4, 8 … seconds up to two minutes, with jitter so a whole class does not retry at once.
-    var backoff = Math.min(120, 2 * Math.pow(2, state.retryAttempt)) * (0.75 + Math.random() * 0.5);
-    state.retryAttempt = Math.min(state.retryAttempt + 1, 8);
-    scheduleRetry(Math.max(retryAfterSeconds(retryAfter), backoff));
+    scheduleRetry(retryDelay(state.retryAttempt, retryAfter));
+    state.retryAttempt += 1;
+  }
+
+  // 2, 4, 8 … seconds up to two minutes, with jitter so a whole class does not retry at once.
+  function retryDelay(attempt, retryAfter) {
+    var backoff = Math.min(120, 2 * Math.pow(2, attempt)) * (0.75 + Math.random() * 0.5);
+    return Math.max(retryAfterSeconds(retryAfter), backoff);
   }
 
   function scheduleRetry(seconds) {
@@ -523,8 +541,61 @@
     sendResponse(state.unsyncedCompleted);
   }
 
+  /* Answers the server had not confirmed when the learner started over. They were shared under their own session, so
+     they still go out as that session, next to the new round. Keeping answers private drops them. */
+  function unsentSessions() {
+    var saved = state.unsentSessions;
+    if (state.canSaveLocally) {
+      try {
+        var entries = JSON.parse(localStorage.getItem(unsentKey));
+        saved = Array.isArray(entries) ? entries : [];
+      } catch (_err) { /* Fall back to the copy on this page. */ }
+    }
+    var now = Date.now();
+    var pending = saved.filter(function (item) {
+      return item && typeof item.body === 'string' && item.expires > now;
+    });
+    if (pending.length !== saved.length) storeUnsentSessions(pending);
+    return pending;
+  }
+
+  function storeUnsentSessions(bodies) {
+    state.unsentSessions = bodies;
+    try {
+      if (bodies.length) localStorage.setItem(unsentKey, JSON.stringify(bodies));
+      else localStorage.removeItem(unsentKey);
+    } catch (_err) { state.canSaveLocally = false; }
+  }
+
+  function scheduleUnsentSessions(seconds) {
+    clearTimeout(state.unsentTimer);
+    state.unsentTimer = setTimeout(sendUnsentSessions, Math.round(seconds * 1000));
+  }
+
+  function sendUnsentSessions() {
+    clearTimeout(state.unsentTimer);
+    if (!unsentSessions().length || navigator.onLine === false) return;
+    // After a request that is still on its way, which may hold an older version of the same answers.
+    state.responseQueue = state.responseQueue.then(async function () {
+      for (const { body } of unsentSessions()) {
+        if (!unsentSessions().some(function (entry) { return entry.body === body; })) continue;
+        var response = await postResponse(body).catch(function () { return null; });
+        if (!response || response.status === 429 || response.status >= 500) {
+          scheduleUnsentSessions(retryDelay(state.unsentAttempt, response && response.headers.get('Retry-After')));
+          state.unsentAttempt += 1;
+          return;
+        }
+        // A paused link may open again: the next visit tries once more. Any other refusal is final.
+        if (response.status === 404 || response.status === 410) return;
+        storeUnsentSessions(unsentSessions().filter(function (item) { return item.body !== body; }));
+        state.unsentAttempt = 0;
+      }
+    });
+  }
+
   window.addEventListener('online', function () {
     if (state.unsynced) retryUnsynced();
+    sendUnsentSessions();
   });
 
   async function fetchAggregate(blockId) {
@@ -1069,6 +1140,7 @@
         } catch (_err) {
           if (!grantIsCurrent(commentGrant)) return;
           state.stepComments = state.stepComments.filter(function (item) { return item !== comment; });
+          saveLocalProgress();
           revStat.textContent = Model.ui(lang, _err.message === 'stepCommentLimit' ? 'stepCommentLimit' : 'feedbackFailed');
         } finally {
           revSend.disabled = false;
@@ -1469,6 +1541,13 @@
   }
 
   function restartCourse() {
+    if (state.unsynced && grantIsCurrent(state.consent)) {
+      // A paused link must not retain an earlier round indefinitely. Expire it on the next visit or retry.
+      storeUnsentSessions(unsentSessions().concat({
+        body: responseBody(state.unsyncedCompleted),
+        expires: Date.now() + 30 * 24 * 60 * 60 * 1000,
+      }));
+    }
     setConsent(null);
     state.answers = Object.create(null);
     state.peerDisclosureTypes = Object.create(null);
@@ -1483,6 +1562,7 @@
     state.lastStepIdx = 0;
     state.view = 'start';
     saveLocalProgress();
+    sendUnsentSessions();
   }
 
   if (academyPlayer) {
@@ -1558,6 +1638,8 @@
       foot.appendChild(resetB);
       routeBody.appendChild(foot);
     }
+    // Safari does not focus a pressed button, and closing gives the focus back to what had it.
+    mapBtn.focus({ preventScroll: true });
     routeDialog.showModal();
   });
   routeDialog.addEventListener('close', function () { routeDialog.returnValue = ''; });
@@ -1638,6 +1720,8 @@
   var academyLocale = window.Xped && window.Xped.i18n;
   var uiText = academyLocale && academyLocale.t;
   async function init() {
+    // Drop expired rounds even when the link is still paused and the course cannot load.
+    unsentSessions();
     setTextScale('md');
     loadLocalProgress();
     var savedContentLanguage = state.hasSavedLanguage ? state.lang : '';
@@ -1700,6 +1784,7 @@
       if (phonePreview.open) phonePreview.open(state);
       render();
       if (state.unsynced && isSharing()) scheduleRetry(1);
+      scheduleUnsentSessions(1);
     } catch (_err) {
       mainEl.textContent = '';
       var fail = document.createElement('div');

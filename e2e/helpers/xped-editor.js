@@ -7,7 +7,7 @@ async function editorFixture(page, options = {}) {
   };
   const writes = [];
   const translations = [];
-  await page.route('https://**', route => route.abort());
+  await page.route(/^https:/, route => route.abort());
   await page.route('**/static/js/firebase-bootstrap.js*', route => route.fulfill({
     contentType: 'application/javascript',
     body: `

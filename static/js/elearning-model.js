@@ -2094,8 +2094,8 @@
             if (blk.type === 'reflection' && k === 'helperNote') return;
             if (k === 'options' && data.checkupOf) return;
             if (k === 'followUps' && !data.followUpEnabled) return;
-            // Drawings per language are chosen, not typed.
-            if (k === 'drawingOverrides') return;
+            // Drawings, films and pictures per language are chosen, not typed.
+            if (k === 'drawingOverrides' || k === 'mediaOverrides') return;
             var fLab = FIELD_LABELS[k] || k.replace(/([a-z])([A-Z])/g, '$1 $2');
             var val = data[k];
             if (val && typeof val === 'object' && !Array.isArray(val) && ('nl' in val && 'en' in val && 'de' in val)) {

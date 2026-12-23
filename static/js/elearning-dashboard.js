@@ -154,7 +154,7 @@
     titleInput.value = '';
     document.getElementById('el-create-progress').textContent = '';
     renderTemplatePreview();
-    createDialog.showModal();
+    platformUx.showNativeDialog(createDialog);
     titleInput.focus();
   }
 
@@ -541,7 +541,7 @@
             pendingDeleteExp = exp;
             document.getElementById('el-delete-dialog-msg').textContent = exp.title;
             document.getElementById('el-delete-error').hidden = true;
-            deleteDialog.showModal();
+            platformUx.showNativeDialog(deleteDialog);
             document.getElementById('el-delete-cancel').focus();
           } });
         }
@@ -620,7 +620,15 @@
       document.getElementById('el-import-json-btn').hidden = !canCreate;
       if (admin) admin.setCourses(data.studioAdmin === true, allExpeditions);
       if (teamLink) teamLink.hidden = !data.studioAdmin;
+      // The list can finish refreshing after the dialog already returned focus to the old row.
+      var previousRow = document.activeElement?.closest('[data-expedition-row]');
+      var removed = previousRow && grid.contains(previousRow) &&
+        !allExpeditions.some(function (item) { return item.id === previousRow.dataset.expeditionRow; });
       renderExpeditions(allExpeditions);
+      if (removed && document.activeElement === document.body) {
+        var nextMenu = grid.querySelector('[data-expedition-row] .el-exp-card-actions [aria-haspopup="menu"]');
+        (nextMenu || document.getElementById('el-new-expedition-btn')).focus();
+      }
       if (library) library.showTrash(data.trash || [], api, loadList);
       if (library) announceTrashed();
       if (canCreate && ['nieuw', 'importeren'].includes(requestedAction)) {
@@ -679,7 +687,7 @@
     renameInput.value = exp.title || '';
     var errEl = document.getElementById('el-rename-error');
     if (errEl) { errEl.textContent = ''; errEl.hidden = true; }
-    renameDialog.showModal();
+    platformUx.showNativeDialog(renameDialog);
     renameInput.focus();
     renameInput.select();
   }
@@ -867,6 +875,8 @@
       }
     });
     importDialog.addEventListener('close', function () {
+      // A file chosen after close() but before its event already owns this dialog.
+      if (importDialog.open) return;
       ++importAttempt;
       pendingImportPayload = null;
       importDialog.returnValue = '';
@@ -884,7 +894,9 @@
     confirm.textContent = uiText('Import & Open Builder');
     summary.textContent = uiText('Checking expedition…');
     document.getElementById('el-import-error').hidden = true;
-    importDialog.showModal();
+    // A second file can arrive while the first preview is still fading out.
+    importDialog.removeAttribute('data-closing');
+    platformUx.showNativeDialog(importDialog, document.getElementById('el-import-json-btn'));
     try {
       var parsed = JSON.parse(await file.text());
       session.assertCurrent();
@@ -905,7 +917,7 @@
     } catch (err) {
       if (attempt === importAttempt && err.code !== 'auth/session-changed') {
         summary.textContent = file.name;
-        dialogError('import', err instanceof SyntaxError ? new Error(uiText('library.invalidJson')) : err);
+        dialogError('import', err instanceof SyntaxError ? new Error(academy ? uiText('library.invalidJson') : 'This file is not valid JSON.') : err);
       }
     } finally {
       importInput.value = '';

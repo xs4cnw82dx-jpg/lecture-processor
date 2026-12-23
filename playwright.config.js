@@ -13,8 +13,8 @@ const pythonCommand = existsSync('.venv/bin/python')
   : (existsSync('venv/bin/python') ? 'venv/bin/python' : 'python3');
 
 // Pages that people open in Safari also run in WebKit: the course editor, library, player and
-// reports, Study Library, Study Plan, the workout app and the dark appearance of every main page.
-const lectureProcessorWebkitSpecs = /(?:^|[\\/])(?:xped-(?:builder|builder-sharing|learner-review|lecture-processor-look|lecture-processor-start-page|library-review|player|player-stations|player-timing|workspace)|study-library-behaviour|study-plan|theme|workout-mobile)\.spec\.js$/;
+// reports, Study Library, Study Plan, the workout app, the dark appearance of every main page and the focus after a dialog.
+const lectureProcessorWebkitSpecs = /(?:^|[\\/])(?:native-dialog-focus|xped-(?:builder|builder-sharing|learner-review|lecture-processor-look|lecture-processor-start-page|library-review|player|player-stations|player-timing|workspace)|study-library-behaviour|study-plan|theme|workout-mobile)\.spec\.js$/;
 
 process.env.PHYSIO_COMPANION_URL = `${physioBaseUrl}/physio`;
 process.env.PHYSIO_COMPANION_OWNER_TOKEN = physioOwnerToken;

@@ -122,6 +122,11 @@ test('import previews validate without creating and close when the account chang
   await expect(page.locator('#el-import-confirm')).toBeDisabled();
   await page.locator('#el-import-cancel').click();
   await expect(page.getByRole('dialog')).toBeHidden();
+  await input.setInputFiles({ name: 'half.json', mimeType: 'application/json', buffer: Buffer.from('{"title": "Piloot", ') });
+  await expect(page.getByRole('dialog').getByRole('alert')).toHaveText('This file is not valid JSON.');
+  await expect(page.locator('#el-import-confirm')).toBeDisabled();
+  await page.locator('#el-import-cancel').click();
+  await expect(page.getByRole('dialog')).toBeHidden();
   await input.setInputFiles(file([]));
   await expect(page.locator('#el-import-summary')).toContainText('2 stations · 4 steps · NL, DE');
   await page.locator('#el-import-cancel').click();

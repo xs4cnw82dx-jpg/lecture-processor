@@ -510,3 +510,312 @@ test('a late feedback receipt belongs to the sharing session that submitted it',
   await expect(submit).toBeVisible();
   await expect(page.getByText(Model.ui('nl', 'pilotThanks'))).toHaveCount(0);
 });
+
+// A course that collects answers, and a server that keeps them as the real one does: one record per session, in
+// which a question's newer answer replaces its earlier one. `outcome` decides what a request gets.
+async function sharedCourse(page, { questions = ['Mijn notitie'], outcome = () => 200 } = {}) {
+  const course = Model.createExpeditionPreset('blank', 'Op weg met pijn');
+  course.shareOptions = { collectResponses: true, collectionVersion: 'pilot' };
+  const blocks = questions.map(question => {
+    const block = Model.createBlock('reflection');
+    block.data.prompt.nl = question;
+    return block;
+  });
+  course.modules[0].steps[0].blocks = blocks;
+  const server = { posts: [], sessions: {}, outcome };
+  await openCourse(page, course);
+  await page.route(apiPath + '/responses', async route => {
+    const body = route.request().postDataJSON();
+    server.posts.push(body);
+    const status = await server.outcome(body, server.posts.length);
+    if (status === 200) {
+      const saved = server.sessions[body.sessionId] || { answers: {}, completed: false };
+      server.sessions[body.sessionId] = { answers: { ...saved.answers, ...body.answers }, completed: saved.completed || body.completed };
+    }
+    if (status === 0) await route.abort('connectionfailed').catch(() => {});
+    else await route.fulfill({ status, json: status === 200 ? { saved: true } : { error: 'Unavailable' } }).catch(() => {});
+  });
+  server.stored = () => Object.values(server.sessions);
+  await page.locator('.xped-hero-cta-row button').click();
+  await chooseSharing(page);
+  await expect.poll(() => server.posts.length).toBe(1);
+  return { course, blocks, server };
+}
+
+async function continueCourse(page) {
+  await page.getByRole('button', { name: 'Verder met je xPEDitie' }).click();
+}
+
+async function startOver(page) {
+  await page.getByRole('button', { name: 'Route', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: Model.ui('nl', 'replayFresh') }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Start de xPEDitie' })).toBeVisible();
+}
+
+for (const [failure, status] of [['a server error', 503], ['a lost connection', 0]]) {
+  test('an answer that meets ' + failure + ' is sent again later and kept once', async ({ page }) => {
+    const { blocks, server } = await sharedCourse(page);
+    await page.clock.install();
+    server.outcome = () => status;
+    const note = page.getByRole('textbox', { name: 'Mijn notitie' });
+    await note.fill('Eerste versie');
+    await page.clock.runFor(400);
+    await expect.poll(() => server.posts.length).toBe(2);
+    await page.clock.runFor(3000);
+    await expect.poll(() => server.posts.length).toBe(3);
+    expect(server.stored()).toEqual([{ answers: {}, completed: false }]);
+    // The learner changes the answer while the server is still away.
+    await note.fill('Laatste versie');
+    await page.clock.runFor(400);
+    await expect.poll(() => server.posts.length).toBe(4);
+    server.outcome = () => 200;
+    await page.clock.runFor(12_000);
+    await expect.poll(server.stored).toEqual([{ answers: { [blocks[0].id]: 'Laatste versie' }, completed: false }]);
+    // Once it has arrived nothing is sent again.
+    const total = server.posts.length;
+    await page.clock.runFor(600_000);
+    await page.reload();
+    await continueCourse(page);
+    await expect(note).toHaveValue('Laatste versie');
+    await page.clock.runFor(600_000);
+    expect(server.posts).toHaveLength(total);
+  });
+}
+
+test('an answer given offline goes out as soon as the connection is back', async ({ page, context }) => {
+  const { blocks, server } = await sharedCourse(page);
+  await page.clock.install();
+  server.outcome = () => 0;
+  await context.setOffline(true);
+  await page.getByRole('textbox', { name: 'Mijn notitie' }).fill('Onderweg geschreven');
+  await page.clock.runFor(400);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('xped_el_progress_synthetic-route:group:default')).unsynced)).toBe(true);
+  await page.clock.runFor(600_000);
+  server.outcome = () => 200;
+  await context.setOffline(false);
+  await expect.poll(server.stored).toEqual([{ answers: { [blocks[0].id]: 'Onderweg geschreven' }, completed: false }]);
+});
+
+for (const [moment, leave] of [
+  ['after the answer failed', async ({ page, server }) => {
+    await page.clock.runFor(400);
+    await expect.poll(() => server.posts.length).toBe(2);
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('xped_el_progress_synthetic-route:group:default')).unsynced)).toBe(true);
+  }],
+  ['while the answer is on its way', async ({ page, server }) => {
+    server.outcome = () => new Promise(() => {});
+    await page.clock.runFor(400);
+    await expect.poll(() => server.posts.length).toBe(2);
+  }],
+  ['before the answer was sent', async () => {}],
+]) {
+  test('an answer survives a reload ' + moment, async ({ page }) => {
+    const { blocks, server } = await sharedCourse(page);
+    await page.clock.install();
+    server.outcome = () => 503;
+    await page.getByRole('textbox', { name: 'Mijn notitie' }).fill('Niet kwijtraken');
+    await leave({ page, server });
+    server.outcome = () => 200;
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Verder met je xPEDitie' })).toBeVisible();
+    await page.clock.runFor(1500);
+    await expect.poll(server.stored).toEqual([{ answers: { [blocks[0].id]: 'Niet kwijtraken' }, completed: false }]);
+    expect(new Set(server.posts.map(post => post.sessionId)).size).toBe(1);
+  });
+}
+
+test('finishing the course still counts when that message failed and an answer changed afterwards', async ({ page }) => {
+  const { blocks, server } = await sharedCourse(page);
+  await page.clock.install();
+  server.outcome = () => 503;
+  await page.getByRole('button', { name: Model.ui('nl', 'finish') }).click();
+  await page.clock.runFor(400);
+  await expect.poll(() => server.posts.at(-1).completed).toBe(true);
+  server.outcome = () => 200;
+  await page.getByRole('button', { name: Model.ui('nl', 'returnHome') }).first().click();
+  await continueCourse(page);
+  await page.getByRole('textbox', { name: 'Mijn notitie' }).fill('Nog iets toegevoegd');
+  await page.clock.runFor(400);
+  await expect.poll(server.stored).toEqual([{ answers: { [blocks[0].id]: 'Nog iets toegevoegd' }, completed: true }]);
+});
+
+test('starting over clears the course on this device and shares the new round as a session of its own', async ({ page }) => {
+  const { blocks, server } = await sharedCourse(page);
+  const note = page.getByRole('textbox', { name: 'Mijn notitie' });
+  await note.fill('Eerste ronde');
+  await expect.poll(server.stored).toEqual([{ answers: { [blocks[0].id]: 'Eerste ronde' }, completed: false }]);
+  await page.clock.install();
+  const sent = server.posts.length;
+  await startOver(page);
+  await page.clock.runFor(600_000);
+  expect(server.posts).toHaveLength(sent);
+  await page.getByRole('button', { name: 'Start de xPEDitie' }).click();
+  await expect(page.getByRole('radio', { checked: true })).toHaveCount(0);
+  await chooseSharing(page);
+  await expect(note).toHaveValue('');
+  await note.fill('Tweede ronde');
+  await page.clock.runFor(400);
+  await expect.poll(server.stored).toEqual([
+    { answers: { [blocks[0].id]: 'Eerste ronde' }, completed: false },
+    { answers: { [blocks[0].id]: 'Tweede ronde' }, completed: false },
+  ]);
+});
+
+for (const reload of [false, true]) {
+  test('answers that had not arrived before starting over still arrive once' + (reload ? ', also after a reload' : ''), async ({ page }) => {
+    const { blocks, server } = await sharedCourse(page, { questions: ['Eerste vraag', 'Tweede vraag'] });
+    const [first, second] = blocks.map(block => block.id);
+    await page.getByRole('textbox', { name: 'Eerste vraag' }).fill('Wel aangekomen');
+    await expect.poll(server.stored).toEqual([{ answers: { [first]: 'Wel aangekomen' }, completed: false }]);
+    await page.clock.install();
+    server.outcome = () => 503;
+    await page.getByRole('textbox', { name: 'Tweede vraag' }).fill('Nog onderweg');
+    await page.clock.runFor(400);
+    await expect.poll(() => server.posts.at(-1).answers[second]).toBe('Nog onderweg');
+    await startOver(page);
+    if (reload) {
+      await page.reload();
+      await expect(page.getByRole('button', { name: 'Start de xPEDitie' })).toBeVisible();
+    }
+    server.outcome = () => 200;
+    await page.clock.runFor(10_000);
+    const earlier = { answers: { [first]: 'Wel aangekomen', [second]: 'Nog onderweg' }, completed: false };
+    await expect.poll(server.stored).toEqual([earlier]);
+    await page.getByRole('button', { name: 'Start de xPEDitie' }).click();
+    await chooseSharing(page);
+    await expect(page.getByRole('textbox', { name: 'Tweede vraag' })).toHaveValue('');
+    await page.getByRole('textbox', { name: 'Eerste vraag' }).fill('Tweede ronde');
+    await page.clock.runFor(400);
+    await expect.poll(server.stored).toEqual([earlier, { answers: { [first]: 'Tweede ronde' }, completed: false }]);
+    const total = server.posts.length;
+    await page.clock.runFor(600_000);
+    expect(server.posts).toHaveLength(total);
+  });
+}
+
+for (const [reason, status] of [['the learner then keeps their answers private', 503], ['the course no longer accepts them', 409]]) {
+  test('answers from before starting over are let go when ' + reason, async ({ page }) => {
+    const { server } = await sharedCourse(page);
+    await page.clock.install();
+    server.outcome = () => 503;
+    await page.getByRole('textbox', { name: 'Mijn notitie' }).fill('Uit de eerste ronde');
+    await page.clock.runFor(400);
+    await expect.poll(() => server.posts.length).toBe(2);
+    const before = server.posts[1].sessionId;
+    server.outcome = body => (body.sessionId === before ? status : 200);
+    await startOver(page);
+    await page.getByRole('button', { name: 'Start de xPEDitie' }).click();
+    await chooseSharing(page, status === 503 ? 'private' : 'share');
+    await expect(page.getByRole('textbox', { name: 'Mijn notitie' })).toHaveValue('');
+    await page.clock.runFor(400);
+    if (status === 409) await expect.poll(() => server.posts.some(post => post.sessionId !== before)).toBe(true);
+    const total = server.posts.length;
+    server.outcome = () => 200;
+    await page.clock.runFor(600_000);
+    await page.reload();
+    await continueCourse(page);
+    await page.clock.runFor(600_000);
+    expect(server.posts).toHaveLength(total);
+  });
+}
+
+test('a comment that could not be sent is not sent a second time after a reload', async ({ page }) => {
+  const course = Model.createExpeditionPreset('blank', 'Op weg met pijn');
+  course.shareOptions = { collectResponses: true, collectionVersion: 'pilot', allowStepComments: true };
+  await openCourse(page, course);
+  const posts = [];
+  let status = 200;
+  await page.route(apiPath + '/responses', route => {
+    posts.push(route.request().postDataJSON());
+    return route.fulfill({ status, json: {} });
+  });
+  await page.locator('.xped-hero-cta-row button').click();
+  await chooseSharing(page);
+  await expect.poll(() => posts.length).toBe(1);
+  const send = async () => {
+    await page.getByRole('button', { name: 'Opmerking bij deze stap' }).click();
+    await page.getByRole('textbox', { name: Model.ui('nl', 'stepCommentTitle') }).fill('De kop is duidelijk.');
+    await page.getByRole('button', { name: Model.ui('nl', 'stepCommentSend') }).click();
+  };
+  status = 503;
+  await send();
+  await expect(page.getByText(Model.ui('nl', 'feedbackFailed'))).toBeVisible();
+  status = 200;
+  await page.reload();
+  await continueCourse(page);
+  await send();
+  await expect(page.getByText(Model.ui('nl', 'stepCommentSent'))).toBeVisible();
+  expect(Math.max(...posts.map(post => (post.stepComments || []).length))).toBe(1);
+});
+
+test('an own balance item is shared with its score and is still there after a reload, below the figure of the step', async ({ page }) => {
+  // Opening an item scrolls it into view; without the animation it is in its place at once.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const course = Model.createExpeditionPreset('blank', 'Op weg met pijn');
+  course.shareOptions = { collectResponses: true, collectionVersion: 'pilot' };
+  const figure = Model.createBlock('stat_highlight');
+  figure.data.value = '37%';
+  figure.data.headline.nl = 'heeft minder last na bewegen';
+  const balance = Model.createBlock('balance_scale');
+  course.modules[0].steps[0].blocks = [figure, balance];
+  const posts = [];
+  await openCourse(page, course);
+  page.on('request', request => { if (request.url().endsWith('/responses')) posts.push(request.postDataJSON()); });
+  await page.locator('.xped-hero-cta-row button').click();
+  await chooseSharing(page);
+  await expect(page.getByText('37%')).toBeVisible();
+  await expect(page.getByText('heeft minder last na bewegen')).toBeVisible();
+  await page.getByRole('button', { name: 'Zelf toevoegen bij Lichaam' }).click();
+  await page.getByRole('textbox', { name: 'Wat wil je toevoegen?' }).fill('Lange autoritten');
+  await page.getByRole('radio', { name: '4', exact: true }).check();
+  await page.getByRole('button', { name: 'Toevoegen', exact: true }).click();
+  const item = page.getByRole('button', { name: /Lange autoritten/ });
+  await expect(item).toBeFocused();
+  await expect.poll(() => posts.at(-1)?.answers[balance.id]?._custom).toMatchObject([{ label: 'Lange autoritten', category: 'load', domain: 'bio', score: 4 }]);
+  await page.reload();
+  await page.getByRole('button', { name: 'Verder met je xPEDitie' }).click();
+  await expect(item).toBeVisible();
+});
+
+test('a learner sees the pictures that an author uploaded', async ({ page }) => {
+  const course = Model.createExpeditionPreset('blank', 'Op weg met pijn');
+  const picture = Model.createBlock('image');
+  Object.assign(picture.data, { media: { kind: 'asset', assetId: 'ast_wandeling', staticPath: '' }, alt: { nl: 'Een wandeling', en: '', de: '' } });
+  course.modules[0].steps[0].blocks = [picture];
+  await openCourse(page, course);
+  await page.route(apiPath + '/assets/ast_wandeling', route => route.fulfill({
+    contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30"/></svg>',
+  }));
+  await page.locator('.xped-hero-cta-row button').click();
+  const image = page.getByRole('img', { name: 'Een wandeling' });
+  await expect.poll(() => image.evaluate(node => node.complete && node.naturalWidth)).toBe(40);
+});
+
+test('after 30 days a paused link cannot send an earlier round left on a shared device', async ({ page }) => {
+  const { server } = await sharedCourse(page);
+  await page.clock.install();
+  server.outcome = () => 404;
+  await page.getByRole('textbox', { name: 'Mijn notitie' }).fill('Eerdere ronde');
+  await page.clock.runFor(400);
+  await expect.poll(() => server.posts.length).toBe(2);
+  await startOver(page);
+  const queued = () => page.evaluate(() => localStorage.getItem('xped_el_progress_synthetic-route:group:default:unsent'));
+  await expect.poll(queued).toContain('Eerdere ronde');
+  const posts = server.posts.length;
+  // The fake clock, like a browser timer, cannot jump more than 2^31 milliseconds in one step.
+  await page.clock.fastForward(16 * 86400 * 1000);
+  await page.clock.fastForward(15 * 86400 * 1000);
+  let paused = true;
+  await page.route(apiPath, route => paused ? route.fulfill({ status: 404, json: {} }) : route.fallback());
+  await page.reload();
+  await expect(page.getByRole('heading', { name: Model.ui('nl', 'unavailable') })).toBeVisible();
+  await expect.poll(queued).toBeNull();
+  paused = false;
+  server.outcome = () => 200;
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Start de xPEDitie' })).toBeVisible();
+  await page.clock.runFor(2000);
+  await expect.poll(queued).toBeNull();
+  expect(server.posts.length).toBe(posts);
+});

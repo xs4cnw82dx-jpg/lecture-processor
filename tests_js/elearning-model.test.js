@@ -293,3 +293,13 @@ test('a course\'s own words for a built-in text come from the shown language or 
   assert.equal(rows['startPage.joinLine'], 'Waiting Screen · Join line');
   assert.equal(rows['startPage.scanToJoin'], undefined);
 });
+
+test('a video with its own link in every language is no text to translate', () => {
+  const video = Model.createBlock('video');
+  video.data.title.nl = 'Film';
+  const course = { defaultLanguage: 'nl', startPage: {}, modules: [{ id: 'mod-a', steps: [{ id: 'stp-1', blocks: [video] }] }] };
+  const listed = () => Model.extractTranslationRows(course, 'nl', 'de').map(row => row.key);
+  const own = { url: 'https://youtu.be/dQw4w9WgXcQ', provider: 'youtube', videoId: 'dQw4w9WgXcQ' };
+  video.data.mediaOverrides = { nl: own, en: own, de: own };
+  assert.deepEqual(listed(), ['mod.mod-a.stp.stp-1.blk.' + video.id + '.title']);
+});
