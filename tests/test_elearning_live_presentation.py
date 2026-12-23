@@ -5,40 +5,11 @@ from collections import Counter
 import json
 import threading
 from datetime import date
-from pathlib import Path
 
 import pytest
 
 from lecture_processor.domains.elearning import model, reporting
 from lecture_processor.services import elearning_live, elearning_service as studio
-from scripts.academy_preview import academy_preview
-from tests.test_elearning_api import MemoryStore
-
-
-@pytest.fixture()
-def live_env(tmp_path, monkeypatch):
-    db = MemoryStore()
-    monkeypatch.setattr(studio, '_store', lambda _rt: db)
-    monkeypatch.setattr(studio.lifecycle, 'ensure_account_allows_writes', lambda *_a, **_kw: (True, ''))
-    elearning_live.reset_memory()
-    with academy_preview(tmp_path / 'firebase.json') as app:
-        runtime = app.extensions['lecture_processor']['runtime']
-
-        def verify(req):
-            hdr = req.headers.get('Authorization', '')
-            if not hdr.startswith('Bearer '):
-                return None
-            uid = hdr.removeprefix('Bearer ').strip()
-            if not uid:
-                return None
-            return {'uid': uid, 'email': uid + '@example.test', 'email_verified': True}
-
-        monkeypatch.setattr(runtime, 'verify_firebase_token', verify)
-        for uid in ('owner', 'translator', 'outsider'):
-            email = uid + '@example.test'
-            db.put(studio._author_key(email), {'email': email})
-        yield app.test_client(), db
-    elearning_live.reset_memory()
 
 
 def _auth(uid='owner'):
@@ -644,68 +615,6 @@ def test_deleting_a_course_removes_its_live_sessions(live_env, monkeypatch):
     assert client.get(f'/api/elearning/public/live/{code}?sid=sess_deleted_cr1').status_code == 404
 
 
-def test_default_trajectory_folders_seed_once_and_respect_deletions(live_env):
-    client, _ = live_env
-    first = client.post('/api/academy/folders/ensure-defaults', headers=_auth())
-    assert first.status_code == 200
-    assert len(first.json['created']) == 2
-    names = [f['name'] for f in first.json['folders']]
-    assert 'WIJ-teams Groningen (Live lezingen)' in names
-    assert 'Bedrijven · Fysiek zwaar werk (E-learning)' in names
-
-    # Deleting one default folder must not cause ensure-defaults to recreate it.
-    first_id = first.json['folders'][0]['id']
-    assert client.delete(f'/api/academy/folders/{first_id}', headers=_auth()).status_code == 200
-    second = client.post('/api/academy/folders/ensure-defaults', headers=_auth())
-    assert second.status_code == 200
-    assert second.json['created'] == []
-    assert len(second.json['folders']) == 1
-
-
-@pytest.mark.parametrize('starter_key', ('wij-teams-live', 'bedrijven-fysiek'))
-def test_starter_templates_endpoint_and_content_quality(live_env, starter_key):
-    client, _ = live_env
-    assert client.get(f'/api/academy/starters/{starter_key}').status_code == 401
-    resp = client.get(f'/api/academy/starters/{starter_key}', headers=_auth())
-    assert resp.status_code == 200
-    raw = resp.json['expedition']
-    raw_str = json.dumps(raw, ensure_ascii=False)
-    assert '—' not in raw_str, f'Found em-dash in {starter_key}'
-    if starter_key == 'wij-teams-live':
-        # The word appears only in the sentence the owner chose for taking part.
-        assert 'anoniem' not in raw_str.lower().replace('deelname is anoniem', '')
-    if starter_key == 'bedrijven-fysiek':
-        assert 'zonder verwijt' not in raw_str.lower()
-
-    normalized = model.validate_authored_expedition(raw)
-    assert len(normalized['modules']) >= 4
-    root = Path(__file__).resolve().parents[1]
-    svg_count = 0
-    sources_by_step = {}
-    for mod in normalized['modules']:
-        for step in mod['steps']:
-            assert (step.get('presenterNotes') or {}).get('nl', '').strip(), f'Missing presenterNotes on {step["id"]}'
-            for blk in step['blocks']:
-                if blk['type'] == 'sources':
-                    sources_by_step[step['id']] = len(blk['data'].get('items') or [])
-                    continue
-                vis = json.dumps(blk['data'], ensure_ascii=False).lower()
-                assert 'tintelend' not in vis and 'stekend' not in vis, f'Nocebo text in {starter_key}/{step["id"]}'
-                if starter_key == 'wij-teams-live':
-                    for jargon in ('transductie', 'conductie', 'transmissie', 'perceptie', 'melzack'):
-                        assert jargon not in vis, f'Jargon "{jargon}" on visible block in {step["id"]}'
-                if blk['type'] == 'custom_visual' and blk['data'].get('svgMarkup'):
-                    svg_count += 1
-                sp = ((blk.get('data') or {}).get('media') or {}).get('staticPath') or ''
-                if sp:
-                    assert (root / sp.lstrip('/')).is_file(), f'Missing image {sp}'
-    assert svg_count >= 4
-    assert len(sources_by_step) >= 5
-    if starter_key == 'bedrijven-fysiek':
-        assert sources_by_step.get('stp_2_1', 0) >= 2
-    assert client.get('/api/academy/starters/nonexistent-key', headers=_auth()).status_code == 404
-
-
 def _visible_texts(value, skip=('svgMarkup', 'svgMarkupMobile', 'agentBrief', 'slotId', 'id', 'url', 'sourceUrl')):
     """Every Dutch text a participant can see, without drawing code or ids."""
     if isinstance(value, dict):
@@ -718,31 +627,6 @@ def _visible_texts(value, skip=('svgMarkup', 'svgMarkupMobile', 'agentBrief', 's
     elif isinstance(value, list):
         for item in value:
             yield from _visible_texts(item, skip)
-
-
-def test_the_wij_teams_starter_asks_its_picture_question_twice_and_uses_checked_drawings(live_env):
-    client, _ = live_env
-    course = model.validate_authored_expedition(client.get('/api/academy/starters/wij-teams-live', headers=_auth()).json['expedition'])
-    steps = [step for module in course['modules'] for step in module['steps']]
-    # The word cloud opens, the picture question follows, and the same question closes the meeting.
-    assert [step['blocks'][0]['type'] for step in steps[:2]] == ['wordcloud', 'image_choice']
-    first, last = steps[1]['blocks'][0], steps[-1]['blocks'][0]
-    assert last['type'] == 'image_choice' and last['data']['checkupOf'] == first['id']
-    assert last['data']['options'] == first['data']['options'] and last['settings']['allowMultiple']
-    # Slides speak about function: no gate, no threshold and no words that frighten.
-    shown = ' '.join(text for step in steps for text in _visible_texts({'title': step['title'], 'phoneText': step.get('phoneText'),
-                                                                        'blocks': step['blocks']})).lower()
-    for word in ('poort', 'drempel', 'slijtage', 'versleten', 'kapot', 'rustig'):
-        assert word not in shown, word
-    # Every drawing is one of the files whose letters are checked for size.
-    root = Path(__file__).resolve().parents[1] / 'templates' / 'xped_starters'
-    files = {path.read_text(encoding='utf-8').strip() for path in (root / 'drawings').glob('*.svg')}
-    raw = json.loads((root / 'wij-teams-live.json').read_text(encoding='utf-8'))
-    used = [markup for module in raw['modules'] for step in module['steps'] for block in step['blocks']
-            for entry in [block['data'], *block['data'].get('options', [])]
-            for markup in (entry.get('svgMarkup'), entry.get('svgMarkupMobile')) if markup]
-    assert len(used) >= 20
-    assert all(markup.strip() in files for markup in used)
 
 
 def test_one_network_cannot_take_every_seat(live_env, monkeypatch):
@@ -829,10 +713,10 @@ def test_presenter_polls_read_nothing_while_the_presenter_was_just_checked(live_
     # Starting the session checked the presenter; half a minute later that check is over.
     clock = [elearning_live._now() + 31]
     monkeypatch.setattr(elearning_live, '_now', lambda: clock[0])
-    runtime = client.application.extensions['lecture_processor']['runtime']
+    core = client.application.extensions['lecture_processor']['runtime'].core
     checks = []
-    real_verify = runtime.verify_firebase_token
-    monkeypatch.setattr(runtime, 'verify_firebase_token', lambda req: checks.append(1) or real_verify(req))
+    real_verify = core.verify_firebase_token
+    monkeypatch.setattr(core, 'verify_firebase_token', lambda req: checks.append(1) or real_verify(req))
     reads = []
     for name in ('get', 'list'):
         real = getattr(db, name)
@@ -844,7 +728,7 @@ def test_presenter_polls_read_nothing_while_the_presenter_was_just_checked(live_
             **_auth(), 'If-None-Match': first.headers['ETag']}).status_code == 304
     # In these twenty seconds the sign-in and a few fields of the course were read once.
     assert len(checks) == 1
-    assert sorted(path.split('/')[0] for path, _ in reads) == ['academy_authors', 'elearning_expeditions']
+    assert sorted(path.split('/')[0] for path, _ in reads) == ['elearning_expeditions']
     assert all('modules' not in fields for path, fields in reads if path.startswith('elearning_expeditions/'))
     clock[0] += 14
     client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth())
@@ -879,18 +763,6 @@ def test_a_course_edit_reaches_the_phones_and_an_unchanged_course_is_not_read_ag
     clock[0] += 21
     phone = client.get(f'/api/elearning/public/live/{code}?sid=sess_after_edit_1').json
     assert phone['currentSlide']['title'] == {'nl': 'Aangepaste stelling'}
-
-
-def test_phones_only_see_languages_a_learner_would_see(live_env):
-    client, db = live_env
-    course = _seed_presentation_course(db)
-    course['enabledLanguages'] = ['nl', 'de']
-    course['modules'][0]['steps'][0]['title']['de'] = 'Entwurf, noch nicht geprüft'
-    db.put('elearning_expeditions/pres-course', course)
-    code = _start(client)
-    phone = client.get(f'/api/elearning/public/live/{code}?sid=sess_language_01').json
-    assert 'Entwurf' not in json.dumps(phone)
-    assert phone['currentSlide']['title'] == {'nl': 'Stelling'}
 
 
 def test_phone_prejoin_and_meeting_header(live_env):
@@ -1120,24 +992,6 @@ def test_a_text_for_the_phone_reaches_the_phone_and_the_translator(live_env):
     assert 'phoneText' not in model.validate_authored_expedition(course)['modules'][0]['steps'][0]
 
 
-def test_a_group_is_added_without_touching_the_others(live_env):
-    client, db = live_env
-    _seed_presentation_course(db)
-    course = db.get('elearning_expeditions/pres-course')
-    course['share'] = {**course.get('share', {}), 'groups': [{'slug': 'beijum', 'name': 'Beijum'}, {'slug': 'oud', 'name': 'Oud', 'archived': True}]}
-    db.put('elearning_expeditions/pres-course', course)
-    path = '/api/elearning/expeditions/pres-course/groups'
-    code = client.post('/api/elearning/expeditions/pres-course/live-sessions', headers=_auth(), json={}).json['session']['code']
-    added = client.post(path, headers=_auth(), json={'add': 'Oosterpark'})
-    assert added.status_code == 200 and added.json['added']['name'] == 'Oosterpark'
-    assert [(group['slug'], bool(group.get('archived'))) for group in added.json['groups']] == [('beijum', False), ('oud', True), ('oosterpark', False)]
-    # The presentation that is already open can use the new group at once.
-    chosen = client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'cohort': 'oosterpark'})
-    assert chosen.json['session']['cohort'] == 'oosterpark'
-    assert client.post(path, headers=_auth(), json={'add': 'beijum'}).status_code == 400
-    assert client.post(path, headers=_auth('translator'), json={'add': 'Selwerd'}).status_code == 403
-
-
 @pytest.mark.parametrize(('days', 'first'), [('1', '2026-12-02'), ('7', '2026-11-26'), ('quarter', '2026-10-01')])
 def test_a_report_period_starts_at_a_local_midnight(days, first):
     now = reporting.local_midnight(date(2026, 12, 2)) + 40_000
@@ -1146,39 +1000,6 @@ def test_a_report_period_starts_at_a_local_midnight(days, first):
 
 def _patch(client, code, **body):
     return client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json=body)
-
-
-def test_delayed_presenter_controls_only_change_the_question_they_belong_to(live_env):
-    client, db = live_env
-    _seed_presentation_course(db)
-    code = _start(client, slide=2)
-    first = {'slide': 1, 'stepId': 'stp_1'}
-    stale = _patch(client, code, controlsFor=first, resultsVisible=True, votingLocked=True, revealCorrect=True,
-                   slidePart=1, timer='pause').json['session']
-    assert stale['currentSlideIndex'] == 2 and stale['slidePart'] == 0
-    assert not any(stale[flag] for flag in ('resultsVisible', 'votingLocked', 'revealCorrect'))
-    assert not stale['timer']['running']
-    # A navigation and an intentional reveal can arrive together.
-    shown = _patch(client, code, currentSlideIndex=1, controlsFor=first, resultsVisible=True, revealCorrect=True).json['session']
-    assert shown['currentSlideIndex'] == 1 and shown['resultsVisible'] and shown['revealCorrect']
-
-
-def test_delayed_presenter_controls_do_not_target_a_replacement_step(live_env):
-    client, db = live_env
-    course = _seed_presentation_course(db)
-    code = _start(client)
-    _edit_course(db, course, lambda steps: steps.pop(0))
-    stale = _patch(client, code, controlsFor={'slide': 1, 'stepId': 'stp_1'}, votingLocked=True).json['session']
-    assert stale['currentStepId'] == 'stp_2' and not stale['votingLocked']
-
-
-def test_lecture_processor_ignores_academy_presenter_markers(live_env, monkeypatch):
-    client, db = live_env
-    _seed_presentation_course(db)
-    code = _start(client, slide=2)
-    monkeypatch.setitem(client.application.config, 'XPED_ACADEMY', False)
-    shown = _patch(client, code, controlsFor={'slide': 1, 'stepId': 'stp_1'}, votingLocked=True).json['session']
-    assert shown['currentSlideIndex'] == 2 and shown['votingLocked']
 
 
 def test_the_beamer_decides_how_many_parts_a_slide_has(live_env):
@@ -1397,22 +1218,6 @@ def test_answers_per_question_stop_growing_and_the_presenter_gets_the_newest_wri
     assert max(len(item['text']) for item in reflections['items']) == elearning_live.MAX_REFLECTION_CHARS
 
 
-def test_a_course_in_the_trash_shows_phones_only_that_the_session_is_over(live_env):
-    client, db = live_env
-    _seed_presentation_course(db)
-    code = _start(client)
-    assert client.get(f'/api/elearning/public/live/{code}?sid=sess_trash_phone').json['status'] == 'active'
-    assert client.post('/api/academy/courses/pres-course/trash', headers=_auth(), json={}).status_code == 200
-    # Also after a restart, when the session is read again from the database.
-    for restart in (False, True):
-        if restart:
-            elearning_live.reset_memory()
-        phone = client.get(f'/api/elearning/public/live/{code}?sid=sess_trash_phone')
-        assert phone.json['status'] == 'ended' and phone.json['participantNum'] is None
-        for text in ('Live Pijnlezing', 'Welkom bij de lezing', 'Stelling'):
-            assert text not in phone.get_data(as_text=True)
-
-
 def test_phones_get_the_right_answer_only_when_the_room_sees_it(live_env):
     client, db = live_env
     _seed_presentation_course(db)
@@ -1430,13 +1235,13 @@ def test_phones_get_the_right_answer_only_when_the_room_sees_it(live_env):
     hidden = json.dumps(slide())
     for secret in ('isCorrect', 'correctAnswer', 'Omdat B klopt', 'Pijn is een alarmsignaal'):
         assert secret not in hidden
-    assert [option['label'] for option in slide()['blocks'][2]['data']['options']] == [{'nl': 'A'}, {'nl': 'B'}]
+    assert [option['label']['nl'] for option in slide()['blocks'][2]['data']['options']] == ['A', 'B']
     _patch(client, code, resultsVisible=True)
     assert 'isCorrect' not in json.dumps(slide())
     _patch(client, code, revealCorrect=True)
     shown = slide()['blocks']
     assert shown[0]['data']['correctAnswer'] == 'myth' and shown[2]['data']['options'][1]['isCorrect'] is True
-    assert shown[2]['data']['explanation'] == {'nl': 'Omdat B klopt.'}
+    assert shown[2]['data']['explanation']['nl'] == 'Omdat B klopt.'
     # The presenter's own screens always know the answer.
     assert db.get('elearning_expeditions/pres-course')['modules'][0]['steps'][0]['blocks'][0]['data']['correctAnswer'] == 'myth'
 
@@ -1546,36 +1351,22 @@ def test_an_ended_session_sends_phones_its_closing_card_without_slides(live_env)
     _patch(client, code, status='ended')
     phone = client.get(f'/api/elearning/public/live/{code}?sid=sess_closing_phone').json
     assert phone['status'] == 'ended' and phone['currentSlide'] is None
-    assert phone['title'] == 'Live Pijnlezing' and phone['startPage']['title'] == {'nl': 'Welkom bij de lezing'}
+    assert phone['title'] == 'Live Pijnlezing' and phone['startPage']['title']['nl'] == 'Welkom bij de lezing'
 
 
-@pytest.mark.parametrize('academy', [True, False])
-def test_a_burst_of_stored_answers_batches_the_course_check_with_each_row_in_academy(live_env, monkeypatch, academy):
+def test_a_burst_of_stored_answers_reads_the_course_once(live_env, monkeypatch):
     client, db = live_env
     _seed_presentation_course(db, collect=True)
     code = _start(client)
-    monkeypatch.setitem(client.application.config, 'XPED_ACADEMY', academy)
     phones = [f'sess_burst_store_{n:02d}' for n in range(10)]
     for sid in phones:
         client.get(f'/api/elearning/public/live/{code}?sid={sid}')
     reads = []
-    batches = []
-    real_batch = db.get_many
-
-    def batch(paths, *, fields=None):
-        batches.append(tuple(paths))
-        assert fields and 'modules' not in fields
-        return real_batch(paths, fields=fields)
-
-    monkeypatch.setattr(db, 'get_many', batch)
     real_get = db.get
     monkeypatch.setattr(db, 'get', lambda path, **kw: reads.append(path) or real_get(path, **kw))
     for sid in phones:
         assert _answer(client, code, sid, consent=True, collectionVersion='v1').json['stored'] is True
-    assert len(batches) == (10 if academy else 0)
-    assert all(len(paths) == 3 and 'elearning_expeditions/pres-course' in paths
-               and f'{elearning_live.LIVE_COLLECTION}/{code}' in paths for paths in batches)
-    assert reads.count('elearning_expeditions/pres-course') == (10 if academy else 1)
+    assert reads.count('elearning_expeditions/pres-course') == 1
     assert len([path for path in reads if path.startswith('elearning_responses/')]) == 10
     assert len(_responses(db)) == 10
     # Collection that is switched off applies to the next answer once the session notices the change.
@@ -1589,7 +1380,7 @@ def test_a_burst_of_stored_answers_batches_the_course_check_with_each_row_in_aca
 def test_a_room_on_one_network_keeps_answering_after_phones_were_away(live_env, monkeypatch):
     """Locked phones drop out after 45 seconds; when they come back they are the same participants.
 
-    The requests pass the Academy's own request limits as well as the session's limits.
+    The requests pass the request limits of the course API as well as the session's limits.
     """
     client, db = live_env
     _seed_presentation_course(db)

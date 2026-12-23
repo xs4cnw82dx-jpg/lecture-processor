@@ -12,12 +12,7 @@ const pythonCommand = existsSync('.venv/bin/python')
   ? '.venv/bin/python'
   : (existsSync('venv/bin/python') ? 'venv/bin/python' : 'python3');
 
-// xPED Academy specs run as their own project so CI can shard them separately. The other xped-* specs cover
-// the course pages that Lecture Processor itself serves and belong to its own project.
-const academySpecs = /(?:^|[\\/])(?:academy-[^\\/]*|xped-(?:academy|collaboration|report-analytics|step-time))\.spec\.js$/;
-// Academy specs that guard behaviour Safari has handled differently also run in WebKit.
-const academyWebkitSpecs = /(?:^|[\\/])academy-(?:safari-parity|menu-motion|drawing-examples|library-navigation|private-balance-settings|format|live-format|author-feedback|miniplan-card|private-balance|balance-motion|balance-card|beamer-media|beamer-room|learner-phone-details|live-phone|live-phone-states|presenter-notes|editor-flow|settings-follow|balance-posts|balance-texts|statement-flip)\.spec\.js$/;
-// Lecture Processor pages that people open in Safari also run in WebKit: the course editor, library, player and
+// Pages that people open in Safari also run in WebKit: the course editor, library, player and
 // reports, Study Library, Study Plan, the workout app and the dark appearance of every main page.
 const lectureProcessorWebkitSpecs = /(?:^|[\\/])(?:xped-(?:builder|builder-sharing|learner-review|lecture-processor-look|lecture-processor-start-page|library-review|player|player-stations|player-timing|workspace)|study-library-behaviour|study-plan|theme|workout-mobile)\.spec\.js$/;
 
@@ -36,10 +31,8 @@ module.exports = defineConfig({
     screenshot: 'only-on-failure'
   },
   projects: [
-    { name: 'lectureprocessor', testIgnore: academySpecs },
-    { name: 'lectureprocessor-webkit', testMatch: lectureProcessorWebkitSpecs, use: { browserName: 'webkit' } },
-    { name: 'academy', testMatch: academySpecs },
-    { name: 'academy-webkit', testMatch: academyWebkitSpecs, use: { browserName: 'webkit' } }
+    { name: 'lectureprocessor' },
+    { name: 'lectureprocessor-webkit', testMatch: lectureProcessorWebkitSpecs, use: { browserName: 'webkit' } }
   ],
   webServer: [
     {

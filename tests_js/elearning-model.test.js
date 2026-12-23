@@ -265,18 +265,6 @@ test('a check-up takes over the choices of the earlier picture question, and onl
   assert.equal(reversed.modules[0].steps[0].blocks[0].data.checkupOf, '');
 });
 
-test('the new expedition dialog describes each Academy starter as it is', () => {
-  for (const key of ['wij-teams-live', 'bedrijven-fysiek']) {
-    const starter = require('../templates/xped_starters/' + key + '.json');
-    const shown = Model.EXPEDITION_TEMPLATES[key];
-    assert.deepEqual([shown.stations, shown.steps, shown.minutes], [
-      starter.modules.length,
-      starter.modules.reduce((sum, module) => sum + module.steps.length, 0),
-      starter.modules.reduce((sum, module) => sum + (module.estimatedMinutes || 0), 0),
-    ], key);
-  }
-});
-
 test('text limits name the most characters each field keeps, and nothing for a field without one', () => {
   assert.equal(Model.textLimit('stat_highlight', 'value'), 24);
   assert.equal(Model.textLimit('richtext', 'body'), 8000);

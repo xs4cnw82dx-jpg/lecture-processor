@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from lecture_processor.domains.elearning import model
 from lecture_processor.services import elearning_live
-from tests.test_elearning_live_presentation import _auth, _seed_presentation_course, live_env  # noqa: F401
+from tests.test_elearning_live_presentation import _auth, _seed_presentation_course
 
 START = '/api/elearning/expeditions/{}/live-sessions'
 
@@ -43,7 +43,7 @@ def _stored(db, code):
     return db.get(f'elearning_live_sessions/{code}').get('language')
 
 
-def test_the_session_keeps_the_language_the_beamer_presents_in(live_env):  # noqa: F811
+def test_the_session_keeps_the_language_the_beamer_presents_in(live_env):
     client, db = live_env
     _seed_bilingual_course(db)
     started = client.post(START.format('two-languages'), headers=_auth(), json={'language': 'de'})
@@ -76,7 +76,7 @@ def test_the_session_keeps_the_language_the_beamer_presents_in(live_env):  # noq
     assert fresh.json['session']['language'] == 'nl'
 
 
-def test_a_language_the_course_is_not_presented_in_becomes_its_own(live_env):  # noqa: F811
+def test_a_language_the_course_is_not_presented_in_becomes_its_own(live_env):
     client, db = live_env
     _seed_presentation_course(db)
     started = client.post(START.format('pres-course'), headers=_auth(), json={'language': 'de'})
@@ -91,7 +91,7 @@ def test_a_language_the_course_is_not_presented_in_becomes_its_own(live_env):  #
     assert not _stored(db, plain)
 
 
-def test_a_beamer_opened_again_shows_the_closing_card_of_the_session_that_just_ended(live_env, monkeypatch):  # noqa: F811
+def test_a_beamer_opened_again_shows_the_closing_card_of_the_session_that_just_ended(live_env, monkeypatch):
     client, db = live_env
     _seed_presentation_course(db)
     start = START.format('pres-course')
@@ -122,7 +122,7 @@ def test_a_beamer_opened_again_shows_the_closing_card_of_the_session_that_just_e
     assert afterwards.status_code == 201 and afterwards.json['session']['status'] == 'lobby'
 
 
-def test_the_division_of_a_slide_with_a_biopsychosocial_block_is_kept(live_env):  # noqa: F811
+def test_the_division_of_a_slide_with_a_biopsychosocial_block_is_kept(live_env):
     """The beamer shows the three sides on screens of their own; other screens and the server follow that division."""
     client, db = live_env
     course = model.validate_authored_expedition({
