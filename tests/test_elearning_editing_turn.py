@@ -91,3 +91,33 @@ def test_quick_takeovers_back_and_forth_leave_one_writer_and_every_saved_edit(ed
     assert stored['title'] == saved[-1]
     # The last holder still has the turn; the course page and editor name the right person.
     assert client.get(f'/api/elearning/expeditions/{eid}', headers=OWNER).json['expedition']['editor']['user_id'] == 'studio-owner'
+
+
+def test_reacquiring_a_turn_in_the_same_tab_invalidates_its_earlier_save(editing):
+    client, store, eid = editing
+    tab = _tab(OWNER, 'original-tab')
+    first = _take(client, eid, tab)
+    _take(client, eid, _tab(EDITOR, 'another-tab'))
+    latest = _take(client, eid, tab)
+    assert first != latest
+    before = store.get(f'elearning_expeditions/{eid}')
+    assert _save(client, eid, tab, first, 'Old change').status_code == 409
+    assert store.get(f'elearning_expeditions/{eid}') == before
+    assert _save(client, eid, tab, latest, 'Current change').status_code == 200
+    assert store.get(f'elearning_expeditions/{eid}')['title'] == 'Current change'
+
+
+def test_the_owner_retains_the_course_when_a_collaborator_tries_to_remove_it(editing):
+    client, store, eid = editing
+    url = f'/api/elearning/expeditions/{eid}'
+    # A collaborator with an active turn can edit the course.
+    tab = _tab(EDITOR, 'editor-tab')
+    lease = _take(client, eid, tab)
+    assert _save(client, eid, tab, lease, 'Shared course').status_code == 200
+    before = store.get(f'elearning_expeditions/{eid}')
+    for actor in (tab, _tab({'Authorization': 'Bearer other'}, 'unrelated-tab')):
+        assert client.delete(url, headers=actor).status_code == 404
+        assert store.get(f'elearning_expeditions/{eid}') == before
+        assert client.get(url, headers=OWNER).json['expedition']['title'] == 'Shared course'
+    assert client.delete(url, headers=_tab(OWNER, 'owner-tab')).status_code == 200
+    assert store.get(f'elearning_expeditions/{eid}') is None

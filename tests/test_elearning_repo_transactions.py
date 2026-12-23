@@ -46,3 +46,27 @@ def test_a_change_commits_its_writes_together_and_only_the_fields_it_names():
     assert _helpers.decode_dict(updated.update.fields, transport.client) == {'title': 'Nieuwe titel'}
     assert added.update.name.endswith('/elearning_grants/grt_1')
     assert removed.delete.endswith('/elearning_assets/ast_1')
+
+
+def test_queries_in_a_course_change_use_the_same_transaction_as_point_reads(monkeypatch):
+    transport, store = _store()
+    transport.store({COURSE: {'title': 'Samen'}})
+    transport.answer('elearning_assets', {'asset': {'expedition_id': 'exp_1'}})
+    requests = []
+    original = transport.run_query
+
+    def observe(request, **options):
+        requests.append(request)
+        return original(request, **options)
+
+    monkeypatch.setattr(transport, 'run_query', observe)
+
+    def change(unit):
+        course = unit.get(COURSE)
+        assets = unit.list('elearning_assets', 'expedition_id', 'exp_1')
+        unit.update_fields(COURSE, {'asset_count': len(assets)})
+        return course['title'], [row['_id'] for row in assets]
+
+    assert store.atomic(change) == ('Samen', ['asset'])
+    [query], [read] = requests, transport.batch_gets
+    assert query['transaction'] == read['transaction'] == b'change'

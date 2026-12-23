@@ -352,3 +352,20 @@ def test_a_live_session_stores_no_step_times_and_ignores_academy_controls(live_e
     '/api/academy/courses/course-id/stations/mod_a/steps/s1/estimate'])
 def test_academy_actions_do_not_exist_here(client, path):
     assert client.post(path, headers=auth_headers(), json={}).status_code == 404
+
+
+def test_a_changed_collection_choice_requires_the_learner_to_agree_again(setup):
+    client, db = setup
+    course = _create_sample(client)
+    public = '/api/elearning/public/' + course['share']['token']
+    previous = client.get(public).json['expedition']['shareOptions']['collectionVersion']
+    updated = client.post(f"{LIBRARY}/{course['id']}/sharing", headers=auth_headers(),
+                          json={'action': 'update_public', 'collectPilotFeedback': False})
+    assert updated.status_code == 200
+    current = client.get(public).json['expedition']['shareOptions']['collectionVersion']
+    assert previous != current
+    body = {'consent': True, 'sessionId': 'learner_changes', 'visitedStepIds': ['stp_1'], 'completed': True}
+    assert client.post(public + '/responses', json={**body, 'collectionVersion': previous}).status_code == 409
+    assert not db.list('elearning_responses')
+    assert client.post(public + '/responses', json={**body, 'collectionVersion': current}).status_code == 200
+    assert len(db.list('elearning_responses')) == 1
