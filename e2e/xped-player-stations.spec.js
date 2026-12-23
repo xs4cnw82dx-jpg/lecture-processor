@@ -46,6 +46,8 @@ test('a station without steps is passed over in both directions', async ({ page 
 });
 
 test('the summary lists what someone put on both sides of the balance', async ({ page }) => {
+  // Keep the score control in place while the sheet opens and scrolls into view.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   const course = Model.createExpeditionPreset('blank', 'Op weg met pijn');
   course.enabledLanguages = ['nl'];
   course.modules[0].steps[0].blocks = [Model.createBlock('balance_scale')];

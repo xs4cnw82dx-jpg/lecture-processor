@@ -15,7 +15,7 @@ test('the Lecture Processor player keeps its own choices, scale, balance and clo
   balance.data.scaleStyle = 'classic';
   const course = Model.createExpeditionPreset('blank', 'Een dag onderweg', 'nl');
   course.modules[0].steps[0].blocks = [quiz, scale, plan, balance];
-  await page.route('https://**', route => route.abort());
+  await page.route(/^https:/, route => route.abort());
   await page.route('**/api/elearning/public/feedback', route => route.fulfill({ json: { expedition: course } }));
   await page.goto('/elearning/p/feedback?lang=nl');
   await expect(page.locator('html')).not.toHaveAttribute('data-academy-player');
@@ -59,7 +59,7 @@ test('Lecture Processor keeps its own station header, word field and ranking con
   const rank = Model.createBlock('ranking');
   course.modules[0].steps[0].blocks = [cloud, rank];
   course.modules[0].steps.push(Model.createStep('Verder'));
-  await page.route('https://**', route => route.abort());
+  await page.route(/^https:/, route => route.abort());
   await page.route('**/api/elearning/public/words', route => route.fulfill({ json: { expedition: course } }));
   await page.goto('/elearning/p/words?lang=nl');
   await page.locator('.xped-hero-cta-row button').click();
@@ -73,4 +73,27 @@ test('Lecture Processor keeps its own station header, word field and ranking con
   await expect(page.locator('.xped-limit-meta')).toHaveText(Model.ui('nl', 'wordsRemaining', { n: 1, max: 3 }));
   await page.locator('[data-rank-dir="down"]').first().click();
   await expect(page.locator('.xped-rank-item')).toContainText(['Item 2', 'Item 1', 'Item 3']);
+});
+
+test('an own balance item without a name gets a red field until something is filled in', async ({ page }) => {
+  // Opening an item scrolls it into view; without the animation it is in its place at once.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const course = Model.createExpeditionPreset('blank', 'Op weg', 'nl');
+  course.modules[0].steps[0].blocks = [Model.createBlock('balance_scale')];
+  await page.route('**/api/elearning/public/feedback', route => route.fulfill({ json: { expedition: course } }));
+  await page.goto('/elearning/p/feedback?lang=nl');
+  await page.locator('.xped-hero-cta-row button').click();
+  await page.getByRole('button', { name: 'Zelf toevoegen' }).first().click();
+  const name = page.getByRole('textbox', { name: 'Wat wil je toevoegen?' });
+  const score = page.getByRole('radio', { name: '4', exact: true });
+  await score.check();
+  const border = await name.evaluate(node => getComputedStyle(node).borderTopColor);
+  await page.getByRole('button', { name: 'Toevoegen', exact: true }).click();
+  await expect(name).toHaveAccessibleDescription('Vul eerst in wat je wilt toevoegen.');
+  await score.focus();
+  await expect(name).toHaveCSS('border-top-color', 'rgb(185, 28, 28)');
+  await name.fill('Lange autoritten');
+  await expect(name).not.toHaveAttribute('aria-invalid');
+  await score.focus();
+  await expect(name).toHaveCSS('border-top-color', border);
 });

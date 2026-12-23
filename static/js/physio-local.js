@@ -413,7 +413,7 @@
     var url = apiBase + '/media/' + encodeURIComponent(id);
     var fragment = page ? '#page=' + encodeURIComponent(page) + '&zoom=page-width' : '#view=FitH';
     viewer.innerHTML = pdfPreview(url, fragment, title || 'Lokale anatomie- of PDF-bron');
-    $('#media-dialog').showModal();
+    window.LectureProcessorUx.showNativeDialog($('#media-dialog'));
   }
 
   function pdfPreview(url, fragment, title) {
@@ -606,7 +606,7 @@
     $('#deep-case-select').value = state.activeCaseId || '';
     refreshPrettySelect($('#deep-case-select'));
     syncDeepCaseContext();
-    $('#deep-dialog').showModal();
+    window.LectureProcessorUx.showNativeDialog($('#deep-dialog'));
   }
 
   function caseContext(item) {

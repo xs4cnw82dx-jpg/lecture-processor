@@ -7,7 +7,7 @@ async function learner(page, blocks, settings = {}) {
   const course = Model.createExpeditionPreset('blank', 'Een dag onderweg', 'nl');
   Object.assign(course.startPage, settings);
   course.modules[0].steps[0].blocks = blocks;
-  await page.route('https://**', route => route.abort());
+  await page.route(/^https:/, route => route.abort());
   await page.route('**/api/elearning/public/feedback', route => route.fulfill({json: {expedition: course}}));
   await page.goto('/elearning/p/feedback?lang=nl');
   await page.locator('.xped-hero-cta-row button').click();

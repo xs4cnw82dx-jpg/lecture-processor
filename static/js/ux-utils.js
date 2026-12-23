@@ -1217,6 +1217,51 @@
     return menu ? menu.parentElement.querySelector(':scope > summary') : target;
   }
 
+  // Closing a native dialog gives the focus back to whatever had it when the dialog opened. In Safari that is the page
+  // around the pressed button (see above), so the button takes the focus just before the dialog opens.
+  // opener: only needed when something else comes between the press and the dialog, such as choosing a file.
+  var nativeDialogOpeners = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function showNativeDialog(dialog, opener) {
+    if (!dialog || dialog.open) return;
+    var control = opener || getReturnFocusTarget();
+    if (control === document.body) control = null;
+    if (control && control !== document.activeElement) control.focus({ preventScroll: true });
+    if (nativeDialogOpeners) {
+      if (!nativeDialogOpeners.has(dialog)) dialog.addEventListener('close', keepFocusAfterNativeDialog);
+      // The places around the opener are read now: once it is removed, it no longer knows where it was.
+      var around = [];
+      for (var node = control && control.parentElement; node && node !== document.body; node = node.parentElement) around.push(node);
+      nativeDialogOpeners.set(dialog, { control: control, around: around });
+    }
+    dialog.showModal();
+  }
+
+  // The opener can be gone or hidden by the time its dialog closes. The focus then goes to the same control when the
+  // page drew it again, and otherwise to the nearest part of the page that is left, instead of back to the top.
+  // Focus that the page itself moved elsewhere stays there.
+  function keepFocusAfterNativeDialog(event) {
+    var dialog = event.currentTarget;
+    var opener = nativeDialogOpeners.get(dialog);
+    var active = document.activeElement;
+    // A dialog that fades out can still hold the focus for a moment after it closed.
+    var kept = active && active !== document.body && !dialog.contains(active) && active.getClientRects().length;
+    if (dialog.open || !opener.control || kept) return;
+    var name = controlName(opener.control);
+    opener.around.concat(document.querySelector('main') || []).some(function (place) {
+      var controls = getFocusableElements(place, { getContainer: function () { return place; } });
+      var again = controls.find(function (control) {
+        return control.tagName === opener.control.tagName && controlName(control) === name;
+      });
+      var target = again || (place.hasAttribute('tabindex') ? place : controls[0]);
+      if (target) target.focus({ preventScroll: true });
+      return target && document.activeElement === target;
+    });
+  }
+
+  function controlName(control) {
+    return control.getAttribute('aria-label') || control.textContent.trim();
+  }
+
   function openModalOverlay(overlay, options) {
     if (!overlay) return null;
     var opts = options || {};
@@ -1669,6 +1714,7 @@
     focusMenuItem: focusMenuItem,
     requestDialog: requestDialog,
     getReturnFocusTarget: getReturnFocusTarget,
+    showNativeDialog: showNativeDialog,
     openModalOverlay: openModalOverlay,
     closeModalOverlay: closeModalOverlay,
     formatDateTime: formatDateTime,

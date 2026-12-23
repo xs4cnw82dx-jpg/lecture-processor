@@ -629,7 +629,8 @@
     <script src="{{ url_for('static', filename='js/download-utils.js') }}"></script>
     <script src="{{ url_for('static', filename='js/display-format-utils.js') }}"></script>
     <script src="{{ url_for('static', filename='js/ux-utils.js') }}"></script>
-    <script src="{{ url_for('static', filename=admin_js_asset or 'js/admin.js') }}"></script>
+    {# Initialize the dashboard after the locale and preferences scripts in the head. #}
+    <script src="{{ url_for('static', filename=admin_js_asset or 'js/admin.js') }}" defer></script>
 </body>
 
 </html>

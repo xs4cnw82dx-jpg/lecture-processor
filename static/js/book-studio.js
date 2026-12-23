@@ -726,7 +726,7 @@ function startBookStudio() {
     $("dialog-content").innerHTML =
       `<h2 id="book-dialog-title"${userTitle ? ' data-user-content' : ''}>${esc(title)}</h2>${html}`;
     $("book-dialog").setAttribute("aria-labelledby", "book-dialog-title");
-    if (!$("book-dialog").open) $("book-dialog").showModal();
+    if (!$("book-dialog").open) window.LectureProcessorUx.showNativeDialog($("book-dialog"));
   }
   function closeDialog() {
     $("book-dialog").close();

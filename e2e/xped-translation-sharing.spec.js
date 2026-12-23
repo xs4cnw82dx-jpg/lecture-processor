@@ -351,6 +351,27 @@ test('a CSV import after a concurrent edit preserves the other language when the
   expect(fixture.writes).toHaveLength(1);
 });
 
+test('a translation file that cannot be made says why, and a later try downloads it', async ({page})=>{
+  await editorFixture(page);
+  const answers=[
+    {status:409,json:{error:'Part of this course is damaged, so its texts cannot be read. The course was not changed.'}},
+    {status:502,contentType:'text/html',body:'<h1>Bad gateway</h1>'},
+    {status:200,contentType:'text/csv',body:'field_key,location,nl,en,target_de,status\r\n'},
+  ];
+  await page.route('**/translations/export.csv?*',route=>route.fulfill(answers.shift()));
+  await page.goto(editor);
+  await page.locator('[data-mode=translate]').click();
+  await page.locator('.el-tr-transfer summary').click();
+  const download=page.locator('#el-tr-export-csv');
+  await download.click();
+  await expect(page.getByText('Part of this course is damaged, so its texts cannot be read. The course was not changed.')).toBeVisible();
+  await download.click();
+  await expect(page.getByText('The translation file could not be downloaded. Please try again.')).toBeVisible();
+  const saved=page.waitForEvent('download');
+  await download.click();
+  expect((await saved).suggestedFilename()).toBe('xped-translations-de.csv');
+});
+
 test('overlapping revisions preserve a downloadable local draft and require confirmation to use the saved version',async ({page})=>{
   const fixture=await editorFixture(page);
   const server=structuredClone(fixture.exp);

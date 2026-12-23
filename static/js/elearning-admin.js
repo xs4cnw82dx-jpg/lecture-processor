@@ -364,7 +364,7 @@
       });
       course.parentElement.hidden = !courses.length;
       el('empty').hidden = !!courses.length;
-      dialog.showModal();
+      root.ElearningHost.ux.showNativeDialog(dialog);
       tab('access');
     });
     dialog.addEventListener('close', function () { if (!dialog.open) wipe(); });

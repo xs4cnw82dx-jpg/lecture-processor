@@ -8,7 +8,7 @@ async function enter(page, blocks, configure = () => {}) {
   const step = course.modules[0].steps[0];
   step.blocks = blocks;
   configure(course, step);
-  await page.route('https://**', route => route.abort());
+  await page.route(/^https:/, route => route.abort());
   await page.route('**/api/elearning/public/inspection', route => route.fulfill({ json: { expedition: course } }));
   await page.route('**/api/elearning/public/inspection/responses', route => route.fulfill({ json: { ok: true } }));
   await page.goto('/elearning/p/inspection?lang=en');

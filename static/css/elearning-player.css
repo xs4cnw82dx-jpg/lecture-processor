@@ -4,8 +4,7 @@
    domain-aware calm step atmospheres, smooth animations & print summary.
    ========================================================================== */
 
-/* The Lecture Processor player keeps a navy header; the Academy player restyles it
-   (elearning-academy-experience.css). */
+/* The player keeps a navy header. */
 :root {
   --xped-player-chrome: #102b41;
   --xped-player-chrome-hover: #254258;

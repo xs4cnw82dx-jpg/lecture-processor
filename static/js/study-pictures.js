@@ -41,7 +41,7 @@
     }
     viewer.querySelector('img').src = url;
     viewer.querySelector('img').alt = label;
-    viewer.showModal();
+    window.LectureProcessorUx.showNativeDialog(viewer);
   }
   function pictures(container, card, packId, remove) {
     var ids = Array.isArray(card.image_ids) ? card.image_ids.slice(0, 8) : [];
