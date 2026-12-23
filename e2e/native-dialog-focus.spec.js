@@ -219,6 +219,13 @@ for (const [way, press] of Object.entries(presses)) test.describe('opened with a
     const themes = page.locator('details').filter({ has: page.locator('summary', { hasText: 'Book palette & themes' }) });
     if (!(await themes.evaluate(details => details.open))) await themes.locator('summary').click();
     const choose = page.getByRole('button', { name: 'Choose a book theme' });
+    // Opening Page settings redraws the inspector. Start the press after its layout settles.
+    await page.evaluate(() => document.fonts.ready);
+    await choose.evaluate(async button => {
+      const panel = button.closest('details');
+      await Promise.allSettled(panel.getAnimations({ subtree: true }).filter(animation =>
+        animation.effect.getComputedTiming().iterations !== Infinity).map(animation => animation.finished));
+    });
     const before = await choose.elementHandle();
     await press(choose);
     const dialog = page.locator('#book-dialog');

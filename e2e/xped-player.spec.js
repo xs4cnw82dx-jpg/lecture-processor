@@ -791,3 +791,25 @@ test('a learner sees the pictures that an author uploaded', async ({ page }) => 
   const image = page.getByRole('img', { name: 'Een wandeling' });
   await expect.poll(() => image.evaluate(node => node.complete && node.naturalWidth)).toBe(40);
 });
+
+test('after 30 days a paused link cannot send an earlier round left on a shared device', async ({ page }) => {
+  const { server } = await sharedCourse(page);
+  await page.clock.install();
+  server.outcome = () => 404;
+  await page.getByRole('textbox', { name: 'Mijn notitie' }).fill('Eerdere ronde');
+  await page.clock.runFor(400);
+  await expect.poll(() => server.posts.length).toBe(2);
+  await startOver(page);
+  const queued = () => page.evaluate(() => localStorage.getItem('xped_el_progress_synthetic-route:group:default:unsent'));
+  await expect.poll(queued).toContain('Eerdere ronde');
+  const posts = server.posts.length;
+  // The fake clock, like a browser timer, cannot jump more than 2^31 milliseconds in one step.
+  await page.clock.fastForward(16 * 86400 * 1000);
+  await page.clock.fastForward(15 * 86400 * 1000);
+  server.outcome = () => 200;
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Start de xPEDitie' })).toBeVisible();
+  await page.clock.runFor(2000);
+  await expect.poll(queued).toBeNull();
+  expect(server.posts.length).toBe(posts);
+});

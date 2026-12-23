@@ -2237,6 +2237,28 @@ def _text_keys(expedition):
     return keys
 
 
+def _keeps_course_sections(stored, repaired):
+    """A translation may fill missing fields, but never discard content or a question identifier."""
+    start = stored.get('startPage')
+    if start is not None and not isinstance(start, dict):
+        return False
+    feedback = (start or {}).get('feedback')
+    if feedback is not None and not isinstance(feedback, dict):
+        return False
+    items = [stored]
+    for key in ('modules', 'steps', 'blocks'):
+        children = []
+        for parent in items:
+            rows = parent.get(key, [])
+            if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+                return False
+            children.extend(rows)
+        items = children
+    if any(not isinstance(block.get('data', {}), dict) for block in items):
+        return False
+    return stored is repaired or set(_item_ids(stored.get('modules'))) <= set(_item_ids(repaired.get('modules')))
+
+
 def readable_course(expedition: dict) -> tuple[dict, set]:
     """The course itself, or a copy repaired the way a save repairs it when some of its texts cannot be read.
 
@@ -2428,7 +2450,10 @@ def apply_translation_patch(
     tgt = normalize_lang(target_lang, '')
     if not tgt:
         raise ElearningError('Choose a valid target language (nl, en, or de).', 400)
-    expedition, _ = readable_course(expedition)
+    stored = expedition
+    expedition, _ = readable_course(stored)
+    if not _keeps_course_sections(stored, expedition):
+        raise ElearningError('Part of this course is damaged. Ask the author to repair it before translating.', 409)
     # Notes stored as one plain text become notes per language only when a translation of them arrives.
     notes_arrive = any(is_notes_key(str(key)) for key in text_updates or {})
     updated = deepcopy(with_localized_notes(expedition) if notes_arrive else expedition)

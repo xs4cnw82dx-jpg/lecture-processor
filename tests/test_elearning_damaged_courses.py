@@ -203,3 +203,19 @@ def test_a_jump_whose_answer_is_no_text_is_left_out(course_host):
     steps[0]['branching'] = [{**rule, 'value': [3]}, {**rule, 'value': 4}]
     [kept] = _import(course_host.client, course)['modules'][0]['steps'][0]['branching']
     assert kept['value'] == '4'
+
+
+@pytest.mark.parametrize('damage', [
+    lambda course: course.update(startPage=['Keep this introduction']),
+    lambda course: course['startPage'].update(feedback=['Keep these questions']),
+    lambda course: course['modules'][0].update(steps='Keep the steps'),
+])
+def test_a_translation_does_not_replace_unreadable_course_sections(course_host, damage):
+    client = course_host.client
+    course = make_course(client)
+    store_edit(course_host.store, course['id'], damage)
+    before = course_host.store.get('elearning_expeditions/' + course['id'])
+    refused = client.post(f"{LIBRARY}/{course['id']}/translations", headers=ADMIN,
+                          json={'targetLanguage': 'de', 'textUpdates': {'mod.mod_a.title': 'Station'}})
+    assert refused.status_code == 409
+    assert course_host.store.get('elearning_expeditions/' + course['id']) == before

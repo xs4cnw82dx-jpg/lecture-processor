@@ -544,11 +544,19 @@
   /* Answers the server had not confirmed when the learner started over. They were shared under their own session, so
      they still go out as that session, next to the new round. Keeping answers private drops them. */
   function unsentSessions() {
-    if (!state.canSaveLocally) return state.unsentSessions;
-    try {
-      var saved = JSON.parse(localStorage.getItem(unsentKey));
-      return Array.isArray(saved) ? saved : [];
-    } catch (_err) { return state.unsentSessions; }
+    var saved = state.unsentSessions;
+    if (state.canSaveLocally) {
+      try {
+        var entries = JSON.parse(localStorage.getItem(unsentKey));
+        saved = Array.isArray(entries) ? entries : [];
+      } catch (_err) { /* Fall back to the copy on this page. */ }
+    }
+    var now = Date.now();
+    var pending = saved.filter(function (item) {
+      return item && typeof item.body === 'string' && item.expires > now;
+    });
+    if (pending.length !== saved.length) storeUnsentSessions(pending);
+    return pending;
   }
 
   function storeUnsentSessions(bodies) {
@@ -569,8 +577,8 @@
     if (!unsentSessions().length || navigator.onLine === false) return;
     // After a request that is still on its way, which may hold an older version of the same answers.
     state.responseQueue = state.responseQueue.then(async function () {
-      for (const body of unsentSessions()) {
-        if (!unsentSessions().includes(body)) continue;
+      for (const { body } of unsentSessions()) {
+        if (!unsentSessions().some(function (entry) { return entry.body === body; })) continue;
         var response = await postResponse(body).catch(function () { return null; });
         if (!response || response.status === 429 || response.status >= 500) {
           scheduleUnsentSessions(retryDelay(state.unsentAttempt, response && response.headers.get('Retry-After')));
@@ -579,7 +587,7 @@
         }
         // A paused link may open again: the next visit tries once more. Any other refusal is final.
         if (response.status === 404 || response.status === 410) return;
-        storeUnsentSessions(unsentSessions().filter(function (item) { return item !== body; }));
+        storeUnsentSessions(unsentSessions().filter(function (item) { return item.body !== body; }));
         state.unsentAttempt = 0;
       }
     });
@@ -1533,7 +1541,13 @@
   }
 
   function restartCourse() {
-    if (state.unsynced && isSharing()) storeUnsentSessions(unsentSessions().concat(responseBody(state.unsyncedCompleted)));
+    if (state.unsynced && grantIsCurrent(state.consent)) {
+      // A paused link must not retain an earlier round indefinitely. Expire it on the next visit or retry.
+      storeUnsentSessions(unsentSessions().concat({
+        body: responseBody(state.unsyncedCompleted),
+        expires: Date.now() + 30 * 24 * 60 * 60 * 1000,
+      }));
+    }
     setConsent(null);
     state.answers = Object.create(null);
     state.peerDisclosureTypes = Object.create(null);
