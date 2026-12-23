@@ -209,22 +209,6 @@ def network(remote_addr):
     return str(ipaddress.ip_network(f'{ip}/64', strict=False))
 
 
-def live_code_lookup(code, load):
-    """Look up a live code for a page, with the guard of the live API: a code that was missing a moment ago, or a
-    guess from an address that guesses too often, gets None without a database read."""
-    limits = current_app.extensions.get('academy_limits')
-    if limits is None:
-        return load()
-    if limits.live_codes.refusal(code, address())[0]:
-        return None
-    found = load()
-    if found is None:
-        limits.live_codes.missed(code, address())
-    else:
-        limits.live_codes.found(code)
-    return found
-
-
 def address():
     return network(request.remote_addr)
 

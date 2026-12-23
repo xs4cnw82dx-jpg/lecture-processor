@@ -897,54 +897,6 @@ def _cache_session(entry, session):
     return session
 
 
-def close_erased_meeting(db, expedition_id: str, code: str, *, runtime, scope) -> None:
-    """Before the answers of this session's meeting are erased: the session ends for good and forgets its answers.
-
-    The beamer and the phones show that it is over, without the answers. The session can never run again,
-    so no later answer brings the meeting back. Answers that phones are saving at this moment are waited for,
-    so the erase that follows finds them too.
-    """
-    path = f'{LIVE_COLLECTION}/{code}'
-
-    def end(unit):
-        # A reset can leave the same room running with newly collected answers. Recheck
-        # both ownership and the confirmed results before the room is closed for good.
-        _, course, _, _, _ = studio.access(runtime, expedition_id, required='owner', unit=unit,
-                                            course_fields=('id', '_statisticsReset'))
-        if reporting.response_scope(course) != scope:
-            raise model.ElearningError('The statistics have changed. Open the report again.', 409)
-        session = unit.get(path)
-        if not session or session.get('expedition_id') != expedition_id:
-            return None
-        now_ts = _now()
-        changes = {'status': 'ended', 'answersErasedAt': now_ts, 'updatedAt': now_ts,
-                   'stateVersion': int(session.get('stateVersion') or 1) + 1}
-        unit.update_fields(path, changes, remove=('presentationTime',))
-        session.pop('presentationTime', None)
-        return {**session, **changes}
-
-    ended = db.atomic(end)
-    if ended is None:
-        return
-    with _LIVE_LOCK:
-        # A phone may have filled the cache during the transaction. If its room read is
-        # still in flight, leave the closed session for that read to find on its return.
-        entry = _LIVE_CACHE.get(code)
-        if entry is None:
-            _LIVE_CACHE[code] = _new_entry(ended, hydrated=True)
-            _sweep(_now())
-            return
-    # Let any presenter change that already committed finish updating the cache first.
-    with entry['update_lock'], _LIVE_LOCK:
-        if entry['session'].get('createdAt') != ended.get('createdAt'):
-            return
-        _cache_session(entry, ended)
-    deadline = time.monotonic() + _SAVING_WAIT_SECONDS
-    with _SAVED:
-        while entry['saving'] and (left := deadline - time.monotonic()) > 0:
-            _SAVED.wait(left)
-
-
 _UNREAD = object()
 _STALE_LIVE_ROOM = object()
 
