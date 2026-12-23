@@ -113,9 +113,6 @@ def _apply_video_frame_csp(response):
 
 @elearning_bp.errorhandler(RequestEntityTooLarge)
 def _request_too_large(_error):
-    if request.endpoint == 'elearning.api_expedition_translations_import' and current_app.config.get('XPED_ACADEMY'):
-        from lecture_processor.blueprints.academy_language import translate
-        return jsonify(error=translate('builder.csvFileTooLarge')), 413
     messages = {
         'elearning.api_public_submit': 'This learning response is too large to save.',
         'elearning.api_expedition_upload_asset': 'Choose an image of at most 10 MB or audio of at most 15 MB.',
@@ -227,14 +224,13 @@ def translator_page(grant_token: str, template='elearning_builder.html'):
 @elearning_bp.route('/physio/elearning/<expedition_id>/responses')
 def studio_responses_page(expedition_id: str, template='elearning_responses.html'):
     runtime = get_runtime()
-    report_js = 'js/academy-report.js' if current_app.config.get('XPED_ACADEMY') else 'js/elearning-responses.js'
     return render_template(
         template,
         expedition_id=expedition_id,
         elearning_model_js=runtime.resolve_js_asset('js/elearning-model.js'),
         elearning_icons_js=runtime.resolve_js_asset('js/elearning-icons.js'),
         elearning_report_charts_js=runtime.resolve_js_asset('js/elearning-report-charts.js'),
-        elearning_responses_js=runtime.resolve_js_asset(report_js),
+        elearning_responses_js=runtime.resolve_js_asset('js/elearning-responses.js'),
         **_studio_context(runtime),
     )
 
@@ -242,25 +238,9 @@ def studio_responses_page(expedition_id: str, template='elearning_responses.html
 @elearning_bp.route('/elearning/p/<share_token>')
 def public_player_page(share_token: str):
     runtime = get_runtime()
-    initial_course = None
-    player_error = None
-    if current_app.config.get('XPED_ACADEMY'):
-        from lecture_processor.blueprints.academy_language import learner_language
-        try:
-            initial_course = service.public_payload(runtime, share_token)
-        except ElearningError as exc:
-            player_error = {'status': exc.status, 'message': str(exc), 'code': getattr(exc, 'code', '')}
-        except (GoogleAPICallError, RuntimeError):
-            player_error = {'status': 503, 'message': '', 'code': 'temporarily_unavailable'}
-        if player_error:
-            from lecture_processor.blueprints.academy_pages import render_learner_error
-            return render_learner_error(share_token, player_error), player_error['status']
-        available = initial_course['enabledLanguages'] if initial_course else ('nl', 'de')
-        g.academy_player_language = learner_language(available)
     return render_template(
-        'academy/player.html' if current_app.config.get('XPED_ACADEMY') else 'elearning_player.html',
+        'elearning_player.html',
         share_token=share_token,
-        academy_initial_course=initial_course,
         elearning_model_js=runtime.resolve_js_asset('js/elearning-model.js'),
         elearning_icons_js=runtime.resolve_js_asset('js/elearning-icons.js'),
         elearning_route_map_js=runtime.resolve_js_asset('js/elearning-route-map.js'),

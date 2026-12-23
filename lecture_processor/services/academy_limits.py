@@ -1,8 +1,7 @@
-"""Request limits for the Academy: per network address, sized so a full classroom is never refused.
+"""Per-network request limits for course tools.
 
-A classroom, a venue or a school often shares one address, so every limit is far above what a
-class of 150 phones uses (see docs/XPED_ACADEMY.md). The counters live in the app in this process,
-like the Academy's other limits; the Academy runs one worker.
+Many learners can share a single network address. The limits allow the requests
+from a class of 150 phones. Counters are local to the current process.
 """
 from __future__ import annotations
 

@@ -55,7 +55,6 @@ NEW_SESSION_WINDOW_SECONDS = 600
 NEW_SESSIONS_PER_COURSE = 3000
 # Reports and downloads hold every session of a course in memory at once.
 REPORT_ROW_LIMIT = 20_000
-_excel_export = Lock()
 MAX_STEP_COMMENTS = 60
 RESPONSE_RESET_PAGE = 50
 LEASE_SECONDS = 60
@@ -129,8 +128,7 @@ def _invalidate_overview(unit, expedition_id, **changes):
 
 
 def _grant_path(token: str) -> str:
-    endpoint = 'academy.translator' if current_app.config.get('XPED_ACADEMY') else 'elearning.translator_page'
-    return url_for(endpoint, grant_token=token)
+    return url_for('elearning.translator_page', grant_token=token)
 
 
 def _grant_serializer() -> URLSafeTimedSerializer:
@@ -431,14 +429,6 @@ def _coverage(exp, *, extra_languages=(), include_repeated_choices=False) -> dic
         exp = model.with_feedback_defaults(exp)
     coverage = model.compute_language_coverage(exp, canonical_source=academy, extra_languages=extra_languages,
                                                include_repeated_choices=include_repeated_choices)
-    if academy:
-        from lecture_processor.services import academy_drawing_library
-        for lang, stats in coverage.items():
-            ready, total = academy_drawing_library.drawing_progress(exp, lang)
-            if total:
-                stats.update(drawingsTranslated=ready, drawingTotal=total)
-                stats['translated'] += ready
-                stats['total'] += total
     return coverage
 
 
@@ -612,8 +602,7 @@ def accessible_expeditions(runtime, *, trash=None):
 
 def list_expeditions(runtime):
     academy = current_app.config.get('XPED_ACADEMY')
-    trashed = []
-    user, db, can_create, courses = accessible_expeditions(runtime, trash=trashed)
+    user, db, can_create, courses = accessible_expeditions(runtime)
     items = []
     for _, exp, role in courses:
         card = _summary_card(exp, role)
@@ -622,10 +611,6 @@ def list_expeditions(runtime):
         items.append(card)
     items.sort(key=lambda x: x.get('updatedAt', 0), reverse=True)
     capabilities = {'canCreate': can_create} if academy else {}
-    if academy and can_create and trashed:
-        from lecture_processor.services import academy_trash
-        academy_trash.erase_expired(db, user['uid'], trashed)
-        capabilities['trash'] = sorted(map(academy_trash.summary, trashed), key=lambda c: c['trashedAt'], reverse=True)
     if academy and can_create:
         folders = db.list(f"academy_users/{user['uid']}/folders", limit=None)
         capabilities['folders'] = sorted((
@@ -729,33 +714,7 @@ def create_expedition(runtime):
     }
     db = _store(runtime)
     _insert_expedition(runtime, user, db, doc)
-    drawings = _keep_drawings(db, doc, None)
-    return jsonify(expedition=_public_studio_view(doc, 'owner'), **drawings), 201
-
-
-def _keep_drawings(db, course, before):
-    """An Academy course's new and changed drawings also go to the shared library. Never fails the request."""
-    if current_app.config.get('XPED_ACADEMY'):
-        from lecture_processor.services import academy_drawing_library
-        result = academy_drawing_library.keep_saved(db, course, before)
-        if result:
-            return {'drawingRetention': result}
-    return {}
-
-
-def _keep_version(unit, expedition_id, before, after):
-    """Academy only: keep the last autosave of each edited hour before the next change."""
-    if current_app.config.get('XPED_ACADEMY'):
-        from lecture_processor.services import academy_versions
-        academy_versions.keep(unit, expedition_id, before, after)
-
-
-def _erase_with_drawings(db):
-    """Academy only: a course's drawings go to the shared library before the course is erased."""
-    if not current_app.config.get('XPED_ACADEMY'):
-        return None
-    from lecture_processor.services import academy_drawing_library
-    return lambda course: academy_drawing_library.keep_before_erase(db, course)
+    return jsonify(expedition=_public_studio_view(doc, 'owner')), 201
 
 
 def _default_paused_message():
@@ -904,24 +863,21 @@ def save_expedition(runtime, expedition_id: str):
         next_exp['updated_at'] = now()
         if current_app.config.get('XPED_ACADEMY'):
             reporting.record_public_revision(next_exp, next_exp['updated_at'])
-        _keep_version(unit, expedition_id, current, next_exp)
         unit.put(_exp_path(expedition_id), with_summary(next_exp))
         # The editor may ask for a short answer when the stored course is exactly what it sent.
         unchanged = body.get('compactReply') is True and all(next_exp[key] == body.get(key) for key in normalized)
-        return next_exp, role, unchanged, current
+        return next_exp, role, unchanged
 
     db = _store(runtime)
     try:
-        saved, role, unchanged, before = db.atomic(txn)
+        saved, role, unchanged = db.atomic(txn)
     except model.CourseSizeLimit as error:
         # The editor names the field and its limit in the author's language.
         return jsonify(error=str(error), error_code=error.code, field=error.field or [], kind=error.kind,
                        limit=error.limit, length=error.length), error.status
     academy_editor_updates.changed(expedition_id)
-    # Only drawings that differ from the stored version are looked up, so an autosave costs nothing extra.
-    drawings = _keep_drawings(db, saved, before)
     # How full the stored document is, so the editor can say so before saving stops.
-    size = {'documentBytes': document_size(saved), 'documentLimit': DOCUMENT_LIMIT, **drawings}
+    size = {'documentBytes': document_size(saved), 'documentLimit': DOCUMENT_LIMIT}
     if unchanged:
         return jsonify(unchanged=True, revision=saved['revision'], updatedAt=saved['updated_at'], **size)
     return jsonify(expedition=_public_studio_view(saved, role), **size)
@@ -930,29 +886,9 @@ def save_expedition(runtime, expedition_id: str):
 def delete_expedition(runtime, expedition_id: str):
     user = identity(runtime, required=True)
     db = _store(runtime)
-    erase_if = None
-    if current_app.config.get('XPED_ACADEMY'):
-        from lecture_processor.services import academy_trash
-
-        body = payload() if request.get_data() else {}
-        if 'trashedAt' in body:
-            trashed_at = body['trashedAt']
-        else:
-            # Older library pages confirm without a timestamp. Capture the entry this request started on.
-            course = db.get(_exp_path(expedition_id), fields=['owner_uid', 'deleted', 'trashedAt']) or {}
-            if course.get('owner_uid') == user['uid'] and not (course.get('deleted') or course.get('trashedAt')):
-                raise model.ElearningError('Move this expedition to the trash first.', 409)
-            trashed_at = course.get('trashedAt')
-
-        def erase_if(course):
-            return academy_trash.same_trash_entry(course, trashed_at)
-
-    erased = elearning_storage.delete_expedition(
-        db, model.identifier(expedition_id), user['uid'],
-        authorize=lambda unit: _require_author(runtime, user, unit), erase_if=erase_if, before_erase=_erase_with_drawings(db),
+    elearning_storage.delete_expedition(
+        db, model.identifier(expedition_id), user['uid'], authorize=lambda unit: _require_author(runtime, user, unit),
     )
-    if not erased:
-        raise model.ElearningError('This trash entry changed. Reopen the trash before erasing the expedition.', 409)
     return jsonify(deleted=True)
 
 
@@ -1408,8 +1344,6 @@ def exchange_grant(runtime):
 
 
 def save_translations(runtime, expedition_id: str):
-    before = []
-
     def txn(unit):
         _, current, role, _, grant_lang = access(runtime, expedition_id, 'translate', unit=unit)
         body = payload()
@@ -1434,7 +1368,6 @@ def save_translations(runtime, expedition_id: str):
         patched = model.apply_translation_patch(
             current, target_lang, text_updates, media_updates, canonical_source=academy, reviews=reviews,
         )
-        before.append(current)
         if current_app.config.get('XPED_ACADEMY') and patched == current:
             return current, role, grant_lang, None, True
         elearning_storage.attach_new_media(unit, current, patched)
@@ -1442,31 +1375,18 @@ def save_translations(runtime, expedition_id: str):
         patched['updated_at'] = now()
         if current_app.config.get('XPED_ACADEMY'):
             reporting.record_public_revision(patched, patched['updated_at'])
-        _keep_version(unit, expedition_id, current, patched)
         unit.put(_exp_path(expedition_id), with_summary(patched))
         return patched, role, grant_lang, None, False
 
     saved, role, grant_lang, conflicts, unchanged = _store(runtime).atomic(txn)
     if not conflicts and not unchanged:
         academy_editor_updates.changed(expedition_id)
-    drawings = {}
-    if not conflicts and not unchanged and not grant_lang and media_updates_of(payload()):
-        # A drawing an author chose for a language also goes to the shared library. Someone with a translator link
-        # is no author: the authors keep such a drawing themselves.
-        drawings = _keep_drawings(_store(runtime), {**saved, 'id': expedition_id}, before[-1])
     if conflicts:
         # Tabs without drawing baselines cannot compare drawings. Let them show the reload warning and keep their draft.
         legacy_drawing = 'legacyDrawing' in conflicts
         details = {} if legacy_drawing else {'conflicts': conflicts, 'expedition': _public_studio_view(saved, role, grant_lang)}
-        if legacy_drawing or payload().get('originals') is None:
-            from lecture_processor.blueprints.academy_language import translate as academy_translate
-            return jsonify(error=academy_translate('builder.legacyTranslationReload'), **details), 409
         return jsonify(error='Another editor changed this translation. Compare both versions before saving.', **details), 409
-    return jsonify(expedition=_public_studio_view(saved, role, grant_lang), **({'unchanged': True} if unchanged else {}), **drawings)
-
-
-def media_updates_of(body):
-    return body.get('mediaUpdates') if isinstance(body, dict) and isinstance(body.get('mediaUpdates'), dict) else {}
+    return jsonify(expedition=_public_studio_view(saved, role, grant_lang), **({'unchanged': True} if unchanged else {}))
 
 
 def _sheet_reference(exp, target_lang, academy):
@@ -1523,10 +1443,6 @@ def _uploaded_csv_text():
             return raw.decode(encoding)
         except UnicodeDecodeError:
             continue
-    if academy and not chosen and not has_bom:
-        # Older tabs cannot ask which legacy Excel format produced these bytes.
-        from lecture_processor.blueprints.academy_language import translate as academy_translate
-        raise model.ElearningError(academy_translate('builder.legacyCsvEncoding'), 400)
     raise model.ElearningError('This CSV file could not be read. Export a fresh translation file and try again.', 400)
 
 
@@ -1585,7 +1501,6 @@ def import_translations_csv(runtime, expedition_id: str):
         patched['updated_at'] = now()
         if current_app.config.get('XPED_ACADEMY'):
             reporting.record_public_revision(patched, patched['updated_at'])
-        _keep_version(unit, expedition_id, current, patched)
         unit.put(_exp_path(expedition_id), with_summary(patched))
         return patched, list(filtered), role, grant_lang
 
@@ -1863,9 +1778,6 @@ def _public_course(exp):
     public['enabledLanguages'] = available
     if public['defaultLanguage'] not in available:
         public['defaultLanguage'] = available[0]
-    # A drawing that comes with the Academy shows its version in each offered language.
-    from lecture_processor.services import academy_drawing_library
-    academy_drawing_library.localize(public, available)
 
     # The public copy also omits unoffered text and language-specific media.
     # The stored expedition and its author export preserve the full historical document.
@@ -3009,33 +2921,10 @@ def erase_meeting(runtime, expedition_id: str):
     return jsonify(erased=len(found))
 
 
-def export_responses_csv(runtime, expedition_id: str, extension='csv', *, locale='nl'):
+def export_responses_csv(runtime, expedition_id: str):
     db, exp, _, _, _ = access(runtime, expedition_id, required='edit')
     cohort_filter = str(request.args.get('cohort') or '').strip()
     lang_filter = str(request.args.get('language') or '').strip().lower()
-    if current_app.config.get('XPED_ACADEMY'):
-        stamp = now()
-        # Building a workbook is the heaviest request; a second one waits its turn in the
-        # browser instead of reading every session and taking another of the few request threads.
-        if extension == 'xlsx' and not _excel_export.acquire(blocking=False):
-            raise model.ElearningError('Another download is being prepared. Try again in a moment.', 429)
-        try:
-            scoped = reporting.filter_responses(_report_rows(db, exp, request.args, stamp), request.args, stamp)
-            presentation_times = _presentation_times(db, exp, scoped) if extension == 'xlsx' else None
-            buf, media, filename = reporting.export_file(exp, scoped, extension, stamp, request.args,
-                                                         locale=locale, presentation_times=presentation_times)
-        finally:
-            if extension == 'xlsx':
-                _excel_export.release()
-        try:
-            size = buf.seek(0, io.SEEK_END)
-            buf.seek(0)
-            response = send_file(buf, mimetype=media, as_attachment=True, download_name=filename, conditional=False)
-            response.content_length = size
-            return response.make_conditional(request, accept_ranges=True, complete_length=size)
-        except BaseException:
-            buf.close()
-            raise
     all_rows = _clean_report_rows(exp, db.list('elearning_responses', *reporting.response_scope(exp), limit=None))
     rows = [
         r for r in all_rows

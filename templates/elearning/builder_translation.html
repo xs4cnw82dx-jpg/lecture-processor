@@ -1,9 +1,7 @@
 <!-- Mode 2: Split-Screen Translation Studio (For German Editor & NL/EN) -->
   <section class="el-translate-shell" id="el-mode-translate" tabindex="-1"{% if not academy_mode or initial_mode != 'translate' %} hidden{% endif %}>
     {% if academy_mode %}
-    {% from 'academy/_loading.html' import loading %}
     <div role="main" aria-labelledby="el-mode-tab-translate" aria-busy="true">
-    {{ loading('translation') }}
     {% endif %}
     <div class="el-translate-welcome" id="el-tr-welcome">
       <div>
@@ -96,9 +94,7 @@
     {% endif %}
     {% if not academy_mode %}<p class="el-tr-shortcut-hint"><kbd>{{ tr("Ctrl") }}</kbd>/<kbd>{{ tr("Cmd") }}</kbd> + <kbd>{{ tr("Enter") }}</kbd> {{ tr("moves to the next missing translation.") }}</p>{% endif %}
 
-    {% if academy_mode %}
-    {% include 'academy/builder_glossary.html' %}
-    {% else %}
+    {% if not academy_mode %}
     <details class="el-tr-glossary" id="el-tr-glossary">
       <summary><span>{{ tr("Pain-Education Glossary") }}</span><span class="xped-caption" id="el-tr-glossary-summary">{{ tr("Shared key terms") }}</span></summary>
       <div class="el-tr-glossary-body" id="el-tr-glossary-body"></div>

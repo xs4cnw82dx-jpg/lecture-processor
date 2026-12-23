@@ -1,9 +1,8 @@
-"""Live interactive presentation sessions for xPED Academy.
+"""Live sessions for the course tools in Lecture Processor.
 
-Connected phones and the answers shown on screen live in this process, so the
-Academy runs as one worker on one instance (see docs/XPED_ACADEMY.md). Answers
-are written to the course results only when the course collects responses and
-the participant joined after being told so.
+Connected phones and on-screen answers are held in this process. Answers are
+written to course results only when the course collects responses and the
+participant joined after the collection notice.
 """
 from __future__ import annotations
 
@@ -331,8 +330,7 @@ def _audience_course(exp: dict) -> dict:
         keep = public.get('defaultLanguage') or 'nl'
         _strip_languages(public, (set(model.SUPPORTED_LANGUAGES) - {keep}) | {'_review'})
         public['enabledLanguages'] = [keep]
-        from lecture_processor.services import academy_drawing_library
-        return academy_drawing_library.localize(public, [keep])
+        return public
 
 
 def _flatten_slides(public_exp: dict, notes_by_step: dict | None = None) -> list[dict]:
@@ -2374,9 +2372,4 @@ def _record_vote(db, entry, course, code, key, block_id, clean_value, withdrawn,
             with _LIVE_LOCK:
                 entry['stage_updates'].notify()
 
-    extra = {}
-    if (current_app.config.get('XPED_ACADEMY') and target_block.get('type') == 'balance_scale'
-            and target_block.get('settings', {}).get('saveToSummary') is not False and not withdrawn):
-        from lecture_processor.services.academy_private_balances import creation_grant
-        extra['balanceGrant'] = creation_grant()
-    return jsonify(ok=True, blockId=block_id, value=clean_value, stored=stored, **extra)
+    return jsonify(ok=True, blockId=block_id, value=clean_value, stored=stored)

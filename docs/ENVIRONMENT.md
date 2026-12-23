@@ -1,6 +1,6 @@
 # Environment reference
 
-The web app, deployment command and local companion read 143 named settings. The table lists application defaults. Deployment overrides are in [render.yaml](../render.yaml).
+The web app, deployment command and local companion read 145 named settings. The table lists application defaults. Deployment overrides are in [render.yaml](../render.yaml).
 
 Regenerate with `python scripts/generate_environment_reference.py`. The generator reads checked-in source without loading application configuration.
 
@@ -8,6 +8,7 @@ Boolean flags accept `1`, `true`, `yes` and `on`, ignoring case and surrounding 
 
 | Variable | Default or behavior | Used by |
 | --- | --- | --- |
+| `ACADEMY_COURSE_TRANSFER_MAX_MB` | `2048` | [elearning_storage.py](../lecture_processor/services/elearning_storage.py) |
 | `ACCOUNT_DELETE_MAX_DOCS_PER_COLLECTION` | `10000 (minimum 100, maximum 50000)` | [core.py](../lecture_processor/runtime/core.py) |
 | `ACCOUNT_DELETE_RATE_LIMIT_MAX_REQUESTS` | `3 (minimum 1, maximum 20)` | [core.py](../lecture_processor/runtime/core.py) |
 | `ACCOUNT_DELETE_RATE_LIMIT_WINDOW_SECONDS` | `3600 (minimum 60, maximum 86400)` | [core.py](../lecture_processor/runtime/core.py) |
@@ -57,6 +58,7 @@ Boolean flags accept `1`, `true`, `yes` and `on`, ignoring case and surrounding 
 | `CHECKOUT_RATE_LIMIT_WINDOW_SECONDS` | `600 (minimum 10, maximum 86400)` | [core.py](../lecture_processor/runtime/core.py) |
 | `CORS_ALLOWED_ORIGINS` | Comma-separated origins. Defaults to the local and deployed origins in the linked parser. | [environment.py](../lecture_processor/runtime/environment.py) |
 | `ENABLE_BATCH_JOB_RECOVERY` | `1` | [core.py](../lecture_processor/runtime/core.py) |
+| `ENABLE_LIVE_SESSION_CLEANUP` | `1` | [elearning_live.py](../lecture_processor/services/elearning_live.py) |
 | `ENABLE_RUNTIME_JOB_RECOVERY` | `1` | [core.py](../lecture_processor/runtime/core.py) |
 | `ENV` | Legacy environment name. | [environment.py](../lecture_processor/runtime/environment.py) |
 | `FEATURE_AUDIO_SECTION_SYNC` | `0` | [core.py](../lecture_processor/runtime/core.py) |
