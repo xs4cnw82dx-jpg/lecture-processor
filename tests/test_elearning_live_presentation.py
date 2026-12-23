@@ -615,20 +615,6 @@ def test_deleting_a_course_removes_its_live_sessions(live_env, monkeypatch):
     assert client.get(f'/api/elearning/public/live/{code}?sid=sess_deleted_cr1').status_code == 404
 
 
-def _visible_texts(value, skip=('svgMarkup', 'svgMarkupMobile', 'agentBrief', 'slotId', 'id', 'url', 'sourceUrl')):
-    """Every Dutch text a participant can see, without drawing code or ids."""
-    if isinstance(value, dict):
-        if 'nl' in value and set(value) <= {'nl', 'en', 'de'}:
-            yield str(value['nl'])
-            return
-        for key, item in value.items():
-            if key not in skip:
-                yield from _visible_texts(item, skip)
-    elif isinstance(value, list):
-        for item in value:
-            yield from _visible_texts(item, skip)
-
-
 def test_one_network_cannot_take_every_seat(live_env, monkeypatch):
     client, db = live_env
     _seed_presentation_course(db)
