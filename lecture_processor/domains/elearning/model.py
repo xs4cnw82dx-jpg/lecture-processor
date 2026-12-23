@@ -817,23 +817,6 @@ def sanitize_svg_markup(raw: object, *, academy=False) -> str:
     return clean
 
 
-def svg_removals(raw: object, *, academy=False) -> list[str]:
-    """The parts of pasted drawing code that sanitize_svg_markup leaves out, by name."""
-    try:
-        source = ET.fromstring(str(raw or '').strip())
-    except (ET.ParseError, ValueError):
-        return []
-    found = set()
-    for node in source.iter():
-        tag = node.tag.removeprefix(_SVG_NS) if isinstance(node.tag, str) else ''
-        if tag not in _SVG_TAGS:
-            found.add(tag)
-            continue
-        found.update(name.rpartition('}')[2] for name, value in node.attrib.items()
-                     if name != 'xmlns' and not _drawing_attribute(tag, name, value, academy))
-    return sorted(name for name in found if name)
-
-
 HEX_COLOUR_RE = re.compile(r'^#[0-9a-fA-F]{6}$')
 BALANCE_COLOURS = ('loadText', 'loadPan', 'resourceText', 'resourcePan')
 # The colour a balance item keeps. Coral and general stay as they are; they count in the group Overige.
@@ -1972,15 +1955,6 @@ def _walk_localized_fields(expedition: dict, *, notes: bool = True, include_repe
             if notes and step.get('presenterNotes'):
                 yield (f'{s_prefix}.presenterNotes', f'{s_label} · Speaker notes',
                        presenter_notes(step, expedition.get('defaultLanguage', 'nl')))
-
-
-def steps_without_descriptions(expedition: dict) -> list:
-    """The step of every picture that has no description and is not marked as decoration."""
-    lang = normalize_lang(expedition.get('defaultLanguage'))
-    return [step['id'] for module in expedition.get('modules') or [] for step in module.get('steps') or []
-            for block in step.get('blocks') or [] if block.get('type') == 'image'
-            and (block['data'].get('media') or {}).get('kind', 'none') != 'none' and not block['data'].get('decorative')
-            and not str((block['data'].get('alt') or {}).get(lang) or '').strip()]
 
 
 def course_cover(expedition: dict) -> dict:

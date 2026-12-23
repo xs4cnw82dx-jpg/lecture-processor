@@ -868,30 +868,6 @@ def _presenter_course(course: dict, share: dict | None = None) -> dict:
     }
 
 
-def end_course_sessions(db, expedition_id: str) -> None:
-    """End every running session of a course, so the phones show their closing card."""
-    for row in db.list(LIVE_COLLECTION, 'expedition_id', expedition_id, limit=None,
-                       fields=['code', 'status', 'updatedAt', 'answersErasedAt']):
-        if _status(row) not in ('lobby', 'active'):
-            continue
-        code = row.get('code') or row['_id']
-
-        def end(unit, path=f'{LIVE_COLLECTION}/{code}'):
-            session = unit.get(path)
-            if not session or session.get('status') == 'ended':
-                return None
-            session.update(status='ended', stateVersion=int(session.get('stateVersion') or 1) + 1, updatedAt=_now())
-            unit.put(path, session)
-            return session
-
-        ended = db.atomic(end)
-        with _LIVE_LOCK:
-            if ended and code in _LIVE_CACHE:
-                # Phones get the closing screen, without anything of the course that went to the trash.
-                _LIVE_CACHE[code].update(session=ended, closed=True, course=None)
-                _wake_room(_LIVE_CACHE[code])
-
-
 # Erasing a meeting waits at most this long for the answers its phones are saving at that moment.
 _SAVING_WAIT_SECONDS = 10.0
 _SAVED = threading.Condition(_LIVE_LOCK)
@@ -1982,29 +1958,6 @@ def _phone_response(db, code, entry, participant_meta, key, renew, full):
         **({'participantToken': 'v1.' + _phone_signer().dumps(key)} if renew else {}),
     ))
     return _phone_headers(resp, etag, entry)
-
-
-def session_language(runtime, raw_code: str) -> str:
-    """The language a running session is presented in, for the pages of its phones; '' when the code is unknown,
-    the session is over, or it was started before sessions had a language."""
-    code = str(raw_code or '').upper()
-    if not _CODE_RE.fullmatch(code):
-        return ''
-
-    def load():
-        try:
-            return _load_session(studio._store(runtime), code)[0]
-        except model.ElearningError:
-            return None
-
-    try:
-        session = academy_limits.live_code_lookup(code, load)
-    except Exception:
-        # The page still opens, in the phone's own language, while the database cannot be reached.
-        logger.warning('Live session language unavailable: code=%s', code, exc_info=True)
-        return ''
-    language = session.get('language') if session and _running(session) else ''
-    return language if language in ('nl', 'de') else ''
 
 
 def public_get_live_asset(runtime, raw_code: str, asset_id: str):
