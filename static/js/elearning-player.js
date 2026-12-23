@@ -1720,6 +1720,8 @@
   var academyLocale = window.Xped && window.Xped.i18n;
   var uiText = academyLocale && academyLocale.t;
   async function init() {
+    // Drop expired rounds even when the link is still paused and the course cannot load.
+    unsentSessions();
     setTextScale('md');
     loadLocalProgress();
     var savedContentLanguage = state.hasSavedLanguage ? state.lang : '';

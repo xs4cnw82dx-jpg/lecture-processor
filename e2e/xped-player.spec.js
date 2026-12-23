@@ -806,6 +806,12 @@ test('after 30 days a paused link cannot send an earlier round left on a shared 
   // The fake clock, like a browser timer, cannot jump more than 2^31 milliseconds in one step.
   await page.clock.fastForward(16 * 86400 * 1000);
   await page.clock.fastForward(15 * 86400 * 1000);
+  let paused = true;
+  await page.route(apiPath, route => paused ? route.fulfill({ status: 404, json: {} }) : route.fallback());
+  await page.reload();
+  await expect(page.getByRole('heading', { name: Model.ui('nl', 'unavailable') })).toBeVisible();
+  await expect.poll(queued).toBeNull();
+  paused = false;
   server.outcome = () => 200;
   await page.reload();
   await expect(page.getByRole('button', { name: 'Start de xPEDitie' })).toBeVisible();
