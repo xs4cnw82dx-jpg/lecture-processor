@@ -1,5 +1,7 @@
+const { safariButtonFocus } = require('./helpers/safari-press');
 const { expectProductControls } = require('./helpers/control-audit');
 const { test, expect } = require('@playwright/test');
+const { lineKeys } = require('./helpers/mac-webkit');
 
 function isoDate(offsetDays) {
   const date = new Date();
@@ -269,7 +271,8 @@ test('Study Plan controls and dialogs remain keyboard and screen-reader friendly
   await expect(createButton).toBeFocused();
 });
 
-test('session and calendar dialogs contain focus while their pickers remain usable', async ({ page }) => {
+test('session and calendar dialogs contain focus while their pickers remain usable', async ({ page, context, browserName }) => {
+  await safariButtonFocus({ context, browserName });
   await installSignedInPlanner(page);
   await page.goto('/plan?view=schedule');
   await page.locator('[data-calendar-session="session_today"]').click();
@@ -477,7 +480,8 @@ test('planner visual layout keeps tall wizard actions and anchored controls reac
   expect(await page.locator('.wizard-dialog').evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
 });
 
-test('searchable planner pack menu preserves text keys and Enter selects without submitting', async ({ page }) => {
+test('searchable planner pack menu preserves text keys and Enter selects without submitting', async ({ page, browserName }) => {
+  const line = lineKeys(browserName);
   await installSignedInPlanner(page);
   await page.goto('/plan?view=schedule');
   await page.locator('[data-calendar-session="session_today"]').click();
@@ -486,8 +490,12 @@ test('searchable planner pack menu preserves text keys and Enter selects without
   await search.fill('Question pack 18');
   await search.press('Home');
   await expect(search).toBeFocused();
+  await search.press(line.start);
+  await expect(search).toBeFocused();
   expect(await search.evaluate(input => input.selectionStart)).toBe(0);
   await search.press('End');
+  await expect(search).toBeFocused();
+  await search.press(line.end);
   await expect(search).toBeFocused();
   expect(await search.evaluate(input => input.selectionStart)).toBe(16);
   await search.press('Enter');

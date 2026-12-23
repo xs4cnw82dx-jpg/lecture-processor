@@ -121,25 +121,15 @@
 
     var isOpen = false;
     function close() { setOpen(false); }
-    // Safari does not focus a button that is pressed with the mouse: the focus goes to the nearest ancestor that
-    // can take it, such as the editor's workspace. That move, right after a press in the menu, is no step away from
-    // it; closing the menu there made the press of a choice land on whatever lay under it (Academy only). Focus that
-    // the page itself moves elsewhere still closes the menu.
-    var pressed = false;
-    if (document.documentElement.dataset.product === 'academy') {
-      wrap.addEventListener('pointerdown', function () {
-        pressed = true;
-        document.addEventListener('pointerup', function () { pressed = false; }, { once: true, capture: true });
-      });
-    }
     function outside(event) {
-      if (wrap.contains(event.target)) return;
-      if (event.type === 'focusin' && pressed && event.target.contains(wrap)) {
-        pressed = false;
-        return;
-      }
-      close();
+      if (!wrap.contains(event.target)) close();
     }
+    // Safari does not focus a pressed button: the focus goes to the nearest part of the page around it that can take it.
+    // The menu took that for a step outside and closed too early. A choice then landed on whatever lay under the menu,
+    // and pressing the trigger again reopened it. So a press inside an open menu leaves the focus where it is.
+    wrap.addEventListener('mousedown', function (event) {
+      if (isOpen && event.button === 0 && event.target.closest('button, a[href]')) event.preventDefault();
+    });
     function setOpen(next) {
       if (!!next === isOpen) return;
       if (next && closeActiveMenu) closeActiveMenu();
@@ -219,6 +209,7 @@
     trigger.addEventListener('click', function () {
       setOpen(!isOpen);
       if (isOpen) (menu.querySelector('[aria-selected="true"]') || menu.querySelector(itemQuery))?.focus();
+      else trigger.focus();
     });
     wrap.addEventListener('keydown', function (event) {
       var items = Array.from(menu.querySelectorAll(itemQuery));

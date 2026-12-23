@@ -922,6 +922,11 @@
       summary.setAttribute('aria-expanded', 'false');
       panel.setAttribute('role', 'menu'); panel.inert = true;
       panel.querySelectorAll('button,a[href]').forEach(function (item) { item.setAttribute('role', 'menuitem'); });
+      // Safari does not focus a pressed choice but the page around the menu. That closed the menu before the click, so the
+      // choice was lost. A press in the menu leaves the focus where it is.
+      panel.addEventListener('mousedown', function (event) {
+        if (event.button === 0 && event.target.closest('[role="menuitem"]')) event.preventDefault();
+      });
       details.addEventListener('toggle', function () {
         if (!details.open) {
           panel.inert = true; summary.setAttribute('aria-expanded', 'false');
@@ -1192,6 +1197,26 @@
     return container;
   }
 
+  // Safari does not focus a button that is pressed with a mouse or finger: the focus goes to the page around it.
+  // A dialog opened by that press must still give the focus back to the button, so the last pressed control is
+  // remembered until the focus moves.
+  var pressedControl = null;
+  document.addEventListener('click', function (event) {
+    if (!event.isTrusted || !(event.target instanceof Element)) return;
+    pressedControl = event.target.closest('a[href],button,input,select,textarea,summary,[tabindex]');
+  }, true);
+  document.addEventListener('focusin', function () { pressedControl = null; }, true);
+
+  // The element that gets the focus back when what opens now is closed again.
+  function getReturnFocusTarget() {
+    var active = document.activeElement;
+    var aroundPress = pressedControl && pressedControl.isConnected && (!active || active.contains(pressedControl));
+    var target = aroundPress ? pressedControl : active;
+    // A choice in an action menu disappears with the menu, but the button of that menu stays.
+    var menu = target && target.closest('details[data-app-menu] > .app-menu-panel');
+    return menu ? menu.parentElement.querySelector(':scope > summary') : target;
+  }
+
   function openModalOverlay(overlay, options) {
     if (!overlay) return null;
     var opts = options || {};
@@ -1199,7 +1224,7 @@
       return modalStateMap.get(overlay);
     }
     var scopeRoot = resolveElement(opts.scopeRoot, overlay) || document.body;
-    var previousActive = document.activeElement;
+    var previousActive = getReturnFocusTarget();
     var state = {
       backgroundState: applyBackgroundInertness(collectBackgroundNodes(overlay, scopeRoot)),
       previousActive: previousActive,
@@ -1643,6 +1668,7 @@
     getVisibleMenuItems: getVisibleMenuItems,
     focusMenuItem: focusMenuItem,
     requestDialog: requestDialog,
+    getReturnFocusTarget: getReturnFocusTarget,
     openModalOverlay: openModalOverlay,
     closeModalOverlay: closeModalOverlay,
     formatDateTime: formatDateTime,

@@ -1,6 +1,9 @@
 const { test, expect } = require('@playwright/test');
 const { signedIn } = require('./helpers/xped-library');
 const { editorFixture } = require('./helpers/xped-editor');
+const { presses } = require('./helpers/presses');
+const { safariButtonFocus } = require('./helpers/safari-press');
+const Model = require('../static/js/elearning-model.js');
 
 const base = '/physio/elearning';
 const collection = '**/api/elearning/expeditions';
@@ -229,4 +232,120 @@ test('response filters keep their scope, counts and comment destinations clear',
   await page.getByRole('link', { name: 'Open in builder' }).click();
   await expect(page.locator('#el-canvas-card .xped-step-title')).toContainText('Check-in');
   await expect(page.locator('#el-return-responses-link')).toHaveAttribute('href', base + '/visual/responses');
+});
+
+/* Safari does not focus a pressed button and moves the focus to the page around it, before the click. The menus of courses must
+   react to a press all the same, with a mouse, a finger and the keyboard. */
+async function openMenuRow(page, options = {}) {
+  await signedIn(page);
+  const copied = [];
+  const expeditions = Array.from({ length: 20 }, (_, index) => expedition('course-' + index, options));
+  await page.route(collection, route => route.fulfill({ json: { expeditions } }));
+  await page.route(collection + '/*/duplicate', route => {
+    copied.push(new URL(route.request().url()).pathname.split('/').at(-2));
+    return route.fulfill({ json: { expedition: expedition('course-copy') } });
+  });
+  await page.goto(base);
+  const trigger = page.locator('.el-exp-row').nth(1).getByRole('button', { name: /^More actions/ });
+  await expect(trigger).toBeVisible();
+  return { trigger, copied, choice: page.getByRole('menuitem', { name: 'Duplicate' }) };
+}
+
+async function openEditor(page) {
+  const { exp } = await editorFixture(page);
+  const image = Model.createBlock('image');
+  Object.assign(image.data, { layout: 'split-left', media: { kind: 'xped', staticPath: Model.XPED_ASSETS[0].path } });
+  Object.assign(exp.modules[0].steps[0], { blocks: [image] });
+  await page.goto(base + '/visual/edit');
+  await page.locator('.el-step-row').first().click();
+  return image;
+}
+
+for (const [way, press] of Object.entries(presses)) test.describe('with a ' + way, () => {
+  test.use({ hasTouch: way === 'finger' });
+  if (way !== 'keyboard') test.beforeEach(safariButtonFocus);
+
+  test('a choice in the menu of a course is carried out once', async ({ page }) => {
+    const { trigger, choice, copied } = await openMenuRow(page);
+    await press(trigger);
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await press(choice);
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await expect.poll(() => copied).toEqual(['course-1']);
+  });
+
+  test('opening a learner link from the menu leaves the course library in place', async ({ page }) => {
+    const { trigger } = await openMenuRow(page, { shareEnabled: true, shareToken: 'example-course' });
+    await page.context().route('**/elearning/p/example-course', route =>
+      route.fulfill({ contentType: 'text/html', body: '<main>Example course</main>' }));
+    await press(trigger);
+    const link = page.getByRole('menuitem', { name: 'Open learner link' });
+    await expect(link).toHaveAttribute('href', '/elearning/p/example-course');
+    const [learner] = await Promise.all([page.waitForEvent('popup', { timeout: 5000 }), press(link)]);
+    await expect(learner.getByRole('main')).toHaveText('Example course');
+    await learner.close();
+    await expect(page).toHaveURL(/\/physio\/elearning$/);
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('pressing the button of an open menu closes it and the keyboard continues there', async ({ page }) => {
+    const { trigger, copied } = await openMenuRow(page);
+    await press(trigger);
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await press(trigger);
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await expect(trigger).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByRole('menuitem').first()).toBeFocused();
+    expect(copied).toEqual([]);
+  });
+
+  test('a block setting and the target language of a translation change', async ({ page }) => {
+    const image = await openEditor(page);
+    await page.locator('#el-canvas-card [data-block-id="' + image.id + '"]').click({ position: { x: 4, y: 4 } });
+    const layout = page.getByRole('button', { name: 'Layout', exact: true });
+    await press(layout);
+    await press(page.getByRole('menuitem', { name: 'Full Width' }));
+    await expect(layout).toContainText('Full Width');
+    await page.locator('[data-mode=translate]').click();
+    const target = page.getByRole('button', { name: 'Target language' });
+    for (const [language, code] of [['Deutsch (DE)', 'DE'], ['Nederlands (NL)', 'NL']]) {
+      await press(target);
+      await press(page.getByRole('menuitem', { name: language }));
+      await expect(target).toHaveText(code);
+    }
+  });
+});
+
+test('a press beside an open menu closes it, makes no choice and can select text', async ({ page }) => {
+  const { trigger, copied } = await openMenuRow(page);
+  await presses.mouse(trigger);
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  const title = await page.getByRole('heading', { level: 1 }).boundingBox();
+  await page.mouse.move(title.x + 2, title.y + title.height / 2);
+  await page.mouse.down();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await page.mouse.move(title.x + title.width - 2, title.y + title.height / 2, { steps: 5 });
+  await page.mouse.up();
+  expect((await page.evaluate(() => window.getSelection().toString())).trim()).not.toBe('');
+  expect(copied).toEqual([]);
+});
+
+test('a menu lets the page scroll and closes on Escape and when the focus moves elsewhere', async ({ page }) => {
+  const { trigger, choice, copied } = await openMenuRow(page);
+  await presses.mouse(trigger);
+  await choice.hover();
+  await page.mouse.wheel(0, 200);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await expect(trigger).toBeFocused();
+
+  await trigger.press('End');
+  await expect(page.getByRole('menuitem').last()).toBeFocused();
+  await page.evaluate(() => { const place = document.querySelector('main'); place.tabIndex = -1; place.focus({ preventScroll: true }); });
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  expect(copied).toEqual([]);
 });

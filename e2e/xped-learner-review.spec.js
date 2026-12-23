@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { endUndoStep } = require('./helpers/mac-webkit');
 const Model = require('../static/js/elearning-model.js');
 
 async function enter(page, blocks, configure = () => {}) {
@@ -181,7 +182,7 @@ async function select(page, label, option) {
   await page.getByRole('button', {name:label, exact:true}).click();
   await page.getByRole('menuitem', {name:option}).click();
 }
-test('format selected words, three lines and a DOI in place and inspect learner typography', async ({ page }) => {
+test('format selected words, three lines and a DOI in place and inspect learner typography', async ({ page, browserName }) => {
   const rich = make('richtext', {body:local('one two three')});
   const fixture = await author(page, [rich]);
   const area = page.getByRole('textbox', {name:'Paragraph text'});
@@ -213,6 +214,7 @@ test('format selected words, three lines and a DOI in place and inspect learner 
   await expect(area.locator('ol li')).toHaveCount(3);
   await area.fill('Findings'); await tool('Section heading').click();
   await expect(area.getByRole('heading',{level:2,name:'Findings'})).toBeVisible();
+  await endUndoStep(page, browserName);
   await tool('Paragraph (clear heading/list)').click();
   await expect(area.getByText('Findings', { exact: true })).toHaveJSProperty('tagName', 'P');
   await area.press('ControlOrMeta+z');

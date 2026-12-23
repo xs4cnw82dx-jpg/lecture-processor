@@ -1,4 +1,7 @@
 const { test, expect } = require('@playwright/test');
+const { installAccountFixture } = require('./helpers/batch-fixture');
+const { presses } = require('./helpers/presses');
+const { safariButtonFocus } = require('./helpers/safari-press');
 const { withContentRevision } = require('./helpers/study-revision-fixture');
 const { accessibilityProblems, reachableControlsInside } = require('./helpers/a11y-audit');
 
@@ -216,6 +219,80 @@ test('Study Library controls are named, not nested, and folder actions name thei
     await expect(action).toBeVisible();
     await expect(action).toHaveAccessibleName(name);
   }
+});
+
+for (const [way, press] of Object.entries(presses)) test.describe('with a ' + way, () => {
+  test.use({ hasTouch: way === 'finger' });
+  if (way !== 'keyboard') test.beforeEach(safariButtonFocus);
+
+  test('closing the share dialog returns the focus to the button that opened it', async ({ page }) => {
+    await installLibrary(page, { packs: [pack('a')] });
+    await page.goto('/study?pack_id=a');
+    await expect(page.locator('#pack-title')).toHaveValue('Pack a');
+    await page.waitForLoadState('networkidle');
+    const share = page.locator('#pack-share-btn');
+    const dialog = page.getByRole('dialog', { name: 'Share Study Pack' });
+    await press(share);
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(share).toBeFocused();
+  });
+
+  test('a choice in the menu of a folder opens its dialog, and closing that returns the focus to the menu', async ({ page }) => {
+    await installLibrary(page);
+    await page.goto('/study');
+    await page.waitForLoadState('networkidle');
+    const menu = page.locator('#folder-list summary[aria-label="Folder actions for Anatomy and physiology"]');
+    const dialog = page.getByRole('dialog', { name: 'Edit Folder' });
+    await press(menu);
+    await expect(menu).toHaveAttribute('aria-expanded', 'true');
+    await press(page.getByRole('menuitem', { name: 'Edit Anatomy and physiology' }));
+    await expect(dialog).toBeVisible();
+    await expect(menu).toHaveAttribute('aria-expanded', 'false');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(menu).toBeFocused();
+  });
+
+  test('Voice Notes: closing the question about an unsaved recording returns the focus to the button that asked it', async ({ page }) => {
+    await installAccountFixture(page);
+    await page.addInitScript(() => {
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (...args) {
+        if (this.name === 'notes') throw new DOMException('Device storage is full', 'QuotaExceededError');
+        return put.apply(this, args);
+      };
+      Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) } });
+      window.MediaRecorder = class {
+        static isTypeSupported() { return true; }
+        constructor() { this.state = 'inactive'; this.mimeType = 'audio/webm'; }
+        start() { this.state = 'recording'; }
+        stop() {
+          this.state = 'inactive';
+          this.ondataavailable({ data: new Blob(['recorded audio'], { type: this.mimeType }) });
+          queueMicrotask(() => this.onstop());
+        }
+      };
+    });
+    await page.goto('/voice-notes');
+    await page.locator('#voice-record-btn').click();
+    await page.locator('#voice-stop-btn').click();
+    const discard = page.locator('#voice-discard-unsaved-btn');
+    // Stopping the recorder starts a save. Only after it fails is the recovery action available to keyboard users.
+    await expect(discard).toBeVisible();
+    await expect(discard).toBeEnabled();
+    const question = page.getByRole('dialog', { name: 'Discard unsaved audio?' });
+    await press(discard);
+    await expect(question).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(question).toBeHidden();
+    await expect(discard).toBeFocused();
+    await press(discard);
+    await press(question.getByRole('button', { name: 'Cancel' }));
+    await expect(question).toBeHidden();
+    await expect(discard).toBeFocused();
+  });
 });
 
 test('collapsed pack details stay out of keyboard reach until opened', async ({ page }) => {

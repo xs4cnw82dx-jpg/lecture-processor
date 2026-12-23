@@ -239,7 +239,7 @@
 
   function openConfirmModal(title, message, confirmLabel) {
     if (!els.confirmModal) return Promise.resolve(false);
-    confirmReturnFocus = document.activeElement;
+    confirmReturnFocus = uxUtils.getReturnFocusTarget ? uxUtils.getReturnFocusTarget() : document.activeElement;
     if (els.confirmTitle) els.confirmTitle.textContent = title || 'Confirm Action';
     if (els.confirmMessage) els.confirmMessage.textContent = message || '';
     if (els.confirmConfirm) els.confirmConfirm.textContent = confirmLabel || 'Confirm';
