@@ -2,6 +2,7 @@ import html
 import io
 import re
 from datetime import datetime
+from functools import partial
 from html.parser import HTMLParser
 
 from docx import Document
@@ -592,11 +593,23 @@ def normalize_exam_date(raw_value, runtime=None):
         raise ValueError('Exam date must use YYYY-MM-DD format')
 
 
+def _wrap_nested_pdf_tag(tag, match):
+    """Keep the markers as text when they overlap another tag; ReportLab rejects the whole PDF otherwise."""
+    open_tags = []
+    for closing, name in re.findall(r'<(/?)([bi])>', match.group(1)):
+        if not closing:
+            open_tags.append(name)
+        elif not open_tags or open_tags.pop() != name:
+            return match.group(0)
+    return match.group(0) if open_tags else f'<{tag}>{match.group(1)}</{tag}>'
+
+
 def markdown_inline_to_pdf_html(text, runtime=None):
     _ = runtime
     safe_text = html.escape(str(text or ''))
-    safe_text = re.sub('\\*\\*(.+?)\\*\\*', '<b>\\1</b>', safe_text)
-    safe_text = re.sub('\\*(.+?)\\*', '<i>\\1</i>', safe_text)
+    safe_text = re.sub(r'\*\*\*([^*\n]+)\*\*\*', r'<b><i>\1</i></b>', safe_text)
+    safe_text = re.sub(r'\*\*(.+?)\*\*', partial(_wrap_nested_pdf_tag, 'b'), safe_text)
+    safe_text = re.sub(r'\*(.+?)\*', partial(_wrap_nested_pdf_tag, 'i'), safe_text)
     return safe_text
 
 

@@ -290,7 +290,7 @@ def test_account_export_bundle_builds_every_study_format_in_a_background_thread(
                         "explanation": "Oxidative phosphorylation happens there.",
                     }
                 ],
-                "notes_markdown": "# Energy\n\n## Cells\n- **ATP** stores energy\n1. Glycolysis\n\nClosing remark.",
+                "notes_markdown": "# Energy\n\n## Cells\n- **ATP** stores energy\n1. ***Glycolysis***\n\nClosing remark.",
             }
 
     def _run_in_thread(target, *args, **kwargs):

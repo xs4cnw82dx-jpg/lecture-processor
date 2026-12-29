@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pytest
+from pypdf import PdfReader
 
 from lecture_processor.domains.study import audio
 from lecture_processor.domains.study import export
@@ -207,6 +208,30 @@ def test_export_helpers_handle_dates_markdown_and_html():
 
     doc = export.markdown_to_docx('# Title\n\n- Item one')
     assert len(doc.paragraphs) >= 2
+
+
+@pytest.mark.parametrize(('markdown', 'text', 'font'), [
+    ('***Osmosis***', 'Osmosis', '/Helvetica-BoldOblique'),
+    ('The ***key term*** here', 'The key term here', '/Helvetica-BoldOblique'),
+    ('**Bold with *italic* inside**', 'Bold with italic inside', '/Helvetica-BoldOblique'),
+    ('*Italic with **bold** inside*', 'Italic with bold inside', '/Helvetica-BoldOblique'),
+    # Markers that overlap instead of nesting stay readable; nothing may be lost.
+    ('**one*two**three*', 'one*twothree*', '/Helvetica-Bold'),
+    ('2*3 and **4*5**', '2*3 and 4*5', '/Helvetica-Bold'),
+])
+def test_study_pack_pdf_accepts_combined_bold_and_italic_everywhere(markdown, text, font):
+    pack = {
+        'title': markdown,
+        'notes_markdown': f'# {markdown}\n- {markdown}\n1. {markdown}\n\n{markdown}',
+        'flashcards': [{'front': markdown, 'back': markdown}],
+        'test_questions': [{'question': markdown, 'options': [markdown], 'answer': markdown, 'explanation': markdown}],
+    }
+
+    pages = PdfReader(export.build_study_pack_pdf(pack, runtime=object())).pages
+
+    # Title, four note lines, two card sides, question, option and explanation.
+    assert ' '.join(' '.join(page.extract_text() for page in pages).split()).count(text) == 10
+    assert font in {ref['/BaseFont'] for page in pages for ref in page['/Resources']['/Font'].values()}
 
 
 def test_annotated_notes_html_exports_to_pdf():
