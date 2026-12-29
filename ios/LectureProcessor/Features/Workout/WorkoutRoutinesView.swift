@@ -1,0 +1,444 @@
+import SwiftUI
+
+struct WorkoutRoutinesView: View {
+    var openLogger: () -> Void
+    @State private var search = ""
+    @State private var editing: WorkoutRoutine?
+    @State private var archiving: WorkoutRoutine?
+    private var store: WorkoutStore { .shared }
+
+    private var routines: [WorkoutRoutine] {
+        store.routines.filter { routine in
+            search.isEmpty || ([routine.name, routine.focus] + routine.exercises.map(store.name)).joined(separator: " ").localizedStandardContains(search)
+        }
+    }
+
+    var body: some View {
+        List {
+            Group {
+                Section {
+                    NavigationLink { WorkoutExerciseLibrary() } label: {
+                        Label { VStack(alignment: .leading, spacing: 2) { Text("Exercise library"); Text("\(store.exercises.count) available, \(store.exercises.count { !$0.seeded }) your own").font(.footnote).foregroundStyle(Color.muted) } } icon: { Image(systemName: "dumbbell").foregroundStyle(Color.brand) }
+                    }
+                    Button("New routine", systemImage: "plus") { editing = WorkoutRoutine(["id": ""]) }
+                }
+                ForEach([0, 1, 2], id: \.self) { block in
+                    let items = routines.filter { $0.block == block }
+                    if !items.isEmpty {
+                        Section(block == 1 ? "Weeks 1–5" : block == 2 ? "Weeks 6–10" : "Own routines") { ForEach(items, content: row) }
+                    }
+                }
+            }
+            .listRowBackground(Color.surface)
+        }
+        .appBackground()
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search routines")
+        .overlay { if routines.isEmpty, !search.isEmpty { ContentUnavailableView.search(text: search) } }
+        .refreshable { await store.refresh() }
+        .sheet(item: $editing) { WorkoutRoutineEditor(routine: $0) }
+        .alert("Archive this routine?", isPresented: Binding(get: { archiving != nil }, set: { if !$0 { archiving = nil } }), presenting: archiving) { routine in
+            Button("Archive routine", role: .destructive) { run { try await store.archive(routine); Toasts.shared.show(loc("Routine archived")) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("“\($0.name)” leaves your routines. Completed workouts are kept.") }
+    }
+
+    private func row(_ routine: WorkoutRoutine) -> some View {
+        NavigationLink { WorkoutRoutineView(routineID: routine.id, openLogger: openLogger) } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(routine.name).font(.body.weight(.medium)).foregroundStyle(Color.ink)
+                Text(routine.exercises.map(store.name).joined(separator: ", ")).font(.footnote).foregroundStyle(Color.muted).lineLimit(2)
+            }
+            .padding(.vertical, 2)
+        }
+        .swipeActions(edge: .trailing) {
+            if !routine.seeded { Button("Archive", systemImage: "archivebox") { archiving = routine }.tint(.red) }
+            Button("Edit", systemImage: "pencil") { editing = routine }.tint(.brand)
+        }
+        .contextMenu {
+            Button("Edit", systemImage: "pencil") { editing = routine }
+            Button("Duplicate", systemImage: "plus.square.on.square") { run { try await store.duplicate(routine); Toasts.shared.show(loc("Routine duplicated")) } }
+            if !routine.seeded { Button("Archive", systemImage: "archivebox", role: .destructive) { archiving = routine } }
+        }
+    }
+
+    private func run(_ action: @escaping () async throws -> Void) { Task { do { try await action() } catch { Toasts.shared.show(error) } } }
+}
+
+struct WorkoutRoutineView: View {
+    var routineID: String
+    var openLogger: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var editing: WorkoutRoutine?
+    @State private var confirmsArchive = false
+    private var store: WorkoutStore { .shared }
+
+    var body: some View {
+        if let routine = store.routines.first(where: { $0.id == routineID }) {
+            Screen {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(routine.name).font(.title2.bold()).foregroundStyle(Color.ink)
+                    Text("\(routine.exercises.count) exercises · \(routine.exercises.reduce(0) { $0 + $1.sets }) sets").font(.subheadline).foregroundStyle(Color.muted)
+                }
+                WorkoutPlanList(items: routine.exercises)
+            }
+            .safeAreaInset(edge: .bottom) { WorkoutStartButton(title: "Start routine", start: { store.start(routine) }, openLogger: openLogger, isOpen: store.active?.session.routineID == routine.id) }
+            .navigationTitle("Routine")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    WorkoutShareButton(kind: "routine", sourceID: routine.id) { Label("Share routine", systemImage: "square.and.arrow.up") }
+                    Menu("Options", systemImage: "ellipsis.circle") {
+                        Button("Edit", systemImage: "pencil") { editing = routine }
+                        Button("Duplicate", systemImage: "plus.square.on.square") { run { try await store.duplicate(routine); Toasts.shared.show(loc("Routine duplicated")) } }
+                        if !routine.seeded { Button("Archive", systemImage: "archivebox", role: .destructive) { confirmsArchive = true } }
+                    }
+                }
+            }
+            .sheet(item: $editing) { WorkoutRoutineEditor(routine: $0) }
+            .alert("Archive this routine?", isPresented: $confirmsArchive) {
+                Button("Archive routine", role: .destructive) { run { try await store.archive(routine); dismiss() } }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text("“\(routine.name)” leaves your routines. Completed workouts are kept.") }
+        }
+    }
+
+    private func run(_ action: @escaping () async throws -> Void) { Task { do { try await action() } catch { Toasts.shared.show(error) } } }
+}
+
+/// Creates or changes a routine. Changes also apply to the planned workouts that use it.
+struct WorkoutRoutineEditor: View {
+    @State private var draft: WorkoutRoutine
+    @State private var original: WorkoutRoutine
+    @State private var adds = false
+    @State private var editing: WorkoutPlanItem?
+    @State private var confirmsClose = false
+    @Environment(\.dismiss) private var dismiss
+    private var store: WorkoutStore { .shared }
+
+    init(routine: WorkoutRoutine) {
+        _draft = State(initialValue: routine)
+        _original = State(initialValue: routine)
+    }
+
+    private var isNew: Bool { draft.id.isEmpty }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Group {
+                    Section {
+                        TextField("Name", text: $draft.name, prompt: Text("My routine")).onChange(of: draft.name) { _, name in if name.count > 100 { draft.name = String(name.prefix(100)) } }
+                    } footer: { if draft.block > 0, !draft.day.isEmpty { Text("Planned workouts for day \(draft.day) in weeks \(draft.block == 1 ? "1–5" : "6–10") change with this routine. Open and completed workouts stay as they are.") } }
+                    Section {
+                        ForEach(draft.exercises) { item in
+                            Button { editing = item } label: { row(item) }.buttonStyle(.plain)
+                        }
+                        .onMove { draft.exercises.move(fromOffsets: $0, toOffset: $1) }
+                        .onDelete { draft.exercises.remove(atOffsets: $0) }
+                        Button("Add exercises", systemImage: "plus") { adds = true }.disabled(draft.exercises.count >= WorkoutLimits.exercises).frame(minHeight: 32)
+                    } header: { HStack { Text("Exercises"); Spacer(); if draft.exercises.count > 1 { EditButton().font(.subheadline).textCase(nil) } } } footer: { Text("Tap an exercise to change its sets, reps, weight and rest.") }
+                }
+                .listRowBackground(Color.surface)
+            }
+            .appBackground()
+            .navigationTitle(isNew ? "New routine" : "Edit routine")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { if draft == original { dismiss() } else { confirmsClose = true } } }
+                ToolbarItem(placement: .confirmationAction) {
+                    AsyncButton("Save") {
+                        // The revision may have been renewed after a conflict.
+                        if let current = store.data?.routines.first(where: { $0.id == draft.id }) { draft.revision = current.revision }
+                        let changed = try await store.save(draft)
+                        Toasts.shared.show(changed > 0 ? loc("Routine saved, \(changed) planned workouts updated") : loc("Routine saved"))
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                    .disabled(draft.name.trimmed.isEmpty || draft.exercises.isEmpty || draft == original)
+                }
+            }
+            .alert("Discard your changes?", isPresented: $confirmsClose) { Button("Discard changes", role: .destructive) { dismiss() }; Button("Cancel", role: .cancel) {} }
+            .sheet(isPresented: $adds) {
+                WorkoutExercisePicker(title: "Add exercises", multiple: true) { exercises in
+                    draft.exercises += exercises.prefix(WorkoutLimits.exercises - draft.exercises.count).map { WorkoutPlanItem(exercise: $0, defaultRest: store.settings.defaultRest) }
+                }
+            }
+            .sheet(item: $editing) { item in
+                WorkoutPlanItemEditor(item: item, exercise: store.data?.exercise(item.exerciseID), next: nextName(item), pairedWithNext: isPaired(item)) { changed, paired in apply(changed, paired) }
+            }
+        }
+        .interactiveDismissDisabled(draft != original)
+    }
+
+    private func row(_ item: WorkoutPlanItem) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(store.name(of: item)).foregroundStyle(Color.ink)
+                Text(verbatim: "\(item.sets) × \(item.repMin)–\(item.repMax) · \(WorkoutFormat.kg(item.startKg)) · \(WorkoutFormat.rest(item.restSeconds))").font(.footnote.monospacedDigit()).foregroundStyle(Color.muted)
+                if !item.supersetID.isEmpty { Badge("Superset", tone: .violet, icon: "link") }
+            }
+            Spacer()
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted)
+        }
+        .contentShape(.rect)
+    }
+
+    private func index(_ item: WorkoutPlanItem) -> Int? { draft.exercises.firstIndex { $0.id == item.id } }
+    private func nextName(_ item: WorkoutPlanItem) -> String? {
+        guard let index = index(item), index + 1 < draft.exercises.count else { return nil }
+        return store.name(of: draft.exercises[index + 1])
+    }
+    private func isPaired(_ item: WorkoutPlanItem) -> Bool {
+        guard let index = index(item), index + 1 < draft.exercises.count else { return false }
+        return !item.supersetID.isEmpty && draft.exercises[index + 1].supersetID == item.supersetID
+    }
+    private func apply(_ changed: WorkoutPlanItem, _ paired: Bool) {
+        guard let index = index(changed) else { return }
+        let wasPaired = isPaired(changed)
+        draft.exercises[index] = changed
+        guard paired != wasPaired, index + 1 < draft.exercises.count else { return }
+        let id = paired ? (changed.supersetID.isEmpty ? "superset-\(UUID().uuidString.prefix(8).lowercased())" : changed.supersetID) : ""
+        if !paired, draft.exercises.count(where: { $0.supersetID == changed.supersetID }) > 2 { draft.exercises[index + 1].supersetID = ""; return }
+        draft.exercises[index].supersetID = id
+        draft.exercises[index + 1].supersetID = id
+    }
+}
+
+/// Targets of one exercise in a routine.
+struct WorkoutPlanItemEditor: View {
+    @State var item: WorkoutPlanItem
+    var exercise: WorkoutExercise?
+    var next: String?
+    @State var pairedWithNext: Bool
+    var onSave: (WorkoutPlanItem, Bool) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    init(item: WorkoutPlanItem, exercise: WorkoutExercise?, next: String?, pairedWithNext: Bool, onSave: @escaping (WorkoutPlanItem, Bool) -> Void) {
+        _item = State(initialValue: item)
+        self.exercise = exercise
+        self.next = next
+        _pairedWithNext = State(initialValue: pairedWithNext)
+        self.onSave = onSave
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Group {
+                    Section {
+                        Stepper(value: $item.sets, in: 1...WorkoutLimits.sets) { value("Sets", "\(item.sets)") }
+                        Stepper(value: $item.repMin, in: 0...1000) { value("Minimum reps", "\(item.repMin)") }
+                            .onChange(of: item.repMin) { _, value in item.repMax = max(item.repMax, value) }
+                        Stepper(value: $item.repMax, in: item.repMin...1000) { value("Maximum reps", "\(item.repMax)") }
+                    }
+                    Section {
+                        if exercise?.tracking != .bodyweight, exercise?.tracking != .duration {
+                            let loads = WorkoutStore.shared.data?.loads(for: exercise?.loadType ?? item.loadType) ?? []
+                            Stepper { value("Start weight", WorkoutFormat.kg(item.startKg)) } onIncrement: { item.startKg = WorkoutMath.step(item.startKg, up: true, loads: loads) } onDecrement: { item.startKg = WorkoutMath.step(item.startKg, up: false, loads: loads) }
+                        }
+                        Picker("Rest", selection: $item.restSeconds) { ForEach(WorkoutRestOptions.including(item.restSeconds), id: \.self) { Text(WorkoutFormat.rest($0)).tag($0) } }
+                        if let next { Toggle(isOn: $pairedWithNext) { Text("Superset with \(next)") } }
+                    }
+                    Section("Technique") {
+                        TextField("Technique", text: $item.technique, axis: .vertical)
+                        TextField("Cues", text: $item.cues, axis: .vertical).lineLimit(2...6)
+                    }
+                }
+                .listRowBackground(Color.surface)
+            }
+            .appBackground()
+            .navigationTitle(exercise?.name ?? item.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { onSave(item, pairedWithNext); dismiss() }.fontWeight(.semibold) }
+            }
+        }
+    }
+
+    private func value(_ title: LocalizedStringKey, _ text: String) -> some View {
+        HStack { Text(title); Spacer(); Text(verbatim: text).foregroundStyle(Color.muted).monospacedDigit() }
+    }
+}
+
+/// Chooses one or more exercises from the library.
+struct WorkoutExercisePicker: View {
+    var title: LocalizedStringKey
+    var multiple: Bool
+    var onPick: ([WorkoutExercise]) -> Void
+    @State private var search = ""
+    @State private var chosen: [String] = []
+    @State private var creates = false
+    @Environment(\.dismiss) private var dismiss
+    private var store: WorkoutStore { .shared }
+
+    var body: some View {
+        let matches = store.exercises.filter { $0.matches(search) }
+        let groups = Dictionary(grouping: matches) { $0.muscle.isEmpty ? loc("Other") : $0.muscle }.sorted { $0.key < $1.key }
+        NavigationStack {
+            List {
+                Group {
+                    ForEach(groups, id: \.key) { group in
+                        Section(group.key) {
+                            ForEach(group.value) { exercise in
+                                Button { pick(exercise) } label: {
+                                    HStack {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(exercise.name).foregroundStyle(Color.ink)
+                                            if !exercise.equipment.isEmpty { Text(exercise.equipment).font(.footnote).foregroundStyle(Color.muted) }
+                                        }
+                                        Spacer()
+                                        if multiple { Image(systemName: chosen.contains(exercise.id) ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(chosen.contains(exercise.id) ? Color.brand : Color.muted.opacity(0.6)) }
+                                    }
+                                    .contentShape(.rect)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(chosen.contains(exercise.id) ? .isSelected : [])
+                            }
+                        }
+                    }
+                }
+                .listRowBackground(Color.surface)
+            }
+            .appBackground()
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Name, muscle group or equipment")
+            .overlay {
+                if matches.isEmpty { ContentUnavailableView { Label("No matching exercises", systemImage: "dumbbell") } actions: { Button("Create exercise") { creates = true } } }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if !chosen.isEmpty {
+                    Button("Add \(chosen.count) exercises") { onPick(chosen.compactMap { id in store.exercises.first { $0.id == id } }); dismiss() }.buttonStyle(.primary).padding(16).background(.bar)
+                }
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) { Button("Create exercise", systemImage: "plus") { creates = true } }
+            }
+            .sheet(isPresented: $creates) { WorkoutExerciseEditor(exercise: WorkoutExercise(["name": .string(search), "tracking_type": "weight_reps", "default_rest_seconds": 150])) }
+        }
+    }
+
+    private func pick(_ exercise: WorkoutExercise) {
+        guard multiple else { onPick([exercise]); dismiss(); return }
+        if let index = chosen.firstIndex(of: exercise.id) { chosen.remove(at: index) } else { chosen.append(exercise.id) }
+    }
+}
+
+struct WorkoutExerciseLibrary: View {
+    @State private var search = ""
+    @State private var editing: WorkoutExercise?
+    private var store: WorkoutStore { .shared }
+
+    var body: some View {
+        let groups = Dictionary(grouping: store.exercises.filter { $0.matches(search) }) { $0.muscle.isEmpty ? loc("Other") : $0.muscle }.sorted { $0.key < $1.key }
+        List {
+            Group {
+                ForEach(groups, id: \.key) { group in
+                    Section(group.key) {
+                        ForEach(group.value) { exercise in
+                            NavigationLink { WorkoutExerciseHistoryView(exerciseID: exercise.id) } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack { Text(exercise.name).foregroundStyle(Color.ink); if !exercise.seeded { Badge("Own", tone: .brand) } }
+                                    Text([exercise.equipment, exercise.tracking.name].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(Color.muted)
+                                }
+                            }
+                            .swipeActions {
+                                Button("Archive", systemImage: "archivebox") { archive(exercise) }.tint(.red)
+                                Button("Edit", systemImage: "pencil") { editing = exercise }.tint(.brand)
+                            }
+                            .contextMenu {
+                                Button("Edit", systemImage: "pencil") { editing = exercise }
+                                Button("Archive", systemImage: "archivebox", role: .destructive) { archive(exercise) }
+                            }
+                        }
+                    }
+                }
+                let archived = (store.data?.exercises ?? []).filter { $0.archived && $0.matches(search) }
+                if !archived.isEmpty {
+                    Section("Archived") {
+                        ForEach(archived) { exercise in
+                            HStack { Text(exercise.name).foregroundStyle(Color.muted); Spacer(); AsyncButton("Restore") { var item = exercise; item.archived = false; try await store.save(item) }.buttonStyle(.borderless) }
+                        }
+                    }
+                }
+            }
+            .listRowBackground(Color.surface)
+        }
+        .appBackground()
+        .searchable(text: $search, prompt: "Name, muscle group or equipment")
+        .overlay { if groups.isEmpty, !search.isEmpty { ContentUnavailableView.search(text: search) } }
+        .navigationTitle("Exercises")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Create exercise", systemImage: "plus") { editing = WorkoutExercise(["tracking_type": "weight_reps", "default_rest_seconds": 150]) } } }
+        .sheet(item: $editing) { WorkoutExerciseEditor(exercise: $0) }
+    }
+
+    private func archive(_ exercise: WorkoutExercise) {
+        Task {
+            var item = exercise
+            item.archived = true
+            do { try await store.save(item); Toasts.shared.show(loc("Exercise archived")) } catch { Toasts.shared.show(error) }
+        }
+    }
+}
+
+struct WorkoutExerciseEditor: View {
+    @State private var draft: WorkoutExercise
+    @State private var original: WorkoutExercise
+    @State private var confirmsClose = false
+    @Environment(\.dismiss) private var dismiss
+    private var store: WorkoutStore { .shared }
+
+    init(exercise: WorkoutExercise) {
+        _draft = State(initialValue: exercise)
+        _original = State(initialValue: exercise)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Group {
+                    Section {
+                        TextField("Name", text: $draft.name)
+                        Picker("Tracking", selection: $draft.tracking) { ForEach(WorkoutTracking.allCases) { Text($0.name).tag($0) } }
+                        Picker("Default rest", selection: $draft.restSeconds) { ForEach(WorkoutRestOptions.including(draft.restSeconds), id: \.self) { Text(WorkoutFormat.rest($0)).tag($0) } }
+                    }
+                    Section {
+                        TextField("Muscle group", text: $draft.muscle)
+                        let groups = Set(store.exercises.map(\.muscle)).filter { !$0.isEmpty }.sorted()
+                        Menu("Choose a muscle group") { ForEach(groups, id: \.self) { group in Button(group) { draft.muscle = group } } }
+                        TextField("Equipment", text: $draft.equipment)
+                    }
+                    Section {
+                        Toggle(isOn: Binding(get: { draft.pairMultiplier == 2 }, set: { draft.pairMultiplier = $0 ? 2 : 1 })) { label("Two dumbbells", "Counts the weight per hand twice for volume") }
+                        Toggle(isOn: $draft.bodyweightContributes) { label("Body weight counts", "Adds your body weight to the volume") }
+                    }
+                    Section("Notes") { TextField("Notes", text: $draft.notes, axis: .vertical).lineLimit(2...8) }
+                }
+                .listRowBackground(Color.surface)
+            }
+            .appBackground()
+            .navigationTitle(draft.id.isEmpty ? "Create exercise" : "Edit exercise")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { if draft == original { dismiss() } else { confirmsClose = true } } }
+                ToolbarItem(placement: .confirmationAction) {
+                    AsyncButton("Save") {
+                        draft.name = String(draft.name.prefix(100)); draft.muscle = String(draft.muscle.prefix(80)); draft.equipment = String(draft.equipment.prefix(120))
+                        try await store.save(draft)
+                        dismiss()
+                    }
+                    .fontWeight(.semibold).disabled(draft.name.trimmed.isEmpty)
+                }
+            }
+            .alert("Discard your changes?", isPresented: $confirmsClose) { Button("Discard changes", role: .destructive) { dismiss() }; Button("Cancel", role: .cancel) {} }
+        }
+        .interactiveDismissDisabled(draft != original)
+    }
+
+    private func label(_ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
+        VStack(alignment: .leading, spacing: 2) { Text(title); Text(detail).font(.footnote).foregroundStyle(Color.muted) }
+    }
+}

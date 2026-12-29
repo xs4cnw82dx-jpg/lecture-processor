@@ -1,0 +1,166 @@
+import Foundation
+
+nonisolated enum FocusMode: String, Codable, CaseIterable, Sendable { case pomodoro, stopwatch }
+nonisolated enum FocusPhase: String, Codable, Sendable {
+    case focus, shortBreak, longBreak
+    var isBreak: Bool { self != .focus }
+}
+
+nonisolated struct FocusSettings: Codable, Equatable, Sendable {
+    var focusMinutes = 60
+    var shortBreakMinutes = 5
+    var longBreakMinutes = 15
+    var roundsBeforeLongBreak = 4
+    var startsBreaks = false
+    var startsFocus = false
+    var hasSound = true
+    var keepsScreenOn = false
+    var dailyGoalMinutes = 120
+
+    init() {}
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        func read<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T { (try? values.decodeIfPresent(T.self, forKey: key)) ?? fallback }
+        focusMinutes = read(.focusMinutes, 60)
+        shortBreakMinutes = read(.shortBreakMinutes, 5)
+        longBreakMinutes = read(.longBreakMinutes, 15)
+        roundsBeforeLongBreak = max(1, read(.roundsBeforeLongBreak, 4))
+        startsBreaks = read(.startsBreaks, false)
+        startsFocus = read(.startsFocus, false)
+        hasSound = read(.hasSound, true)
+        keepsScreenOn = read(.keepsScreenOn, false)
+        dailyGoalMinutes = read(.dailyGoalMinutes, 120)
+    }
+
+    func seconds(_ phase: FocusPhase) -> Double {
+        Double(phase == .focus ? focusMinutes : phase == .shortBreak ? shortBreakMinutes : longBreakMinutes) * 60
+    }
+}
+
+/// What the time was spent on, such as a course or a project.
+nonisolated struct FocusLabel: Codable, Identifiable, Hashable, Sendable {
+    static let general = FocusLabel(id: "focus", name: "", color: 0)
+    var id = UUID().uuidString
+    var name: String
+    /// Position in `FocusPalette`.
+    var color: Int
+    var isArchived = false
+}
+
+nonisolated struct FocusRecord: Codable, Identifiable, Hashable, Sendable {
+    enum Source: String, Codable, Sendable { case pomodoro, stopwatch, manual }
+    var id = UUID().uuidString
+    var start: Date
+    var end: Date
+    /// Time in focus, without pauses.
+    var seconds: Double
+    var source: Source
+    var labelID: String
+    var note = ""
+    /// A Pomodoro that ran until the end.
+    var isComplete = false
+}
+
+/// A timer that runs or is paused. Everything follows from dates, so it stays right
+/// when the phone is locked, the app is closed or the screen redraws late.
+nonisolated struct FocusRun: Codable, Equatable, Sendable {
+    var mode: FocusMode
+    var phase: FocusPhase
+    /// Zero for the stopwatch.
+    var planned: Double
+    var startedAt: Date
+    private(set) var accumulated = 0.0
+    private(set) var runningSince: Date?
+
+    init(mode: FocusMode, phase: FocusPhase, planned: Double, at date: Date) {
+        self.mode = mode
+        self.phase = phase
+        self.planned = planned
+        startedAt = date
+        runningSince = date
+    }
+
+    var isPaused: Bool { runningSince == nil }
+
+    func elapsed(at date: Date) -> Double {
+        let total = accumulated + max(0, runningSince.map { date.timeIntervalSince($0) } ?? 0)
+        return planned > 0 ? min(planned, total) : total
+    }
+    /// The number on the dial: time left for a Pomodoro, time passed for the stopwatch.
+    func display(at date: Date) -> Double { planned > 0 ? (planned - elapsed(at: date)).rounded(.up) : elapsed(at: date).rounded(.down) }
+    func progress(at date: Date) -> Double { planned > 0 ? elapsed(at: date) / planned : 0 }
+    /// When a running Pomodoro or break reaches its end.
+    var endsAt: Date? { planned > 0 ? runningSince?.addingTimeInterval(planned - accumulated) : nil }
+
+    mutating func pause(at date: Date) {
+        accumulated = elapsed(at: date)
+        runningSince = nil
+    }
+    mutating func resume(at date: Date) { if runningSince == nil { runningSince = date } }
+}
+
+/// The order of focus and breaks.
+nonisolated struct FocusCycle: Codable, Equatable, Sendable {
+    /// Focus rounds since the last long break.
+    private(set) var rounds = 0
+    private(set) var next = FocusPhase.focus
+
+    mutating func finish(_ phase: FocusPhase, roundsBeforeLongBreak: Int) {
+        switch phase {
+        case .focus:
+            rounds += 1
+            next = rounds >= max(1, roundsBeforeLongBreak) ? .longBreak : .shortBreak
+        case .shortBreak: next = .focus
+        case .longBreak:
+            rounds = 0
+            next = .focus
+        }
+    }
+}
+
+/// Totals over a period. Time that runs past midnight counts for both days.
+nonisolated struct FocusStatistics: Sendable {
+    struct Portion: Sendable { var start: Date; var seconds: Double; var labelID: String }
+    var calendar: Calendar
+
+    /// Splits a record at the borders of `unit`, in proportion to the time on each side.
+    func portions(_ record: FocusRecord, by unit: Calendar.Component) -> [Portion] {
+        let length = record.end.timeIntervalSince(record.start)
+        guard length > 0 else { return [Portion(start: record.start, seconds: record.seconds, labelID: record.labelID)] }
+        var result: [Portion] = [], cursor = record.start
+        while cursor < record.end {
+            let border = calendar.dateInterval(of: unit, for: cursor)?.end ?? record.end
+            let stop = min(max(border, cursor.addingTimeInterval(1)), record.end)
+            result.append(Portion(start: cursor, seconds: record.seconds * stop.timeIntervalSince(cursor) / length, labelID: record.labelID))
+            cursor = stop
+        }
+        return result
+    }
+
+    func seconds(_ records: [FocusRecord], in interval: DateInterval) -> Double {
+        records.reduce(0) { total, record in
+            guard record.end >= interval.start, record.start < interval.end else { return total }
+            return total + portions(record, by: .day).reduce(0) { $0 + (interval.start <= $1.start && $1.start < interval.end ? $1.seconds : 0) }
+        }
+    }
+
+    /// Time per label in the period, most first.
+    func byLabel(_ records: [FocusRecord], in interval: DateInterval) -> [(labelID: String, seconds: Double)] {
+        var totals: [String: Double] = [:]
+        for record in records { totals[record.labelID, default: 0] += seconds([record], in: interval) }
+        return totals.filter { $0.value > 0 }.map { ($0.key, $0.value) }.sorted { ($1.seconds, $0.labelID) < ($0.seconds, $1.labelID) }
+    }
+
+    /// Days in a row with focus time. Today may still be empty.
+    func streak(_ records: [FocusRecord], today: Date) -> Int {
+        let days = Set(records.flatMap { portions($0, by: .day) }.filter { $0.seconds > 0 }.map { calendar.startOfDay(for: $0.start) })
+        var day = calendar.startOfDay(for: today), count = 0
+        if !days.contains(day) { day = calendar.date(byAdding: .day, value: -1, to: day) ?? day }
+        while days.contains(day) {
+            count += 1
+            guard let before = calendar.date(byAdding: .day, value: -1, to: day) else { break }
+            day = before
+        }
+        return count
+    }
+}

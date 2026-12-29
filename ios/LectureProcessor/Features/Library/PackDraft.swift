@@ -1,0 +1,348 @@
+import Foundation
+import Observation
+
+nonisolated struct DraftCard: Identifiable, Codable, Hashable, Sendable {
+    var id = UUID()
+    var front = ""
+    var back = ""
+    var imageIDs: [String] = []
+    /// Position in the saved pack. Learning progress is stored per position.
+    var origin: Int?
+    var isComplete: Bool { !front.trimmed.isEmpty && !back.trimmed.isEmpty }
+    var isBlank: Bool { front.trimmed.isEmpty && back.trimmed.isEmpty && imageIDs.isEmpty }
+    var json: JSONValue {
+        var value: JSONValue = ["front": .string(front.trimmed), "back": .string(back.trimmed)]
+        if !imageIDs.isEmpty { value["image_ids"] = JSONValue(imageIDs) }
+        return value
+    }
+}
+
+nonisolated struct DraftQuestion: Identifiable, Codable, Hashable, Sendable {
+    var id = UUID()
+    var question = ""
+    var options = ["", "", "", ""]
+    var correct = 0
+    var explanation = ""
+    var origin: Int?
+    var isBlank: Bool { question.trimmed.isEmpty && options.allSatisfy(\.trimmed.isEmpty) && explanation.trimmed.isEmpty }
+    /// Why the server would leave this question out.
+    var problem: String? {
+        if question.trimmed.isEmpty { return loc("Write a question.") }
+        if options.contains(where: \.trimmed.isEmpty) { return loc("Fill in all four options.") }
+        if Set(options.map(\.trimmed)).count < 4 { return loc("Make the four options different.") }
+        return nil
+    }
+    var json: JSONValue {
+        ["question": .string(question.trimmed), "options": JSONValue(options.map(\.trimmed)), "answer": .string(options[correct].trimmed), "explanation": .string(explanation.trimmed)]
+    }
+}
+
+nonisolated enum PackField: String, CaseIterable, Codable, Sendable {
+    case title, folder = "folder_id", course, subject, semester, block, notes = "notes_markdown", cards = "flashcards", questions = "test_questions"
+    /// These fields are covered by `content_revision`.
+    var isContent: Bool { [.notes, .cards, .questions].contains(self) }
+    var label: String {
+        switch self {
+        case .title: loc("Title")
+        case .folder: loc("Folder")
+        case .course: loc("Course")
+        case .subject: loc("Subject")
+        case .semester: loc("Semester")
+        case .block: loc("Block")
+        case .notes: loc("Notes")
+        case .cards: loc("Flashcards")
+        case .questions: loc("Practice questions")
+        }
+    }
+}
+
+/// Everything that can be edited in a pack.
+nonisolated struct PackContent: Codable, Hashable, Sendable {
+    var title = "", folderID = "", course = "", subject = "", semester = "", block = "", notes = ""
+    var cards: [DraftCard] = []
+    var questions: [DraftQuestion] = []
+
+    init() {}
+    init(_ pack: LibraryPackDetail) {
+        title = pack.summary.title
+        folderID = pack.summary.folderID
+        course = pack.summary.course
+        subject = pack.summary.subject
+        semester = pack.summary.semester
+        block = pack.summary.block
+        notes = pack.notes
+        cards = pack.cards.enumerated().map { DraftCard(front: $1.front, back: $1.back, imageIDs: $1.imageIDs, origin: $0) }
+        questions = pack.questions.enumerated().map { index, item in
+            DraftQuestion(question: item.question, options: Array((item.options + ["", "", "", ""]).prefix(4)), correct: item.options.prefix(4).firstIndex(of: item.answer) ?? 0, explanation: item.explanation, origin: index)
+        }
+    }
+
+    func value(_ field: PackField) -> JSONValue {
+        switch field {
+        case .title: .string(title.trimmed)
+        case .folder: .string(folderID)
+        case .course: .string(course.trimmed)
+        case .subject: .string(subject.trimmed)
+        case .semester: .string(semester.trimmed)
+        case .block: .string(block.trimmed)
+        case .notes: .string(notes)
+        case .cards: .array(cards.filter { !$0.isBlank }.map(\.json))
+        case .questions: .array(questions.filter { !$0.isBlank }.map(\.json))
+        }
+    }
+
+    mutating func take(_ field: PackField, from other: PackContent) {
+        switch field {
+        case .title: title = other.title
+        case .folder: folderID = other.folderID
+        case .course: course = other.course
+        case .subject: subject = other.subject
+        case .semester: semester = other.semester
+        case .block: block = other.block
+        case .notes: notes = other.notes
+        case .cards: cards = other.cards
+        case .questions: questions = other.questions
+        }
+    }
+
+    func changes(from other: PackContent) -> [PackField] { PackField.allCases.filter { value($0) != other.value($0) } }
+
+    /// Finds the saved position of cards and questions again after the saved pack changed.
+    mutating func findOrigins(in saved: PackContent) {
+        var cardPositions = Dictionary(saved.cards.enumerated().map { ("\($1.front.trimmed)\n\($1.back.trimmed)", $0) }, uniquingKeysWith: { first, _ in first })
+        var fronts = Dictionary(saved.cards.enumerated().map { ($1.front.trimmed, $0) }, uniquingKeysWith: { first, _ in first })
+        for index in cards.indices {
+            let front = cards[index].front.trimmed
+            let origin = cardPositions.removeValue(forKey: "\(front)\n\(cards[index].back.trimmed)") ?? fronts[front]
+            if origin != nil { fronts[front] = nil }
+            cards[index].origin = origin
+        }
+        var questionPositions = Dictionary(saved.questions.enumerated().map { ($1.question.trimmed, $0) }, uniquingKeysWith: { first, _ in first })
+        for index in questions.indices { questions[index].origin = questionPositions.removeValue(forKey: questions[index].question.trimmed) }
+    }
+
+    /// The website's page stops responding on an empty list item or heading that ends in one space.
+    static func safeNotes(_ notes: String) -> String {
+        notes.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+            .map { $0.wholeMatch(of: /(\s*(?:#{1,6}|[-*+]|\d+[.)]))\s/).map { String($0.1) } ?? $0 }.joined(separator: "\n")
+    }
+
+    /// How the server rewrites the front of a card (study_generation.normalize_flashcard_front).
+    static func savedFront(_ raw: String) -> String {
+        let front = raw.trimmed
+        if front.isEmpty || front.hasSuffix("?") { return front }
+        var text = front.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        func question() -> String { String(text.reversed().drop { ".!".contains($0) }.reversed()) + "?" }
+        let lower = text.lowercased()
+        if ["what ", "which ", "who ", "when ", "where ", "why ", "how ", "list ", "name ", "identify ", "describe ", "define ", "explain ", "give "].contains(where: lower.hasPrefix) { return question() }
+        if let match = text.wholeMatch(of: /(?i)(?:the|a|an)\s+(.+)/) { text = String(match.1).trimmed }
+        let isList = lower.firstMatch(of: /\b(?:components|parts|steps|stages|types|examples|causes|effects|symptoms|features)\b/) != nil
+        return (isList ? "List all " : "What is ") + question()
+    }
+}
+
+/// Fields that changed on the website and in the app at the same time.
+struct PackConflict: Identifiable {
+    var id = UUID()
+    var saved: PackContent
+    var mine: PackContent
+    var fields: [PackField]
+    var revision: String
+}
+
+/// The state of the editor. Unsaved work is on disk within half a second, so it survives leaving the app.
+@Observable
+final class PackDraft {
+    private struct Stored: Codable {
+        var baseline: PackContent
+        var content: PackContent
+        var revision: String
+        var savedAt: Date
+    }
+
+    let packID: String?
+    var content = PackContent() { didSet { if loaded, content != oldValue { keep() } } }
+    private(set) var baseline = PackContent()
+    private(set) var loaded = false
+    private(set) var error: APIError?
+    private(set) var restoredAt: Date?
+    private(set) var picturesEnabled = false
+    private(set) var isOffline = false
+    /// False when the device could not store the draft.
+    private(set) var isKept = true
+    var conflict: PackConflict?
+
+    private var revision = ""
+    private var saved: LibraryPackDetail?
+    private var keeping: Task<Void, Never>?
+    private var draftName: String { "pack-\(packID ?? "new")" }
+
+    init(packID: String?) { self.packID = packID }
+
+    var isDirty: Bool { loaded && !content.changes(from: baseline).isEmpty }
+
+    // MARK: Loading
+
+    func load(folderID: String) async {
+        guard !loaded, let account = LibraryAccount.current else { return }
+        if let packID {
+            do { use(LibraryPackDetail(try await APIClient.shared.json("GET", LibraryAPI.pack(packID)))) } catch {
+                let failure = APIError.from(error)
+                if failure.code == "cancelled" { return }
+                // Editing goes on without a connection; saving waits until there is one.
+                guard ![403, 404].contains(failure.status), let copy = await LibraryCache.read("pack-\(packID)", account: account) else { self.error = failure; return }
+                use(LibraryPackDetail(copy.value))
+                isOffline = true
+            }
+        } else { baseline.folderID = folderID }
+        content = baseline
+        error = nil
+        if let draft: Stored = LibraryCache.draft(draftName, account: account) {
+            let fresh = baseline, freshRevision = revision
+            content = draft.content
+            baseline = draft.baseline
+            revision = draft.revision
+            if packID == nil { if content.folderID == baseline.folderID { content.folderID = folderID }; baseline = PackContent(); baseline.folderID = folderID } else if !isOffline { rebase(onto: fresh, revision: freshRevision) }
+            if conflict != nil || !content.changes(from: baseline).isEmpty { restoredAt = draft.savedAt } else { LibraryCache.removeDraft(draftName, account: account) }
+        }
+        loaded = true
+    }
+
+    private func use(_ pack: LibraryPackDetail) {
+        saved = pack
+        baseline = PackContent(pack)
+        revision = pack.revision
+        picturesEnabled = pack.picturesEnabled
+    }
+
+    /// Puts the edits on top of a newer saved version. Fields that only one side changed merge by themselves.
+    private func rebase(onto server: PackContent, revision next: String) {
+        var merged = server, conflicts: [PackField] = []
+        for field in PackField.allCases {
+            let mine = content.value(field), base = baseline.value(field), theirs = server.value(field)
+            guard mine != base, mine != theirs else { continue }
+            merged.take(field, from: content)
+            if theirs != base { conflicts.append(field) }
+        }
+        if server.value(.cards) != baseline.value(.cards) || server.value(.questions) != baseline.value(.questions) { merged.findOrigins(in: server) }
+        if conflicts.isEmpty {
+            baseline = server
+            revision = next
+            content = merged
+        } else { conflict = PackConflict(saved: server, mine: merged, fields: conflicts, revision: next) }
+    }
+
+    func resolve(_ conflict: PackConflict, keepingMine fields: Set<PackField>) {
+        var result = conflict.mine
+        for field in conflict.fields where !fields.contains(field) { result.take(field, from: conflict.saved) }
+        baseline = conflict.saved
+        revision = conflict.revision
+        self.conflict = nil
+        content = result
+        keep()
+    }
+
+    // MARK: The draft on this device
+
+    private func keep() {
+        keeping?.cancel()
+        keeping = Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            if !Task.isCancelled { keepNow() }
+        }
+    }
+
+    func keepNow() {
+        keeping?.cancel()
+        guard loaded, let account = LibraryAccount.current else { return }
+        if isDirty { isKept = LibraryCache.saveDraft(Stored(baseline: baseline, content: content, revision: revision, savedAt: .now), draftName, account: account) } else { LibraryCache.removeDraft(draftName, account: account); isKept = true }
+    }
+
+    func discard() {
+        keeping?.cancel()
+        content = baseline
+        keeping?.cancel()
+        restoredAt = nil
+        if let account = LibraryAccount.current { LibraryCache.removeDraft(draftName, account: account) }
+    }
+
+    // MARK: Saving
+
+    var incompleteCards: Int { content.cards.count { !$0.isBlank && !$0.isComplete } }
+    var incompleteQuestions: Int { content.questions.count { !$0.isBlank && $0.problem != nil } }
+    /// Cards the server removes because an equal one exists.
+    var duplicateCards: Int {
+        var seen = Set<String>()
+        return content.cards.filter(\.isComplete).count { !seen.insert("\($0.front.trimmed.lowercased())\n\($0.back.trimmed.lowercased())").inserted }
+    }
+
+    func removeIncomplete() {
+        content.cards.removeAll { !$0.isComplete }
+        content.questions.removeAll { $0.problem != nil }
+    }
+
+    /// Saves the pack and returns its id, or nil when the user has to choose between two versions first.
+    func save() async throws -> String? {
+        guard let account = LibraryAccount.current else { throw APIError(message: loc("Please sign in again.")) }
+        guard let packID else { return try await create(account) }
+        // A second round follows when the saved pack changed in the meantime.
+        for _ in 0..<3 {
+            let changed = content.changes(from: baseline)
+            guard !changed.isEmpty else { discard(); return packID }
+            var body: JSONValue = [:]
+            for field in changed { body[field.rawValue] = field == .notes ? .string(PackContent.safeNotes(content.notes)) : content.value(field) }
+            if changed.contains(where: \.isContent), !revision.isEmpty { body["base_content_revision"] = .string(revision) }
+            let sent = content
+            do { _ = try await APIClient.shared.json("PATCH", LibraryAPI.pack(packID), body: body, timeout: 120) } catch let error as APIError where error.isConflict && error.code == "content_revision_conflict" {
+                let latest = LibraryPackDetail(try await APIClient.shared.json("GET", LibraryAPI.pack(packID)))
+                saved = latest
+                rebase(onto: PackContent(latest), revision: latest.revision)
+                if conflict != nil { keepNow(); return nil }
+                continue
+            }
+            await finish(packID, sent: sent, changed: changed, account: account)
+            return packID
+        }
+        throw APIError(message: loc("This pack keeps changing somewhere else. Close it there and save again."))
+    }
+
+    private func create(_ account: String) async throws -> String {
+        var body: JSONValue = [:]
+        for field in PackField.allCases { body[field.rawValue] = content.value(field) }
+        body["notes_markdown"] = .string(PackContent.safeNotes(content.notes))
+        if content.title.trimmed.isEmpty { body["title"] = .string(loc("Untitled pack")) }
+        let answer = try await APIClient.shared.json("POST", "/api/study-packs", body: body, timeout: 120)
+        guard let id = answer.study_pack_id.stringOrNil else { throw APIError(message: loc("The server sent an invalid answer.")) }
+        keeping?.cancel()
+        LibraryCache.removeDraft(draftName, account: account)
+        await LibraryStore.shared.refresh()
+        return id
+    }
+
+    /// The pack is saved. What follows keeps highlights in place and may fail without losing the edit.
+    private func finish(_ packID: String, sent: PackContent, changed: [PackField], account: String) async {
+        let before = saved
+        LibraryCache.removeDraft(draftName, account: account)
+        baseline = sent
+        content = sent
+        keeping?.cancel()
+        restoredAt = nil
+        guard let answer = try? await APIClient.shared.json("GET", LibraryAPI.pack(packID)) else { return }
+        let after = LibraryPackDetail(answer)
+        if let before, changed.contains(.notes) { await moveHighlights(from: before, to: after) }
+        use(after)
+        content = baseline
+        keeping?.cancel()
+        await LibraryCache.save(answer, "pack-\(packID)", account: account)
+        LibraryStore.shared.replace(after.summary)
+    }
+
+    private func moveHighlights(from old: LibraryPackDetail, to new: LibraryPackDetail) async {
+        let pending = LibraryOutbox.pending(new.id)
+        guard let marks = [pending, new.highlights].compactMap({ $0 }).filter({ NotesHighlights.isCompatible($0.baseKey, packID: old.id, notes: old.notes) }).max(by: { $0.updatedAt < $1.updatedAt }), !marks.ranges.isEmpty else { return }
+        let before = await PackModel.parse(old.notes, audioSections: !old.audioSections.isEmpty), after = await PackModel.parse(new.notes, audioSections: !new.audioSections.isEmpty)
+        let moved = NotesHighlights.moved(NotesHighlights.normalized(marks.ranges), from: before.text, to: after.text)
+        LibraryOutbox.store(NotesHighlights(baseKey: NotesHighlights.baseKey(packID: new.id, notes: new.notes), ranges: moved, updatedAt: Date.now.timeIntervalSince1970), packID: new.id)
+        try? await LibraryOutbox.send(new.id)
+    }
+}

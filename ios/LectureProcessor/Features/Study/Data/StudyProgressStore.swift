@@ -1,0 +1,396 @@
+import Foundation
+import Network
+import Observation
+import UIKit
+
+/// Card progress, streak and study time of the signed-in account. Every change is
+/// written to disk first and sent to the server later, so studying works offline.
+/// Other devices write to the same data: states are always merged, never replaced.
+@Observable
+final class StudyProgressStore {
+    static let shared = StudyProgressStore()
+    /// Marker for changes that belong to no pack, such as the streak.
+    private static let summaryMarker = "__summary__"
+    private struct Summary: Codable {
+        var streak: JSONValue
+        var dailyGoal: Int
+        var timezone: String
+        var dirty: [String]
+    }
+
+    private var ledger = StudyLedger()
+    private(set) var dailyGoal = DailyGoal.standard
+    /// The time zone of the account decides when a new day starts, on every device.
+    private(set) var timezone = ""
+    private(set) var hasUnsyncedChanges = false
+
+    @ObservationIgnored private(set) var uid = ""
+    @ObservationIgnored private(set) var files = StudyFiles(uid: "none", keep: true)
+    @ObservationIgnored private(set) var cache = StudyFiles(uid: "none", keep: false)
+    @ObservationIgnored let device: String
+    @ObservationIgnored private var dirty: [String: Int] = [:] { didSet { updateUnsynced() } }
+    @ObservationIgnored private var revision = 0
+    /// What to do when a held answer becomes final.
+    @ObservationIgnored private var commits: [Int: () -> Void] = [:]
+    @ObservationIgnored private var activities: [String: StudyActivity] = [:]
+    @ObservationIgnored private var delay: Task<Void, Never>?
+    @ObservationIgnored private var running: Task<Bool, Never>?
+    @ObservationIgnored private let network = NWPathMonitor()
+
+    var states: [String: [String: CardState]] { ledger.states }
+    var streak: StreakData { ledger.streak }
+    var today: String { StudyDay.today(in: timezone) }
+    var answeredToday: Int { streak.count(on: today) }
+    var currentStreak: Int { streak.streak(on: today) }
+
+    private init() {
+        device = StudyDevice.current()
+        let center = NotificationCenter.default
+        center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { StudyProgressStore.shared.resume() }
+        }
+        center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { StudyProgressStore.shared.syncInBackground() }
+        }
+        network.pathUpdateHandler = { path in
+            guard path.status == .satisfied else { return }
+            Task { @MainActor in StudyProgressStore.shared.resume() }
+        }
+        network.start(queue: .global(qos: .utility))
+        followAccount()
+    }
+    /// Signing out has to end the reminders, also when no study screen is open.
+    private func followAccount() {
+        withObservationTracking { _ = AuthStore.shared.state } onChange: {
+            Task { @MainActor in
+                StudyProgressStore.shared.activate()
+                StudyProgressStore.shared.followAccount()
+            }
+        }
+    }
+
+    // MARK: Account
+
+    /// Loads the data of the signed-in account. Cheap when nothing changed.
+    func activate() {
+        let account = AuthStore.shared.isSignedIn ? AuthStore.shared.account?.uid ?? "" : ""
+        guard account != uid else { return }
+        delay?.cancel()
+        running?.cancel()
+        running = nil
+        commits = [:]
+        ledger = StudyLedger()
+        uid = account
+        files = StudyFiles(uid: account.isEmpty ? "none" : account, keep: true)
+        cache = StudyFiles(uid: account.isEmpty ? "none" : account, keep: false)
+        let summary = account.isEmpty ? nil : files.read("summary", as: Summary.self)
+        ledger.streak = StreakData(summary?.streak ?? .null)
+        dailyGoal = summary?.dailyGoal ?? DailyGoal.standard
+        timezone = summary?.timezone ?? ""
+        dirty = Dictionary((summary?.dirty ?? []).map { ($0, 0) }, uniquingKeysWith: { first, _ in first })
+        activities = account.isEmpty ? [:] : files.read("activities", as: [String: StudyActivity].self) ?? [:]
+        // The app was closed during these sessions.
+        for id in activities.keys { activities[id]?.end() }
+        activities = activities.filter { $0.value.isWorthSaving }
+        updateUnsynced()
+        // Also sends what an earlier run of the app could not.
+        if account.isEmpty { StudyReminders.cancelAll() } else { scheduleSync(after: 1) }
+    }
+
+    private func resume() {
+        activate()
+        guard !uid.isEmpty, UIApplication.shared.applicationState != .background else { return }
+        Task { await sync() }
+    }
+
+    // MARK: Reading
+
+    /// Loads the progress of a pack from disk. Call before a view shows it.
+    func prepare(_ packID: String) {
+        activate()
+        guard !packID.isEmpty, ledger.states[packID] == nil, !uid.isEmpty else { return }
+        ledger.states[packID] = CardState.map(files.read("cards-" + packID) ?? .null)
+    }
+    func state(_ packID: String, _ cardID: String) -> CardState? { states[packID]?[cardID] }
+
+    /// Merges what other devices did. Returns false when the server could not be reached.
+    @discardableResult
+    func refresh(_ packID: String) async -> Bool {
+        prepare(packID)
+        return await refresh(path: "/api/study-progress/packs/\(packID.pathEscaped)")
+    }
+    @discardableResult
+    func refreshAll() async -> Bool {
+        activate()
+        return await refresh(path: "/api/study-progress")
+    }
+    private func refresh(path: String) async -> Bool {
+        let account = uid
+        guard let remote = try? await APIClient.shared.json("GET", path), uid == account, !account.isEmpty else { return false }
+        merge(remote)
+        return true
+    }
+
+    /// Takes over `card_states`, `streak_data`, `daily_goal` and `timezone` of an answer.
+    func merge(_ remote: JSONValue) {
+        if let name = remote.timezone.stringOrNil, TimeZone(identifier: name) != nil { timezone = name }
+        if let goal = remote.daily_goal.intOrNil { dailyGoal = DailyGoal.clamped(goal, fallback: dailyGoal) }
+        let cards = remote.card_states.object.filter { !$0.key.isEmpty }.mapValues(CardState.map)
+        cards.keys.forEach(prepare)
+        ledger.merge(cards: cards, streak: remote.streak_data.object.isEmpty ? nil : StreakData(remote.streak_data)).forEach(save)
+        saveSummary()
+    }
+
+    // MARK: Studying
+
+    /// Rates a card or question. `commit` runs when the answer can no longer be undone.
+    func review(_ packID: String, _ cardID: String, _ action: ReviewAction, commit: @escaping () -> Void = {}) {
+        prepare(packID)
+        commits[ledger.review(packID, cardID, action, today: today, device: device)] = commit
+        save(packID)
+        finish(ledger.release(all: false))
+        saveSummary()
+    }
+
+    var canUndo: Bool { !ledger.held.isEmpty }
+    /// Takes back the last answer as if it was never given.
+    func undo() {
+        guard let answer = ledger.undo() else { return }
+        commits[answer.number] = nil
+        save(answer.packID)
+        saveSummary()
+    }
+
+    /// Counts that the answer was looked at (`flips`) or typed (`writes`).
+    func count(_ change: CardCounters, _ packID: String, _ cardID: String) {
+        prepare(packID)
+        ledger.states[packID, default: [:]][cardID, default: CardState()].count(change, device: device)
+        mark(packID)
+        save(packID)
+        saveSummary()
+    }
+
+    /// A session of at least a minute counts for the streak, also without answers.
+    func recordStudyDay() {
+        activate()
+        guard streak.lastStudyDate != today else { return }
+        ledger.streak.recordDay(today)
+        mark(Self.summaryMarker)
+        saveSummary()
+    }
+
+    /// Ends the time in which answers can be undone.
+    func releaseHeld() {
+        guard canUndo else { return }
+        finish(ledger.release(all: true))
+        saveSummary()
+    }
+    private func finish(_ answers: [StudyLedger.Held]) {
+        for answer in answers {
+            mark(answer.packID)
+            mark(Self.summaryMarker)
+            commits.removeValue(forKey: answer.number)?()
+        }
+    }
+
+    func setDailyGoal(_ goal: Int) async throws {
+        try await APIClient.shared.send("PUT", "/api/study-progress", body: ["daily_goal": JSONValue(goal)])
+        dailyGoal = DailyGoal.clamped(goal)
+        saveSummary()
+    }
+
+    // MARK: Study time
+
+    func save(_ activity: StudyActivity) {
+        activate()
+        if activity.isEnded, !activity.isWorthSaving { activities[activity.id] = nil } else {
+            var activity = activity
+            activity.revision = (activities[activity.id]?.revision ?? 0) + 1
+            activities[activity.id] = activity
+        }
+        saveActivities()
+        updateUnsynced()
+        scheduleSync()
+    }
+    private func saveActivities() {
+        let activities = activities
+        files.write("activities") { activities }
+    }
+
+    // MARK: Sending
+
+    private func mark(_ marker: String) {
+        revision += 1
+        dirty[marker] = revision
+        scheduleSync()
+    }
+    private func save(_ packID: String) {
+        guard !uid.isEmpty, let states = states[packID] else { return }
+        files.write("cards-" + packID) { CardState.json(states) }
+    }
+    private func saveSummary() {
+        guard !uid.isEmpty else { return }
+        // Answers that can still be undone have to be sent when the app is closed now.
+        let markers = Set(dirty.keys).union(ledger.held.map(\.packID)).union(canUndo ? [Self.summaryMarker] : [])
+        let summary = Summary(streak: streak.json, dailyGoal: dailyGoal, timezone: timezone, dirty: Array(markers))
+        files.write("summary") { summary }
+    }
+    private func updateUnsynced() {
+        let value = !dirty.isEmpty || activities.values.contains(where: \.needsSync)
+        if value != hasUnsyncedChanges { hasUnsyncedChanges = value }
+    }
+
+    private func scheduleSync(after seconds: Double = 2) {
+        delay?.cancel()
+        delay = Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            if !Task.isCancelled { await sync() }
+        }
+    }
+
+    /// Sends everything that is waiting. Returns true when the server has it all.
+    @discardableResult
+    func sync() async -> Bool {
+        activate()
+        guard !uid.isEmpty else { return false }
+        if let running { _ = await running.value }
+        // Another caller may have started while this one waited.
+        if let running { return await running.value }
+        let task = Task { await push() }
+        running = task
+        let result = await task.value
+        if running == task { running = nil }
+        return result
+    }
+
+    private func push() async -> Bool {
+        let account = uid
+        let progressSaved = await pushProgress(account)
+        guard uid == account, !Task.isCancelled else { return false }
+        let activitiesSaved = await pushActivities(account)
+        guard uid == account, !Task.isCancelled else { return false }
+        await PlannedSession.syncWaiting(files: files)
+        guard uid == account else { return false }
+        if !progressSaved || !activitiesSaved { scheduleSync(after: 45) } else if !dirty.isEmpty { scheduleSync() }
+        return progressSaved && activitiesSaved && dirty.isEmpty
+    }
+
+    private func pushProgress(_ account: String) async -> Bool {
+        guard !dirty.isEmpty else { return true }
+        let sent = dirty
+        do {
+            try await send(packs: sent.keys.filter { $0 != Self.summaryMarker }.sorted(), account: account)
+        } catch { return false }
+        guard uid == account else { return false }
+        for (marker, value) in sent where dirty[marker] == value { dirty[marker] = nil }
+        saveSummary()
+        return true
+    }
+
+    private func send(packs: [String], account: String) async throws {
+        do {
+            for group in stride(from: 0, to: max(1, packs.count), by: 25) {
+                guard uid == account, AuthStore.shared.account?.uid == account else { throw CancellationError() }
+                let part = Array(packs[min(group, packs.count)..<min(group + 25, packs.count)])
+                try await APIClient.shared.send("PUT", "/api/study-progress", body: payload(packs: part))
+            }
+        } catch let error as APIError where [403, 404].contains(error.status) && !packs.isEmpty && uid == account && AuthStore.shared.account?.uid == account {
+            // One pack was deleted. The server then rejects the whole request, so find it and send the rest.
+            if packs.count > 1 {
+                for packID in packs { try await send(packs: [packID], account: account) }
+            } else {
+                // Only when the rest is accepted, the problem is this pack and not the account.
+                try await send(packs: [], account: account)
+                forget(packs[0])
+            }
+        }
+    }
+
+    private func payload(packs: [String]) -> JSONValue {
+        packs.forEach(prepare)
+        let cards = Dictionary(uniqueKeysWithValues: packs.map { ($0, CardState.json(ledger.final($0))) })
+        return ["streak_data": ledger.finalStreak.json, "timezone": .string(timezone.isEmpty ? TimeZone.current.identifier : timezone),
+                "device_id": .string(device), "card_states": .object(cards)]
+    }
+
+    private func pushActivities(_ account: String) async -> Bool {
+        var isDone = true
+        for activity in activities.values.filter(\.needsSync).sorted(by: { $0.startedAt < $1.startedAt }) {
+            do {
+                try await APIClient.shared.send("PUT", "/api/study-activity/sessions/\(activity.id)", body: activity.payload)
+                guard uid == account else { return false }
+                if activities[activity.id]?.revision == activity.revision { confirm(activity) }
+            } catch {
+                guard uid == account else { return false }
+                // The server will never accept this one, for example because its pack is gone.
+                if [400, 404, 409].contains(APIError.from(error).status) { activities[activity.id] = nil } else { isDone = false }
+            }
+        }
+        saveActivities()
+        updateUnsynced()
+        return isDone
+    }
+    private func confirm(_ activity: StudyActivity) {
+        if activity.isEnded { activities[activity.id] = nil } else { activities[activity.id]?.sentRevision = activity.revision }
+    }
+
+    /// Removes the local progress of a pack that no longer exists.
+    func forget(_ packID: String) {
+        ledger.forget(packID)
+        dirty[packID] = nil
+        files.remove("cards-" + packID)
+        cache.remove("pack-" + packID)
+        saveSummary()
+    }
+
+    private func syncInBackground() {
+        guard !uid.isEmpty else { return }
+        releaseHeld()
+        delay?.cancel()
+        StudyFiles.finishWriting()
+        guard hasUnsyncedChanges else { return }
+        var task = UIBackgroundTaskIdentifier.invalid
+        task = UIApplication.shared.beginBackgroundTask(withName: "study-progress") { UIApplication.shared.endBackgroundTask(task); task = .invalid }
+        Task {
+            await sync()
+            if task != .invalid { UIApplication.shared.endBackgroundTask(task) }
+        }
+    }
+}
+
+/// Study time and answers of one session, for the weekly progress in the plan.
+nonisolated struct StudyActivity: Codable, Hashable, Sendable {
+    var id = "activity_\(Int(Date.now.timeIntervalSince1970 * 1000))_\(UUID().uuidString.lowercased().prefix(8))"
+    var packID: String
+    var mode: StudyMode
+    var startedAt = Date.now.timeIntervalSince1970
+    var updatedAt = Date.now.timeIntervalSince1970
+    var endedAt: Double?
+    /// Only the time that the session was on screen.
+    var activeSeconds = 0.0
+    var cards = 0, questions = 0, correct = 0, incorrect = 0
+    var revision = 0
+    var sentRevision = 0
+
+    var isEnded: Bool { endedAt != nil }
+    var isWorthSaving: Bool { cards + questions > 0 || activeSeconds >= 30 }
+    /// Without answers there is nothing to report before the end.
+    var needsSync: Bool { isWorthSaving && revision != sentRevision && (isEnded || cards + questions > 0) }
+    var minutes: Int { isWorthSaving ? max(1, Int((activeSeconds / 60).rounded())) : 0 }
+
+    mutating func record(_ cardID: String, correct isCorrect: Bool) {
+        if cardID.hasPrefix("q_") { questions += 1 } else { cards += 1 }
+        if isCorrect { correct += 1 } else { incorrect += 1 }
+    }
+    mutating func end() { endedAt = endedAt ?? max(startedAt, updatedAt) }
+
+    var payload: JSONValue {
+        var value: JSONValue = [
+            "pack_id": .string(packID), "plan_item_id": "", "mode": .string(mode == .learn ? "study" : mode.rawValue), "started_at": .number(startedAt),
+            "metrics": ["minutes": JSONValue(minutes), "cards_reviewed": JSONValue(cards), "questions_answered": JSONValue(questions),
+                        "correct": JSONValue(correct), "incorrect": JSONValue(incorrect)],
+        ]
+        if let endedAt { value["ended_at"] = .number(endedAt) }
+        return value
+    }
+}

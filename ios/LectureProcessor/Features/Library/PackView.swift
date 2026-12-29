@@ -1,0 +1,473 @@
+import SwiftUI
+
+/// One study pack: read and mark the notes, look through cards and questions, and start studying.
+struct PackView: View {
+    var packID: String
+
+    enum Pane: String, Hashable { case notes, summary, sections, cards, questions, transcript, slides }
+    enum Sheet: String, Identifiable { case outline, export, share, goal, rename, move; var id: String { rawValue } }
+
+    @State private var model: PackModel
+    @State private var pane: Pane?
+    @State private var sheet: Sheet?
+    @State private var editorStart: PackEditorStart?
+    @State private var marker: NotesMarker?
+    @State private var lastColor = NotesHighlightColor.yellow
+    @State private var target: NotesTarget?
+    @State private var search = NotesSearch()
+    @State private var hidesAnswers = false
+    @State private var showsTitle = false
+    @State private var headerHeight: CGFloat = .infinity
+    @State private var isPastHeader = false
+    @State private var confirmsDelete = false
+    @State private var confirmsClear = false
+    @State private var failure: APIError?
+    @FocusState private var searching: Bool
+    @Environment(Router.self) private var router
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var store = LibraryStore.shared
+    private var player = AudioPlayer.shared
+
+    init(packID: String) {
+        self.packID = packID
+        _model = State(initialValue: PackModel(packID: packID))
+    }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LoadState(value: model.pack, error: model.error, retry: { await model.load() }) { pack in
+                    LazyVStack(alignment: .leading, spacing: 14, pinnedViews: .sectionHeaders) {
+                        header(pack).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
+                            .padding(.bottom, -14)
+                        Color.clear.frame(height: 0).id("content")
+                        Section { content(pack) } header: { paneBar(pack) }
+                    }
+                    .frame(maxWidth: Metrics.readableWidth)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 24)
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .background(Color.canvas)
+            .scrollDismissesKeyboard(.interactively)
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 44 } action: { _, scrolled in withAnimation(.easeInOut(duration: 0.15)) { showsTitle = scrolled } }
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > headerHeight } action: { _, past in isPastHeader = past }
+            .onChange(of: target) { _, target in if let target { scroll(to: target, proxy) } }
+            // Another part starts at its beginning, not halfway at the place where the last part was.
+            .onChange(of: pane) { if isPastHeader { proxy.scrollTo("content", anchor: .top) } }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if let pack = model.pack { bottomBar(pack) } }
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(model.pack?.summary.displayTitle ?? "")
+        .toolbar { toolbar }
+        .toolbar(.hidden, for: .tabBar)
+        .refreshable { await model.load() }
+        .task(id: packID) {
+            if model.packID != packID { model = PackModel(packID: packID); pane = nil; marker = nil; search = NotesSearch() }
+            await model.load()
+            await store.start()
+            applyDebugState()
+        }
+        .onDisappear { marker = nil; Task { await model.sendHighlights() } }
+        .sheet(item: $sheet, content: sheetContent)
+        .sheet(item: $editorStart, onDismiss: reload) { start in NavigationStack { PackEditorView(packID: packID, start: start) } }
+        .alert("Delete “\(model.pack?.summary.displayTitle ?? "")”?", isPresented: $confirmsDelete) {
+            Button("Delete pack", role: .destructive, action: delete)
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("The notes, cards, questions, progress and recording are removed. This cannot be undone.") }
+        .alert("Clear all highlights?", isPresented: $confirmsClear) {
+            Button("Clear highlights", role: .destructive) { model.clearHighlights() }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("You can undo this while the pack stays open.") }
+        .errorAlert($failure)
+        .sensoryFeedback(.selection, trigger: pane)
+    }
+
+    // MARK: Header
+
+    @ViewBuilder private func header(_ pack: LibraryPackDetail) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(verbatim: pack.summary.displayTitle).font(.title2.bold()).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
+                if !pack.summary.details.isEmpty { Text(verbatim: pack.summary.details.joined(separator: " · ")).font(.subheadline).foregroundStyle(Color.muted) }
+                FlowLayout(spacing: 6) {
+                    Badge(verbatim: pack.summary.kind.label, tone: pack.summary.kind.tone, icon: pack.summary.kind.icon)
+                    if !pack.summary.folderID.isEmpty {
+                        Button { router.open(.folder(pack.summary.folderID)) } label: { Badge(verbatim: pack.summary.folderName, icon: "folder.fill") }.buttonStyle(.plain)
+                    }
+                    if store.plannedIDs.contains(pack.id) { Badge("In study plan", tone: .success, icon: "calendar") }
+                    if let goal = pack.summary.dailyGoal { Badge(goal == 1 ? "1 card a day" : "\(goal) cards a day", icon: "target") }
+                    ForEach(pack.summary.tags, id: \.self) { Badge(verbatim: $0, icon: "tag.fill") }
+                }
+            }
+            .padding(.top, 4)
+            if let savedAt = model.savedAt, model.error != nil {
+                Banner("This is the copy from \(Format.dateTime(savedAt.timeIntervalSince1970)). Changes need a connection.", tone: .warning, icon: "wifi.slash")
+            }
+            if pack.summary.kind == .interview { InterviewCodingCard(packID: pack.id) }
+            if pack.summary.kind == .voiceNote {
+                NavigationLink(value: Route.voiceNote(pack.id)) { Label("Open in Voice notes", systemImage: "mic.fill") }.buttonStyle(.secondary(.success))
+            }
+            if !pack.cards.isEmpty || !pack.questions.isEmpty { StudyPanel(pack: pack, stats: model.stats) }
+            if pack.hasAudio {
+                VStack(alignment: .leading, spacing: 4) {
+                    AudioPlayerBar(id: pack.id, title: pack.summary.displayTitle) { try await model.audioURL() }
+                    Text("The recording is temporary. Export the audio file to keep it.").font(.caption).foregroundStyle(Color.muted)
+                }
+                .card()
+            } else if !pack.audioMessage.isEmpty {
+                Label(pack.audioMessage, systemImage: "waveform.slash").font(.footnote).foregroundStyle(Color.muted)
+            }
+        }
+    }
+
+    private func panes(_ pack: LibraryPackDetail) -> [(pane: Pane, label: LocalizedStringKey)] {
+        var panes: [(Pane, LocalizedStringKey)] = []
+        if !pack.notes.trimmed.isEmpty || (pack.cards.isEmpty && pack.questions.isEmpty) { panes.append((.notes, "Notes")) }
+        if !pack.cards.isEmpty { panes.append((.cards, "Flashcards \(pack.cards.count)")) }
+        if !pack.questions.isEmpty { panes.append((.questions, "Questions \(pack.questions.count)")) }
+        if !pack.interviewSummary.isEmpty { panes.append((.summary, "Summary")) }
+        if !pack.interviewSections.isEmpty { panes.append((.sections, "Sections")) }
+        if !pack.segments.isEmpty || pack.hasTranscriptSource { panes.append((.transcript, "Transcript")) }
+        if pack.hasSlidesSource { panes.append((.slides, "Slide text")) }
+        return panes
+    }
+    private func current(_ pack: LibraryPackDetail) -> Pane {
+        let available = panes(pack).map(\.pane)
+        return pane.flatMap { available.contains($0) ? $0 : nil } ?? available.first ?? .notes
+    }
+
+    private func paneBar(_ pack: LibraryPackDetail) -> some View {
+        let selected = current(pack)
+        return ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(panes(pack), id: \.pane) { item in
+                        Button { select(item.pane) } label: {
+                            Text(item.label).font(.subheadline.weight(.semibold))
+                                .foregroundStyle(selected == item.pane ? .white : Color.inkSoft)
+                                .padding(.horizontal, 14).frame(minHeight: 36)
+                                .background(selected == item.pane ? Color.brandFill : .surface, in: .capsule)
+                                .overlay(Capsule().strokeBorder(selected == item.pane ? .clear : Color.line))
+                                .frame(minHeight: 44)
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected == item.pane ? .isSelected : [])
+                        .id(item.pane)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            .onChange(of: selected) { _, pane in withAnimation(.snappy) { proxy.scrollTo(pane, anchor: .center) } }
+        }
+        .padding(.vertical, 2)
+        .background(Color.canvas)
+        .padding(.horizontal, -16)
+    }
+
+    private func select(_ next: Pane) {
+        withAnimation(reduceMotion ? nil : .snappy) { pane = next; marker = nil }
+        endSearch()
+    }
+
+    // MARK: Content
+
+    @ViewBuilder private func content(_ pack: LibraryPackDetail) -> some View {
+        switch current(pack) {
+        case .notes:
+            if model.document.isEmpty {
+                EmptyState("No notes yet", message: "Write notes yourself, or create a pack from a lecture.", icon: "text.book.closed") {
+                    Button("Write notes") { editorStart = .notes }.buttonStyle(.borderedProminent)
+                }
+            } else {
+                if let notice = model.highlightNotice { Banner(verbatim: notice, tone: .warning, icon: "highlighter") }
+                NotesParts(document: model.document, marks: marks, paint: { model.paint($0, $1) }, region: { model.region(at: $0) }, audio: audio(pack))
+            }
+        case .summary: NotesTextPane(text: pack.interviewSummary)
+        case .sections: NotesTextPane(text: pack.interviewSections)
+        case .cards:
+            ForEach(Array(pack.cards.enumerated()), id: \.offset) { index, card in
+                CardRow(number: index + 1, card: card, packID: pack.id, level: level(index), hidesAnswer: hidesAnswers)
+                    .contextMenu { Button("Edit flashcard", systemImage: "pencil") { editorStart = .card(index) } }
+            }
+        case .questions:
+            ForEach(Array(pack.questions.enumerated()), id: \.offset) { index, question in
+                QuestionRow(number: index + 1, question: question, hidesAnswer: hidesAnswers)
+                    .contextMenu { Button("Edit question", systemImage: "pencil") { editorStart = .question(index) } }
+            }
+        case .transcript:
+            if pack.segments.isEmpty { sourcePane(.transcript) } else {
+                ForEach(Array(pack.segments.enumerated()), id: \.offset) { _, segment in
+                    SegmentRow(segment: segment, canPlay: pack.hasAudio) { Task { await model.play(from: segment.start) } }
+                }
+            }
+        case .slides: sourcePane(.slides)
+        }
+    }
+
+    private func level(_ index: Int) -> String { model.stats.flatMap { $0.levels.indices.contains(index) ? $0.levels[index] : nil } ?? "" }
+
+    private func sourcePane(_ source: PackModel.Source) -> some View {
+        LoadState(value: model.sources[source], error: model.sourceErrors[source], retry: { await model.loadSource(source) }) { NotesTextPane(text: $0) }
+            .task { await model.loadSource(source) }
+    }
+
+    private var marks: NotesMarks { NotesMarks(highlights: model.highlights, matches: search.matches, current: search.current, marker: marker, target: target) }
+
+    private func audio(_ pack: LibraryPackDetail) -> NotesAudio? {
+        guard pack.hasAudio, !pack.audioSections.isEmpty else { return nil }
+        return NotesAudio(active: { model.activeSection }, isPlaying: { player.isPlaying && player.sourceID == pack.id },
+                          has: { model.audioSection($0) != nil },
+                          toggle: { index in if let section = model.audioSection(index) { Task { await model.play(from: section.start, section: index) } } })
+    }
+
+    private func scroll(to target: NotesTarget, _ proxy: ScrollViewProxy) {
+        guard let block = model.document.block(at: target.range.lowerBound), let part = model.document.part(containing: block.id) else { return }
+        // Brings the part into the lazy stack; its text view then scrolls to the exact line.
+        proxy.scrollTo(NotesParts.anchor(part.id), anchor: part.kind == .table ? .center : .top)
+    }
+
+    // MARK: Bars
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            Text(verbatim: model.pack?.summary.displayTitle ?? "").font(.headline).lineLimit(1).opacity(showsTitle ? 1 : 0).accessibilityHidden(true)
+        }
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            if let pack = model.pack {
+                Button("Edit", systemImage: "square.and.pencil") { editorStart = .details }
+                Menu("More", systemImage: "ellipsis.circle") {
+                    Section {
+                        Button("Share", systemImage: "person.crop.circle.badge.plus") { sheet = .share }
+                        Button("Export", systemImage: "square.and.arrow.up") { sheet = .export }
+                    }
+                    Section {
+                        Button("Rename", systemImage: "pencil") { sheet = .rename }
+                        Button("Move to folder", systemImage: "folder") { sheet = .move }
+                        if !pack.cards.isEmpty { Button("Daily card goal", systemImage: "target") { sheet = .goal } }
+                        if pack.summary.kind != .voiceNote {
+                            if store.plannedIDs.contains(pack.id) { Button("Open study plan", systemImage: "calendar") { router.show(.plan) } }
+                            else { Button("Add to study plan", systemImage: "calendar.badge.plus") { router.open(.planGoal(nil, packIDs: [pack.id])) } }
+                        }
+                    }
+                    Section { Button("Delete pack", systemImage: "trash", role: .destructive) { confirmsDelete = true } }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func bottomBar(_ pack: LibraryPackDetail) -> some View {
+        Group {
+            if search.isActive { searchBar } else if marker != nil { markerBar } else { mainBar(pack) }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .frame(maxWidth: Metrics.readableWidth)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
+    }
+
+    private func mainBar(_ pack: LibraryPackDetail) -> some View {
+        HStack(spacing: 4) {
+            switch current(pack) {
+            case .notes where !model.document.isEmpty:
+                if model.document.headings.count > 1 { BarButton("Contents", icon: "list.bullet.indent") { sheet = .outline } }
+                BarButton("Search in notes", icon: "magnifyingglass") { search.isActive = true; searching = true }
+                BarButton("Mark text", icon: "highlighter") { withAnimation(.snappy) { marker = .color(lastColor) } }
+            case .cards, .questions:
+                BarButton(hidesAnswers ? "Show answers" : "Hide answers", icon: hidesAnswers ? "eye" : "eye.slash") { withAnimation(.snappy) { hidesAnswers.toggle() } }
+                BarButton("Edit", icon: "square.and.pencil") { editorStart = current(pack) == .cards ? .cards : .questions }
+            default: EmptyView()
+            }
+            if player.sourceID == pack.id {
+                BarButton(player.isPlaying ? "Pause" : "Play", icon: player.isPlaying ? "pause.fill" : "play.fill") { player.toggle() }
+            }
+            Spacer(minLength: 8)
+            if StudyPanel.isAvailable(.learn, pack) {
+                Menu {
+                    if let due = model.stats?.due, due > 0 { Button(due == 1 ? "Review 1 due card" : "Review \(due) due cards", systemImage: "clock.arrow.circlepath") { study(.flashcards, due: true) } }
+                    ForEach([StudyRequest.Mode.learn, .flashcards, .test, .write, .match].filter { StudyPanel.isAvailable($0, pack) }, id: \.self) { mode in
+                        Button(StudyPanel.label(mode), systemImage: StudyPanel.icon(mode)) { study(mode) }
+                    }
+                } label: {
+                    Label("Study", systemImage: "graduationcap.fill").font(.headline).foregroundStyle(.white).padding(.horizontal, 20).frame(minHeight: 46).background(Color.brandFill, in: .capsule)
+                }
+            } else if pack.summary.kind == .interview {
+                NavigationLink(value: Route.interviewCoding(packID: pack.id)) {
+                    Label("Code interview", systemImage: "highlighter").font(.headline).foregroundStyle(.white).padding(.horizontal, 20).frame(minHeight: 46).background(Color.brandFill, in: .capsule)
+                }
+            } else {
+                Button { editorStart = .cards } label: { Label("Add flashcards", systemImage: "plus").font(.headline).frame(minHeight: 46).padding(.horizontal, 8) }
+            }
+        }
+    }
+
+    private func study(_ mode: StudyRequest.Mode, due: Bool = false) { router.open(.study(StudyRequest(packIDs: [packID], mode: mode, dueOnly: due))) }
+
+    private var markerBar: some View {
+        VStack(spacing: 8) {
+            Text(marker == .eraser ? "Tap or select highlighted text to clear it" : "Select text to highlight it").font(.footnote).foregroundStyle(Color.muted)
+            HStack(spacing: 2) {
+                ForEach(NotesHighlightColor.allCases, id: \.self) { color in
+                    Button { marker = .color(color); lastColor = color } label: {
+                        Circle().fill(color.color).frame(width: 28, height: 28)
+                            .overlay(Circle().strokeBorder(marker == .color(color) ? Color.brand : .line, lineWidth: marker == .color(color) ? 3 : 1).padding(-4))
+                            .frame(width: 42, height: 44).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(color.label)
+                    .accessibilityAddTraits(marker == .color(color) ? .isSelected : [])
+                }
+                BarButton("Eraser", icon: marker == .eraser ? "eraser.fill" : "eraser") { marker = .eraser }
+                Spacer(minLength: 0)
+                BarButton("Undo", icon: "arrow.uturn.backward") { model.undo() }.disabled(model.undoStack.isEmpty)
+                Menu {
+                    Button("Redo", systemImage: "arrow.uturn.forward") { model.redo() }.disabled(model.redoStack.isEmpty)
+                    Button("Clear all highlights", systemImage: "trash", role: .destructive) { confirmsClear = true }.disabled(model.highlights.isEmpty)
+                } label: { Image(systemName: "ellipsis").font(.title3).frame(width: 40, height: 44).contentShape(.rect) }
+                .accessibilityLabel("More")
+                Button("Done") { withAnimation(.snappy) { marker = nil } }.font(.headline).frame(minHeight: 44).padding(.leading, 4)
+            }
+        }
+    }
+
+    private var searchBar: some View {
+        HStack(spacing: 4) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Color.muted)
+                TextField("Search in notes", text: $search.query).focused($searching).submitLabel(.search).autocorrectionDisabled()
+                    .onSubmit { step(1) }
+                    .onChange(of: search.query) { find() }
+                if !search.query.isEmpty {
+                    Text(verbatim: search.matches.isEmpty ? "0" : "\(search.index + 1)/\(search.matches.count)").font(.footnote.monospacedDigit()).foregroundStyle(Color.muted)
+                        .accessibilityLabel("\(search.matches.count) results")
+                }
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .background(Color.surfaceSoft, in: .capsule)
+            BarButton("Previous result", icon: "chevron.up") { step(-1) }.disabled(search.matches.isEmpty)
+            BarButton("Next result", icon: "chevron.down") { step(1) }.disabled(search.matches.isEmpty)
+            Button("Done", action: endSearch).font(.headline).frame(minHeight: 44)
+        }
+    }
+
+    private func find() {
+        search.matches = model.document.matches(search.query)
+        search.index = 0
+        show()
+    }
+    private func step(_ by: Int) {
+        guard !search.matches.isEmpty else { return }
+        search.index = (search.index + by + search.matches.count) % search.matches.count
+        show()
+    }
+    private func show() { if let current = search.current { target = NotesTarget(range: current) } }
+    private func endSearch() { search = NotesSearch(); searching = false }
+
+    // MARK: Sheets
+
+    @ViewBuilder private func sheetContent(_ sheet: Sheet) -> some View {
+        if let pack = model.pack {
+            switch sheet {
+            case .outline:
+                NotesOutline(headings: model.document.headings) { heading in
+                    guard let block = model.document.blocks.first(where: { $0.id == heading.id }), !block.webRange.isEmpty else { return }
+                    target = NotesTarget(range: block.webRange, toTop: true)
+                }
+            case .export: PackExportSheet(model: model, pack: pack)
+            case .share: LibraryShareSheet(entity: .pack(pack.id), name: pack.summary.displayTitle)
+            case .goal: PackGoalSheet(pack: pack, stats: model.stats, examDate: store.folder(pack.summary.folderID)?.examDate ?? "", onSaved: reload)
+            case .rename: LibraryRenameSheet(title: "Rename pack", name: pack.summary.title) { try await store.update(pack.id, ["title": .string($0)]); await model.load() }
+            case .move:
+                FolderPicker(title: "Move to folder", selection: pack.summary.folderID) { folder in
+                    try await store.move([pack.id], to: folder)
+                    await model.load()
+                    Toasts.shared.show(loc("Study pack moved."))
+                }
+            }
+        }
+    }
+
+    private func reload() { Task { await model.load() } }
+
+    private func delete() {
+        Task {
+            do {
+                try await store.delete([packID])
+                Toasts.shared.show(loc("Study pack deleted."))
+                router.pop()
+            } catch { failure = .from(error) }
+        }
+    }
+
+    private func applyDebugState() {
+        #if DEBUG
+        let state = LibraryDebug.state.components(separatedBy: "=")
+        guard let name = state.first, !name.isEmpty, model.pack != nil else { return }
+        if let next = Pane(rawValue: name) { pane = next }
+        if let next = Sheet(rawValue: name) { sheet = next }
+        if name == "mark" { marker = .color(.green) }
+        if name == "find", state.count > 1 { search.isActive = true; search.query = state[1]; find() }
+        if name == "jump", let index = Int(state.last ?? ""), model.document.headings.indices.contains(index), let block = model.document.blocks.first(where: { $0.id == model.document.headings[index].id }) { target = NotesTarget(range: block.webRange, toTop: true) }
+        if name == "card" { editorStart = .card(0) }
+        if name == "offline" { APIClient.shared.tokenProvider = { _ in throw APIError.offline }; model = PackModel(packID: packID); reload() }
+        if name == "play" { Task { await model.play(from: model.pack?.audioSections.dropFirst().first?.start ?? 0) } }
+        if name == "marked" { for match in model.document.matches("system").prefix(3) { model.paint(match, .yellow) }; for (word, color) in [("output of the brain", NotesHighlightColor.green), ("nociceptors in the tissue", .blue), ("Sharp, well localised", .pink)] { model.document.matches(word).prefix(1).forEach { model.paint($0, color) } } }
+        if name == "bottom" { target = model.document.blocks.last.map { NotesTarget(range: $0.webRange) } }
+        #endif
+    }
+}
+
+private struct NotesSearch {
+    var isActive = false
+    var query = ""
+    var matches: [Range<Int>] = []
+    var index = 0
+    var current: Range<Int>? { matches.indices.contains(index) ? matches[index] : nil }
+}
+
+/// An icon button for the bar at the bottom, large enough for a thumb.
+struct BarButton: View {
+    var title: LocalizedStringKey
+    var icon: String
+    var action: () -> Void
+    init(_ title: LocalizedStringKey, icon: String, action: @escaping () -> Void) { self.title = title; self.icon = icon; self.action = action }
+    var body: some View {
+        Button(action: action) { Label(title, systemImage: icon).labelStyle(.iconOnly).font(.title3).frame(width: 46, height: 46).contentShape(.rect) }
+    }
+}
+
+/// The headings of the notes.
+private struct NotesOutline: View {
+    var headings: [NotesDocument.Heading]
+    var open: (NotesDocument.Heading) -> Void
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        let top = headings.map(\.level).min() ?? 1
+        NavigationStack {
+            List(headings) { heading in
+                Button {
+                    dismiss()
+                    open(heading)
+                } label: {
+                    Text(verbatim: heading.text).font(heading.level <= top + 1 ? .body.weight(heading.level == top ? .bold : .medium) : .subheadline)
+                        .foregroundStyle(heading.level <= top + 1 ? Color.ink : .muted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.leading, CGFloat(min(3, heading.level - top)) * 16)
+                }
+                .listRowBackground(Color.surface)
+            }
+            .listStyle(.plain)
+            .appBackground()
+            .navigationTitle("Contents")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}

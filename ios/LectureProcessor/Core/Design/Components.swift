@@ -1,0 +1,333 @@
+import SwiftUI
+
+// MARK: Buttons
+
+/// The main action of a screen: full width and easy to reach with a thumb.
+struct PrimaryButtonStyle: ButtonStyle {
+    var tone: Tone = .brand
+    @Environment(\.isEnabled) private var isEnabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(tone == .danger ? Color(light: 0xB42318, dark: 0xC2414D) : .brandFill, in: .rect(cornerRadius: 14))
+            .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.45)
+            .contentShape(.rect)
+    }
+}
+
+struct SecondaryButtonStyle: ButtonStyle {
+    var tone: Tone = .brand
+    @Environment(\.isEnabled) private var isEnabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .foregroundStyle(tone.ink)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(tone.soft, in: .rect(cornerRadius: 14))
+            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.45)
+            .contentShape(.rect)
+    }
+}
+
+extension ButtonStyle where Self == PrimaryButtonStyle {
+    static var primary: PrimaryButtonStyle { .init() }
+    static func primary(_ tone: Tone) -> PrimaryButtonStyle { .init(tone: tone) }
+}
+extension ButtonStyle where Self == SecondaryButtonStyle {
+    static var secondary: SecondaryButtonStyle { .init() }
+    static func secondary(_ tone: Tone) -> SecondaryButtonStyle { .init(tone: tone) }
+}
+
+/// Runs an async action, shows progress on the button and reports errors in an alert.
+struct AsyncButton<Label: View>: View {
+    var role: ButtonRole?
+    var action: () async throws -> Void
+    @ViewBuilder var label: () -> Label
+    @State private var running = false
+    @State private var error: APIError?
+
+    init(role: ButtonRole? = nil, action: @escaping () async throws -> Void, @ViewBuilder label: @escaping () -> Label) {
+        self.role = role
+        self.action = action
+        self.label = label
+    }
+
+    var body: some View {
+        Button(role: role) {
+            running = true
+            Task {
+                do { try await action() } catch {
+                    if !APIError.isCancellation(error) { self.error = .from(error) }
+                }
+                running = false
+            }
+        } label: {
+            label().opacity(running ? 0 : 1).overlay { if running { ProgressView().tint(nil) } }
+        }
+        .disabled(running)
+        .errorAlert($error)
+    }
+}
+
+extension AsyncButton where Label == Text {
+    init(_ title: LocalizedStringKey, role: ButtonRole? = nil, action: @escaping () async throws -> Void) {
+        self.init(role: role, action: action) { Text(title) }
+    }
+}
+
+// MARK: Containers
+
+/// A standard scrolling screen: app background, page margins and a readable width.
+struct Screen<Content: View>: View {
+    var spacing: CGFloat = Metrics.spacing
+    var maxWidth: CGFloat = Metrics.readableWidth
+    @ViewBuilder var content: () -> Content
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: spacing, content: content)
+                .frame(maxWidth: maxWidth, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity)
+        }
+        .background(Color.canvas)
+        .scrollDismissesKeyboard(.interactively)
+    }
+}
+
+extension View {
+    /// A white (or dark) panel, as the website's `.shell-panel`.
+    func card(padding: CGFloat = 16) -> some View {
+        self.padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.surface, in: .rect(cornerRadius: Metrics.radius))
+            .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Color.line.opacity(0.7), lineWidth: 1))
+    }
+
+    func errorAlert(_ error: Binding<APIError?>) -> some View {
+        alert("Something went wrong", isPresented: Binding(get: { error.wrappedValue != nil }, set: { if !$0 { error.wrappedValue = nil } }),
+              presenting: error.wrappedValue) { _ in Button("OK", role: .cancel) {} } message: { Text($0.message) }
+    }
+
+    /// List and form screens on the app background.
+    func appBackground() -> some View { scrollContentBackground(.hidden).background(Color.canvas) }
+}
+
+struct SectionTitle<Trailing: View>: View {
+    var title: LocalizedStringKey
+    var trailing: Trailing
+    init(_ title: LocalizedStringKey, @ViewBuilder trailing: () -> Trailing = { EmptyView() }) {
+        self.title = title
+        self.trailing = trailing()
+    }
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).font(.title3.bold()).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
+            Spacer()
+            trailing.font(.subheadline.weight(.medium))
+        }
+    }
+}
+
+// MARK: Small pieces
+
+struct Badge: View {
+    var text: Text
+    var tone: Tone
+    var icon: String?
+    init(_ text: LocalizedStringKey, tone: Tone = .neutral, icon: String? = nil) { self.init(Text(text), tone: tone, icon: icon) }
+    init(verbatim text: String, tone: Tone = .neutral, icon: String? = nil) { self.init(Text(verbatim: text), tone: tone, icon: icon) }
+    private init(_ text: Text, tone: Tone, icon: String?) { self.text = text; self.tone = tone; self.icon = icon }
+    var body: some View {
+        HStack(spacing: 4) {
+            if let icon { Image(systemName: icon).imageScale(.small) }
+            text
+        }
+        .font(.caption.weight(.semibold))
+        .lineLimit(1)
+        .foregroundStyle(tone == .neutral ? Color.inkSoft : tone.ink)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
+        .background(tone.soft, in: .capsule)
+    }
+}
+
+/// An icon in a tinted square, for rows and tiles.
+struct IconTile: View {
+    var icon: String
+    var tone: Tone = .brand
+    var size: CGFloat = 40
+    var body: some View {
+        Image(systemName: icon)
+            .font(.system(size: size * 0.44, weight: .semibold))
+            .foregroundStyle(tone.ink)
+            .frame(width: size, height: size)
+            .background(tone.soft, in: .rect(cornerRadius: size * 0.28))
+            .accessibilityHidden(true)
+    }
+}
+
+struct StatTile: View {
+    var title: LocalizedStringKey
+    var value: String
+    var icon: String
+    var tone: Tone = .brand
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Image(systemName: icon).font(.subheadline.weight(.semibold)).foregroundStyle(tone.ink)
+            Text(value).font(.title2.bold().monospacedDigit()).foregroundStyle(Color.ink).contentTransition(.numericText())
+            Text(title).font(.caption).foregroundStyle(Color.muted).lineLimit(2)
+        }
+        .card(padding: 14)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A message inside a page, for a warning, an error or a hint.
+struct Banner<Actions: View>: View {
+    var text: Text
+    var tone: Tone
+    var icon: String
+    var actions: Actions
+    init(_ text: LocalizedStringKey, tone: Tone = .brand, icon: String = "info.circle.fill", @ViewBuilder actions: () -> Actions = { EmptyView() }) {
+        self.text = Text(text); self.tone = tone; self.icon = icon; self.actions = actions()
+    }
+    init(verbatim text: String, tone: Tone = .brand, icon: String = "info.circle.fill", @ViewBuilder actions: () -> Actions = { EmptyView() }) {
+        self.text = Text(verbatim: text); self.tone = tone; self.icon = icon; self.actions = actions()
+    }
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: icon).foregroundStyle(tone.ink)
+            VStack(alignment: .leading, spacing: 8) {
+                text.font(.subheadline).foregroundStyle(Color.ink)
+                actions.font(.subheadline.weight(.semibold))
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .background(tone.soft, in: .rect(cornerRadius: Metrics.smallRadius))
+    }
+}
+
+struct EmptyState<Actions: View>: View {
+    var title: LocalizedStringKey
+    var message: LocalizedStringKey
+    var icon: String
+    var actions: Actions
+    init(_ title: LocalizedStringKey, message: LocalizedStringKey, icon: String, @ViewBuilder actions: () -> Actions = { EmptyView() }) {
+        self.title = title; self.message = message; self.icon = icon; self.actions = actions()
+    }
+    var body: some View {
+        // White button text needs the darker fill in dark mode.
+        ContentUnavailableView { Label(title, systemImage: icon) } description: { Text(message) } actions: { Group { actions }.tint(.brandFill) }
+    }
+}
+
+/// Loading, error with retry, or content. Keeps old content visible while it reloads.
+struct LoadState<Value, Content: View>: View {
+    var value: Value?
+    var error: APIError?
+    var retry: () async -> Void
+    @ViewBuilder var content: (Value) -> Content
+    var body: some View {
+        if let value { content(value) } else if let error {
+            ContentUnavailableView {
+                Label(error.isOffline ? "You are offline" : "Could not load this", systemImage: error.isOffline ? "wifi.slash" : "exclamationmark.triangle")
+            } description: { Text(error.message) } actions: {
+                AsyncButton("Try again") { await retry() }.buttonStyle(.borderedProminent).tint(.brandFill)
+            }
+        } else {
+            ProgressView().controlSize(.large).frame(maxWidth: .infinity, minHeight: 240).accessibilityLabel("Loading")
+        }
+    }
+}
+
+/// Wraps chips and tags over several lines.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 8
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = arrange(subviews, width: proposal.width ?? .infinity)
+        return CGSize(width: proposal.width ?? rows.width, height: rows.height)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (index, point) in arrange(subviews, width: bounds.width).points.enumerated() {
+            subviews[index].place(at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y), proposal: ProposedViewSize(width: bounds.width, height: nil))
+        }
+    }
+    private func arrange(_ subviews: Subviews, width: CGFloat) -> (points: [CGPoint], width: CGFloat, height: CGFloat) {
+        var points: [CGPoint] = [], x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, widest: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(ProposedViewSize(width: width.isFinite ? width : nil, height: nil))
+            if x > 0, x + size.width > width { x = 0; y += row + spacing; row = 0 }
+            points.append(CGPoint(x: x, y: y))
+            x += size.width + spacing
+            widest = max(widest, x - spacing)
+            row = max(row, size.height)
+        }
+        return (points, widest, y + row)
+    }
+}
+
+/// What an action costs, or that it is included. Links to the credits page when the balance is too low.
+struct CreditCostView: View {
+    var actions: [String]
+    var overnight = false
+    @Environment(AppSession.self) private var session
+    @Environment(Router.self) private var router
+    var body: some View {
+        if let cost = session.cost(of: actions, overnight: overnight) {
+            HStack(spacing: 8) {
+                Image(systemName: "circle.hexagongrid.fill").foregroundStyle(Color.brand)
+                if cost == 0 { Text("Included in your account") } else { Text("Uses \(cost) credits · you have \(session.credits)") }
+                Spacer(minLength: 0)
+                if !session.canAfford(actions, overnight: overnight) {
+                    Button("Get credits") { router.open(.credits) }.fontWeight(.semibold)
+                }
+            }
+            .font(.footnote)
+            .foregroundStyle(Color.muted)
+        }
+    }
+}
+
+/// Short confirmation at the bottom of the screen: `Toasts.shared.show("Saved")`.
+@Observable
+final class Toasts {
+    static let shared = Toasts()
+    private(set) var message: String?
+    private(set) var isError = false
+    private var hide: Task<Void, Never>?
+    func show(_ message: String, error: Bool = false) {
+        withAnimation(.snappy) { self.message = message; isError = error }
+        AccessibilityNotification.Announcement(message).post()
+        hide?.cancel()
+        hide = Task {
+            try? await Task.sleep(for: .seconds(error ? 5 : 2.5))
+            if !Task.isCancelled { withAnimation(.snappy) { self.message = nil } }
+        }
+    }
+    func show(_ error: Error) { if !APIError.isCancellation(error) { show(APIError.from(error).message, error: true) } }
+}
+
+struct ToastOverlay: View {
+    private var toasts = Toasts.shared
+    var body: some View {
+        VStack {
+            Spacer()
+            if let message = toasts.message {
+                Label(message, systemImage: toasts.isError ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 12)
+                    .background(Color(light: 0x1F2C47, dark: 0x3A4B66), in: .capsule)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 70)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}

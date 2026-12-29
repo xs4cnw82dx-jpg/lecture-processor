@@ -1,0 +1,649 @@
+import Foundation
+import Network
+import Observation
+
+/// The training log: cached data, the workout in progress and the queue of changes.
+@Observable
+final class WorkoutStore {
+    static let shared = WorkoutStore()
+
+    enum Sync: Equatable {
+        case done, sending
+        /// No connection. Changes are on this device and are sent later.
+        case waiting
+        /// The queue needs an answer from the user.
+        case conflict
+        case failed(String)
+    }
+
+    private(set) var data: WorkoutData?
+    private(set) var loadError: APIError?
+    /// The shown data comes from this device because the server could not be reached.
+    private(set) var isOffline = false
+    private(set) var queue = WorkoutQueue()
+    private(set) var sync = Sync.done
+    /// The workout that was finished last, for the summary. Records arrive with the server's answer.
+    var finished: WorkoutSession?
+    private(set) var finishedIsSent = false
+
+    /// Replaced in tests.
+    @ObservationIgnored var request: (_ method: String, _ path: String, _ body: JSONValue?) async throws -> JSONValue = {
+        try await APIClient.shared.json($0, $1, body: $2, timeout: 20)
+    }
+    /// Whether this account is still the one that is signed in. The queue must never be sent with somebody else's token.
+    @ObservationIgnored var isSignedIn: (_ uid: String) -> Bool = { _ in true }
+    @ObservationIgnored private var disk: WorkoutDisk?
+    @ObservationIgnored private var uid = ""
+    @ObservationIgnored private var flushing: Task<Void, Never>?
+    @ObservationIgnored private var flushAgain = false
+    @ObservationIgnored private var retry: Task<Void, Never>?
+    @ObservationIgnored private var retryCount = 0
+    /// Counts changes of the queue, to recognise server data that was requested before them.
+    @ObservationIgnored private var queueChanges = 0
+    @ObservationIgnored private var monitor: NWPathMonitor?
+
+    private static let api = "/api/admin/workout"
+
+    // MARK: Loading
+
+    /// Reads what is on this device at once, then sends the queue and asks the server for news.
+    func open(uid: String, folder: URL? = nil) async {
+        if uid != self.uid {
+            retry?.cancel()
+            self.uid = uid
+            let disk = WorkoutDisk(folder: folder ?? WorkoutDisk.root.appending(path: uid.fileNameSafe))
+            self.disk = disk
+            data = disk.loadData()
+            queue = disk.loadQueue()
+            loadError = nil
+            finished = nil
+            sync = queue.isEmpty ? .done : .waiting
+            if folder == nil {
+                WorkoutDisk.removeOthers(keeping: uid.fileNameSafe)
+                watchConnection()
+            }
+        }
+        await refresh()
+    }
+
+    func refresh() async {
+        guard isSignedIn(uid) else { return }
+        await flush()
+        let requested = queueChanges, account = uid
+        do {
+            let answer = try await request("GET", Self.api + "/bootstrap", nil)
+            guard account == uid else { return }
+            merge(answer, mayChangeQueue: requested == queueChanges)
+            loadError = nil
+            isOffline = false
+        } catch {
+            let error = APIError.from(error)
+            guard account == uid, error.code != "cancelled" else { return }
+            loadError = error
+            isOffline = error.isConnectionProblem
+            // Never show a cached log to an account that lost its access.
+            if error.status == 403 { data = nil }
+        }
+    }
+
+    private func merge(_ answer: JSONValue, mayChangeQueue: Bool) {
+        var next = WorkoutData(answer)
+        for weight in queue.weights { next.setWeight(weight.kg, on: weight.date) }
+        data = next
+        disk?.save(next)
+        guard mayChangeQueue else { return }
+        let server = answer.active_session.isNull ? nil : withPrevious(WorkoutSession(answer.active_session), next)
+        let open = queue.logs.firstIndex { $0.closing == nil }
+        if let server {
+            if let index = queue.logs.firstIndex(where: { $0.start == nil && $0.session.id == server.id }) {
+                if queue.logs[index].isClean, server.revision > queue.logs[index].session.revision { queue.logs[index] = WorkoutLog(session: server); saveQueue() }
+            } else if let open {
+                if queue.logs[open].isClean { queue.logs[open] = WorkoutLog(session: server); saveQueue() }
+            } else {
+                queue.logs.append(WorkoutLog(session: server))
+                saveQueue()
+            }
+        } else if let open, queue.logs[open].isClean {
+            // Finished or discarded on another device.
+            queue.logs.remove(at: open)
+            saveQueue()
+        }
+    }
+
+    private func withPrevious(_ session: WorkoutSession, _ data: WorkoutData) -> WorkoutSession {
+        var session = session
+        for index in session.exercises.indices where session.exercises[index].previous.isEmpty {
+            session.exercises[index].previous = data.previous[session.exercises[index].exerciseID] ?? []
+        }
+        return session
+    }
+
+    /// A signal from the system that a connection is back sends the queue without waiting for the next retry.
+    private func watchConnection() {
+        guard monitor == nil else { return }
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { path in
+            guard path.status == .satisfied else { return }
+            Task { @MainActor in
+                let store = WorkoutStore.shared
+                if store.isOffline || store.sync == .waiting { await store.refresh() }
+            }
+        }
+        monitor.start(queue: .global(qos: .utility))
+        self.monitor = monitor
+    }
+
+    // MARK: What screens show
+
+    /// The workout that is open now.
+    var active: WorkoutLog? { queue.logs.last { $0.closing == nil } }
+    var conflicted: WorkoutLog? { queue.logs.first { $0.conflict != nil } }
+    /// Finished workouts that the server does not have yet.
+    var unsentWorkouts: [WorkoutSession] { queue.logs.filter { $0.closing == .finish }.map(\.session).reversed() }
+    var settings: WorkoutSettings { data?.profile.settings ?? WorkoutSettings(.null) }
+    /// Completed workouts, newest first.
+    var history: [WorkoutSession] { unsentWorkouts + (data?.history ?? []) }
+
+    var occurrences: [WorkoutOccurrence] {
+        guard let data else { return [] }
+        return data.occurrences.map { item in
+            guard let log = queue.logs.last(where: { $0.session.occurrenceID == item.id }) else { return item }
+            var item = item
+            item.status = log.closing == .finish ? .completed : log.closing == .discard ? .planned : .active
+            return item
+        }
+        .filter { $0.optional ? data.profile.optionalDay || $0.status != .planned : true }
+    }
+    var week: Int { data?.activeCycle.map { WorkoutMath.week(of: $0.startMonday) } ?? 0 }
+    var routines: [WorkoutRoutine] { (data?.routines ?? []).filter { !$0.archived } }
+    var exercises: [WorkoutExercise] { (data?.exercises ?? []).filter { !$0.archived } }
+
+    func name(of item: WorkoutPlanItem) -> String { data?.exercise(item.exerciseID)?.name ?? (item.name.isEmpty ? item.exerciseID : item.name) }
+
+    func previousSession(with exerciseID: String) -> (session: WorkoutSession, entry: WorkoutEntry)? {
+        for session in history { if let entry = session.exercises.first(where: { $0.exerciseID == exerciseID && $0.sets.contains(where: \.completed) }) { return (session, entry) } }
+        return nil
+    }
+    func suggestedKg(for exerciseID: String) -> Double? {
+        guard let data, let (session, entry) = previousSession(with: exerciseID) else { return nil }
+        return WorkoutMath.suggestedKg(entry, phase: session.phase, loads: data.loads(for: entry.loadType))
+    }
+
+    // MARK: The workout in progress
+
+    func start(_ occurrence: WorkoutOccurrence) {
+        var session = WorkoutSession(id: "")
+        session.occurrenceID = occurrence.id
+        session.cycleID = occurrence.cycleID
+        session.week = occurrence.week
+        session.phase = occurrence.phase
+        session.day = occurrence.day
+        session.name = occurrence.name
+        session.date = occurrence.date
+        session.optional = occurrence.optional
+        begin(session, plan: occurrence.exercises, request: ["occurrence_id": .string(occurrence.id)])
+    }
+
+    func start(_ routine: WorkoutRoutine) {
+        var session = WorkoutSession(id: "")
+        session.routineID = routine.id
+        session.day = routine.day
+        session.name = routine.name
+        session.optional = routine.optional
+        begin(session, plan: routine.exercises, request: ["routine_id": .string(routine.id)])
+    }
+
+    func startEmpty() {
+        var session = WorkoutSession(id: "")
+        session.name = loc("Empty workout")
+        begin(session, plan: [], request: ["routine": ["id": "", "name": .string(session.name), "exercises": []]])
+    }
+
+    private func begin(_ session: WorkoutSession, plan: [WorkoutPlanItem], request: JSONValue) {
+        guard active == nil, let data else { return }
+        finished = nil
+        var session = session
+        session.id = "local-\(UUID().uuidString)"
+        if session.date.isEmpty { session.date = Format.dayKey(.now) }
+        session.bodyweightKg = data.profile.bodyweightKg
+        session.startedAt = Date.now.formatted(.iso8601)
+        let previous = WorkoutMath.previousValues(history, routineID: session.routineID, day: session.day, scope: data.profile.settings.previousScope)
+        session.exercises = plan.prefix(WorkoutLimits.exercises).map { item in
+            var entry = WorkoutEntry(plan: item, exercise: data.exercise(item.exerciseID))
+            entry.previous = previous[item.exerciseID] ?? []
+            return entry
+        }
+        queue.logs.append(WorkoutLog(session: session, start: request))
+        saveQueue()
+        Task { await flush() }
+    }
+
+    /// Changes the open workout: first on disk, then on the server.
+    func edit(_ change: (inout WorkoutSession) -> Void) {
+        guard let index = queue.logs.lastIndex(where: { $0.closing == nil }) else { return }
+        change(&queue.logs[index].session)
+        queue.logs[index].version += 1
+        saveQueue()
+        flushSoon()
+    }
+
+    func setPaused(_ paused: Bool) {
+        guard let index = queue.logs.lastIndex(where: { $0.closing == nil }) else { return }
+        queue.logs[index].setPaused(paused)
+        queue.logs[index].version += 1
+        saveQueue()
+        flushSoon()
+    }
+
+    func finish(elapsed: Int) {
+        guard let index = queue.logs.lastIndex(where: { $0.closing == nil }) else { return }
+        queue.logs[index].runningSince = nil
+        queue.logs[index].session.elapsedSeconds = min(max(0, elapsed), 172_800)
+        queue.logs[index].session.status = .completed
+        queue.logs[index].session.finishedAt = Date.now.formatted(.iso8601)
+        queue.logs[index].closing = .finish
+        queue.logs[index].version += 1
+        finished = queue.logs[index].session
+        finishedIsSent = false
+        saveQueue()
+        Task { await flush() }
+    }
+
+    func discard() {
+        guard let index = queue.logs.lastIndex(where: { $0.closing == nil }) else { return }
+        if queue.logs[index].start != nil, !queue.logs[index].startSent { queue.logs.remove(at: index) } else {
+            queue.logs[index].closing = .discard
+            queue.logs[index].conflict = nil
+        }
+        saveQueue()
+        Task { await flush() }
+    }
+
+    // MARK: Sending the queue
+
+    private func flushSoon() {
+        Task {
+            try? await Task.sleep(for: .milliseconds(700))
+            await flush()
+        }
+    }
+
+    /// Sends everything that waits, one request at a time.
+    func flush() async {
+        if let flushing {
+            flushAgain = true
+            await flushing.value
+            return
+        }
+        guard !queue.isEmpty else { sync = .done; return }
+        guard isSignedIn(uid) else { return }
+        let task = Task {
+            repeat {
+                flushAgain = false
+                await sendAll()
+            } while flushAgain && (sync == .done || sync == .sending)
+            flushing = nil
+        }
+        flushing = task
+        await task.value
+    }
+
+    private func sendAll() async {
+        let account = uid
+        guard !queue.weights.isEmpty || queue.logs.contains(where: { $0.hasUnsentChanges || $0.conflict != nil }) else { sync = .done; return }
+        sync = .sending
+        var closed = false
+        do {
+            while let weight = queue.weights.first {
+                try await send(weight)
+                guard account == uid, isSignedIn(uid) else { return }
+            }
+            // A conflict stops everything after it: the server allows one open workout at a time.
+            while let log = queue.logs.first(where: { $0.hasUnsentChanges || $0.conflict != nil }), log.conflict == nil {
+                try await send(log)
+                guard account == uid, isSignedIn(uid) else { return }
+                if log.closing != nil { closed = true }
+            }
+            retryCount = 0
+            sync = conflicted == nil ? .done : .conflict
+        } catch {
+            guard account == uid else { return }
+            let error = APIError.from(error)
+            if error.isConnectionProblem {
+                sync = .waiting
+                retryLater()
+            } else if error.code != "cancelled" { sync = .failed(error.message) }
+        }
+        if closed { Task { await refresh() } }
+    }
+
+    private func retryLater() {
+        retry?.cancel()
+        let delay = [5, 10, 20, 40, 60][min(retryCount, 4)]
+        retryCount += 1
+        retry = Task {
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            await flush()
+        }
+    }
+
+    private func send(_ log: WorkoutLog) async throws {
+        if let start = log.start { return try await sendStart(log, start) }
+        let path = Self.api + "/sessions/" + log.session.id.pathEscaped
+        if log.closing == .discard {
+            do { _ = try await request("POST", path + "/discard", ["base_revision": JSONValue(log.session.revision)]) } catch {
+                // Already gone or finished elsewhere: there is nothing left to discard.
+                let error = APIError.from(error)
+                guard error.status == 404 || (error.status == 409 && error.code != "account_deletion_in_progress") else { throw error }
+            }
+            queue.logs.removeAll { $0.id == log.id }
+            saveQueue()
+            return
+        }
+        var body = log.body
+        body["base_revision"] = JSONValue(log.session.revision)
+        let print = WorkoutLog.fingerprint(body)
+        update(log.id) { $0.unanswered = ($0.unanswered + [print]).suffix(5) }
+        do {
+            if log.closing == .finish {
+                let answer = try await request("POST", path + "/finish", body)
+                let session = WorkoutSession(answer.session)
+                queue.logs.removeAll { $0.id == log.id }
+                saveQueue()
+                data?.history.removeAll { $0.id == session.id }
+                data?.history.insert(session, at: 0)
+                if let index = data?.occurrences.firstIndex(where: { $0.id == session.occurrenceID }) { data?.occurrences[index].status = .completed }
+                saveData()
+                if finished?.id == log.session.id || finished?.startedAt == log.session.startedAt { finished = session; finishedIsSent = true }
+            } else {
+                let answer = try await request("PATCH", path, body)
+                update(log.id) {
+                    $0.session.revision = answer.session.revision.int
+                    $0.sentVersion = log.version
+                    $0.unanswered = []
+                }
+            }
+        } catch { try resolve(APIError.from(error), for: log) }
+    }
+
+    private func sendStart(_ log: WorkoutLog, _ start: JSONValue) async throws {
+        if log.closing == .discard, !log.startSent {
+            queue.logs.removeAll { $0.id == log.id }
+            saveQueue()
+            return
+        }
+        update(log.id) { $0.startSent = true }
+        do {
+            let answer = try await request("POST", Self.api + "/sessions", start)
+            let server = WorkoutSession(answer.session)
+            update(log.id) { log in
+                guard !answer.resumed.bool || log.matches(server) else { log.conflict = .otherOpen(server); return }
+                if finished?.id == log.session.id { finished?.id = server.id }
+                log.start = nil
+                log.session.id = server.id
+                log.session.revision = server.revision
+                log.session.date = server.date
+                log.session.bodyweightKg = server.bodyweightKg
+                if log.version > 0 { log.sentVersion = -1; return }
+                // Nothing was logged yet, so the server's version of the plan counts.
+                for index in server.exercises.indices {
+                    var entry = server.exercises[index]
+                    if log.session.exercises.indices.contains(index), log.session.exercises[index].exerciseID == entry.exerciseID { entry.id = log.session.exercises[index].id }
+                    if log.session.exercises.indices.contains(index) { log.session.exercises[index] = entry } else { log.session.exercises.append(entry) }
+                }
+                log.session.exercises = Array(log.session.exercises.prefix(server.exercises.count))
+            }
+        } catch {
+            let error = APIError.from(error)
+            guard error.status == 404 || (error.status == 409 && error.code != "account_deletion_in_progress") else { throw error }
+            update(log.id) { $0.conflict = .closed }
+        }
+    }
+
+    private func resolve(_ error: APIError, for log: WorkoutLog) throws {
+        if error.status == 404 { update(log.id) { $0.conflict = .closed }; return }
+        guard error.status == 409, error.code != "account_deletion_in_progress" else { throw error }
+        let current = error.payload.current
+        guard !current.isNull else { update(log.id) { $0.conflict = .closed }; return }
+        let server = WorkoutSession(current)
+        update(log.id) {
+            if server.status == .completed || server.status == .discarded { $0.conflict = .closed }
+            else if $0.unanswered.contains(WorkoutLog.fingerprint(current)) {
+                // The server did receive an earlier request; only its answer was lost.
+                $0.session.revision = server.revision
+                $0.unanswered = []
+            } else { $0.conflict = .changed(server) }
+        }
+    }
+
+    private func send(_ weight: WorkoutPendingWeight) async throws {
+        do {
+            let answer = try await request("PUT", Self.api + "/bodyweight", ["date": .string(weight.date), "weight_kg": .number(weight.kg)])
+            data?.profile = WorkoutProfile(answer.profile)
+            saveData()
+        } catch {
+            // The server will never accept this value, so do not block the queue with it.
+            guard APIError.from(error).status == 400 else { throw error }
+        }
+        queue.weights.removeAll { $0 == weight }
+        saveQueue()
+    }
+
+    private func update(_ id: UUID, _ change: (inout WorkoutLog) -> Void) {
+        guard let index = queue.logs.firstIndex(where: { $0.id == id }) else { return }
+        change(&queue.logs[index])
+        saveQueue()
+    }
+
+    private func saveQueue() {
+        queueChanges += 1
+        do { try disk?.save(queue) } catch { sync = .failed(loc("This device could not save the workout. Free up some storage.")) }
+    }
+    private func saveData() { if let data { disk?.save(data) } }
+
+    // MARK: Conflicts
+
+    func keepMine(_ log: WorkoutLog) async {
+        update(log.id) {
+            if case .changed(let server) = $0.conflict { $0.session.revision = server.revision }
+            $0.conflict = nil
+            $0.version += 1
+        }
+        await flush()
+    }
+
+    func useTheirs(_ log: WorkoutLog) async {
+        let server: WorkoutSession? = switch log.conflict {
+        case .changed(let session), .otherOpen(let session): session
+        default: nil
+        }
+        guard let index = queue.logs.firstIndex(where: { $0.id == log.id }) else { return }
+        if let server, let data { queue.logs[index] = WorkoutLog(session: withPrevious(server, data)) } else { queue.logs.remove(at: index) }
+        saveQueue()
+        await refresh()
+    }
+
+    /// Closes the workout that is open on the server, so the one from this device can be sent.
+    func closeOther(_ log: WorkoutLog, finish: Bool) async throws {
+        guard case .otherOpen(let server) = log.conflict else { return }
+        _ = try await request("POST", "\(Self.api)/sessions/\(server.id.pathEscaped)/\(finish ? "finish" : "discard")", [:])
+        update(log.id) { $0.conflict = nil }
+        await flush()
+    }
+
+    func saveSeparately(_ log: WorkoutLog) async {
+        update(log.id) {
+            $0.start = WorkoutLog.separateStart($0.session)
+            $0.startSent = false
+            $0.session.occurrenceID = ""
+            $0.session.routineID = ""
+            $0.session.revision = 0
+            $0.unanswered = []
+            $0.version += 1
+            $0.conflict = nil
+        }
+        await flush()
+    }
+
+    // MARK: Body weight
+
+    func logWeight(_ kg: Double, on day: String) {
+        let kg = min(max(kg, 20), 400)
+        queue.weights.removeAll { $0.date == day }
+        queue.weights.append(WorkoutPendingWeight(date: day, kg: kg))
+        data?.setWeight(kg, on: day)
+        data?.profile.bodyweightKg = kg
+        saveQueue()
+        saveData()
+        Task { await flush() }
+    }
+
+    // MARK: Changes that need a connection
+
+    func saveProfile(_ changes: JSONValue) async throws {
+        var body = changes
+        body["base_revision"] = JSONValue(data?.profile.revision ?? 0)
+        do {
+            data?.profile = WorkoutProfile(try await request("PUT", Self.api + "/profile", body).profile)
+        } catch {
+            // The profile changed on another device. Take its revision, so saving again keeps the changes on screen.
+            let error = APIError.from(error)
+            if error.isConflict, !error.payload.current.isNull { data?.profile.revision = error.payload.current.revision.int }
+            throw error.isConflict ? APIError(status: 409, message: loc("Your settings changed on another device. Save again to use the values on this screen.")) : error
+        }
+        saveData()
+    }
+
+    func saveStartTests(_ tests: [WorkoutStartTest]) async throws {
+        let answer = try await request("PUT", Self.api + "/start-tests",
+                                       ["base_revision": JSONValue(data?.profile.revision ?? 0), "tests": .array(tests.map(\.json))])
+        data?.profile = WorkoutProfile(answer.profile)
+        saveData()
+    }
+
+    func startCycle(monday: String, originalPlan: Bool) async throws {
+        let answer = try await request("POST", Self.api + "/cycles", ["start_monday": .string(monday), "restore_excel_baseline": .bool(originalPlan)])
+        data?.activeCycle = WorkoutCycle(answer.cycle)
+        data?.occurrences = answer.occurrences.array.map(WorkoutOccurrence.init)
+        data?.profile = WorkoutProfile(answer.profile)
+        saveData()
+        await refresh()
+    }
+
+    func update(_ occurrence: WorkoutOccurrence, date: String? = nil, skipped: Bool? = nil) async throws {
+        var body: JSONValue = ["base_revision": JSONValue(occurrence.revision)]
+        if let date { body["date"] = .string(date) }
+        if let skipped { body["status"] = .string(skipped ? "skipped" : "planned") }
+        let answer: JSONValue
+        do { answer = try await request("PATCH", Self.api + "/occurrences/" + occurrence.id.pathEscaped, body) } catch {
+            if APIError.from(error).isConflict { await refresh() }
+            throw error
+        }
+        if let index = data?.occurrences.firstIndex(where: { $0.id == occurrence.id }) { data?.occurrences[index] = WorkoutOccurrence(answer.occurrence) }
+        data?.occurrences.sort { ($0.date, $0.day) < ($1.date, $1.day) }
+        saveData()
+    }
+
+    /// Creates a routine, or changes one and the planned workouts that use it. Returns how many of those changed.
+    @discardableResult
+    func save(_ routine: WorkoutRoutine) async throws -> Int {
+        var body: JSONValue = ["name": .string(routine.name.trimmed), "focus": .string(routine.focus), "exercises": .array(routine.exercises.map(\.json))]
+        if routine.id.isEmpty {
+            data?.routines.append(WorkoutRoutine(try await request("POST", Self.api + "/routines", body).routine))
+            saveData()
+            return 0
+        }
+        body["base_revision"] = JSONValue(routine.revision)
+        body["block"] = JSONValue(routine.block)
+        body["day"] = .string(routine.day)
+        body["optional"] = .bool(routine.optional)
+        let answer: JSONValue
+        do { answer = try await request("PATCH", Self.api + "/routines/" + routine.id.pathEscaped, body) } catch {
+            let error = APIError.from(error)
+            if error.isConflict, let index = data?.routines.firstIndex(where: { $0.id == routine.id }), !error.payload.current.isNull {
+                data?.routines[index] = WorkoutRoutine(error.payload.current)
+                throw APIError(status: 409, message: loc("This routine changed on another device. Save again to replace it with this version."))
+            }
+            throw error
+        }
+        if let index = data?.routines.firstIndex(where: { $0.id == routine.id }) { data?.routines[index] = WorkoutRoutine(answer.routine) }
+        saveData()
+        let changed = answer.propagated_occurrences.int
+        if changed > 0 { await refresh() }
+        return changed
+    }
+
+    func duplicate(_ routine: WorkoutRoutine) async throws {
+        data?.routines.append(WorkoutRoutine(try await request("POST", "\(Self.api)/routines/\(routine.id.pathEscaped)/duplicate", [:]).routine))
+        saveData()
+    }
+
+    func archive(_ routine: WorkoutRoutine) async throws {
+        _ = try await request("DELETE", Self.api + "/routines/" + routine.id.pathEscaped, nil)
+        data?.routines.removeAll { $0.id == routine.id }
+        saveData()
+    }
+
+    func restoreOriginalPlan() async throws -> Int {
+        let answer = try await request("POST", Self.api + "/program/restore", [:])
+        await refresh()
+        return answer.restored_occurrences.int
+    }
+
+    func save(_ exercise: WorkoutExercise) async throws {
+        var body: JSONValue = [
+            "name": .string(exercise.name.trimmed), "tracking_type": .string(exercise.tracking.rawValue), "default_rest_seconds": JSONValue(exercise.restSeconds),
+            "equipment": .string(exercise.equipment), "muscle_group": .string(exercise.muscle), "pair_multiplier": JSONValue(exercise.pairMultiplier),
+            "bodyweight_contributes": .bool(exercise.bodyweightContributes), "notes": .string(exercise.notes), "archived": .bool(exercise.archived),
+        ]
+        if exercise.id.isEmpty {
+            data?.exercises.append(WorkoutExercise(try await request("POST", Self.api + "/exercises", body).exercise))
+        } else {
+            body["base_revision"] = JSONValue(exercise.revision)
+            let answer = try await request("PATCH", Self.api + "/exercises/" + exercise.id.pathEscaped, body)
+            var saved = WorkoutExercise(answer.exercise)
+            // The answer leaves out the technique texts of the original exercises.
+            if let index = data?.exercises.firstIndex(where: { $0.id == exercise.id }) {
+                if saved.technique.isEmpty { saved.technique = exercise.technique }
+                if saved.cues.isEmpty { saved.cues = exercise.cues }
+                data?.exercises[index] = saved
+            }
+        }
+        data?.exercises.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        saveData()
+    }
+
+    func share(kind: String, sourceID: String) async throws -> URL {
+        let answer = try await request("POST", Self.api + "/shares", ["kind": .string(kind), "source_id": .string(sourceID)])
+        var share = WorkoutShare(answer.share)
+        share.createdAt = Date.now.formatted(.iso8601)
+        data?.shares.insert(share, at: 0)
+        saveData()
+        return share.url
+    }
+
+    func revoke(_ share: WorkoutShare) async throws {
+        _ = try await request("DELETE", Self.api + "/shares/" + share.token.pathEscaped, nil)
+        data?.shares.removeAll { $0.token == share.token }
+        saveData()
+    }
+
+    /// Up to 100 completed workouts; the start screen only gets the latest 30.
+    func loadHistory() async throws -> [WorkoutSession] {
+        try await request("GET", Self.api + "/sessions?status=completed&limit=100", nil).sessions.array.map(WorkoutSession.init)
+    }
+}
+
+extension WorkoutData {
+    nonisolated mutating func setWeight(_ kg: Double, on day: String) {
+        weights.removeAll { $0.date == day }
+        weights.append(WorkoutWeight(date: day, kg: kg))
+        weights.sort { $0.date < $1.date }
+    }
+}
+
+extension APIError {
+    /// Worth trying again later without a change.
+    nonisolated var isConnectionProblem: Bool { ["offline", "network", "timeout"].contains(code) || status == 429 || (500...599).contains(status) }
+}

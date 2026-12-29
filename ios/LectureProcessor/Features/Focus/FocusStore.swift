@@ -1,0 +1,256 @@
+import Foundation
+import Observation
+import SwiftUI
+import UserNotifications
+
+/// The focus timer and its history. The website has no focus timer, so this stays on the
+/// device: one file per account, kept when the user signs out.
+@Observable
+final class FocusStore {
+    static let shared = FocusStore()
+    /// Shorter attempts are not worth a line in the history.
+    static let minimum = 60.0
+
+    private nonisolated struct Saved: Codable {
+        var settings = FocusSettings()
+        var labels: [FocusLabel] = []
+        var records: [FocusRecord] = []
+        var run: FocusRun?
+        var cycle = FocusCycle()
+        var mode = FocusMode.pomodoro
+        var labelID = FocusLabel.general.id
+    }
+
+    private var saved = Saved()
+    /// Goes up when a round or break ends, for haptics.
+    private(set) var finishedCount = 0
+    @ObservationIgnored private var uid = ""
+    @ObservationIgnored private var waiting: Task<Void, Never>?
+    @ObservationIgnored private let files = DispatchQueue(label: "focus-files", qos: .utility)
+
+    var run: FocusRun? { saved.run }
+    var records: [FocusRecord] { saved.records }
+    var nextPhase: FocusPhase { saved.mode == .stopwatch ? .focus : saved.cycle.next }
+    /// Rounds done and rounds until the long break.
+    var rounds: (done: Int, of: Int) { (saved.cycle.rounds, saved.settings.roundsBeforeLongBreak) }
+    var mode: FocusMode {
+        get { saved.run?.mode ?? saved.mode }
+        set { guard saved.run == nil else { return }; saved.mode = newValue; save() }
+    }
+    var settings: FocusSettings {
+        get { saved.settings }
+        set { saved.settings = newValue; save(); updateScreen() }
+    }
+    var labels: [FocusLabel] { [.general] + saved.labels.filter { !$0.isArchived } }
+    var label: FocusLabel { label(saved.labelID) }
+    func label(_ id: String) -> FocusLabel { saved.labels.first { $0.id == id } ?? .general }
+
+    // MARK: Account
+
+    func activate() {
+        let account = AuthStore.shared.isSignedIn ? AuthStore.shared.account?.uid ?? "" : ""
+        guard account != uid else { settle(); return }
+        waiting?.cancel()
+        uid = account
+        saved = Saved()
+        if !uid.isEmpty, let data = try? Data(contentsOf: file) {
+            if let value = try? JSONDecoder().decode(Saved.self, from: data) { saved = value } else {
+                // Keep a file that cannot be read instead of writing over someone's history.
+                try? FileManager.default.moveItem(at: file, to: file.deletingPathExtension().appendingPathExtension("unreadable-\(Int(Date.now.timeIntervalSince1970)).json"))
+            }
+        }
+        settle()
+        schedule()
+    }
+
+    private var file: URL {
+        let folder = URL.applicationSupportDirectory.appending(path: "Focus")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder.appending(path: "\(uid.fileNameSafe).json")
+    }
+
+    private func save() {
+        guard !uid.isEmpty else { return }
+        let copy = saved, target = file
+        files.async { try? JSONEncoder().encode(copy).write(to: target, options: .atomic) }
+    }
+
+    // MARK: Timer
+
+    func start(at date: Date = .now) {
+        guard saved.run == nil else { return }
+        begin(nextPhase, at: date)
+        askForNotifications()
+    }
+    func pause(at date: Date = .now) {
+        settle(at: date)
+        saved.run?.pause(at: date)
+        changed()
+    }
+    func resume(at date: Date = .now) {
+        saved.run?.resume(at: date)
+        changed()
+    }
+
+    /// Stops before the end. Focus time is saved unless `keep` is false or it is too short.
+    @discardableResult
+    func stop(keep: Bool = true, at date: Date = .now) -> Bool {
+        settle(at: date)
+        guard let run = saved.run else { return false }
+        let seconds = run.elapsed(at: date)
+        let keeps = keep && run.phase == .focus && seconds >= Self.minimum
+        if keeps { add(run, seconds: seconds, end: date, isComplete: false) }
+        if run.phase.isBreak { saved.cycle.finish(run.phase, roundsBeforeLongBreak: saved.settings.roundsBeforeLongBreak) }
+        saved.run = nil
+        changed()
+        return keeps
+    }
+
+    func skipBreak() {
+        if saved.run != nil { stop() } else if saved.cycle.next.isBreak {
+            saved.cycle.finish(saved.cycle.next, roundsBeforeLongBreak: saved.settings.roundsBeforeLongBreak)
+            save()
+        }
+    }
+
+    /// Closes what has reached its end, also when that happened while the app was not running.
+    func settle(at date: Date = .now) {
+        var didFinish = false
+        while let run = saved.run, let end = run.endsAt, end <= date {
+            didFinish = true
+            saved.run = nil
+            if run.phase == .focus { add(run, seconds: run.planned, end: end, isComplete: true) }
+            saved.cycle.finish(run.phase, roundsBeforeLongBreak: saved.settings.roundsBeforeLongBreak)
+            if run.phase == .focus, saved.settings.startsBreaks { begin(saved.cycle.next, at: end) }
+            // Only when someone is there: time that nobody spent must not end up in the history.
+            else if run.phase.isBreak, saved.settings.startsFocus, date.timeIntervalSince(end) < 5 { begin(.focus, at: end) }
+        }
+        guard didFinish else { return }
+        finishedCount += 1
+        changed()
+    }
+
+    private func begin(_ phase: FocusPhase, at date: Date) {
+        saved.run = FocusRun(mode: saved.mode, phase: phase, planned: saved.mode == .stopwatch ? 0 : saved.settings.seconds(phase), at: date)
+        changed()
+    }
+
+    private func add(_ run: FocusRun, seconds: Double, end: Date, isComplete: Bool) {
+        saved.records.append(FocusRecord(start: run.startedAt, end: end, seconds: seconds, source: run.mode == .stopwatch ? .stopwatch : .pomodoro, labelID: saved.labelID, isComplete: isComplete))
+    }
+
+    private func changed() {
+        save()
+        schedule()
+        updateScreen()
+    }
+
+    private func updateScreen() { ScreenAwake.set("focus", saved.settings.keepsScreenOn && saved.run?.isPaused == false) }
+
+    /// Waits for the end while the app is open and leaves a notification for when it is not.
+    private func schedule() {
+        waiting?.cancel()
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: ["focus-1", "focus-2"])
+        guard let run = saved.run, let end = run.endsAt, end > .now else { return }
+        waiting = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(0, end.timeIntervalSinceNow) + 0.05))
+            if !Task.isCancelled { self?.settle() }
+        }
+        notify("focus-1", at: end, phase: run.phase)
+        if run.phase == .focus, saved.settings.startsBreaks {
+            var cycle = saved.cycle
+            cycle.finish(.focus, roundsBeforeLongBreak: saved.settings.roundsBeforeLongBreak)
+            notify("focus-2", at: end.addingTimeInterval(saved.settings.seconds(cycle.next)), phase: cycle.next)
+        }
+    }
+
+    private func notify(_ id: String, at date: Date, phase: FocusPhase) {
+        let content = UNMutableNotificationContent()
+        content.title = phase == .focus ? loc("Focus time is over") : loc("The break is over")
+        content.body = phase == .focus ? loc("\(FocusText.duration(saved.settings.seconds(.focus))) saved. Take a break.") : loc("Ready for the next round?")
+        content.sound = saved.settings.hasSound ? .default : nil
+        content.interruptionLevel = .active
+        content.userInfo = ["focus": true]
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, date.timeIntervalSinceNow), repeats: false)
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+    }
+
+    private func askForNotifications() {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "LPAutoSignIn") { return }
+        #endif
+        guard saved.mode == .pomodoro else { return }
+        Task { if (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) == true { schedule() } }
+    }
+
+    // MARK: Labels and history
+
+    func select(_ label: FocusLabel) { saved.labelID = label.id; save() }
+    func put(_ label: FocusLabel) {
+        guard label.id != FocusLabel.general.id else { return }
+        if let index = saved.labels.firstIndex(where: { $0.id == label.id }) { saved.labels[index] = label } else { saved.labels.append(label) }
+        save()
+    }
+    /// History keeps its label, so the label is only hidden from the list when it has been used.
+    func remove(_ label: FocusLabel) {
+        guard let index = saved.labels.firstIndex(where: { $0.id == label.id }) else { return }
+        if saved.records.contains(where: { $0.labelID == label.id }) { saved.labels[index].isArchived = true } else { saved.labels.remove(at: index) }
+        if saved.labelID == label.id { saved.labelID = FocusLabel.general.id }
+        save()
+    }
+
+    func put(_ record: FocusRecord) {
+        if let index = saved.records.firstIndex(where: { $0.id == record.id }) { saved.records[index] = record } else { saved.records.append(record) }
+        saved.records.sort { $0.start < $1.start }
+        save()
+    }
+    func remove(_ record: FocusRecord) { saved.records.removeAll { $0.id == record.id }; save() }
+
+    /// The current focus round counts too, so totals move while the timer runs.
+    func recordsWithRun(at date: Date) -> [FocusRecord] {
+        guard let run, run.phase == .focus else { return records }
+        let seconds = run.elapsed(at: date)
+        return seconds < 1 ? records : records + [FocusRecord(id: "run", start: run.startedAt, end: max(date, run.startedAt.addingTimeInterval(1)), seconds: seconds, source: .stopwatch, labelID: saved.labelID)]
+    }
+    func today(at date: Date) -> Double {
+        let calendar = Calendar.current
+        guard let day = calendar.dateInterval(of: .day, for: date) else { return 0 }
+        return FocusStatistics(calendar: calendar).seconds(recordsWithRun(at: date), in: day)
+    }
+
+    /// One line per record, for a spreadsheet.
+    func csv() -> String {
+        let format = Date.ISO8601FormatStyle(timeZone: .current)
+        func quoted(_ text: String) -> String {
+            // A leading =, +, - or @ would become a formula.
+            let safe = text.first.map { "=+-@\t\r".contains($0) } == true ? "'" + text : text
+            return "\"" + safe.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+        }
+        let rows = records.sorted { $0.start < $1.start }.map { record in
+            [record.start.formatted(format), record.end.formatted(format), String(Int((record.seconds / 60).rounded())), FocusText.name(label(record.labelID)), record.source.rawValue, record.note].map(quoted).joined(separator: ",")
+        }
+        return "\u{FEFF}" + (["Start,End,Minutes,Label,Type,Note"] + rows).joined(separator: "\r\n") + "\r\n"
+    }
+
+    #if DEBUG
+    /// Fills the history for screenshots: `-LPFocus sample`.
+    func fillSample() {
+        guard AppConfig.usesPreviewServer, records.isEmpty else { return }
+        let anatomy = FocusLabel(name: "Anatomy", color: 1), thesis = FocusLabel(name: "Thesis", color: 2)
+        saved.labels = [anatomy, thesis]
+        let calendar = Calendar.current, today = calendar.startOfDay(for: .now)
+        for back in 0..<40 where back % 6 != 4 {
+            guard let day = calendar.date(byAdding: .day, value: -back, to: today) else { continue }
+            for round in 0..<(1 + back * 7 % 4) {
+                let start = day.addingTimeInterval(Double(8 + round * 2) * 3600 + Double(back % 3) * 900), minutes = Double([60, 45, 25, 50][(back + round) % 4])
+                guard start.addingTimeInterval(minutes * 60) < .now else { continue }
+                saved.records.append(FocusRecord(start: start, end: start.addingTimeInterval(minutes * 60 + 120), seconds: minutes * 60, source: round % 3 == 2 ? .stopwatch : .pomodoro,
+                                                 labelID: [FocusLabel.general.id, anatomy.id, thesis.id][(back + round) % 3], isComplete: true))
+            }
+        }
+        saved.records.sort { $0.start < $1.start }
+        save()
+    }
+    #endif
+}
