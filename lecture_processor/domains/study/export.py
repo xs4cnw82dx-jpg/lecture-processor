@@ -664,7 +664,6 @@ def append_notes_markdown_to_story(story, notes_markdown, styles, runtime=None):
 
 
 def build_study_pack_pdf(pack, include_answers=True, runtime=None):
-    _ = runtime
     if not REPORTLAB_AVAILABLE:
         raise RuntimeError("PDF export requires the optional 'reportlab' dependency. Install it with: pip install reportlab==4.2.5")
 
@@ -741,7 +740,7 @@ def build_study_pack_pdf(pack, include_answers=True, runtime=None):
     story.append(Paragraph('Integrated Notes', styles['pdfSection']))
     notes_markdown = str(pack.get('notes_markdown', '') or '').strip()
     if notes_markdown:
-        append_notes_markdown_to_story(story, notes_markdown, styles)
+        append_notes_markdown_to_story(story, notes_markdown, styles, runtime=runtime)
     else:
         story.append(Paragraph('No integrated notes available.', styles['pdfBody']))
 
