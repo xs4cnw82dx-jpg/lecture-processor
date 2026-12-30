@@ -35,14 +35,15 @@ class NativeCall:
     config: object
 
 
-def prepare_native_call(runtime, model, max_output_tokens, *, schema=None):
+def prepare_native_call(runtime, model, max_output_tokens, *, schema=None, timeout_ms=None):
     """Resolve client and config once, before the application retry loop."""
     client = getattr(runtime, 'client', None)
     if client is None:
         raise RuntimeError('Gemini client is not configured.')
     base_config = {'max_output_tokens': max_output_tokens}
-    if has_request_context():
-        base_config['http_options'] = {'timeout': get_gemini_http_timeout_ms(request_thread=True)}
+    if has_request_context() or timeout_ms is not None:
+        limit = get_gemini_http_timeout_ms(request_thread=has_request_context())
+        base_config['http_options'] = {'timeout': limit if timeout_ms is None else min(limit, timeout_ms)}
     thinking = build_thinking_config(model, runtime)
     if thinking is not None:
         base_config['thinking_config'] = thinking
@@ -98,8 +99,10 @@ def validate_file_part(part):
 class GeminiProvider:
     """One workflow's native resources; callers retain ownership of local files."""
 
-    def __init__(self, runtime):
+    def __init__(self, runtime, *, timeout_ms=None, max_attempts=None):
         self.runtime = runtime
+        self._timeout_ms = timeout_ms
+        self._max_attempts = max_attempts
         self._files = {}
         self._pending_files = {}
         self._owned_files = []
@@ -108,7 +111,8 @@ class GeminiProvider:
     def _retry(self, operation, callback, tracker):
         # Call-time import avoids the legacy provider/adapter import cycle.
         from lecture_processor.domains.ai.provider import run_with_provider_retry
-        return run_with_provider_retry(operation, callback, retry_tracker=tracker, runtime=self.runtime)
+        limits = {} if self._max_attempts is None else {'max_attempts': self._max_attempts}
+        return run_with_provider_retry(operation, callback, retry_tracker=tracker, runtime=self.runtime, **limits)
 
     def _preparation_client(self, part):
         if self._closed:
@@ -194,7 +198,8 @@ class GeminiProvider:
                 raise ValueError('A file part requires a local path.')
             elif not isinstance(part, PdfPart) and (not isinstance(part.mime_type, str) or not part.mime_type):
                 raise ValueError('A content part requires a MIME type.')
-        prepared = prepare_native_call(self.runtime, model, max_output_tokens, schema=schema)
+        prepared = prepare_native_call(self.runtime, model, max_output_tokens, schema=schema,
+                                       timeout_ms=self._timeout_ms)
         module = types_module(self.runtime)
         operation = operation_name or f'generate_content:{model}'
         native_parts = []

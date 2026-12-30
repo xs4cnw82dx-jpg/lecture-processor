@@ -157,6 +157,7 @@ EXPECTED_ROUTES = [
     ('GET', '/api/purchase-history', 'payments_api.purchase_history'),
     ('GET', '/api/runtime-jobs/active', 'upload_api.get_active_runtime_jobs'),
     ('DELETE', '/api/planner/sessions/<session_id>', 'study_api.delete_planner_session'),
+    ('POST', '/api/planner/extract', 'study_api.extract_planner_items'),
     ('GET', '/api/planner/sessions', 'study_api.list_planner_sessions'),
     ('PUT', '/api/planner/sessions/<session_id>', 'study_api.upsert_planner_session'),
     ('GET', '/api/planner/settings', 'study_api.get_planner_settings'),

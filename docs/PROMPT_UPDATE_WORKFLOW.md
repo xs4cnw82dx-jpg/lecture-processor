@@ -45,3 +45,4 @@ Each prompt has a unique constant name (e.g. `PROMPT_SLIDE_EXTRACTION`, `PROMPT_
 | `PROMPT_MERGE_TEMPLATE` | lecture-notes | `gemini-helium` | Merges slides + audio into notes |
 | `PROMPT_MERGE_WITH_AUDIO_MARKERS` | lecture-notes | `gemini-helium` | Merges with audio timestamp markers |
 | `PROMPT_STUDY_TEMPLATE` | lecture-notes, slides-only | `gemini-3.5-flash-lite` | Generates flashcards + test questions |
+| `PROMPT_PLANNER_EXTRACTION` | `POST /api/planner/extract` | `gemini-3.5-flash-lite` | Turns captured text into tasks and events |

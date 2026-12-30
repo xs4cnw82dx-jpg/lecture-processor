@@ -21,12 +21,16 @@ class _ClientRuntime:
 
 
 class ProviderSession:
-    def __init__(self, runtime, *, routes=None, allow_gemini_fallback=True, before_request=None):
+    def __init__(self, runtime, *, routes=None, allow_gemini_fallback=True, before_request=None,
+                 timeout_ms=None, max_attempts=None):
         from lecture_processor.runtime.bootstrap import is_forced_fake_provider
 
         self.runtime = runtime
         self._allow_gemini_fallback = allow_gemini_fallback
         self._before_request = before_request
+        # Interactive callers can bound each request and its retries; workers keep the shared policy.
+        self._limits = {key: value for key, value in (('timeout_ms', timeout_ms), ('max_attempts', max_attempts))
+                        if value is not None}
         self.routes = routes if routes is not None else getattr(runtime, 'AI_ROUTING_SNAPSHOT', None)
         if self.routes is None:
             root = Path(getattr(runtime, 'PROJECT_ROOT_DIR', Path(__file__).resolve().parents[4]))
@@ -54,12 +58,12 @@ class ProviderSession:
                 client = getattr(self.runtime, 'client', None)
                 if not isinstance(client, FakeGeminiClient):
                     client = FakeGeminiClient()
-                adapter = FakeProvider(_ClientRuntime(self.runtime, client))
+                adapter = FakeProvider(_ClientRuntime(self.runtime, client), **self._limits)
             elif route.provider == 'openrouter':
                 from .openrouter import OpenRouterProvider
-                adapter = OpenRouterProvider(self.runtime)
+                adapter = OpenRouterProvider(self.runtime, **self._limits)
             else:
-                adapter = GeminiProvider(self.runtime)
+                adapter = GeminiProvider(self.runtime, **self._limits)
             self._adapters[route.provider] = adapter
         return self._adapters[route.provider]
 
@@ -187,6 +191,7 @@ class ProviderSession:
         self.close()
 
 
-def open_provider_session(runtime, *, routes=None, allow_gemini_fallback=True, before_request=None):
+def open_provider_session(runtime, *, routes=None, allow_gemini_fallback=True, before_request=None,
+                          timeout_ms=None, max_attempts=None):
     return ProviderSession(runtime, routes=routes, allow_gemini_fallback=allow_gemini_fallback,
-                           before_request=before_request)
+                           before_request=before_request, timeout_ms=timeout_ms, max_attempts=max_attempts)

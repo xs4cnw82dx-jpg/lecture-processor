@@ -8,6 +8,7 @@
   "interview_sections": {"provider": "gemini", "model": "gemini-3.5-flash-lite", "options": {}},
   "interview_coding": {"provider": "gemini", "model": "gemini-helium", "options": {}},
   "tools_extraction": {"provider": "gemini", "model": "gemini-3.5-flash-lite", "options": {}},
+  "planner_extraction": {"provider": "gemini", "model": "gemini-3.5-flash-lite", "options": {}},
   "audio_transcription": {"provider": "gemini", "model": "gemini-helium", "options": {}},
   "audio_transcription_timestamped": {"provider": "gemini", "model": "gemini-helium", "options": {}},
   "interview_transcription": {"provider": "gemini", "model": "gemini-helium", "options": {}},

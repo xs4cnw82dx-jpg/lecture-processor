@@ -94,6 +94,7 @@ def test_deletion_tombstone_blocks_tokens_profiles_and_writes(account_runtime, p
     ('post', '/api/batch/jobs'),
     ('get', '/api/study-plan'),
     ('put', '/api/planner/settings'),
+    ('post', '/api/planner/extract'),
     ('post', '/api/create-checkout-session'),
 ])
 def test_deleted_account_is_rejected_across_protected_api_families(client, account_runtime, method, path):

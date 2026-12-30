@@ -5,6 +5,8 @@ from flask import Flask
 from google.genai import types
 
 from lecture_processor.domains.ai import provider
+from lecture_processor.domains.ai.providers.contracts import TextPart
+from lecture_processor.domains.ai.providers.gemini import GeminiProvider
 from lecture_processor.runtime import bootstrap
 
 
@@ -116,3 +118,36 @@ def test_missing_provider_key_does_not_construct_a_client():
 
     assert bootstrap.initialize_gemini_client('', genai_module=module, logger=logger) is None
     assert calls == []
+
+
+@pytest.mark.parametrize(('in_request', 'request_timeout', 'expected'), [
+    (True, None, 20_000), (True, '15000', 15_000), (False, None, 20_000),
+])
+def test_an_interactive_session_has_its_own_time_limit(monkeypatch, in_request, request_timeout, expected):
+    if request_timeout is not None:
+        monkeypatch.setenv('GEMINI_REQUEST_HTTP_TIMEOUT_MS', request_timeout)
+    calls = []
+    session = GeminiProvider(generation_runtime(calls), timeout_ms=20_000)
+    if in_request:
+        with Flask(__name__).test_request_context('/synthetic-generation'):
+            session.generate('synthetic-model', [TextPart('synthetic prompt')])
+    else:
+        session.generate('synthetic-model', [TextPart('synthetic prompt')])
+    assert calls[0]['config'].http_options.timeout == expected
+
+
+@pytest.mark.parametrize(('session_limit', 'expected'), [(None, 3), (1, 1), (2, 2), (9, 3)])
+def test_a_session_can_only_lower_the_number_of_attempts(session_limit, expected):
+    attempts = []
+
+    def fail(**kwargs):
+        attempts.append(kwargs)
+        raise TimeoutError('synthetic timeout')
+
+    runtime = generation_runtime([])
+    runtime.client.models.generate_content = fail
+    runtime.PROVIDER_RETRY_MAX_ATTEMPTS = 3
+    runtime.time = SimpleNamespace(sleep=lambda _seconds: None)
+    with pytest.raises(TimeoutError):
+        GeminiProvider(runtime, max_attempts=session_limit).generate('synthetic-model', [TextPart('synthetic prompt')])
+    assert len(attempts) == expected
