@@ -1,0 +1,429 @@
+import SwiftUI
+
+/// The study plan: what to do today, the week, and how it is going.
+struct PlanView: View {
+    enum Section: String, CaseIterable { case today, schedule, progress }
+    enum Sheet: Identifiable {
+        case editor(PlanSession?, String), log(PlanSession), calendars
+        var id: String {
+            switch self {
+            case .editor(let session, _): "editor-" + (session?.id ?? "new")
+            case .log(let session): "log-" + session.id
+            case .calendars: "calendars"
+            }
+        }
+    }
+
+    private var store = PlanStore.shared
+    @State private var section = Section.today
+    @State private var sheet: Sheet?
+    @State private var confirmsClear = false
+    @State private var error: APIError?
+    @Environment(Router.self) private var router
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        Screen(spacing: 20) {
+            Picker("View", selection: $section) {
+                Text("Today").tag(Section.today)
+                Text("Schedule").tag(Section.schedule)
+                Text("Progress").tag(Section.progress)
+            }
+            .pickerStyle(.segmented)
+            if let removed = store.removed { removedBanner(removed) }
+            if store.isLoaded, let error = store.error {
+                Banner(verbatim: error.isOffline ? loc("You are offline. This is your last saved plan. Changes need a connection.") : error.message, tone: .warning, icon: error.isOffline ? "wifi.slash" : "exclamationmark.triangle.fill") {
+                    AsyncButton("Try again") { await store.load() }.buttonStyle(.roomy).frame(minHeight: 32)
+                }
+            }
+            LoadState(value: store.isLoaded ? store : nil, error: store.error, retry: { await store.load() }) { store in
+                VStack(alignment: .leading, spacing: 20) {
+                    switch section {
+                    case .today: PlanTodaySection(store: store, open: { sheet = $0 }, error: $error)
+                    case .schedule: PlanScheduleSection(store: store, open: { sheet = $0 }, error: $error)
+                    case .progress: PlanProgressSection(store: store)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Study plan")
+        .toolbar { toolbar }
+        .refreshable { await store.load() }
+        .task { await store.load(); openLaunchSheet() }
+        .onChange(of: scenePhase) { old, phase in if phase == .active, old == .background { Task { await store.load() } } }
+        .sheet(item: $sheet) { sheet in
+            switch sheet {
+            case .editor(let session, let day): PlanSessionEditor(session: session, day: day)
+            case .log(let session): StudyLogSheet(session: session)
+            case .calendars: PlanCalendarView()
+            }
+        }
+        .alert("Clear your entire study plan?", isPresented: $confirmsClear) {
+            Button("Clear entire plan", role: .destructive) { clear() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This removes every goal and unfinished session, including sessions you added yourself. Study packs, completed sessions and learning progress are kept. This cannot be undone.")
+        }
+        .errorAlert($error)
+    }
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu("Add", systemImage: "plus") {
+                Button("New study goal", systemImage: "target") { router.open(.planGoal(nil)) }
+                Button("Add a session", systemImage: "calendar.badge.plus") { sheet = .editor(nil, store.today) }
+            }
+            .disabled(!store.isLoaded)
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu("More", systemImage: "ellipsis") {
+                Button("Calendars and reminders", systemImage: "bell") { sheet = .calendars }
+                if !store.activeGoals.isEmpty || store.visibleSessions.contains(where: { $0.status != .completed }) {
+                    Button("Clear entire plan", systemImage: "trash", role: .destructive) { confirmsClear = true }
+                }
+            }
+        }
+    }
+
+    private func removedBanner(_ session: PlanSession) -> some View {
+        Banner("“\(session.title)” was removed.", tone: .neutral, icon: "trash") {
+            HStack(spacing: 20) {
+                AsyncButton("Undo") { try await store.restoreRemoved() }
+                Button("Dismiss") { withAnimation { store.forgetRemoved() } }.foregroundStyle(Color.muted)
+            }
+            .frame(minHeight: 32)
+        }
+    }
+    private func clear() {
+        Task {
+            do {
+                try await store.clear()
+                Toasts.shared.show(loc("Your plan is clear"))
+            } catch { self.error = .from(error) }
+        }
+    }
+
+    #if DEBUG
+    private static var hasOpenedLaunchSheet = false
+    #endif
+    private func openLaunchSheet() {
+        #if DEBUG
+        // Lets a screenshot start in a given state: -LPPlan schedule, progress, editor, log, calendars or session.
+        guard AppConfig.usesPreviewServer, !Self.hasOpenedLaunchSheet, let value = UserDefaults.standard.string(forKey: "LPPlan") else { return }
+        Self.hasOpenedLaunchSheet = true
+        if let start = Section(rawValue: value) { section = start }
+        let next = store.nextSession
+        if value == "editor" { sheet = .editor(next, store.today) }
+        if value == "log", let next { sheet = .log(next) }
+        if value == "calendars" { sheet = .calendars }
+        if value == "session", let next, router.paths[.study, default: []].count < 2 { router.open(.study(StudyRequest(packIDs: [next.packID], mode: .learn, sessionID: next.id))) }
+        #endif
+    }
+}
+
+// MARK: Today
+
+private struct PlanTodaySection: View {
+    var store: PlanStore
+    var open: (PlanView.Sheet) -> Void
+    @Binding var error: APIError?
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        if store.isEmpty {
+            EmptyState("Plan your studying", message: "Choose what to study, your deadline and when you have time. You see the schedule before anything is saved.", icon: "calendar.badge.clock") {
+                Button("Set up my plan") { router.open(.planGoal(nil)) }.buttonStyle(.borderedProminent).tint(.brandFill).controlSize(.large)
+                Button("Add a session yourself") { open(.editor(nil, store.today)) }
+            }
+            .frame(minHeight: 340)
+        } else {
+            next
+            if store.needsCatchUp, let goal = store.activeGoals.first { catchUp(goal) }
+            // The next session is at the top already, with the same actions.
+            let sessions = store.sessions(on: store.today).filter { $0.id != store.nextSession?.id }
+            if !sessions.isEmpty || store.nextSession?.date != store.today {
+                VStack(alignment: .leading, spacing: 12) {
+                    SectionTitle(store.nextSession?.date == store.today ? "Also today" : "Today") { Button("Add session") { open(.editor(nil, store.today)) }.buttonStyle(.roomy) }
+                    if sessions.isEmpty { Text("No sessions today.").font(.subheadline).foregroundStyle(Color.muted).card() }
+                    PlanSessionList(sessions: sessions, store: store, open: open, error: $error)
+                }
+            }
+            goals
+        }
+    }
+
+    @ViewBuilder private var next: some View {
+        if let session = store.nextSession {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Badge(verbatim: "\(PlanText.day(session.date, today: store.today)) · \(session.time)", tone: .brand, icon: "clock")
+                    Spacer()
+                    Text(verbatim: StudyText.minutes(session.duration)).font(.subheadline).foregroundStyle(Color.muted)
+                    Menu { PlanSessionMenu(session: session, store: store, open: open, error: $error, isShort: true) } label: {
+                        Label("Session actions", systemImage: "ellipsis").labelStyle(.iconOnly).foregroundStyle(Color.muted).frame(width: 44, height: 44).contentShape(.rect)
+                    }
+                    .padding(.vertical, -10).padding(.trailing, -12)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: session.title).font(.title3.bold()).foregroundStyle(Color.ink)
+                    Text(verbatim: StudyText.work(session)).font(.subheadline).foregroundStyle(Color.muted)
+                }
+                if !session.packID.isEmpty { Button(session.hasRun ? "Continue session" : "Start session") { PlanSessionMenu.start(session, router) }.buttonStyle(.primary) }
+                HStack(spacing: 10) {
+                    Button("Log study") { open(.log(session)) }.buttonStyle(.secondary)
+                    Button("Reschedule") { open(.editor(session, session.date)) }.buttonStyle(.secondary)
+                }
+            }
+            .card()
+        } else {
+            Banner("There is no upcoming session in your plan.", icon: "calendar") { Button("Add a session") { open(.editor(nil, store.today)) }.buttonStyle(.roomy).frame(minHeight: 32) }
+        }
+    }
+
+    private func catchUp(_ goal: PlanGoal) -> some View {
+        let missed = store.missedCount
+        return Banner(verbatim: missed > 0 ? loc("\(StudyText.sessions(missed)) missed. Look at a new schedule; nothing moves until you accept it.") : loc("Your progress changed the remaining work. Look at a new schedule; nothing moves until you accept it."),
+                      tone: .warning, icon: "arrow.triangle.2.circlepath") { Button("Review a new schedule") { router.open(.planGoal(goal.id)) }.buttonStyle(.roomy).frame(minHeight: 32) }
+    }
+
+    private var goals: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionTitle("Goals") { Button("New goal") { router.open(.planGoal(nil)) }.buttonStyle(.roomy) }
+            if store.activeGoals.isEmpty { Text("A goal connects your packs to a deadline and plans the sessions.").font(.subheadline).foregroundStyle(Color.muted).card() }
+            ForEach(store.activeGoals) { goal in PlanGoalCard(goal: goal, store: store) }
+        }
+    }
+}
+
+private struct PlanGoalCard: View {
+    var goal: PlanGoal
+    var store: PlanStore
+    @State private var confirmsDelete = false
+    @State private var error: APIError?
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        let progress = store.progress.goals.first { $0.id == goal.id }
+        Button { router.open(.planGoal(goal.id)) } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top) {
+                    Text(verbatim: goal.title).font(.headline).foregroundStyle(Color.ink).multilineTextAlignment(.leading)
+                    Spacer()
+                    Badge(verbatim: PlanText.countdown(goal.examDate, today: store.today), tone: goal.examDate <= store.today ? .danger : .brand)
+                }
+                Text(verbatim: goal.packIDs.map { store.pack($0)?.title ?? loc("Study pack") }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Color.muted).lineLimit(2).multilineTextAlignment(.leading)
+                if let progress {
+                    ProgressView(value: Double(progress.readiness), total: 100).tint(progress.isOnTrack ? Tone.success.ink : Tone.warning.ink)
+                    Text("\(progress.readiness)% ready · \(StudyDay.label(goal.examDate, .dateTime.day().month().year()))").font(.footnote).foregroundStyle(Color.muted)
+                }
+            }
+            .card()
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens the goal and its schedule")
+        .contextMenu {
+            Button("Edit goal and schedule", systemImage: "pencil") { router.open(.planGoal(goal.id)) }
+            Button("Delete goal", systemImage: "trash", role: .destructive) { confirmsDelete = true }
+        }
+        .planGoalDeletion(goal, isPresented: $confirmsDelete, error: $error) {}
+    }
+}
+
+extension View {
+    /// Asks before a goal and its automatic sessions are removed.
+    func planGoalDeletion(_ goal: PlanGoal?, isPresented: Binding<Bool>, error: Binding<APIError?>, onDeleted: @escaping () -> Void) -> some View {
+        alert("Delete this study goal?", isPresented: isPresented) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete goal", role: .destructive) {
+                guard let goal else { return }
+                Task {
+                    do {
+                        try await PlanStore.shared.delete(goal)
+                        Toasts.shared.show(loc("Goal deleted"))
+                        onDeleted()
+                    } catch let failure { error.wrappedValue = .from(failure) }
+                }
+            }
+        } message: {
+            Text("Its upcoming automatic sessions are removed too. Completed work, sessions in progress, sessions you added, study packs and learning progress are kept.")
+        }
+        .errorAlert(error)
+    }
+}
+
+// MARK: Schedule
+
+private struct PlanScheduleSection: View {
+    var store: PlanStore
+    var open: (PlanView.Sheet) -> Void
+    @Binding var error: APIError?
+    @Environment(Router.self) private var router
+
+    private var days: [String] { (0..<7).map { StudyDay.adding($0, to: store.weekStart) } }
+
+    var body: some View {
+        let days = days
+        let sessions = store.visibleSessions.filter { $0.date >= days[0] && $0.date <= days[6] }
+        let colors = PlanText.colorIndexes(Set(store.visibleSessions.map(\.packID)))
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Button("Previous week", systemImage: "chevron.left") { move(-7) }
+                Spacer()
+                VStack(spacing: 2) {
+                    Text(verbatim: "\(StudyDay.label(days[0])) – \(StudyDay.label(days[6], .dateTime.day().month().year()))").font(.headline).foregroundStyle(Color.ink)
+                    Text("\(StudyText.minutes(sessions.filter { $0.status != .skipped }.reduce(0) { $0 + $1.duration })) in \(StudyText.sessions(sessions.count))").font(.footnote).foregroundStyle(Color.muted)
+                }
+                .accessibilityElement(children: .combine)
+                Spacer()
+                Button("Next week", systemImage: "chevron.right") { move(7) }
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(StudyIconButtonStyle())
+            HStack(spacing: 4) { ForEach(days, id: \.self) { day in cell(day, sessions.filter { $0.date == day }, colors) } }
+            if !days.contains(store.today) {
+                Button("Back to this week") { Task { await store.showWeek(StudyDay.startOfWeek(store.today)) } }.font(.subheadline.weight(.semibold)).buttonStyle(.roomy).frame(maxWidth: .infinity, minHeight: 32)
+            }
+        }
+        .card(padding: 12)
+
+        if store.isEmpty {
+            EmptyState("Your schedule starts with a goal", message: "Choose what to study, your deadline and when you have time.", icon: "calendar.badge.plus") {
+                Button("Set up my plan") { router.open(.planGoal(nil)) }.buttonStyle(.borderedProminent).tint(.brandFill).controlSize(.large)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 8) { ForEach(days, id: \.self) { day in
+                let list = sessions.filter { $0.date == day }
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(verbatim: StudyDay.label(day, .dateTime.weekday(.wide).day().month())).font(.headline).foregroundStyle(day == store.today ? Color.brand : .ink)
+                        if store.activeGoals.contains(where: { $0.examDate == day }) { Badge("Deadline", tone: .danger, icon: "flag.fill") }
+                        Spacer()
+                        if list.isEmpty { Text("Free").font(.subheadline).foregroundStyle(Color.muted) }
+                        Button { open(.editor(nil, day)) } label: { Label("Add session", systemImage: "plus").labelStyle(.iconOnly).frame(width: 44, height: 40).contentShape(.rect) }.disabled(day < store.today)
+                    }
+                    PlanSessionList(sessions: list, store: store, open: open, error: $error)
+                }
+                .id(day)
+                if day != days.last { Divider() }
+            } }
+        }
+    }
+
+    private func move(_ days: Int) { Task { await store.showWeek(StudyDay.adding(days, to: store.weekStart)) } }
+
+    private func cell(_ day: String, _ sessions: [PlanSession], _ colors: [String: Int]) -> some View {
+        let isToday = day == store.today
+        return VStack(spacing: 5) {
+            Text(verbatim: StudyDay.label(day, .dateTime.weekday(.narrow))).font(.caption2.weight(.semibold)).foregroundStyle(Color.muted)
+            Text(verbatim: StudyDay.label(day, .dateTime.day())).font(.subheadline.weight(.semibold).monospacedDigit())
+                .foregroundStyle(isToday ? .white : Color.ink)
+                .frame(width: 32, height: 32)
+                .background(isToday ? Color.brandFill : .clear, in: .circle)
+            HStack(spacing: 3) {
+                ForEach(sessions.prefix(3)) { Circle().fill(PlanText.color(colors[$0.packID])).frame(width: 5, height: 5) }
+            }
+            .frame(height: 6)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "\(StudyDay.label(day, .dateTime.weekday(.wide).day().month())), \(StudyText.sessions(sessions.count))"))
+    }
+}
+
+// MARK: Sessions
+
+/// Sessions of one day, each with its actions in a menu.
+private struct PlanSessionList: View {
+    var sessions: [PlanSession]
+    var store: PlanStore
+    var open: (PlanView.Sheet) -> Void
+    @Binding var error: APIError?
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        let colors = PlanText.colorIndexes(Set(store.visibleSessions.map(\.packID)))
+        if !sessions.isEmpty {
+            VStack(spacing: 10) { ForEach(sessions) { row($0, PlanText.color(colors[$0.packID])) } }
+        }
+    }
+
+    private func row(_ session: PlanSession, _ color: Color) -> some View {
+        HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 4).padding(.vertical, 12)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: session.time).font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Color.ink)
+                Text(verbatim: StudyText.minutes(session.duration)).font(.caption).foregroundStyle(Color.muted)
+            }
+            .frame(minWidth: 52, alignment: .leading)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: session.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(2).strikethrough(session.status == .skipped)
+                HStack(spacing: 5) {
+                    if session.isLocked, session.status == .planned { Image(systemName: "lock.fill").accessibilityLabel("Locked") }
+                    if session.status == .completed { Image(systemName: "checkmark.circle.fill").foregroundStyle(Tone.success.ink) }
+                    Text(verbatim: detail(session))
+                }
+                .font(.footnote).foregroundStyle(Color.muted)
+            }
+            .padding(.vertical, 12)
+            Spacer(minLength: 0)
+            Menu { PlanSessionMenu(session: session, store: store, open: open, error: $error) } label: { Label("Session actions", systemImage: "ellipsis").labelStyle(.iconOnly).foregroundStyle(Color.muted).frame(width: 44, height: 44).contentShape(.rect) }
+        }
+        .padding(.leading, 6)
+        .background(Color.surface, in: .rect(cornerRadius: Metrics.radius))
+        .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Color.line.opacity(0.7)))
+        .opacity(session.status == .skipped ? 0.65 : 1)
+        .contentShape(.rect)
+        .onTapGesture { if session.status == .planned, !session.packID.isEmpty { start(session) } else if session.status == .planned { open(.editor(session, session.date)) } }
+        .contextMenu { PlanSessionMenu(session: session, store: store, open: open, error: $error) }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func detail(_ session: PlanSession) -> String {
+        switch session.status {
+        case .completed: session.isLogged ? loc("Completed · logged by you") : loc("Completed")
+        case .skipped: loc("Skipped")
+        default: session.hasRun ? loc("In progress · \(StudyText.work(session))") : StudyText.work(session)
+        }
+    }
+
+    private func start(_ session: PlanSession) { PlanSessionMenu.start(session, router) }
+}
+
+/// What can be done with a session, in the menu of its row and of the session at the top.
+private struct PlanSessionMenu: View {
+    var session: PlanSession
+    var store: PlanStore
+    var open: (PlanView.Sheet) -> Void
+    @Binding var error: APIError?
+    /// For the session at the top, which has the other actions as buttons.
+    var isShort = false
+    @Environment(Router.self) private var router
+
+    static func start(_ session: PlanSession, _ router: Router) {
+        router.open(.study(StudyRequest(packIDs: [session.packID], mode: StudyRequest.Mode(rawValue: session.suggestedMode.rawValue) ?? .learn, sessionID: session.id)))
+    }
+
+    var body: some View {
+        switch session.status {
+        case .planned:
+            if !isShort {
+                if !session.packID.isEmpty { Button(session.hasRun ? "Continue session" : "Start session", systemImage: "play") { Self.start(session, router) } }
+                Button("Log study", systemImage: "checkmark.circle") { open(.log(session)) }
+                Button("Change", systemImage: "pencil") { open(.editor(session, session.date)) }
+            }
+            Button("Skip", systemImage: "forward") { run { try await store.setStatus(.skipped, of: session) } }
+            if session.hasRun { Button("Restart study run", systemImage: "arrow.counterclockwise") { run { try await store.reopen(session) } } }
+            Button("Remove", systemImage: "trash", role: .destructive) { run { try await store.setStatus(.cancelled, of: session) } }
+        case .completed:
+            Button("Reopen session", systemImage: "arrow.uturn.backward") { run { try await store.reopen(session) } }
+        case .skipped:
+            Button("Plan again", systemImage: "calendar") { run { try await store.setStatus(.planned, of: session) } }
+            Button("Remove", systemImage: "trash", role: .destructive) { run { try await store.setStatus(.cancelled, of: session) } }
+        case .cancelled: EmptyView()
+        }
+    }
+    private func run(_ action: @escaping () async throws -> Void) {
+        Task { do { try await action() } catch { self.error = .from(error) } }
+    }
+}

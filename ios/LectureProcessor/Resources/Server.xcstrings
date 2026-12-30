@@ -1,0 +1,2294 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "10 slides extraction credits": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10 credits voor tekst uit dia’s"
+          }
+        }
+      }
+    },
+    "3 interview transcription credits": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 interviewtranscriptiecredits"
+          }
+        }
+      }
+    },
+    "5 standard lecture credits": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 standaardcollegecredits"
+          }
+        }
+      }
+    },
+    "Add timed cards, diagrams, and images to lecture videos.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voeg kaarten, diagrammen en afbeeldingen op gekozen momenten toe aan collegevideo’s."
+          }
+        }
+      }
+    },
+    "Analyze public webpage content with a focused question prompt.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analyseer de inhoud van openbare webpagina’s met een gerichte vraag."
+          }
+        }
+      }
+    },
+    "Ask questions about a PDF, PowerPoint, or Word document.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stel vragen over een PDF-, PowerPoint- of Word-document."
+          }
+        }
+      }
+    },
+    "Audio Transcription": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audiotranscriptie"
+          }
+        }
+      }
+    },
+    "Audio import could not be queued.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De audio-import kon niet in de wachtrij worden gezet."
+          }
+        }
+      }
+    },
+    "Audio import failed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio-import mislukt."
+          }
+        }
+      }
+    },
+    "Audio import queue is full.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De wachtrij voor audio-import is vol."
+          }
+        }
+      }
+    },
+    "Audio import queued...": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio-import staat in de wachtrij…"
+          }
+        }
+      }
+    },
+    "Audio import ready.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio-import is klaar."
+          }
+        }
+      }
+    },
+    "Audio playback is unavailable because this temporary audio file has been deleted.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze tijdelijke audio is verwijderd en kan niet meer worden afgespeeld."
+          }
+        }
+      }
+    },
+    "Audio transcription": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audiotranscriptie"
+          }
+        }
+      }
+    },
+    "Batch Combine Text": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teksten combineren in een batch"
+          }
+        }
+      }
+    },
+    "Batch Mode": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Batchverwerking"
+          }
+        }
+      }
+    },
+    "Batch Transcriber": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Batchtranscriptie"
+          }
+        }
+      }
+    },
+    "Batch mode": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Batchmodus"
+          }
+        }
+      }
+    },
+    "Batch mode requires at least 2 rows.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voor batchmodus zijn minstens 2 rijen nodig."
+          }
+        }
+      }
+    },
+    "Batch processing": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Batchverwerking"
+          }
+        }
+      }
+    },
+    "Batch title is required.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een batchtitel is verplicht."
+          }
+        }
+      }
+    },
+    "Book Studio": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boekenstudio"
+          }
+        }
+      }
+    },
+    "Building your ZIP export…": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ZIP-export maken…"
+          }
+        }
+      }
+    },
+    "Choose 1 to 14 workouts a week.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies 1 tot 14 trainingen per week."
+          }
+        }
+      }
+    },
+    "Choose a PNG, JPEG or WebP image.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies een PNG-, JPEG- of WebP-afbeelding."
+          }
+        }
+      }
+    },
+    "Choose a plan of 1 to 52 weeks.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies een schema van 1 tot 52 weken."
+          }
+        }
+      }
+    },
+    "Choose a weekday for every workout, from 1 (Monday) to 7 (Sunday).": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies voor elke training een weekdag."
+          }
+        }
+      }
+    },
+    "Coding draft ready": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conceptcodering is klaar"
+          }
+        }
+      }
+    },
+    "Coding interview": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interview coderen"
+          }
+        }
+      }
+    },
+    "Combine extracted slide text and transcripts into lecture notes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Combineer diatekst en transcripten tot collegeaantekeningen."
+          }
+        }
+      }
+    },
+    "Complete!": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klaar!"
+          }
+        }
+      }
+    },
+    "Completed": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voltooid"
+          }
+        }
+      }
+    },
+    "Completed workout": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voltooide training"
+          }
+        }
+      }
+    },
+    "Converting PowerPoint to PDF...": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PowerPoint omzetten naar PDF…"
+          }
+        }
+      }
+    },
+    "Converting slides…": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dia’s omzetten…"
+          }
+        }
+      }
+    },
+    "Could not build export bundle": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De export kon niet worden gemaakt. Probeer het zonder PDF."
+          }
+        }
+      }
+    },
+    "Could not download lecture media. Please check the link and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De collegemedia konden niet worden gedownload. Controleer de link en probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "Could not export CSV": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De CSV kon niet worden geëxporteerd"
+          }
+        }
+      }
+    },
+    "Could not export PDF": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De PDF kon niet worden geëxporteerd"
+          }
+        }
+      }
+    },
+    "Could not export annotated PDF": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De PDF met markeringen kon niet worden geëxporteerd"
+          }
+        }
+      }
+    },
+    "Could not export notes": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De aantekeningen konden niet worden geëxporteerd"
+          }
+        }
+      }
+    },
+    "Could not export source output": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De bronuitvoer kon niet worden geëxporteerd"
+          }
+        }
+      }
+    },
+    "Could not grant credits.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Credits toekennen is mislukt."
+          }
+        }
+      }
+    },
+    "Could not import audio from URL.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio importeren via URL is mislukt."
+          }
+        }
+      }
+    },
+    "Could not load purchase history": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aankoopgeschiedenis laden is mislukt"
+          }
+        }
+      }
+    },
+    "Could not load study packs": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De studiepakketten konden niet worden geladen"
+          }
+        }
+      }
+    },
+    "Could not prepare audio playback": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De audio kon niet worden voorbereid voor afspelen"
+          }
+        }
+      }
+    },
+    "Could not start": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kon niet starten"
+          }
+        }
+      }
+    },
+    "Could not start lecture download right now. Please try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De download kon nu niet worden gestart. Probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "Create a clean transcript from an audio recording.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maak een helder transcript van een audio-opname."
+          }
+        }
+      }
+    },
+    "Create illustrated stories, sketchbooks, and journals.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maak geïllustreerde verhalen, schetsboeken en dagboeken."
+          }
+        }
+      }
+    },
+    "Create study material": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studiemateriaal maken"
+          }
+        }
+      }
+    },
+    "Creating complete lecture notes...": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volledige collegeaantekeningen maken…"
+          }
+        }
+      }
+    },
+    "Creating interview summary and sections...": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Samenvatting en koppen maken…"
+          }
+        }
+      }
+    },
+    "Deload weeks must be week numbers.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deloadweken moeten weeknummers zijn."
+          }
+        }
+      }
+    },
+    "Device calendar": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agenda op je apparaat"
+          }
+        }
+      }
+    },
+    "Document Reader": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Documentlezer"
+          }
+        }
+      }
+    },
+    "Download, illustrate, and bring your material to life.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download, illustreer en breng je materiaal tot leven."
+          }
+        }
+      }
+    },
+    "Due today": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vandaag herhalen"
+          }
+        }
+      }
+    },
+    "Duration must be between 5 and 360 minutes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De duur moet tussen 5 en 360 minuten liggen."
+          }
+        }
+      }
+    },
+    "Enter a valid email address.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voer een geldig e-mailadres in."
+          }
+        }
+      }
+    },
+    "Enter at least one positive credit amount.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voer minstens één positief aantal credits in."
+          }
+        }
+      }
+    },
+    "Explanation": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uitleg"
+          }
+        }
+      }
+    },
+    "Extract clear study text from your slide decks.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haal heldere studietekst uit je diapresentaties."
+          }
+        }
+      }
+    },
+    "Extract notes and answers from documents with optional question prompts.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haal aantekeningen en antwoorden uit documenten, eventueel met gerichte vragen."
+          }
+        }
+      }
+    },
+    "Extract text and structured notes from up to five images per run.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haal tekst en gestructureerde aantekeningen uit maximaal vijf afbeeldingen per verwerking."
+          }
+        }
+      }
+    },
+    "Extract text from up to five images at once.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haal tekst uit maximaal vijf afbeeldingen tegelijk."
+          }
+        }
+      }
+    },
+    "Extracting text from slides...": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tekst uit de dia’s halen…"
+          }
+        }
+      }
+    },
+    "Extraction complete.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tekst opgehaald."
+          }
+        }
+      }
+    },
+    "Finalizing coding run": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codering afronden"
+          }
+        }
+      }
+    },
+    "Find the information you need in documents, images, and articles.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vind de informatie die je nodig hebt in documenten, afbeeldingen en artikelen."
+          }
+        }
+      }
+    },
+    "Finish or discard this workout before deleting it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rond deze training eerst af of gooi hem weg."
+          }
+        }
+      }
+    },
+    "Flashcards": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leerkaarten"
+          }
+        }
+      }
+    },
+    "General Transcriber": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audiotranscriptie"
+          }
+        }
+      }
+    },
+    "General Transcriber gives one clean transcript; Interview Transcription adds timestamps and summaries for conversations; Voice Notes in the sidebar records straight from your browser.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audiotranscriptie geeft één helder transcript; Interviewtranscriptie voegt tijdstempels en samenvattingen toe voor gesprekken; Spraaknotities in de zijbalk neemt direct in je browser op."
+          }
+        }
+      }
+    },
+    "General Transcription": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Algemene transcriptie"
+          }
+        }
+      }
+    },
+    "Generating flashcards and practice test...": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leerkaarten en oefentoets maken…"
+          }
+        }
+      }
+    },
+    "Generating output…": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resultaat maken…"
+          }
+        }
+      }
+    },
+    "Generating transcript with timestamps...": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcript met tijden maken…"
+          }
+        }
+      }
+    },
+    "Generating transcript...": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcript maken…"
+          }
+        }
+      }
+    },
+    "Generating transcript…": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcript maken…"
+          }
+        }
+      }
+    },
+    "Image Reader": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afbeeldingslezer"
+          }
+        }
+      }
+    },
+    "Imported audio is unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De geïmporteerde audio is niet beschikbaar"
+          }
+        }
+      }
+    },
+    "Importing audio": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio importeren"
+          }
+        }
+      }
+    },
+    "Importing audio from URL...": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio importeren via URL..."
+          }
+        }
+      }
+    },
+    "Instant Batch": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Directe batch"
+          }
+        }
+      }
+    },
+    "Interview": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interview"
+          }
+        }
+      }
+    },
+    "Interview AI coding": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interview coderen met AI"
+          }
+        }
+      }
+    },
+    "Interview Coding": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interview coderen"
+          }
+        }
+      }
+    },
+    "Interview Summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interviewsamenvatting"
+          }
+        }
+      }
+    },
+    "Interview Title / Name": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titel of naam van het interview"
+          }
+        }
+      }
+    },
+    "Interview Transcript": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interviewtranscript"
+          }
+        }
+      }
+    },
+    "Interview Transcription": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interviewtranscriptie"
+          }
+        }
+      }
+    },
+    "Interview Transcription — 3 Pack": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interviewtranscriptie — 3 credits"
+          }
+        }
+      }
+    },
+    "Interview Transcription — 8 Pack": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interviewtranscriptie — 8 credits"
+          }
+        }
+      }
+    },
+    "Interview extras": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extra’s bij interviews"
+          }
+        }
+      }
+    },
+    "Interview summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interviewsamenvatting"
+          }
+        }
+      }
+    },
+    "Interview transcription": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interviewtranscriptie"
+          }
+        }
+      }
+    },
+    "Lecture Downloader": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "College downloaden"
+          }
+        }
+      }
+    },
+    "Lecture Notes": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collegeaantekeningen"
+          }
+        }
+      }
+    },
+    "Lecture Notes — 10 Pack": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collegeaantekeningen — 10 credits"
+          }
+        }
+      }
+    },
+    "Lecture Notes — 5 Pack": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collegeaantekeningen — 5 credits"
+          }
+        }
+      }
+    },
+    "Lecture Topic / Name": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onderwerp of naam van het college"
+          }
+        }
+      }
+    },
+    "Lecture Transcript": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collegetranscript"
+          }
+        }
+      }
+    },
+    "Lecture download failed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download is mislukt."
+          }
+        }
+      }
+    },
+    "Lecture download is busy right now. Please wait and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er wordt al een download voorbereid. Wacht even en probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "Lecture download is no longer available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze download is niet meer beschikbaar."
+          }
+        }
+      }
+    },
+    "Lecture download queued...": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download staat in de wachtrij…"
+          }
+        }
+      }
+    },
+    "Lecture download ready.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download is klaar."
+          }
+        }
+      }
+    },
+    "Load omlaag": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gewicht verlagen"
+          }
+        }
+      }
+    },
+    "Media and creative": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Media en creatief"
+          }
+        }
+      }
+    },
+    "No flashcards available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geen leerkaarten beschikbaar."
+          }
+        }
+      }
+    },
+    "No practice questions available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geen oefenvragen beschikbaar."
+          }
+        }
+      }
+    },
+    "Nog invullen": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nog invullen"
+          }
+        }
+      }
+    },
+    "November 20, 2026": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "20 november 2026"
+          }
+        }
+      }
+    },
+    "One of the chosen routines no longer exists. Choose another routine.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een van de gekozen routines bestaat niet meer. Kies een andere."
+          }
+        }
+      }
+    },
+    "Only the current plan can be changed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alleen het huidige schema kan worden gewijzigd."
+          }
+        }
+      }
+    },
+    "Open Study Library": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studiebibliotheek openen"
+          }
+        }
+      }
+    },
+    "Optimizing audio for faster processing...": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio voorbereiden voor snellere verwerking…"
+          }
+        }
+      }
+    },
+    "Payment confirmed": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Betaling bevestigd"
+          }
+        }
+      }
+    },
+    "Plan not found": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schema niet gevonden"
+          }
+        }
+      }
+    },
+    "Please refresh this page before starting a download.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vernieuw deze pagina voordat je een download start."
+          }
+        }
+      }
+    },
+    "Please verify your email address before continuing.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bevestig je e-mailadres om verder te gaan."
+          }
+        }
+      }
+    },
+    "Practice Questions": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oefenvragen"
+          }
+        }
+      }
+    },
+    "Preparing audio...": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio voorbereiden…"
+          }
+        }
+      }
+    },
+    "Preparing audio…": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio voorbereiden…"
+          }
+        }
+      }
+    },
+    "Preparing lecture media...": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collegemedia worden voorbereid…"
+          }
+        }
+      }
+    },
+    "Preparing prompt…": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instructie voorbereiden…"
+          }
+        }
+      }
+    },
+    "Preparing source…": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bron voorbereiden…"
+          }
+        }
+      }
+    },
+    "Preparing your export…": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je export voorbereiden…"
+          }
+        }
+      }
+    },
+    "Process several lectures together and download one ZIP.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwerk meerdere colleges samen en download één ZIP."
+          }
+        }
+      }
+    },
+    "Processing audio file (this may take a few minutes)...": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audiobestand verwerken (dit kan een paar minuten duren)…"
+          }
+        }
+      }
+    },
+    "Processing audio file...": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audiobestand verwerken…"
+          }
+        }
+      }
+    },
+    "Processing audio file…": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audiobestand verwerken…"
+          }
+        }
+      }
+    },
+    "Processing complete": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwerking voltooid"
+          }
+        }
+      }
+    },
+    "Processing failed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De verwerking is mislukt."
+          }
+        }
+      }
+    },
+    "Processing failed. Your credit has been refunded.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De verwerking is mislukt. Je credit is teruggestort."
+          }
+        }
+      }
+    },
+    "Progressie via reps": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vooruitgang via herhalingen"
+          }
+        }
+      }
+    },
+    "Queue full": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wachtrij vol"
+          }
+        }
+      }
+    },
+    "Queued...": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In de wachtrij…"
+          }
+        }
+      }
+    },
+    "Queued…": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In de wachtrij…"
+          }
+        }
+      }
+    },
+    "Read sources": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bronnen lezen"
+          }
+        }
+      }
+    },
+    "Reader extraction": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tekstextractie met Reader"
+          }
+        }
+      }
+    },
+    "Reading document…": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Document lezen…"
+          }
+        }
+      }
+    },
+    "Reading webpage…": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webpagina lezen…"
+          }
+        }
+      }
+    },
+    "Refreshing study tools...": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studiehulpmiddelen vernieuwen…"
+          }
+        }
+      }
+    },
+    "Regenerate study tools": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studietools opnieuw genereren"
+          }
+        }
+      }
+    },
+    "Regular study": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regelmatig studeren"
+          }
+        }
+      }
+    },
+    "Save a supported lecture link as video, audio, or both.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sla een ondersteunde collegelink op als video, audio of beide."
+          }
+        }
+      }
+    },
+    "Save time when you have several files to work through.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bespaar tijd wanneer je meerdere bestanden wilt verwerken."
+          }
+        }
+      }
+    },
+    "Saved version": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opgeslagen versie"
+          }
+        }
+      }
+    },
+    "Saving transcript...": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcript opslaan…"
+          }
+        }
+      }
+    },
+    "Select at least one study pack.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selecteer minstens één studiepakket."
+          }
+        }
+      }
+    },
+    "Semester · Best value": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semester · Voordeligste keuze"
+          }
+        }
+      }
+    },
+    "Send a plan with weeks and days.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stuur een schema met weken en dagen."
+          }
+        }
+      }
+    },
+    "Session title is required.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vul een titel voor de sessie in."
+          }
+        }
+      }
+    },
+    "Sets missen": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er ontbreken sets"
+          }
+        }
+      }
+    },
+    "Signed in": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingelogd"
+          }
+        }
+      }
+    },
+    "Slide Extract": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diatekst"
+          }
+        }
+      }
+    },
+    "Slides Extraction": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tekst uit dia’s"
+          }
+        }
+      }
+    },
+    "Slides Extraction — 10 Pack": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tekst uit dia’s — 10 credits"
+          }
+        }
+      }
+    },
+    "Slides Extraction — 25 Pack": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tekst uit dia’s — 25 credits"
+          }
+        }
+      }
+    },
+    "Start lecture rows as you add them and follow their progress.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start collegerijen terwijl je ze toevoegt en volg de voortgang."
+          }
+        }
+      }
+    },
+    "Starting...": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starten…"
+          }
+        }
+      }
+    },
+    "Structured Transcript": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcript met tussenkopjes"
+          }
+        }
+      }
+    },
+    "Study Library": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studiebibliotheek"
+          }
+        }
+      }
+    },
+    "Study Pack": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studiepakket"
+          }
+        }
+      }
+    },
+    "Study Pack Builder": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studiepakket maken"
+          }
+        }
+      }
+    },
+    "Study session": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studiesessie"
+          }
+        }
+      }
+    },
+    "Te zwaar: verlaag load of mik op min reps": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te zwaar: verlaag het gewicht of streef naar het minimumaantal herhalingen"
+          }
+        }
+      }
+    },
+    "Text Combine": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teksten combineren"
+          }
+        }
+      }
+    },
+    "Text Extraction": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tekstextractie"
+          }
+        }
+      }
+    },
+    "Text Extraction / Add-ons": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tekstextractie en extra’s"
+          }
+        }
+      }
+    },
+    "The export could not be created.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De export kon niet worden gemaakt."
+          }
+        }
+      }
+    },
+    "This download has expired. Please prepare it again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze download is verlopen. Bereid hem opnieuw voor."
+          }
+        }
+      }
+    },
+    "This image is larger than 10 MB. Choose a smaller file.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze afbeelding is groter dan 10 MB. Kies een kleiner bestand."
+          }
+        }
+      }
+    },
+    "This plan has ended. Start a new plan.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit schema is afgelopen. Begin een nieuw schema."
+          }
+        }
+      }
+    },
+    "Transcribe audio": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio transcriberen"
+          }
+        }
+      }
+    },
+    "Transcribe conversations with timestamps and optional summaries.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laat gesprekken uitschrijven met tijdstempels en eventueel samenvattingen."
+          }
+        }
+      }
+    },
+    "Transcribe multiple recordings in a single batch.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribeer meerdere opnames in één batch."
+          }
+        }
+      }
+    },
+    "Transcribing audio...": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio transcriberen…"
+          }
+        }
+      }
+    },
+    "Transcribing voice note...": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spraaknotitie transcriberen…"
+          }
+        }
+      }
+    },
+    "Transcript": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcript"
+          }
+        }
+      }
+    },
+    "Turn slides and audio into notes, flashcards, and practice tests.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maak aantekeningen, leerkaarten en oefentoetsen van dia’s en audio."
+          }
+        }
+      }
+    },
+    "Turn your lectures and slides into something you can study.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maak studiemateriaal van je colleges en dia’s."
+          }
+        }
+      }
+    },
+    "URL Reader": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL-lezer"
+          }
+        }
+      }
+    },
+    "Understand articles and simplify complex findings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Begrijp artikelen en maak ingewikkelde bevindingen duidelijk."
+          }
+        }
+      }
+    },
+    "Untitled code": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Naamloze code"
+          }
+        }
+      }
+    },
+    "Untitled pack": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Naamloos pakket"
+          }
+        }
+      }
+    },
+    "Uploading document…": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Document uploaden…"
+          }
+        }
+      }
+    },
+    "Uploading images…": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afbeeldingen uploaden…"
+          }
+        }
+      }
+    },
+    "Validating images…": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afbeeldingen controleren…"
+          }
+        }
+      }
+    },
+    "Verhoog effort/tempo of load": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verhoog de inspanning, het tempo of het gewicht"
+          }
+        }
+      }
+    },
+    "Verhoog load volgende keer": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verhoog het gewicht de volgende keer"
+          }
+        }
+      }
+    },
+    "Video Overlay Builder": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video-overlays maken"
+          }
+        }
+      }
+    },
+    "Voice Notes transcription": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcriptie van spraaknotities"
+          }
+        }
+      }
+    },
+    "Voice note": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spraaknotitie"
+          }
+        }
+      }
+    },
+    "Waiting to code interview": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wachten om het interview te coderen"
+          }
+        }
+      }
+    },
+    "Workout routine": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trainingsschema"
+          }
+        }
+      }
+    },
+    "Workout session not found": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Training niet gevonden"
+          }
+        }
+      }
+    },
+    "Your export is queued…": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je export staat in de wachtrij…"
+          }
+        }
+      }
+    },
+    "Your export is ready.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je export is klaar."
+          }
+        }
+      }
+    },
+    "Zelfde load: voeg reps toe": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zelfde gewicht: voeg herhalingen toe"
+          }
+        }
+      }
+    },
+    "per 120,000 transcript characters": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "per 120.000 transcripttekens"
+          }
+        }
+      }
+    },
+    "per generation": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "per generatie"
+          }
+        }
+      }
+    },
+    "per recording": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "per opname"
+          }
+        }
+      }
+    },
+    "per selected extra": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "per gekozen extra"
+          }
+        }
+      }
+    },
+    "quotations": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "citaten"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

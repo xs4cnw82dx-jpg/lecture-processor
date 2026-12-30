@@ -1,0 +1,60 @@
+# Conventions for the iOS app
+
+The app is a native SwiftUI port of the Lecture Processor website. It uses the website's JSON API and accounts. The backend does not change for the app.
+
+`App/` has the entry point, tabs and routes. `Core/` is shared by all features. Each folder in `Features/` is one part of the app; its main screens are opened by `App/Route.swift`. All features share one module, so give top-level types a name that is specific to their feature.
+
+Every function has one place in the tabs. Before adding a second entrance, move the first one. `Features/Planner` holds tasks and calendar: `PlannerStore` is the only code that talks to EventKit, `PlannerReader` turns words into a `PlannerDraft`, `PlannerPauses` decides whether something new begins after a pause (speech recognition puts a full stop at every pause, so never split on punctuation alone), `SpokenAlerts` takes out what was said about notifications, and `PlannerSheets` opens the add, edit and voice screens from anywhere.
+
+`Features/Assistant` works without an API key: `AssistantDesk` copies a job with `AssistantHandoff`, opens the Claude or ChatGPT app, and reads the pasted answer as a proposal. Start a job from any screen with `AssistantDesk.shared.start(_:router:)`, never with a button that needs a key.
+
+With a key it talks to Claude (Messages API) and ChatGPT (Responses API) over HTTPS. `AssistantProvider` has the models and prices, `AssistantClient` the requests and the reading of the stream, `AssistantTools` what the model may look up or propose. A tool that changes something only makes a proposal; `AssistantChanges` carries it out after approval. The conversation is append-only: both APIs check that earlier turns come back unchanged.
+
+`WorkoutCoach` decides on the next step of an exercise and has no state: it gets the results (`WorkoutResult`, oldest first), the weights and the rules (`WorkoutRules`), and returns a `WorkoutTip`. Every screen, the assistant and the values that a set starts with use the same tip through `WorkoutStore.tip(for:)`. Change a rule only there, and add a test to `WorkoutCoachTests`.
+
+Cards that are due come from `HomeModel.shared.due` on every screen; do not fetch them separately. Do not combine `List(selection:)` with a `NavigationLink` outside edit mode: the link opens twice.
+
+`Features/Run` keeps runs and races in one file per account (`RunStore`). `RunPlanner` makes the running plan without AI and has no state; the plan is saved in `RunStore`, which also links runs to Apple Calendar and marks a planned run when one is logged on that day. `RunCoach` calculates load, drift, easy share and race estimates, and `RunTools` is what the assistant reads and proposes; it refuses numbers that cannot be right.
+
+`App/ActivityCenter` follows `FocusStore` and the open workout, and starts, updates and ends the Live Activities. The clocks there count by themselves. Buttons on the lock screen are `LiveActivityIntent`s in `Shared`, which run in the app. The widget gets translated texts, because it does not know the language of the app.
+
+## Contract first
+
+Read the website's own code before writing Swift: the template in `templates/`, the script in `static/js/`, and the service in `lecture_processor/services/`. The service is the truth for payloads, limits and error codes. Port behaviour, limits, copy and edge cases (empty, loading, error, offline, conflict, not enough credits). Leave out what only makes sense in a desktop browser, such as keyboard shortcuts, hover and drag handles for a mouse; use the native equivalent.
+
+## What Core offers
+
+- `APIClient.shared`: `get`, `json`, `send`, `upload` (background upload with progress), `download`. Errors are `APIError` with the server's message, `status`, `code`, `isConflict`, `needsCredits`. `json` returns a `JSONValue`; typed `get` decodes from snake case (`study_pack_id` → `studyPackId`; note that `Decodable` with missing keys fails, so use optionals or a custom init).
+- `AppSession` (environment): profile, credits, costs, preferences, `isAdmin`. `AuthStore` (environment): sign-in and `reauthenticate`.
+- `JobCenter` (environment): `track(id:mode:title:)` follows a processing job and notifies; observe `jobs` and `finishedCount`.
+- `Router` (environment): `open(.route)`, `show(tab, route)`, `pop()`. Use `NavigationLink(value: Route.x)` for links.
+- `Screen { }`, `.card()`, `SectionTitle`, `Badge`, `IconTile`, `StatTile`, `Banner`, `EmptyState`, `LoadState`, `FlowLayout`, `AsyncButton`, `.buttonStyle(.primary)` and `.secondary`, `CreditCostView`, `Toasts.shared.show`, `.errorAlert`.
+- `MarkdownView`, `Markdown.parse`, `RemoteImage` (authenticated pictures), `ImageViewer`.
+- `AudioPlayer.shared` with `AudioPlayerBar`, `RecorderSheet` and `AudioRecorder`.
+- `PickedFile`, `FilePickerRow`, `ExportButton`, `ShareSheet`, `CameraPicker`, `UTType.slides`, `UTType.recordings`.
+- `Format` for dates, durations, sizes and money. Colours: `.canvas`, `.surface`, `.surfaceSoft`, `.ink`, `.inkSoft`, `.muted`, `.line`, `.brand`, `.brandFill`, `.brandSoft`, and `Tone`.
+
+## Platform and style
+
+- iOS 18.0 minimum, Swift 5 mode, default isolation is MainActor. No third-party packages. Use `if #available(iOS 26, *)` for newer API.
+- Design for one hand on an iPhone first; check that iPad and landscape still work. Use system patterns: large titles, `List` with swipe actions and context menus, sheets with detents, `searchable`, `refreshable`, haptics with `.sensoryFeedback`. Touch targets are at least 44 points.
+- Support Dynamic Type, VoiceOver labels on icon-only buttons, Reduce Motion and dark mode. Use the colour tokens, never fixed colours, except in user artwork.
+- Text is direct and plain, sentence case, without filler. No line above titles and no reassuring phrases.
+- All user-visible text must be localizable: literals in SwiftUI views, `loc("…")` where a `String` is needed. Use `Text(verbatim:)` for data.
+- Never lose user work: keep drafts, confirm destructive actions, and keep an edit on screen when saving fails.
+- Write small views and an `@Observable` model per screen when there is state worth testing. Comments only where the reason is not obvious.
+
+## Language
+
+Add Dutch for every new text to `Resources/Localizable.xcstrings`. Use the website's words: leerkaarten, oefentoets, studiepakket, hulpmiddelen. English messages from the server are translated in `Resources/Server.xcstrings`.
+
+## Checking your work
+
+```sh
+.venv/bin/python ios/Tools/preview_server.py --port 5199   # real Flask routes on in-memory data
+ios/Tools/check.sh                                         # type check
+LP_DEVICE=<simulator id> ios/Tools/test.sh                 # unit tests
+LP_DEVICE=<simulator id> ios/Tools/shoot.sh /tmp/shots "tab/today" "tab/upcoming?dark"
+```
+
+Use only the preview server for testing, never lectureprocessor.com. Sign in with `student@example.edu` and `preview-only`. Ask for confirmation with `.alert` and a Cancel button: on iOS 26 a `confirmationDialog` on a whole screen appears far from the button.

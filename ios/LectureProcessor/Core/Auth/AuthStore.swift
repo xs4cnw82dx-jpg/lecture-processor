@@ -1,0 +1,170 @@
+import Foundation
+import Observation
+
+/// Firebase sign-in over its REST API, with the same accounts as the website.
+@Observable
+final class AuthStore {
+    struct Account: Codable, Equatable {
+        var uid: String
+        var email: String
+        var refreshToken: String
+    }
+    enum State: Equatable { case signedOut, unverified(Account), signedIn(Account) }
+
+    static let shared = AuthStore()
+
+    private(set) var state: State = .signedOut
+    private var idToken = ""
+    private var expiresAt = Date.distantPast
+    private var refreshTask: Task<String, Error>?
+
+    var account: Account? {
+        switch state {
+        case .signedOut: nil
+        case .unverified(let account), .signedIn(let account): account
+        }
+    }
+    var isSignedIn: Bool { if case .signedIn = state { true } else { false } }
+
+    init() {
+        if let data = Keychain.read("account"), let account = try? JSONDecoder().decode(Account.self, from: data) { state = .signedIn(account) }
+        APIClient.shared.tokenProvider = { [unowned self] force in try await self.token(forceRefresh: force) }
+    }
+
+    // MARK: Tokens
+
+    func token(forceRefresh: Bool = false) async throws -> String? {
+        guard let account else { return nil }
+        if !forceRefresh, !idToken.isEmpty, expiresAt.timeIntervalSinceNow > 60 { return idToken }
+        if let refreshTask { return try await refreshTask.value }
+        let task = Task { try await refresh(account) }
+        refreshTask = task
+        defer { refreshTask = nil }
+        return try await task.value
+    }
+
+    private func refresh(_ account: Account) async throws -> String {
+        do {
+            let answer = try await call(AppConfig.secureTokenURL.appending(path: "v1/token"),
+                                        ["grant_type": "refresh_token", "refresh_token": .string(account.refreshToken)])
+            guard self.account?.uid == account.uid else { throw CancellationError() }
+            idToken = answer.id_token.string
+            expiresAt = Date.now.addingTimeInterval(max(60, answer.expires_in.double))
+            if let next = answer.refresh_token.stringOrNil, next != account.refreshToken {
+                var updated = account
+                updated.refreshToken = next
+                store(updated)
+                if case .signedIn = state { state = .signedIn(updated) } else { state = .unverified(updated) }
+            }
+            return idToken
+        } catch let error as APIError where ["TOKEN_EXPIRED", "USER_DISABLED", "USER_NOT_FOUND", "INVALID_REFRESH_TOKEN"].contains(error.code) {
+            signOut()
+            throw APIError(status: 401, message: loc("Your session has ended. Please sign in again."))
+        }
+    }
+
+    // MARK: Signing in
+
+    func signIn(email: String, password: String) async throws {
+        try await finish(identity("signInWithPassword", ["email": .string(email), "password": .string(password), "returnSecureToken": true]))
+    }
+
+    func signUp(email: String, password: String) async throws {
+        let check = try await APIClient.shared.json("POST", "/api/verify-email", body: ["email": .string(email)])
+        guard check.allowed.bool else {
+            throw APIError(message: check.message.stringOrNil ?? loc("Please use your university email or a major email provider."))
+        }
+        try await finish(identity("signUp", ["email": .string(email), "password": .string(password), "returnSecureToken": true]))
+        if case .unverified = state { try? await sendVerification() }
+    }
+
+    func signInWithGoogle() async throws {
+        let token = try await GoogleSignIn.idToken()
+        try await finish(identity("signInWithIdp", ["postBody": .string("id_token=\(token)&providerId=google.com"),
+                                                    "requestUri": "http://localhost", "returnIdpCredential": true, "returnSecureToken": true]))
+    }
+
+    /// Confirms the password again, for exporting or deleting the account.
+    func reauthenticate(password: String) async throws {
+        guard let email = account?.email else { return }
+        try await signIn(email: email, password: password)
+    }
+
+    func sendPasswordReset(email: String) async throws {
+        _ = try await identity("sendOobCode", ["requestType": "PASSWORD_RESET", "email": .string(email)])
+    }
+
+    func sendVerification() async throws {
+        guard let token = try await token() else { return }
+        _ = try await identity("sendOobCode", ["requestType": "VERIFY_EMAIL", "idToken": .string(token)])
+    }
+
+    /// Call after the user opened the link in the verification email.
+    func checkVerification() async throws -> Bool {
+        guard case .unverified(let account) = state, let token = try await token(forceRefresh: true) else { return isSignedIn }
+        let users = try await identity("lookup", ["idToken": .string(token)])
+        guard users.users[0].emailVerified.bool else { return false }
+        _ = try await self.token(forceRefresh: true)
+        state = .signedIn(self.account ?? account)
+        store(self.account)
+        return true
+    }
+
+    func signOut() {
+        state = .signedOut
+        idToken = ""
+        expiresAt = .distantPast
+        store(nil)
+        HTTPCookieStorage.shared.cookies(for: AppConfig.baseURL)?.forEach(HTTPCookieStorage.shared.deleteCookie)
+    }
+
+    private func finish(_ answer: JSONValue) async throws {
+        let account = Account(uid: answer.localId.string, email: answer.email.string, refreshToken: answer.refreshToken.string)
+        guard !account.uid.isEmpty, !account.refreshToken.isEmpty else { throw APIError(message: loc("Could not sign in. Please try again.")) }
+        idToken = answer.idToken.string
+        expiresAt = Date.now.addingTimeInterval(max(60, answer.expiresIn.double))
+        let users = try await identity("lookup", ["idToken": .string(idToken)])
+        if users.users[0].emailVerified.bool {
+            store(account)
+            state = .signedIn(account)
+        } else {
+            state = .unverified(account)
+        }
+    }
+
+    private func store(_ account: Account?) { Keychain.write(account.flatMap { try? JSONEncoder().encode($0) }, for: "account") }
+
+    // MARK: Firebase requests
+
+    private func identity(_ action: String, _ body: JSONValue) async throws -> JSONValue {
+        try await call(AppConfig.identityURL.appending(path: "v1/accounts:\(action)"), body)
+    }
+
+    private func call(_ url: URL, _ body: JSONValue) async throws -> JSONValue {
+        var request = URLRequest(url: url.appending(queryItems: [URLQueryItem(name: "key", value: AppConfig.firebaseAPIKey)]))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 30
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(body)
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let payload = (try? JSONDecoder().decode(JSONValue.self, from: data)) ?? .null
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Self.error(payload.error.message.string) }
+            return payload
+        } catch { throw APIError.from(error) }
+    }
+
+    private static func error(_ raw: String) -> APIError {
+        let code = raw.split(separator: " ").first.map(String.init) ?? ""
+        let message = switch code {
+        case "INVALID_LOGIN_CREDENTIALS", "INVALID_PASSWORD", "EMAIL_NOT_FOUND": loc("The email address or password is incorrect.")
+        case "EMAIL_EXISTS": loc("An account with this email address already exists.")
+        case "WEAK_PASSWORD": loc("Use at least 6 characters for your password.")
+        case "INVALID_EMAIL", "MISSING_EMAIL": loc("Enter a valid email address.")
+        case "USER_DISABLED": loc("This account has been disabled.")
+        case "TOO_MANY_ATTEMPTS_TRY_LATER": loc("Too many attempts. Please wait a few minutes.")
+        default: loc("Could not sign in. Please try again.")
+        }
+        return APIError(code: code, message: message)
+    }
+}
