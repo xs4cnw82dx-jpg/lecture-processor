@@ -25,6 +25,8 @@ enum Route: Hashable {
     // Tools
     case voiceNotes
     case voiceNote(String)
+    case voiceFolder(String)
+    case listenNote(String)
     case reader(ReaderSource)
     case transcriber
     case lectureDownloader
@@ -152,6 +154,8 @@ struct RouteView: View {
         case .batchDetail(let id, let instant): BatchDetailView(batchID: id, instant: instant)
         case .voiceNotes: VoiceNotesView()
         case .voiceNote(let id): VoiceNoteView(packID: id)
+        case .voiceFolder(let id): VoiceNotesView(folderID: id)
+        case .listenNote(let id): ListenNoteView(noteID: id)
         case .reader(let source): ReaderToolView(source: source)
         case .transcriber: TranscriberView()
         case .lectureDownloader: LectureDownloaderView()

@@ -22,6 +22,10 @@ final class AudioPlayer {
         }
     }
 
+    /// Called while something plays with its id, the time and the length, and when it ends by itself.
+    @ObservationIgnored var onTick: ((String, Double, Double) -> Void)?
+    @ObservationIgnored var onEnd: ((String) -> Void)?
+
     private let player = AVPlayer()
     private var observer: Any?
     private var statusObserver: NSKeyValueObservation?
@@ -37,6 +41,7 @@ final class AudioPlayer {
                 guard let self, ended === self.player.currentItem else { return }
                 self.isPlaying = false
                 self.seek(to: 0)
+                if let id = self.sourceID { self.onEnd?(id) }
             }
         }
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
@@ -106,6 +111,7 @@ final class AudioPlayer {
     private func tick(_ seconds: Double) {
         guard seconds.isFinite else { return }
         currentTime = seconds
+        if isPlaying, let sourceID { onTick?(sourceID, seconds, duration) }
         if duration == 0, let total = player.currentItem?.duration.seconds, total.isFinite { duration = total }
     }
 
@@ -138,14 +144,20 @@ final class AudioPlayer {
 struct AudioPlayerBar: View {
     var id: String
     var title: String
+    /// Known before it is loaded.
+    var length: Double
+    /// Where listening goes on.
+    var start: () -> Double
     var load: () async throws -> URL
     private var player = AudioPlayer.shared
     @State private var preparing = false
     @State private var scrub: Double?
 
-    init(id: String, title: String, load: @escaping () async throws -> URL) {
+    init(id: String, title: String, length: Double = 0, start: @escaping () -> Double = { 0 }, load: @escaping () async throws -> URL) {
         self.id = id
         self.title = title
+        self.length = length
+        self.start = start
         self.load = load
     }
 
@@ -170,15 +182,15 @@ struct AudioPlayerBar: View {
             }
             .labelStyle(.iconOnly)
             .font(.title2)
-            Slider(value: Binding(get: { scrub ?? (isCurrent ? player.currentTime : 0) }, set: { scrub = $0 }), in: 0...max(1, isCurrent ? player.duration : 1)) { editing in
+            Slider(value: Binding(get: { scrub ?? (isCurrent ? player.currentTime : start()) }, set: { scrub = $0 }), in: 0...max(1, isCurrent && player.duration > 0 ? player.duration : length)) { editing in
                 if !editing, let value = scrub { player.seek(to: value); scrub = nil }
             }
             .disabled(!isCurrent)
             .accessibilityLabel("Position")
             HStack {
-                Text(verbatim: Format.duration(scrub ?? (isCurrent ? player.currentTime : 0)))
+                Text(verbatim: Format.duration(scrub ?? (isCurrent ? player.currentTime : start())))
                 Spacer()
-                if isCurrent, player.duration > 0 { Text(verbatim: Format.duration(player.duration)) }
+                if isCurrent && player.duration > 0 || length > 0 { Text(verbatim: Format.duration(isCurrent && player.duration > 0 ? player.duration : length)) }
             }
             .font(.caption.monospacedDigit())
             .foregroundStyle(Color.muted)
@@ -194,7 +206,9 @@ struct AudioPlayerBar: View {
             do {
                 let url = try await load()
                 if isCurrent { player.stop() }
+                let place = start()
                 player.load(url, id: id, title: title)
+                if place > 3 { player.seek(to: place) }
                 player.play()
             } catch { Toasts.shared.show(error) }
             preparing = false

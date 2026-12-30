@@ -614,6 +614,30 @@ struct LibraryServerTests {
         try await LibraryStore.shared.delete([pack])
     }
 
+    /// Packs from a file, in a tree of folders. Starting again after a break makes no doubles.
+    @Test func packsFromAFileComeInFolders() async throws {
+        try await signIn()
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString), waiting = StudyPackImport(root: root), mark = "\(Int.random(in: 100_000...999_999))"
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        func pack(_ id: String, _ folder: String) -> JSONValue {
+            ["id": .string(id), "title": .string("Pack \(id) \(mark)"), "folder_id": .string(folder), "flashcards": .array((0..<60).map { ["front": .string("Front \($0)"), "back": "Back"] }),
+             "test_questions": .array((0..<30).map { ["question": .string("Question \($0)?"), "options": ["A", "B", "C", "D"], "answer": "C", "explanation": "Because."] })]
+        }
+        let value: JSONValue = ["title": "Test", "folders": [["id": "top", "name": .string("Top " + mark)], ["id": "sub", "name": .string("Sub " + mark), "parent_id": "top"]], "packs": [pack("1", "sub"), pack("2", "sub"), pack("3", "top")]]
+        try JSONEncoder().encode(value).write(to: root.appending(path: "packs-incoming.json"))
+        let account = try #require(AuthStore.shared.account?.uid)
+        waiting.load(account)
+        #expect(waiting.packs.count == 3 && waiting.counts == (180, 90) && !waiting.isStarted)
+        try await waiting.add()
+        #expect(waiting.waiting == nil && waiting.packs.isEmpty)
+        let store = LibraryStore.shared, sub = try #require(store.folders.first { $0.name == "Sub " + mark }), top = try #require(store.folders.first { $0.name == "Top " + mark })
+        #expect(sub.parentID == top.id && store.packs.filter { $0.title.hasSuffix(mark) }.count == 3 && store.packs.filter { $0.folderID == sub.id }.count == 2)
+        let id = try #require(store.packs.first { $0.title == "Pack 1 " + mark }?.id), made = try await api.json("GET", "/api/study-packs/" + id)
+        #expect(made.flashcards.array.count == 60 && made.test_questions.array.count == 30 && made.test_questions.array[0].answer.string == "C")
+        try await store.delete(store.packs.filter { $0.title.hasSuffix(mark) }.map(\.id))
+    }
+
     @Test func thePlanStartsAgainOrGoesAway() async throws {
         try await signIn()
         let home = HomeModel.shared, a = try await make(cards: 20), b = try await make(cards: 20), key = "t\(Int.random(in: 100_000...999_999))"

@@ -25,7 +25,7 @@ struct RootView: View {
         .overlay { ToastOverlay(clearance: clearance) }
         .task { LibraryAccount.watch() }
         // The file can arrive while the app is open.
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in RunImport.takeAndTell() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in RunImport.takeAndTell(); VoiceShelf.shared.takeAndTell(); StudyPackImport.shared.activate() }
         .task(id: auth.account?.uid) {
             #if DEBUG
             await PreviewLaunch.prepare(auth: auth, router: router)
@@ -46,7 +46,7 @@ struct RootView: View {
             VoiceNoteStore.shared.activate()
             FocusStore.shared.activate()
             RunStore.shared.activate()
-            RunImport.takeAndTell()
+            RunImport.takeAndTell(); VoiceShelf.shared.takeAndTell(); StudyPackImport.shared.activate()
             WorkoutStore.shared.restore()
             await session.refresh()
             // Today, Planning and the lock screen show the training too, also before that tab was opened.
@@ -164,6 +164,8 @@ enum PreviewLaunch {
         case "batchdetail": router.show(.study, .batchDetail(id, instant: parts.last == "instant"))
         case "voicenotes": router.show(.more, .voiceNotes)
         case "voicenote": router.show(.more, .voiceNote(id))
+        case "voicefolder": router.show(.more, .voiceFolder(id))
+        case "listen": router.show(.more, .listenNote(id))
         case "reader": router.show(.more, .reader(number(ReaderSource.self) ?? .document))
         case "transcriber": router.show(.more, .transcriber)
         case "downloader": router.show(.more, .lectureDownloader)
