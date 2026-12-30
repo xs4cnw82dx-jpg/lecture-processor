@@ -7,7 +7,7 @@ from datetime import date
 import secrets
 
 from lecture_processor.services import access_service
-from lecture_processor.domains.workout import models, plans
+from lecture_processor.domains.workout import builtin_plan, models, plans
 from lecture_processor.repositories import workout_repo
 from lecture_processor.services import admin_support
 
@@ -58,7 +58,15 @@ def _conflict(app_ctx, payload, existing):
     return app_ctx.jsonify({'error': 'Revision conflict', 'current': existing}), 409
 
 
-def _active_cycle_data(app_ctx, uid, profile):
+def _by_id(records):
+    return {item['id']: item for item in records}
+
+
+def _exercises(app_ctx, uid):
+    return models.merged_exercises(uid, _collection(app_ctx, workout_repo.EXERCISE_COLLECTION, uid, 500))
+
+
+def _active_cycle_data(app_ctx, uid, profile, exercises=None):
     active_cycle_id = str(profile.get('active_cycle_id', '') or '')
     cycles = _collection(app_ctx, workout_repo.CYCLE_COLLECTION, uid, 50, order_by='created_at', descending=True)
     active_cycle = next((item for item in cycles if item.get('id') == active_cycle_id), None)
@@ -71,12 +79,15 @@ def _active_cycle_data(app_ctx, uid, profile):
         app_ctx, workout_repo.OCCURRENCE_COLLECTION, uid, None,
         filters=(('cycle_id', '==', active_cycle_id),), order_by='date',
     ) if active_cycle_id else []
+    if any(builtin_plan.is_open(item) for item in active_occurrences):
+        lookup = _by_id(_exercises(app_ctx, uid) if exercises is None else exercises)
+        active_occurrences = [builtin_plan.repair(item, lookup) for item in active_occurrences]
     active_occurrences.sort(key=lambda item: (item.get('date', ''), item.get('day', '')))
     return cycles, active_cycle, active_occurrences
 
 
 def _exercise_and_routine_data(app_ctx, uid):
-    exercises = models.merged_exercises(uid, _collection(app_ctx, workout_repo.EXERCISE_COLLECTION, uid, 500))
+    exercises = _exercises(app_ctx, uid)
     routines = models.merged_routines(uid, _collection(app_ctx, workout_repo.ROUTINE_COLLECTION, uid, 200))
     return exercises, routines
 
@@ -94,7 +105,7 @@ def bootstrap(app_ctx, request):
     uid = decoded['uid']
     profile = _profile(app_ctx, uid)
     exercises, routines = _exercise_and_routine_data(app_ctx, uid)
-    cycles, active_cycle, occurrences = _active_cycle_data(app_ctx, uid, profile)
+    cycles, active_cycle, occurrences = _active_cycle_data(app_ctx, uid, profile, exercises)
     sessions = _completed_sessions(app_ctx, uid)
     active = _active_session(app_ctx, uid)
     active_session = models.calculate_session(active) if active else None
@@ -213,17 +224,18 @@ def _start_cycle(app_ctx, uid, payload):
     if payload.get('plan') is not None:
         cycle, occurrences = plans.build_cycle(
             uid, cycle_id, payload.get('start_monday'), plans.clean_plan(payload['plan'], routines),
-            now_ts=app_ctx.time.time(), routines=routines, exercises_by_id={item['id']: item for item in exercises},
+            now_ts=app_ctx.time.time(), routines=routines, exercises_by_id=_by_id(exercises),
         )
     else:
         use_baseline = bool(payload.get('restore_excel_baseline', False))
-        cycle, occurrences = models.build_cycle(
+        cycle, occurrences = builtin_plan.build_cycle(
             uid,
             cycle_id,
             payload.get('start_monday'),
             now_ts=app_ctx.time.time(),
             routines=models.baseline_routines(uid) if use_baseline else routines,
             training_days=profile.get('training_days'),
+            exercises_by_id=_by_id(exercises),
         )
     writes = _occurrence_writes(occurrences) + [(workout_repo.CYCLE_COLLECTION, cycle_id, cycle)]
     old_cycle_id = str(profile.get('active_cycle_id', '') or '')
@@ -276,11 +288,11 @@ def update_cycle(app_ctx, request, cycle_id):
     if conflict:
         return conflict
     exercises, routines = _exercise_and_routine_data(app_ctx, uid)
-    _, _, occurrences = _active_cycle_data(app_ctx, uid, profile)
+    _, _, occurrences = _active_cycle_data(app_ctx, uid, profile, exercises)
     try:
         changed, kept, created, removed = plans.change_plan(
             cycle, occurrences, plans.clean_plan(payload.get('plan'), routines), today=models.today(),
-            now_ts=app_ctx.time.time(), routines=routines, exercises_by_id={item['id']: item for item in exercises},
+            now_ts=app_ctx.time.time(), routines=routines, exercises_by_id=_by_id(exercises),
             training_days=profile.get('training_days'),
         )
     except plans.PlanError as error:
@@ -389,23 +401,6 @@ def create_routine(app_ctx, request):
     return app_ctx.jsonify({'ok': True, 'routine': safe}), 201
 
 
-def _apply_routine_to_occurrence(occurrence, routine):
-    existing_by_id = {item.get('exercise_id'): item for item in occurrence.get('exercises', [])}
-    next_exercises = []
-    for index, routine_item in enumerate(routine.get('exercises', [])):
-        item = deepcopy(existing_by_id.get(routine_item.get('exercise_id'), {}))
-        item.update(deepcopy(routine_item))
-        item['order'] = index + 1
-        item.setdefault('exercise_name', routine_item.get('exercise_id'))
-        item.setdefault('muscle_group', '')
-        item.setdefault('load_type', routine_item.get('load_type', ''))
-        next_exercises.append(item)
-    occurrence['exercises'] = next_exercises
-    occurrence['name'] = routine.get('name', occurrence.get('name'))
-    occurrence['focus'] = routine.get('focus', occurrence.get('focus'))
-    return occurrence
-
-
 def update_routine(app_ctx, request, routine_id):
     decoded, error, status = _auth(app_ctx, request)
     if error is not None:
@@ -429,23 +424,22 @@ def update_routine(app_ctx, request, routine_id):
     safe['id'] = safe_id
     safe['seeded'] = bool(existing.get('seeded'))
     workout_repo.set_record(app_ctx.db, workout_repo.ROUTINE_COLLECTION, uid, safe_id, safe)
-    before, _ = models.sanitize_routine({}, uid=uid, existing=existing, now_ts=app_ctx.time.time())
-    if before and all(before[key] == safe[key] for key in ('name', 'focus', 'block', 'day', 'exercises')):
+    before = models.sanitize_routine({}, uid=uid, existing=existing, now_ts=app_ctx.time.time())[0] or {}
+    if all(before.get(key) == safe[key] for key in ('name', 'focus', 'block', 'day', 'exercises')):
         # Archiving or restoring changes nothing in a workout, so planned ones keep their own targets.
         return app_ctx.jsonify({'ok': True, 'routine': safe, 'propagated_occurrences': 0})
-    _, _, occurrences = _active_cycle_data(app_ctx, uid, _profile(app_ctx, uid))
+    exercises = _exercises(app_ctx, uid)
+    lookup = _by_id(exercises)
+    _, _, occurrences = _active_cycle_data(app_ctx, uid, _profile(app_ctx, uid), exercises)
     planned = [item for item in occurrences if item.get('status') == 'planned']
     changed = [item for item in planned if item.get('routine_id') == safe_id]
-    if changed:
-        exercises = models.merged_exercises(uid, _collection(app_ctx, workout_repo.EXERCISE_COLLECTION, uid, 500))
-        lookup = {item['id']: item for item in exercises}
-        for occurrence in changed:
-            plans.apply_routine(occurrence, safe, lookup)
+    for occurrence in changed:
+        plans.apply_routine(occurrence, safe, lookup)
     slot = models.plan_slot(safe)
     if slot:
         # The built-in plan has no routine ids: its workouts follow the routine for their block and day.
-        changed += [_apply_routine_to_occurrence(item, safe) for item in planned
-                    if not item.get('routine_id') and (item.get('block'), item.get('day')) == slot]
+        changed += [builtin_plan.apply_edit(item, before, safe, lookup) for item in planned
+                    if builtin_plan.is_open(item) and (item.get('block'), item.get('day')) == slot]
     for occurrence in changed:
         _touch(app_ctx, occurrence)
     workout_repo.write_many(app_ctx.db, uid, _occurrence_writes(changed))
@@ -509,16 +503,15 @@ def restore_baseline(app_ctx, request):
     for routine in baseline:
         workout_repo.delete_record(app_ctx.db, workout_repo.ROUTINE_COLLECTION, uid, routine['id'])
     profile = _profile(app_ctx, uid)
-    _, _, occurrences = _active_cycle_data(app_ctx, uid, profile)
-    baseline_by_id = {item['id']: item for item in baseline}
-    exercises = models.merged_exercises(uid, _collection(app_ctx, workout_repo.EXERCISE_COLLECTION, uid, 500))
-    lookup = {item['id']: item for item in exercises}
+    exercises = _exercises(app_ctx, uid)
+    _, _, occurrences = _active_cycle_data(app_ctx, uid, profile, exercises)
+    baseline_by_id, lookup = _by_id(baseline), _by_id(exercises)
     restored = []
     for occurrence in occurrences:
         if occurrence.get('status') != 'planned':
             continue
         if not occurrence.get('routine_id'):
-            occurrence['exercises'] = models.prescriptions_for(occurrence.get('week'), occurrence.get('day'))
+            occurrence['exercises'] = builtin_plan.prescriptions_for(occurrence.get('week'), occurrence.get('day'))
         elif occurrence['routine_id'] in baseline_by_id:
             plans.apply_routine(occurrence, baseline_by_id[occurrence['routine_id']], lookup)
         else:
@@ -556,6 +549,7 @@ def update_occurrence(app_ctx, request, occurrence_id):
         return conflict
     if existing.get('status') not in {'planned', 'skipped'}:
         return app_ctx.jsonify({'error': 'Active or completed workouts are frozen.'}), 409
+    existing = builtin_plan.repair(existing, _by_id(_exercises(app_ctx, uid)))
     if 'date' in payload:
         try:
             existing['date'] = date.fromisoformat(str(payload['date'])).isoformat()
@@ -638,8 +632,9 @@ def start_session(app_ctx, request):
     else:
         raw_routine = payload.get('routine') if isinstance(payload.get('routine'), dict) else {'id': '', 'name': 'Empty Workout', 'exercises': []}
         routine = raw_routine
-    exercises, _ = _exercise_and_routine_data(app_ctx, uid)
-    lookup = {item['id']: item for item in exercises}
+    lookup = _by_id(_exercises(app_ctx, uid))
+    if occurrence:
+        occurrence = builtin_plan.repair(occurrence, lookup)
     profile = _profile(app_ctx, uid)
     session_id = f"session-{secrets.token_hex(8)}"
     session = models.create_session_snapshot(
@@ -804,7 +799,9 @@ def delete_session(app_ctx, request, session_id):
     if session.get('occurrence_id'):
         linked = workout_repo.get_record(app_ctx.db, workout_repo.OCCURRENCE_COLLECTION, uid, session['occurrence_id'])
         if linked.exists and linked.to_dict().get('session_id') == session['id']:
-            occurrence = {**linked.to_dict(), 'status': 'planned', 'session_id': ''}
+            occurrence = builtin_plan.repair(
+                {**linked.to_dict(), 'status': 'planned', 'session_id': ''}, _by_id(_exercises(app_ctx, uid)),
+            )
             _touch(app_ctx, occurrence)
             writes += _occurrence_writes([occurrence])
     workout_repo.write_many(app_ctx.db, uid, writes)
