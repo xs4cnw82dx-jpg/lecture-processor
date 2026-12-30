@@ -1,5 +1,5 @@
 {
-  "version": "2026-11-15",
+  "version": "2026-12-30",
   "models": {
     "gemini-3.5-flash-lite": {
       "label": "Gemini 3.5 Flash-Lite (Standard)",
@@ -13,8 +13,20 @@
       "input_audio_per_M": 0.15,
       "output_per_M": 1.25
     },
+    "gemini-helium": {
+      "label": "Gemini Helium (Standard)",
+      "input_text_per_M": 1.5,
+      "input_audio_per_M": 1.5,
+      "output_per_M": 7.5
+    },
+    "gemini-helium-batch": {
+      "label": "Gemini Helium (Batch)",
+      "input_text_per_M": 0.75,
+      "input_audio_per_M": 0.75,
+      "output_per_M": 3.75
+    },
     "gemini-3.8-flash": {
-      "label": "Gemini 3.8 Flash (Standard)",
+      "label": "Gemini 3.8 Flash (Standard) [Legacy]",
       "input_text_per_M": 0.75,
       "input_audio_per_M": 0.75,
       "output_per_M": 3.75,
@@ -28,7 +40,7 @@
       ]
     },
     "gemini-3.8-flash-batch": {
-      "label": "Gemini 3.8 Flash (Batch)",
+      "label": "Gemini 3.8 Flash (Batch) [Legacy]",
       "input_text_per_M": 0.375,
       "input_audio_per_M": 0.375,
       "output_per_M": 1.875,
@@ -42,7 +54,7 @@
       ]
     },
     "gemini-3.1-pro-preview": {
-      "label": "Gemini 3.1 Pro Preview (Standard <=200k)",
+      "label": "Gemini 3.1 Pro Preview (Standard <=200k) [Legacy]",
       "max_input_tokens": 200000,
       "input_text_per_M": 2.0,
       "input_audio_per_M": 2.0,
@@ -50,14 +62,14 @@
       "long_context_model": "gemini-3.1-pro-preview-200k"
     },
     "gemini-3.1-pro-preview-200k": {
-      "label": "Gemini 3.1 Pro Preview (Standard >200k)",
+      "label": "Gemini 3.1 Pro Preview (Standard >200k) [Legacy]",
       "min_input_tokens": 200001,
       "input_text_per_M": 4.0,
       "input_audio_per_M": 4.0,
       "output_per_M": 18.0
     },
     "gemini-3.1-pro-preview-batch": {
-      "label": "Gemini 3.1 Pro Preview (Batch <=200k)",
+      "label": "Gemini 3.1 Pro Preview (Batch <=200k) [Legacy]",
       "max_input_tokens": 200000,
       "input_text_per_M": 1.0,
       "input_audio_per_M": 1.0,
@@ -65,7 +77,7 @@
       "long_context_model": "gemini-3.1-pro-preview-batch-200k"
     },
     "gemini-3.1-pro-preview-batch-200k": {
-      "label": "Gemini 3.1 Pro Preview (Batch >200k)",
+      "label": "Gemini 3.1 Pro Preview (Batch >200k) [Legacy]",
       "min_input_tokens": 200001,
       "input_text_per_M": 2.0,
       "input_audio_per_M": 2.0,
@@ -169,6 +181,18 @@
         "input_text_per_M": 0.15,
         "input_audio_per_M": 0.15,
         "output_per_M": 1.25
+      }
+    },
+    "gemini-helium": {
+      "standard": {
+        "input_text_per_M": 1.5,
+        "input_audio_per_M": 1.5,
+        "output_per_M": 7.5
+      },
+      "batch": {
+        "input_text_per_M": 0.75,
+        "input_audio_per_M": 0.75,
+        "output_per_M": 3.75
       }
     },
     "gemini-3.8-flash": {
@@ -336,14 +360,14 @@
         },
         {
           "stage": "Audio transcription",
-          "model": "gemini-3.8-flash",
+          "model": "gemini-helium",
           "input_tokens": 500000,
           "output_tokens": 30000,
           "audio": true
         },
         {
           "stage": "Merge (notes)",
-          "model": "gemini-3.1-pro-preview",
+          "model": "gemini-helium",
           "input_tokens": 60000,
           "output_tokens": 25000
         },
@@ -377,7 +401,7 @@
       "stages": [
         {
           "stage": "Interview transcription",
-          "model": "gemini-3.8-flash",
+          "model": "gemini-helium",
           "input_tokens": 500000,
           "output_tokens": 40000,
           "audio": true
@@ -395,7 +419,7 @@
       "stages": [
         {
           "stage": "Themes + quotations",
-          "model": "gemini-3.8-flash",
+          "model": "gemini-helium",
           "input_tokens": 30000,
           "output_tokens": 10000
         }
@@ -406,7 +430,7 @@
       "stages": [
         {
           "stage": "Audio transcription",
-          "model": "gemini-3.8-flash",
+          "model": "gemini-helium",
           "input_tokens": 500000,
           "output_tokens": 30000,
           "audio": true
@@ -425,7 +449,7 @@
     "USD per million tokens; output rates include thinking tokens.",
     "Gemini 3.8 Flash introductory rates end on 2026-12-31; rate_schedule applies the announced 2027-01-01 rates automatically using UTC dates.",
     "Legacy model rates are retained for historical job reports; new scenarios use current runtime models.",
-    "All audio transcription uses Gemini 3.8 Flash with high thinking. Interview summaries and sections use the study model (Gemini 3.5 Flash-Lite).",
+    "Audio transcription, interview coding and notes integration use Gemini Helium with high thinking; it has one rate at every prompt length. Interview summaries and sections use the study model (Gemini 3.5 Flash-Lite).",
     "OpenRouter estimates use the Google Vertex global standard endpoint rates verified on 2026-11-15. Normal requests retain standard rates when scheduled overnight; vendor Batch references are calculator-only and are not OpenRouter Batch prices.",
     "Haiku estimates use the published <=100,000 / >100,000 prompt-token boundary. OpenRouter metadata names min_prompt_tokens:100000; the exact boundary is ambiguous there. Valid provider-reported request cost takes precedence over the estimate.",
     "Anthropic Batch references use separately published vendor rates. Output rates already include reasoning tokens; OpenRouter routes do not support audio."

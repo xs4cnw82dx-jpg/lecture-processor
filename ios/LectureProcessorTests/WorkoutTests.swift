@@ -1,0 +1,315 @@
+import Foundation
+import Testing
+@testable import LectureProcessor
+
+private func entry(_ id: String, sets: Int = 3, kg: Double = 20, superset: String = "", tracking: String = "weight_reps", previous: [JSONValue] = []) -> WorkoutEntry {
+    WorkoutEntry([
+        "exercise_id": .string(id), "exercise_name": .string(id), "tracking_type": .string(tracking), "rep_min": 8, "rep_max": 12, "rest_seconds": 90, "superset_id": .string(superset),
+        "sets": .array((1...sets).map { ["id": .string("set-\($0)"), "type": "normal", "kg": .number(kg), "reps": 0] }), "previous_sets": .array(previous),
+    ])
+}
+private func past(_ kg: Double, _ reps: Int, _ type: String = "normal") -> JSONValue { ["type": .string(type), "kg": .number(kg), "reps": JSONValue(reps), "rpe": 8] }
+private func session(_ entries: WorkoutEntry...) -> WorkoutSession {
+    var session = WorkoutSession(id: "one")
+    session.exercises = entries
+    return session
+}
+
+struct WorkoutFlowTests {
+    @Test func anOpenSetStartsWithLastTime() {
+        var row = entry("Row", previous: [past(10, 10, "warmup"), past(22, 12), past(22, 11)])
+        #expect(WorkoutFlow.filled(row, 0, planned: [20]).kg == 22)
+        #expect(WorkoutFlow.filled(row, 0, planned: [20]).reps == 12)
+        #expect(WorkoutFlow.filled(row, 1, planned: [20]).reps == 11)
+        // More sets than last time: the last one counts.
+        #expect(WorkoutFlow.filled(row, 2, planned: [20]).kg == 22)
+        #expect(WorkoutFlow.filled(row, 2, planned: [20]).reps == 11)
+        row.previous = []
+        #expect(WorkoutFlow.filled(row, 0, planned: [20]).kg == 20)
+        #expect(WorkoutFlow.filled(row, 0, planned: [20]).reps == 8)
+    }
+
+    @Test func aChosenWeightIsNeverReplaced() {
+        var row = entry("Row", previous: [past(22, 12), past(22, 11), past(22, 10)])
+        // Changed by hand, on this screen or on another device.
+        #expect(WorkoutFlow.filled(row, 0, planned: [20], isEdited: true).kg == 20)
+        row.sets[0].kg = 18
+        #expect(WorkoutFlow.filled(row, 0, planned: [20]).kg == 18)
+        // The plan asks for its own weight in a deload week.
+        #expect(WorkoutFlow.filled(row, 1, planned: [20], isDeload: true).kg == 20)
+        // After the first set the others keep their weight.
+        row.sets[0].completed = true
+        #expect(WorkoutFlow.filled(row, 1, planned: [20]).kg == 20)
+        #expect(WorkoutFlow.filled(row, 0, planned: [20]).kg == 18)
+    }
+
+    @Test func laterSetsFollowAWeight() {
+        var row = entry("Row", sets: 4)
+        row.sets[2].kg = 16
+        WorkoutFlow.setWeight(24, at: 0, in: &row)
+        #expect(row.sets.map(\.kg) == [24, 24, 16, 24])
+        row.sets[0].completed = true
+        WorkoutFlow.setWeight(23, at: 0, in: &row)
+        #expect(row.sets.map(\.kg) == [23, 24, 16, 24])
+    }
+
+    @Test func timedSetsRepeatTheSetBefore() {
+        var plank = entry("Plank", tracking: "duration")
+        #expect(WorkoutFlow.filled(plank, 0, planned: []).seconds == 0)
+        plank.sets[0].seconds = 45
+        plank.sets[0].completed = true
+        #expect(WorkoutFlow.filled(plank, 1, planned: []).seconds == 45)
+    }
+
+    @Test func theNextSetFollowsTheWorkout() {
+        var one = entry("A", sets: 2), two = entry("B", sets: 1)
+        one.sets[0].completed = true
+        var workout = session(one, two)
+        let first = WorkoutSetRef(entry: one.id, set: "set-1"), last = WorkoutSetRef(entry: one.id, set: "set-2")
+        #expect(WorkoutFlow.next(after: first, in: workout, alternates: true) == last)
+        #expect(WorkoutFlow.rests(after: first, before: last, in: workout))
+        workout.exercises[0].sets[1].completed = true
+        #expect(WorkoutFlow.next(after: last, in: workout, alternates: true)?.entry == two.id)
+        two.sets[0].completed = true
+        workout.exercises[1] = two
+        #expect(WorkoutFlow.next(after: last, in: workout, alternates: true) == nil)
+        // A skipped set earlier in the workout still has to be done.
+        workout.exercises[0].sets[0].completed = false
+        #expect(WorkoutFlow.next(after: WorkoutSetRef(entry: two.id, set: "set-1"), in: workout, alternates: true) == first)
+    }
+
+    @Test func supersetsAlternateAndRestAfterTheRound() {
+        var one = entry("A", sets: 2, superset: "s"), two = entry("B", sets: 2, superset: "s")
+        one.sets[0].completed = true
+        var workout = session(one, two)
+        let a1 = WorkoutSetRef(entry: one.id, set: "set-1"), b1 = WorkoutSetRef(entry: two.id, set: "set-1"), a2 = WorkoutSetRef(entry: one.id, set: "set-2")
+        #expect(WorkoutFlow.next(after: a1, in: workout, alternates: true) == b1)
+        #expect(!WorkoutFlow.rests(after: a1, before: b1, in: workout))
+        two.sets[0].completed = true
+        workout.exercises[1] = two
+        #expect(WorkoutFlow.next(after: b1, in: workout, alternates: true) == a2)
+        #expect(WorkoutFlow.rests(after: b1, before: a2, in: workout))
+        #expect(WorkoutFlow.next(after: a1, in: workout, alternates: false) == a2)
+    }
+
+    @Test func aDropSetFollowsWithoutRest() {
+        var row = entry("Row", sets: 3)
+        row.sets[1].kind = .drop
+        let workout = session(row)
+        let refs = row.sets.map { WorkoutSetRef(entry: row.id, set: $0.id) }
+        #expect(!WorkoutFlow.rests(after: refs[0], before: refs[1], in: workout))
+        #expect(WorkoutFlow.rests(after: refs[1], before: refs[2], in: workout))
+    }
+}
+
+struct WorkoutWeekTests {
+    private func planned(_ day: String, _ date: String, _ status: String = "planned") -> WorkoutOccurrence {
+        WorkoutOccurrence(["id": .string(day + date), "day": .string(day), "date": .string(date), "status": .string(status), "name": .string("Day " + day)])
+    }
+
+    @Test func showsWhatWasDoneAndMissed() throws {
+        let wednesday = try #require(Format.day("2026-12-30"))
+        var free = WorkoutSession(id: "x")
+        free.date = "2026-12-29"
+        let days = WorkoutWeekDay.week(of: wednesday, occurrences: [planned("A", "2026-12-28"), planned("B", "2026-12-30"), planned("C", "2027-01-01", "skipped"), planned("A", "2027-01-04")], history: [free])
+        #expect(days.map(\.key).first == "2026-12-28" && days.map(\.key).last == "2027-01-03")
+        #expect(days.map(\.state) == [.missed, .done, .planned, .free, .skipped, .free, .free])
+        #expect(days.filter(\.isToday).map(\.key) == ["2026-12-30"])
+    }
+
+    @Test func nextIsTodayOrLater() throws {
+        let wednesday = try #require(Format.day("2026-12-30"))
+        let missed = planned("A", "2026-12-28"), today = planned("B", "2026-12-30"), later = planned("A", "2027-01-04")
+        #expect(WorkoutStore.next(in: [later, missed, today], on: wednesday) == today)
+        #expect(WorkoutStore.next(in: [later, missed, planned("B", "2026-12-30", "completed")], on: wednesday) == later)
+        // Nothing follows: what was missed this week can still be done.
+        #expect(WorkoutStore.next(in: [planned("C", "2026-11-02"), missed], on: wednesday) == missed)
+        #expect(WorkoutStore.next(in: [planned("C", "2026-11-02")], on: wednesday) == nil)
+    }
+
+    @Test func countsWorkoutsPerWeek() throws {
+        let day = try #require(Format.day("2027-01-03"))
+        let history = ["2026-12-28", "2027-01-03", "2026-12-27", "2026-09-01"].map { date in var session = WorkoutSession(id: date); session.date = date; return session }
+        #expect(WorkoutProgressView.perWeek(history, until: day).map(\.count) == [0, 0, 0, 0, 0, 0, 1, 2])
+    }
+}
+
+/// The logging screen on a real store, with a server that only records what it gets.
+@MainActor @Suite(.serialized) struct WorkoutLoggerTests {
+    final class Server {
+        var requests: [(method: String, path: String, body: JSONValue)] = []
+        var isOnline = true
+        var last: JSONValue { requests.last { $0.method == "PATCH" || $0.path.hasSuffix("/finish") }?.body ?? .null }
+    }
+
+    /// - Parameter goals: Whether the coach fills in its goals. Without, sets start with last time's result.
+    private func start(_ exercises: [JSONValue], goals: Bool = false) async -> (WorkoutStore, Server, URL) {
+        let store = WorkoutStore(), server = Server(), lastTime = Format.dayKey(Date.now.addingTimeInterval(-5 * 86_400))
+        store.rules = WorkoutRules()
+        store.rules.fillsIn = goals
+        let folder = URL.temporaryDirectory.appending(path: "workout-\(UUID().uuidString)")
+        store.request = { method, path, body in
+            if !server.isOnline { throw APIError.offline }
+            server.requests.append((method, path, body ?? .null))
+            if path.hasSuffix("/bootstrap") {
+                return ["routines": [["id": "r1", "name": "Push", "exercises": .array(exercises)]], "exercises": [["id": "new", "name": "New one", "tracking_type": "weight_reps"]],
+                        "seed": ["available_loads": ["dumbbell_per_hand_kg": [18, 20, 22, 24]], "warmup_defaults": [["percent": 50, "reps": 5]]],
+                        "history": [["id": "old", "routine_id": "r1", "date": .string(lastTime), "exercises": [["exercise_id": "a", "sets": [["kg": 22, "reps": 11, "completed": true], ["kg": 22, "reps": 9, "completed": true]]]]]],
+                        "previous_values": [:]]
+            }
+            if path.hasSuffix("/sessions") { return ["resumed": false, "session": ["id": "s1", "revision": 1, "routine_id": "r1", "exercises": .array(exercises.map { item in
+                ["exercise_id": item.exercise_id, "exercise_name": item.exercise_id, "tracking_type": "weight_reps", "rep_min": 8, "rep_max": 12, "rest_seconds": item.rest_seconds, "target_sets": item.sets,
+                 "sets": .array((1...item.sets.int).map { ["id": .string("set-\($0)"), "type": "normal", "kg": item.start_kg, "reps": 0] })]
+            })]] }
+            var answer = body ?? .null
+            answer["id"] = "s1"
+            answer["revision"] = 2
+            return ["session": answer]
+        }
+        await store.open(uid: "test", folder: folder)
+        store.start(store.routines[0])
+        WorkoutRestTimer.shared.stop()
+        WorkoutLogger.lastCompletion = .distantPast
+        return (store, server, folder)
+    }
+    private static let plan: [JSONValue] = [["exercise_id": "a", "sets": 2, "rep_min": 8, "rep_max": 12, "start_kg": 20, "rest_seconds": 90], ["exercise_id": "b", "sets": 1, "rep_min": 8, "rep_max": 12, "start_kg": 18, "rest_seconds": 60]]
+
+    @Test func oneTapLogsLastTimeAndMovesOn() async throws {
+        let (store, server, _) = await start(Self.plan)
+        let logger = WorkoutLogger(store: store)
+        #expect(logger.focus == store.active?.session.exercises[0].id)
+        logger.completeSelected()
+        // A second tap right after the first is ignored.
+        logger.completeSelected()
+        #expect(logger.completions == 1)
+        #expect(WorkoutRestTimer.shared.isRunning)
+        let sets = try #require(store.active?.session.exercises[0].sets)
+        #expect(sets[0].completed && sets[0].kg == 22 && sets[0].reps == 11)
+        // The next set has the same weight, but no reps until it is done.
+        #expect(!sets[1].completed && sets[1].kg == 22 && sets[1].reps == 0)
+        logger.complete(try #require(logger.selected))
+        #expect(logger.focus == store.active?.session.exercises[1].id)
+        logger.complete(try #require(logger.selected))
+        #expect(logger.selected == nil && logger.upcoming == nil)
+        #expect(!WorkoutRestTimer.shared.isRunning)
+        store.finish(elapsed: 600)
+        await store.flush()
+        #expect(server.requests.last { $0.path.hasSuffix("/finish") }?.body.exercises.array.map { $0.sets.array.map(\.kg.double) } == [[22, 22], [18]])
+        #expect(server.requests.last { $0.path.hasSuffix("/finish") }?.body.exercises.array.map { $0.sets.array.map(\.reps.int) } == [[11, 9], [8]])
+        #expect(store.queue.isEmpty)
+    }
+
+    @Test func theGoalOfTheCoachIsFilledIn() async throws {
+        let (store, _, _) = await start(Self.plan, goals: true)
+        let logger = WorkoutLogger(store: store), entry = try #require(logger.entry(logger.focus))
+        // Last time 22 kg with 11 and 9 reps: one more in each set.
+        #expect([0, 1].map { logger.filled(entry, $0) }.map { [$0.kg, Double($0.reps)] } == [[22, 12], [22, 10]])
+        // Another weight asks for other reps.
+        logger.setKg(18, try #require(logger.selected))
+        #expect(logger.filled(try #require(logger.entry(logger.focus)), 0).reps > 12)
+        logger.setKg(22, try #require(logger.selected))
+        // Two reps short: the next goal goes down with it.
+        logger.setReps(10, try #require(logger.selected))
+        logger.completeSelected()
+        #expect(logger.filled(try #require(logger.entry(logger.focus)), 1).reps == 8)
+        // An exercise without history follows the plan.
+        #expect(logger.filled(try #require(store.active?.session.exercises[1]), 0).kg == 18)
+    }
+
+    @Test func undoTakesBackTheLastSets() async throws {
+        let (store, _, _) = await start(Self.plan)
+        let logger = WorkoutLogger(store: store)
+        let first = try #require(logger.selected)
+        logger.complete(first)
+        logger.complete(try #require(logger.selected))
+        #expect(logger.canUndo && logger.focus != first.entry)
+        logger.undo()
+        #expect(!WorkoutRestTimer.shared.isRunning)
+        #expect(logger.focus == first.entry && logger.selected?.set == "set-2")
+        #expect(store.active?.session.exercises[0].sets.map(\.completed) == [true, false])
+        logger.undo()
+        #expect(logger.selected == first && !logger.canUndo)
+        #expect(store.active?.session.hasLoggedSets == false)
+    }
+
+    @Test func aChangedWeightStays() async throws {
+        let (store, _, _) = await start(Self.plan)
+        let logger = WorkoutLogger(store: store)
+        let ref = try #require(logger.selected)
+        logger.stepKg(up: true, ref)
+        #expect(store.active?.session.exercises[0].sets.map(\.kg) == [24, 24])
+        // Down to the weight of the plan is a choice too.
+        logger.setKg(20, ref)
+        #expect(logger.filled(try #require(logger.entry(ref.entry)), 0).kg == 20)
+        logger.setReps(13, ref)
+        logger.complete(ref)
+        #expect(store.active?.session.exercises[0].sets.map(\.kg) == [20, 20])
+        #expect(store.active?.session.exercises[0].sets[0].reps == 13)
+    }
+
+    @Test func nothingIsLostWithoutAConnection() async throws {
+        let (store, server, folder) = await start(Self.plan)
+        await store.flush()
+        server.isOnline = false
+        let logger = WorkoutLogger(store: store)
+        logger.complete(try #require(logger.selected))
+        await store.flush()
+        #expect(store.sync == .waiting)
+        // The app was closed: the queue on disk has the set.
+        #expect(WorkoutDisk(folder: folder).loadQueue().logs.first?.session.exercises[0].sets[0].completed == true)
+        let again = WorkoutLogger(store: store)
+        #expect(again.selected?.set == "set-2")
+        server.isOnline = true
+        await store.flush()
+        #expect(server.last.exercises.array[0].sets.array[0].completed.bool)
+    }
+
+    @Test func theLockScreenActsOnTheSameSet() async throws {
+        let (store, _, _) = await start(Self.plan)
+        var screen: WorkoutLogger? = WorkoutLogger(store: store)
+        screen?.takeOver()
+        #expect(WorkoutLogger.current === screen)
+        // Another one that SwiftUI makes and drops does not take its place.
+        _ = WorkoutLogger(store: store)
+        #expect(WorkoutLogger.current === screen)
+        let second = try #require(store.active?.session.exercises[1].id)
+        screen?.show(second)
+        screen = nil
+        #expect(WorkoutLogger.current == nil)
+        // The screen is closed: go on at the exercise that was in view.
+        let button = WorkoutLogger(store: store)
+        #expect(button.focus == second)
+        button.completeSelected()
+        #expect(store.active?.session.exercises[1].sets[0].completed == true)
+        let rest = WorkoutRestTimer.shared
+        #expect(rest.isRunning && rest.total == 60)
+        rest.adjust(30)
+        let start = try #require(rest.endsAt).addingTimeInterval(-rest.total)
+        #expect(abs(start.timeIntervalSinceNow) < 2)
+        rest.stop()
+        // A double tap also counts once when the screen opens in between.
+        WorkoutLogger(store: store).completeSelected()
+        #expect(store.active?.session.exercises[0].sets.contains(where: \.completed) == false)
+    }
+
+    @Test func exercisesCanChangeWhileTraining() async throws {
+        let (store, _, _) = await start(Self.plan)
+        let logger = WorkoutLogger(store: store), new = store.exercises[0]
+        let ids = try #require(store.active?.session.exercises.map(\.id))
+        logger.pairWithNext(ids[0])
+        #expect(store.active?.session.exercises.allSatisfy { !$0.supersetID.isEmpty } == true)
+        logger.add([new])
+        #expect(store.active?.session.exercises.count == 3 && logger.focus == ids[0])
+        logger.move(from: IndexSet(integer: 2), to: 0)
+        #expect(store.active?.session.exercises.map(\.exerciseID) == ["new", "a", "b"] && logger.focus == ids[0])
+        logger.replace(ids[1], with: new)
+        #expect(store.active?.session.exercises[2].exerciseID == "new")
+        // The paired exercise is gone, so the superset is too.
+        logger.remove(ids[0])
+        #expect(store.active?.session.exercises.count == 2)
+        #expect(store.active?.session.exercises.allSatisfy { $0.supersetID.isEmpty } == true)
+        #expect(logger.entry(logger.focus) != nil)
+        logger.addWarmups(ids[1])
+        #expect(store.active?.session.exercises[1].sets.map(\.kind) == [.warmup, .normal])
+    }
+}

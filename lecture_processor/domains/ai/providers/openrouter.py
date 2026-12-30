@@ -23,16 +23,20 @@ def _silence_sdk_logging():
         pending.extend(logger.getChildren())
 
 
-def _timeout():
-    return httpx.Timeout(connect=10.0, read=get_openrouter_http_timeout_ms(
-        request_thread=has_request_context()) / 1000.0, write=30.0, pool=5.0)
+def _timeout(limit_ms=None):
+    read_ms = get_openrouter_http_timeout_ms(request_thread=has_request_context())
+    if limit_ms is not None:
+        read_ms = min(read_ms, limit_ms)
+    return httpx.Timeout(connect=10.0, read=read_ms / 1000.0, write=30.0, pool=5.0)
 
 
 class OpenRouterProvider:
     """Owns its HTTP client; injected transports require an explicit test key."""
 
-    def __init__(self, runtime, *, transport=None, api_key=None):
+    def __init__(self, runtime, *, transport=None, api_key=None, timeout_ms=None, max_attempts=None):
         self.runtime = runtime
+        self._timeout_ms = timeout_ms
+        self._max_attempts = max_attempts
         self._transport = transport
         self._api_key = api_key
         self._http = None
@@ -82,7 +86,7 @@ class OpenRouterProvider:
         try:
             # HTTP response streaming provides a closing context; the model request
             # itself remains nonstreaming. Inspect JSON before any SDK model parsing.
-            with self._send(**request, timeout=_timeout()) as response:
+            with self._send(**request, timeout=_timeout(self._timeout_ms)) as response:
                 payload = response.json()
                 return parse_response(payload, model=model, schema=schema)
         except ProviderRequestError as error:
@@ -116,9 +120,10 @@ class OpenRouterProvider:
                 before_request()
             return self._generate_once(request, model=model, schema=schema)
 
+        limits = {} if self._max_attempts is None else {'max_attempts': self._max_attempts}
         return run_with_provider_retry(
             operation_name or 'generate_content', send,
-            retry_tracker=retry_tracker, runtime=self.runtime,
+            retry_tracker=retry_tracker, runtime=self.runtime, **limits,
         )
 
     def close(self):

@@ -1,0 +1,203 @@
+import AVFoundation
+import MediaPlayer
+import Observation
+import SwiftUI
+
+/// Plays one recording at a time, also in the background and from the lock screen.
+@Observable
+final class AudioPlayer {
+    static let shared = AudioPlayer()
+
+    private(set) var sourceID: String?
+    private(set) var title = ""
+    private(set) var isPlaying = false
+    private(set) var isLoading = false
+    private(set) var currentTime = 0.0
+    private(set) var duration = 0.0
+    private(set) var error: String?
+    var rate: Float = UserDefaults.standard.object(forKey: "playbackRate") as? Float ?? 1 {
+        didSet {
+            UserDefaults.standard.set(rate, forKey: "playbackRate")
+            if isPlaying { player.rate = rate }
+        }
+    }
+
+    private let player = AVPlayer()
+    private var observer: Any?
+    private var statusObserver: NSKeyValueObservation?
+    private var commandsReady = false
+
+    private init() {
+        observer = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] time in
+            MainActor.assumeIsolated { self?.tick(time.seconds) }
+        }
+        NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] note in
+            let ended = note.object as? AVPlayerItem
+            MainActor.assumeIsolated {
+                guard let self, ended === self.player.currentItem else { return }
+                self.isPlaying = false
+                self.seek(to: 0)
+            }
+        }
+        NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
+            MainActor.assumeIsolated { if type == .began { self?.pause() } }
+        }
+    }
+
+    /// Prepares a file or stream. `id` identifies the recording, so screens can tell whether theirs is loaded.
+    func load(_ url: URL, id: String, title: String) {
+        guard sourceID != id else { return }
+        sourceID = id
+        self.title = title
+        error = nil
+        isPlaying = false
+        currentTime = 0
+        duration = 0
+        isLoading = true
+        // AAC recordings have no index, so ask for an exact length of files on this device.
+        let item = AVPlayerItem(asset: AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: url.isFileURL]))
+        item.audioTimePitchAlgorithm = .timeDomain
+        player.replaceCurrentItem(with: item)
+        statusObserver = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
+            Task { @MainActor [weak self] in self?.statusChanged(item) }
+        }
+    }
+
+    private func statusChanged(_ item: AVPlayerItem) {
+        guard item === player.currentItem, item.status != .unknown else { return }
+        isLoading = false
+        if item.status == .failed {
+            isPlaying = false
+            error = loc("This recording cannot be played.")
+        } else if item.duration.seconds.isFinite {
+            duration = item.duration.seconds
+        }
+    }
+
+    func toggle() { isPlaying ? pause() : play() }
+    func play() {
+        guard player.currentItem != nil else { return }
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        prepareCommands()
+        player.playImmediately(atRate: rate)
+        isPlaying = true
+        updateNowPlaying()
+    }
+    func pause() { player.pause(); isPlaying = false; updateNowPlaying() }
+    func seek(to seconds: Double) {
+        let target = max(0, duration > 0 ? min(seconds, duration) : seconds)
+        currentTime = target
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        updateNowPlaying()
+    }
+    func skip(_ seconds: Double) { seek(to: currentTime + seconds) }
+    func stop() {
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        statusObserver = nil
+        sourceID = nil
+        isPlaying = false
+        isLoading = false
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+    }
+
+    private func tick(_ seconds: Double) {
+        guard seconds.isFinite else { return }
+        currentTime = seconds
+        if duration == 0, let total = player.currentItem?.duration.seconds, total.isFinite { duration = total }
+    }
+
+    private func updateNowPlaying() {
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
+            MPMediaItemPropertyTitle: title, MPMediaItemPropertyPlaybackDuration: duration,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime, MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? Double(rate) : 0,
+        ]
+    }
+
+    private func prepareCommands() {
+        guard !commandsReady else { return }
+        commandsReady = true
+        let center = MPRemoteCommandCenter.shared()
+        center.playCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.play() }; return .success }
+        center.pauseCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.pause() }; return .success }
+        center.skipForwardCommand.preferredIntervals = [15]
+        center.skipBackwardCommand.preferredIntervals = [15]
+        center.skipForwardCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.skip(15) }; return .success }
+        center.skipBackwardCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.skip(-15) }; return .success }
+        center.changePlaybackPositionCommand.addTarget { [weak self] event in
+            guard let position = (event as? MPChangePlaybackPositionCommandEvent)?.positionTime else { return .commandFailed }
+            MainActor.assumeIsolated { self?.seek(to: position) }
+            return .success
+        }
+    }
+}
+
+/// Player controls for one recording. `load` gives the address when the user first presses play.
+struct AudioPlayerBar: View {
+    var id: String
+    var title: String
+    var load: () async throws -> URL
+    private var player = AudioPlayer.shared
+    @State private var preparing = false
+    @State private var scrub: Double?
+
+    init(id: String, title: String, load: @escaping () async throws -> URL) {
+        self.id = id
+        self.title = title
+        self.load = load
+    }
+
+    private var isCurrent: Bool { player.sourceID == id }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 18) {
+                Button("Back 15 seconds", systemImage: "gobackward.15") { player.skip(-15) }.disabled(!isCurrent)
+                Button(isCurrent && player.isPlaying ? "Pause" : "Play", systemImage: isCurrent && player.isPlaying ? "pause.circle.fill" : "play.circle.fill", action: toggle)
+                    .font(.system(size: 40))
+                    .opacity(preparing || (isCurrent && player.isLoading) ? 0.3 : 1)
+                    .overlay { if preparing || (isCurrent && player.isLoading) { ProgressView() } }
+                Button("Forward 15 seconds", systemImage: "goforward.15") { player.skip(15) }.disabled(!isCurrent)
+                Spacer()
+                Menu {
+                    Picker("Speed", selection: Binding(get: { player.rate }, set: { player.rate = $0 })) {
+                        ForEach([0.75, 1, 1.25, 1.5, 1.75, 2] as [Float], id: \.self) { Text(verbatim: "\($0.formatted())×").tag($0) }
+                    }
+                } label: { Text(verbatim: "\(player.rate.formatted())×").font(.subheadline.weight(.semibold).monospacedDigit()).frame(minWidth: 44, minHeight: 44) }
+                .accessibilityLabel("Playback speed")
+            }
+            .labelStyle(.iconOnly)
+            .font(.title2)
+            Slider(value: Binding(get: { scrub ?? (isCurrent ? player.currentTime : 0) }, set: { scrub = $0 }), in: 0...max(1, isCurrent ? player.duration : 1)) { editing in
+                if !editing, let value = scrub { player.seek(to: value); scrub = nil }
+            }
+            .disabled(!isCurrent)
+            .accessibilityLabel("Position")
+            HStack {
+                Text(verbatim: Format.duration(scrub ?? (isCurrent ? player.currentTime : 0)))
+                Spacer()
+                if isCurrent, player.duration > 0 { Text(verbatim: Format.duration(player.duration)) }
+            }
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(Color.muted)
+            if isCurrent, let error = player.error { Text(error).font(.footnote).foregroundStyle(Tone.danger.ink) }
+        }
+        .tint(.brand)
+    }
+
+    private func toggle() {
+        if isCurrent, player.error == nil { player.toggle(); return }
+        preparing = true
+        Task {
+            do {
+                let url = try await load()
+                if isCurrent { player.stop() }
+                player.load(url, id: id, title: title)
+                player.play()
+            } catch { Toasts.shared.show(error) }
+            preparing = false
+        }
+    }
+}

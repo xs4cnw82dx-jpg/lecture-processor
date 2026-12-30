@@ -24,9 +24,11 @@ def _save_study_pack(job_id, job_data, runtime=None):
 
 
 def _require_study_pack_saved(job_id, job_data, runtime=None):
-    if _save_study_pack(job_id, job_data, runtime=runtime):
-        return
-    raise RuntimeError('Study pack persistence failed.')
+    if not _save_study_pack(job_id, job_data, runtime=runtime):
+        raise RuntimeError('Study pack persistence failed.')
+    # Workers pass a snapshot, so the stored job needs the new pack ID as well.
+    if job_data.get('study_pack_id'):
+        runtime_jobs_store.update_job_fields(job_id, runtime=runtime, study_pack_id=job_data['study_pack_id'])
 
 
 def _refund_primary_job_credit(job_id, job_data, uid, credit_type, runtime=None):

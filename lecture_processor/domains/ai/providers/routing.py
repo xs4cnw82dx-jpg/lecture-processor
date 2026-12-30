@@ -18,6 +18,7 @@ STAGE_MODEL_ATTRIBUTES = MappingProxyType({
     'interview_sections': 'MODEL_STUDY',
     'interview_coding': 'MODEL_INTERVIEW_CODING',
     'tools_extraction': 'MODEL_TOOLS',
+    'planner_extraction': 'MODEL_TOOLS',
     'audio_transcription': 'MODEL_AUDIO',
     'audio_transcription_timestamped': 'MODEL_AUDIO',
     'interview_transcription': 'MODEL_INTERVIEW',

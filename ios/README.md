@@ -1,0 +1,95 @@
+# Management for iPhone and iPad
+
+A native SwiftUI app for tasks, appointments, studying and training. For studying it uses the accounts and data of [Lecture Processor](https://lectureprocessor.com).
+
+| Tab | Contents |
+| --- | --- |
+| Today | What is late, the day in order, and today's study and training |
+| Planning | Every day ahead as a list, one day, three days or a week, with what was added last |
+| Study | What to study now, study packs, new study material and the study plan |
+| Training | The training log, for the administrator of the website |
+| More | Voice notes, focus timer, tools and account |
+
+**Tasks and appointments** are kept in Apple Reminders and Apple Calendar, not in this app. They are therefore also on other devices with the same Apple ID and stay when the app is deleted. The app asks for access the first time.
+
+**Adding by voice:** say everything at once and it becomes separate tasks and appointments with a date, place, priority, list and repeat. The phone turns speech into text and reads it straight away, also without a connection. When the website offers `POST /api/planner/extract`, that route improves the result; it understands corrections and loose sentences better. "From 9 till 11" and "in my personal calendar" work; something with a time becomes an appointment unless it is clearly something to do. A pause to think does not start a new item: what comes after it is joined when it belongs to what was said ("Gym … tomorrow … from 9 till 11"), and the link button between two cards joins them when the app got it wrong. "Remind me a day and an hour before" gives that appointment two notifications, up to five. **Planning › ⋯ › Recently added** shows everything that was added together, where it went, and lets you change or remove it.
+
+**The assistant** (the sparkles on Today) works with the Claude or ChatGPT subscription you already have. Tap a job: the app copies it with what it needs from your planning, studying or training and opens the other app. Paste it there, copy the answer and paste it back. You see every change and approve it before anything happens. Working inside the app itself is possible with an API key (**Settings of the assistant › API key**), which the provider bills per use; it is not needed for anything.
+
+**Getting stronger:** for each exercise the app works out a goal from all workouts. Reps go up first (8 to 12, adjustable), and when every set reaches the top the weight goes up. It only suggests weights you own. When the next weight is a big step it asks for more reps first, and when progress stops it looks at your real rest times and effort for the reason. The page of an exercise has graphs of reps, weight, estimated strength, volume and rest.
+
+**Running:** add a run from screenshots of Huawei Health or Strava. Claude or ChatGPT reads them, the app checks that the numbers are possible, and you approve before anything is saved. The **running plan** is made on the iPhone from your race, your weekly distance, your own easy pace and the days with leg training. It shows the next run, can be changed run by run or with Claude or ChatGPT, goes to Apple Calendar when you want that, and marks a run when you log one on the same day. Useful screenshots: *Segments* and *Details* in Huawei Health, and once *Heart Rate Zones* in Strava for your maximum heart rate. Runs are stored on the iPhone only, so they are lost when the app is deleted without a backup of the phone.
+
+**ChatGPT Dots** can connect to Apple Reminders on the iPhone. The tasks of this app are kept there, so a Dot sees and changes the same list.
+
+**Lock screen:** the focus timer and an open workout are shown as a Live Activity, with buttons to pause, complete a set or change the rest.
+
+**The focus timer** (Pomodoro and stopwatch) takes the appointment of this moment from the calendar and counts down to its end; this can be turned off. It exists only in the app. Its history stays on the device and can be exported as CSV. Dates in voice notes are recognised too, and are added only after you confirm them.
+
+The physio workspace, the xPED course studio, Book Studio and the Video Overlay Builder stay on the website.
+
+## Install on your own iPhone with a free Apple ID
+
+You need this Mac with Xcode, a cable, and an iPhone or iPad with iOS 18 or later. A paid developer account is not needed.
+
+**On the Mac**
+
+1. Open `ios/LectureProcessor.xcodeproj` in Xcode.
+2. Go to **Xcode › Settings › Apple Accounts**, click **+** and sign in with your Apple ID.
+3. Connect the iPhone with a cable, unlock it and tap **Trust**.
+4. In the left sidebar select the blue **LectureProcessor** project, then the target **LectureProcessor**, then the tab **Signing & Capabilities**.
+5. Turn on **Automatically manage signing** and choose your name with **(Personal Team)** under **Team**. Do the same for the target **ManagementWidgets**. To keep your team out of the project file, put `DEVELOPMENT_TEAM = <team id>` in `ios/Local.xcconfig` instead; git ignores that file and both targets read it.
+6. If Xcode says the bundle identifier is not available, change `APP_BUNDLE_IDENTIFIER` in `Config.xcconfig` to something of your own, for example `com.yourname.lectures`.
+
+**On the iPhone**
+
+7. Go to **Settings › Privacy & Security › Developer Mode**, turn it on and restart. The option appears after the iPhone has been connected to Xcode.
+
+**Install**
+
+8. Choose your iPhone in the bar at the top of the Xcode window and press **Run** (⌘R). The first time, Xcode prepares the iPhone, which can take several minutes.
+9. If the iPhone says the developer is not trusted, go to **Settings › General › VPN & Device Management**, tap your Apple ID and tap **Trust**. Open the app again.
+
+### After seven days
+
+Apple lets a free account sign an app for seven days. After that the app does not open until you sign it again: connect the iPhone, open the project and press **Run**. Your sign-in, recordings and drafts stay, as long as you do not delete the app and do not change the bundle identifier. You can do this earlier than on day seven, which starts a new week.
+
+After the first time it also works without a cable when the Mac and the iPhone are on the same Wi-Fi network.
+
+Limits of a free account: three apps of your own at the same time on one iPhone, ten app identifiers a week (this app uses two), and no push notifications. The app uses local notifications instead: it tells you that processing is finished when it is open or was used recently.
+
+## Signing in
+
+Use the email address and password of your account on the website.
+
+If you use Google on the website, choose **Continue with Google**. "Forgot password?" does not help for an account that only uses Google: no email arrives.
+
+The Google button works through an iOS app registered in the Firebase project, with the bundle identifier `com.lectureprocessor.ios`. If you change the bundle identifier, register the new one too:
+
+1. Open the [Firebase console](https://console.firebase.google.com), choose the project, then **Project settings › General › Add app › iOS**.
+2. Enter the bundle identifier and finish the steps. The SDK is not needed.
+3. Download `GoogleService-Info.plist` and copy the value of `CLIENT_ID` to `GOOGLE_IOS_CLIENT_ID` in `Config.xcconfig`. The button is hidden when this value is empty.
+
+## Development
+
+| Path | Contents |
+| --- | --- |
+| `LectureProcessor/App` | App entry, tabs and routes |
+| `LectureProcessor/Core` | API client, sign-in, design, audio, Markdown, files, job tracking |
+| `LectureProcessor/Features` | One folder per part of the app |
+| `Shared` | What the app and the lock screen both use |
+| `ManagementWidgets` | The Live Activities on the lock screen and in the Dynamic Island |
+| `LectureProcessorTests` | Unit tests |
+| `Tools` | Offline preview server, checks and screenshots |
+
+There are no third-party packages. New files in `LectureProcessor` become part of the app by themselves.
+
+`Tools/preview_server.py` runs the real Flask routes with in-memory data, a fake sign-in and scripted AI output. It also stands in for the Claude and OpenAI APIs, and refuses requests the real ones would refuse. No request can reach a real account or cost money:
+
+```sh
+.venv/bin/python ios/Tools/preview_server.py --port 5199
+```
+
+Test builds use it with the launch argument `-LPBaseURL http://127.0.0.1:5199`. Sign in with `student@example.edu` and `preview-only`. Release builds always use the website.
+
+`Tools/check.sh` type-checks the app, `Tools/test.sh` runs the unit tests and `Tools/shoot.sh` takes screenshots. See [the feature guide](Tools/FEATURE_GUIDE.md) for conventions.

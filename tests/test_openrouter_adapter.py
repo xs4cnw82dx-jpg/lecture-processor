@@ -222,6 +222,18 @@ def test_all_sdk_timeout_phases_normalize_and_retry(adapter_runtime, timeout):
     assert_safe(caught.value)
 
 
+def test_an_interactive_session_limits_the_wait_and_the_attempts(adapter_runtime):
+    def fail(request):
+        raise httpx.ReadTimeout(PRIVATE, request=request)
+
+    transport = _Transport(fail)
+    with OpenRouterProvider(adapter_runtime, transport=transport, api_key=KEY,
+                            timeout_ms=20_000, max_attempts=1) as adapter:
+        with pytest.raises(ProviderRequestError):
+            generate(adapter)
+    assert [request.extensions['timeout']['read'] for request in transport.requests] == [20.0]
+
+
 def test_sdk_connection_error_retries_without_exposing_request(adapter_runtime):
     def fail(request):
         raise httpx.ConnectError(PRIVATE, request=request)

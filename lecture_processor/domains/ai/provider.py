@@ -96,7 +96,7 @@ def is_transient_provider_error(error, runtime=None):
     return any((fragment in text for fragment in hints))
 
 
-def run_with_provider_retry(operation_name, func, retry_tracker=None, runtime=None):
+def run_with_provider_retry(operation_name, func, retry_tracker=None, runtime=None, max_attempts=None):
     resolved_runtime = _resolve_runtime(runtime)
     attempts = max(
         1,
@@ -109,6 +109,8 @@ def run_with_provider_retry(operation_name, func, retry_tracker=None, runtime=No
             or 1
         ),
     )
+    if max_attempts is not None:
+        attempts = max(1, min(attempts, int(max_attempts)))
     base_seconds = float(getattr(resolved_runtime, 'PROVIDER_RETRY_BASE_SECONDS', 1.2) or 1.2)
     max_seconds = float(getattr(resolved_runtime, 'PROVIDER_RETRY_MAX_SECONDS', 10.0) or 10.0)
     rng = getattr(resolved_runtime, 'random', random)

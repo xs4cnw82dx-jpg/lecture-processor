@@ -27,13 +27,19 @@ When Google updates Gemini model pricing, follow these steps to update the cost 
    - Check that the calculated costs match your manual calculation.
    - Run `python -m pytest -q tests/test_model_pricing.py tests/test_admin_cost_analyzer.py tests/test_domain_ai_provider.py` and `npm run e2e -- e2e/admin-calculator.spec.js`.
 
-## Current catalog (verified September 29, 2026)
+## Current catalog (verified December 30, 2026)
 
-- Gemini 3.5 Flash-Lite replaces 3.1 Flash-Lite for slides, audio, study tools, and extraction.
-- Gemini 3.1 Pro Preview replaces 2.5 Pro for notes integration and interviews. This is Google's latest Pro endpoint and remains a preview.
-- Gemini 3.8 Flash replaces 3 Flash Preview for interview coding.
-- Flash-Lite uses minimal thinking; Pro and interview coding use high thinking. Gemini 3.8 Flash does not support minimal thinking.
-- Gemini 3.8 Flash standard rates are $0.75 input / $3.75 output per million through December 31, 2026, then $1.50 / $7.50 from January 1, 2027. Batch rates are half these amounts. Output token accounting includes thinking tokens.
+| Stage | Model | Thinking | Standard in/out | Batch in/out |
+|-------|-------|----------|-----------------|--------------|
+| Slides, study tools, interview summaries and sections, extraction tools | `gemini-3.5-flash-lite` | minimal | $0.30 / $2.50 | $0.15 / $1.25 |
+| All audio transcription, interview coding, notes integration | `gemini-helium` | high | $1.50 / $7.50 | $0.75 / $3.75 |
+
+- Gemini Helium is a stable model without an announced shutdown date. It costs the same at every prompt length and for text and audio. Output rates include thinking tokens.
+- It replaces Gemini 3.8 Flash, which costs the same from January 1, 2027, and Gemini 3.1 Pro Preview. Both remain in the catalogue for historical jobs, including the dated 3.8 Flash rate change.
+- Google's upgrade table names Gemini Neon ($3.00 / $15.00) as the successor of 3.1 Pro Preview. Notes integration uses Helium for its price. If the merged notes disappoint, compare Helium with Neon first.
+- `MODEL_THINKING_POLICY` is keyed by model. Stages on Gemini Helium therefore share one thinking level; a different level for one stage needs a per-stage policy first.
+- Input, thinking and output share one window of 1,048,576 tokens on Helium, with at most 65,536 output tokens in a request. Audio counts as 32 tokens per second (115,200 per hour), so about 8.5 hours of audio leaves room for a full-length answer.
+- Helium ignores `temperature` and `top_p`, and has no explicit context caching. The application sends neither.
 
 ## Rate Format
 

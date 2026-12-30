@@ -1025,7 +1025,7 @@ function renderAiRoutingStatus(checks) {
         tools_extraction: 'Tools extraction', audio_transcription: 'Audio transcription',
         audio_transcription_timestamped: 'Timestamped audio transcription',
         interview_transcription: 'Interview transcription', voice_note_transcription: 'Voice note transcription',
-        tools_transcription: 'Tools transcription',
+        tools_transcription: 'Tools transcription', planner_extraction: 'Planner entry from text',
     };
     const reasons = {
         file_missing: 'Routing file missing.', file_unreadable: 'Routing file could not be read.',

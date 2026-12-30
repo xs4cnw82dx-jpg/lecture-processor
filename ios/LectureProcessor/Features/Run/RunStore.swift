@@ -1,0 +1,178 @@
+import Foundation
+import Observation
+
+/// Runs and races. The website has no place for them, so they stay on the device: one file per account.
+@Observable
+final class RunStore {
+    static let shared = RunStore()
+
+    private nonisolated struct Saved: Codable {
+        var runs: [RunLog] = []
+        var races: [RunRace] = []
+        var maxHeartRate: Int?
+        /// Optional, so that files of an earlier version stay readable.
+        var plan: RunPlan?
+    }
+
+    private var saved = Saved()
+    @ObservationIgnored private var uid = ""
+    @ObservationIgnored private var folder: URL
+    @ObservationIgnored private let files = DispatchQueue(label: "run-files", qos: .utility)
+
+    init(folder: URL = URL.applicationSupportDirectory.appending(path: "Runs")) { self.folder = folder }
+
+    /// Newest first.
+    var runs: [RunLog] { saved.runs }
+    /// Races that still have to be run, the nearest first.
+    var races: [RunRace] { saved.races.filter { $0.daysLeft() >= 0 }.sorted { $0.date < $1.date } }
+    /// Only what the user set or approved. The highest value of a run says little: an easy run never gets near the maximum.
+    var maxHeartRate: Int? {
+        get { saved.maxHeartRate }
+        set { saved.maxHeartRate = newValue; save() }
+    }
+    func run(_ id: String) -> RunLog? { saved.runs.first { $0.id == id } }
+    func race(_ id: String) -> RunRace? { saved.races.first { $0.id == id } }
+
+    // MARK: Plan
+
+    var plan: RunPlan? { saved.plan }
+    /// Planned runs in order of day.
+    var planned: [RunPlanItem] { saved.plan?.items ?? [] }
+    func next(from today: Date = .now) -> RunPlanItem? { planned.first { $0.runID == nil && $0.day >= Calendar.current.startOfDay(for: today) } }
+    func planned(on day: Date) -> [RunPlanItem] { planned.filter { Calendar.current.isDate($0.day, inSameDayAs: day) } }
+
+    /// Replaces what is still to come. Runs that were done stay in the plan.
+    func setPlan(_ items: [RunPlanItem], raceID: String?, hour: Int? = nil, minute: Int? = nil, today: Date = .now) {
+        let first = Calendar.current.startOfDay(for: today), old = saved.plan
+        let done = planned.filter { $0.runID != nil || $0.day < first }
+        removeFromCalendar(planned.filter { item in !done.contains { $0.id == item.id } })
+        // A day that already has a run in the plan does not get a second one.
+        let new = items.filter { item in !done.contains { $0.runID != nil && $0.day == item.day } }
+        var plan = RunPlan(raceID: raceID, items: (done + new).sorted { $0.day < $1.day }, hour: hour ?? old?.hour ?? 8, minute: minute ?? old?.minute ?? 0)
+        for index in plan.items.indices where plan.items[index].runID == nil { plan.items[index].runID = run(for: plan.items[index], in: plan)?.id }
+        saved.plan = plan
+        save()
+    }
+    /// Whether runs that are still to come are in Apple Calendar.
+    func isInCalendar(from today: Date = .now) -> Bool { planned.contains { $0.itemID != nil && $0.runID == nil && $0.day >= Calendar.current.startOfDay(for: today) } }
+    var coming: [RunPlanItem] { planned.filter { $0.runID == nil && $0.day >= Calendar.current.startOfDay(for: .now) } }
+    func deletePlan() { removeFromCalendar(planned.filter { $0.day >= Calendar.current.startOfDay(for: .now) }); saved.plan = nil; save() }
+
+    /// Adds or changes one run of the plan. Its appointment moves along.
+    func put(_ item: RunPlanItem) {
+        var plan = saved.plan ?? RunPlan(items: []), item = item
+        plan.items.removeAll { $0.id == item.id }
+        if item.itemID != nil { item.itemID = schedule(item, plan, batch: UUID()) }
+        plan.items.append(item)
+        plan.items.sort { $0.day < $1.day }
+        saved.plan = plan
+        save()
+    }
+    func remove(_ item: RunPlanItem) { removeFromCalendar([item]); saved.plan?.items.removeAll { $0.id == item.id }; save() }
+
+    // MARK: Calendar
+
+    /// Puts runs that are still to come in Apple Calendar and returns how many were added.
+    @discardableResult
+    func addToCalendar(_ items: [RunPlanItem]) throws -> Int {
+        guard var plan = saved.plan else { return 0 }
+        let batch = UUID()
+        var count = 0
+        defer { saved.plan = plan; save() }
+        for item in items where item.itemID == nil && item.runID == nil {
+            guard let index = plan.items.firstIndex(where: { $0.id == item.id }) else { continue }
+            plan.items[index].itemID = try write(item, plan, batch: batch)
+            count += 1
+        }
+        return count
+    }
+    private func schedule(_ item: RunPlanItem, _ plan: RunPlan, batch: UUID) -> String? { try? write(item, plan, batch: batch) }
+    private func write(_ item: RunPlanItem, _ plan: RunPlan, batch: UUID) throws -> String {
+        let store = PlannerStore.shared
+        // A time that was changed in the calendar stays.
+        let known = item.itemID.flatMap(store.current)
+        var draft = known.map(PlannerDraft.init) ?? PlannerDraft(kind: .event)
+        draft.kind = .event
+        draft.title = item.title
+        draft.notes = [item.detail, item.hint].filter { !$0.isEmpty }.joined(separator: "\n")
+        if known == nil { draft.move(to: Calendar.current.date(bySettingHour: plan.hour, minute: plan.minute, second: 0, of: item.day), hasTime: true) } else { draft.setDay(item.day) }
+        draft.minutes = item.minutes
+        return PlannerStore.itemID(try store.save(draft, from: .plan, batch: batch))
+    }
+    /// Follows what was changed in the calendar: a run that was moved there moves in the plan, and one that was deleted there is no longer linked.
+    func followCalendar() {
+        guard PlannerStore.shared.eventAccess == .granted, var plan = saved.plan else { return }
+        let before = plan
+        for item in coming {
+            guard let id = item.itemID, let index = plan.items.firstIndex(where: { $0.id == item.id }) else { continue }
+            guard let known = PlannerStore.shared.current(id), let start = known.start else { plan.items[index].itemID = nil; continue }
+            plan.items[index].day = Calendar.current.startOfDay(for: start)
+        }
+        guard plan != before else { return }
+        plan.items.sort { $0.day < $1.day }
+        saved.plan = plan
+        matchPlan()
+        save()
+    }
+    func removeFromCalendar(_ items: [RunPlanItem]) {
+        PlannerLog.shared.forget(items.compactMap(\.itemID))
+        for item in items {
+            guard let id = item.itemID else { continue }
+            if let known = PlannerStore.shared.current(id) { try? PlannerStore.shared.delete(known) }
+            if let index = saved.plan?.items.firstIndex(where: { $0.id == item.id }) { saved.plan?.items[index].itemID = nil }
+        }
+        save()
+    }
+
+    /// The logged run that belongs to a planned one: on the same day, and not used for another.
+    private func run(for item: RunPlanItem, in plan: RunPlan) -> RunLog? {
+        saved.runs.first { run in Calendar.current.isDate(run.date, inSameDayAs: item.day) && !plan.items.contains { $0.runID == run.id } }
+    }
+    private func matchPlan() {
+        guard var plan = saved.plan else { return }
+        for index in plan.items.indices {
+            if let id = plan.items[index].runID, run(id) == nil { plan.items[index].runID = nil }
+            if plan.items[index].runID == nil { plan.items[index].runID = run(for: plan.items[index], in: plan)?.id }
+        }
+        saved.plan = plan
+    }
+
+    func activate() { load(AuthStore.shared.isSignedIn ? AuthStore.shared.account?.uid ?? "" : "") }
+    func load(_ account: String) {
+        guard account != uid else { return }
+        uid = account
+        saved = Saved()
+        guard !uid.isEmpty, let data = try? Data(contentsOf: file) else { return }
+        if let value = try? JSONDecoder().decode(Saved.self, from: data) { saved = value } else {
+            // Keep a file that cannot be read instead of writing over it.
+            try? FileManager.default.moveItem(at: file, to: file.deletingPathExtension().appendingPathExtension("unreadable-\(Int(Date.now.timeIntervalSince1970)).json"))
+        }
+    }
+
+    /// Adds a run, or replaces the one it already knows.
+    @discardableResult
+    func save(_ run: RunLog) -> RunLog {
+        let known = saved.runs.first { $0.id == run.id } == nil ? saved.runs.first { run.isSame(as: $0) } : nil
+        let value = known.map { run.filled(from: $0) } ?? run
+        saved.runs.removeAll { $0.id == value.id }
+        saved.runs.insert(value, at: saved.runs.firstIndex { $0.date < value.date } ?? saved.runs.count)
+        matchPlan()
+        save()
+        return value
+    }
+    func delete(_ run: RunLog) { saved.runs.removeAll { $0.id == run.id }; matchPlan(); save() }
+    func save(_ race: RunRace) { saved.races.removeAll { $0.id == race.id }; saved.races.append(race); save() }
+    func delete(_ race: RunRace) { saved.races.removeAll { $0.id == race.id }; if saved.plan?.raceID == race.id { deletePlan() }; save() }
+
+    private var file: URL {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder.appending(path: "\(uid.fileNameSafe).json")
+    }
+    private func save() {
+        guard !uid.isEmpty else { return }
+        let copy = saved, target = file
+        files.async { try? JSONEncoder().encode(copy).write(to: target, options: .atomic) }
+    }
+    /// Waits until everything is on disk.
+    func flush() { files.sync {} }
+}

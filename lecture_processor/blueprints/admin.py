@@ -98,6 +98,16 @@ def workout_start_cycle():
     return workout_service.start_cycle(get_runtime(), request)
 
 
+@admin_bp.route('/api/admin/workout/cycles/<cycle_id>', methods=['PATCH'])
+def workout_update_cycle(cycle_id):
+    return workout_service.update_cycle(get_runtime(), request, cycle_id)
+
+
+@admin_bp.route('/api/admin/workout/cycles/<cycle_id>', methods=['DELETE'])
+def workout_stop_cycle(cycle_id):
+    return workout_service.stop_cycle(get_runtime(), request, cycle_id)
+
+
 @admin_bp.route('/api/admin/workout/cycles/reset', methods=['POST'])
 def workout_reset_cycle():
     return workout_service.reset_cycle(get_runtime(), request)
@@ -171,6 +181,11 @@ def workout_start_session():
 @admin_bp.route('/api/admin/workout/sessions/<session_id>', methods=['PATCH'])
 def workout_update_session(session_id):
     return workout_service.update_session(get_runtime(), request, session_id)
+
+
+@admin_bp.route('/api/admin/workout/sessions/<session_id>', methods=['DELETE'])
+def workout_delete_session(session_id):
+    return workout_service.delete_session(get_runtime(), request, session_id)
 
 
 @admin_bp.route('/api/admin/workout/sessions/<session_id>/finish', methods=['POST'])

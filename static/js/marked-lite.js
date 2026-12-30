@@ -39,10 +39,12 @@
     return text;
   }
 
+  // Every line that parse() recognises as a list item or heading must match here too, also when nothing
+  // follows the marker or the text holds a Unicode line separator; otherwise parse() never advances.
   function renderList(lines, startIndex, ordered) {
     var html = ordered ? '<ol>' : '<ul>';
     var index = startIndex;
-    var pattern = ordered ? /^\s*\d+[.)]\s+(.+)$/ : /^\s*[-*+]\s+(.+)$/;
+    var pattern = ordered ? /^\s*\d+[.)]\s+([^\n]*)$/ : /^\s*[-*+]\s+([^\n]*)$/;
     while (index < lines.length) {
       var match = lines[index].match(pattern);
       if (!match) break;
@@ -130,7 +132,7 @@
         continue;
       }
 
-      var headingMatch = line.match(/^\s*(#{1,6})\s+(.+)$/);
+      var headingMatch = line.match(/^\s*(#{1,6})\s+([^\n]*)$/);
       if (headingMatch) {
         var level = headingMatch[1].length;
         output.push('<h' + level + '>' + renderInline(headingMatch[2].trim()) + '</h' + level + '>');

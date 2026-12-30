@@ -42,7 +42,7 @@ def test_checked_in_routes_preserve_all_current_runtime_models(app):
     path = Path(__file__).resolve().parents[1] / 'config' / 'ai_routing.json'
     snapshot = validate_routing(json.loads(path.read_text()), defaults)
     assert set(snapshot.routes) == STAGES
-    assert len(snapshot.routes) == 14
+    assert len(snapshot.routes) == 15
     assert all(route.provider == 'gemini' and not route.options for route in snapshot.routes.values())
     assert {stage: route.model for stage, route in snapshot.routes.items()} == defaults
     assert snapshot.diagnostics == ()
@@ -170,7 +170,7 @@ def test_snapshot_copies_inputs_and_does_not_reload_changed_file(tmp_path, paylo
     copied = RoutingSnapshot(routes, diagnostics)
     routes.clear()
     diagnostics.clear()
-    assert len(copied.routes) == 14 and len(copied.diagnostics) == 1
+    assert len(copied.routes) == 15 and len(copied.diagnostics) == 1
 
 
 def test_rejected_diagnostic_and_defaults_use_fixed_errors(defaults):

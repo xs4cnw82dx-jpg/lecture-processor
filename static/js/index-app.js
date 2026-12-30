@@ -2390,7 +2390,7 @@ async function downloadFile(type, format) {
     if (type === 'pdf-answers' || type === 'pdf-no-answers') {
         if (!currentStudyPackId) return;
         const withAnswers = type === 'pdf-answers';
-        const query = 'answers=' + (withAnswers ? 'true' : 'false') + '&download=true';
+        const query = 'include_answers=' + (withAnswers ? 'true' : 'false') + '&download=true';
         const filename = 'study-pack-' + currentStudyPackId + (withAnswers ? '' : '-no-answers') + '.pdf';
 
         showToast('Download started', 'success');

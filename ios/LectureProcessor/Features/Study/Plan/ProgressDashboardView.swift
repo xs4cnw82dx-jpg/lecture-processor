@@ -1,0 +1,147 @@
+import Charts
+import SwiftUI
+
+/// Progress over the week and per goal, as its own screen.
+struct ProgressDashboardView: View {
+    private var store = PlanStore.shared
+    var body: some View {
+        Screen(spacing: 20) {
+            LoadState(value: store.isLoaded ? store : nil, error: store.error, retry: { await store.load() }) { store in
+                VStack(alignment: .leading, spacing: 20) { PlanProgressSection(store: store) }
+            }
+        }
+        .navigationTitle("Progress")
+        .refreshable { await store.load() }
+        .task { await store.load() }
+    }
+}
+
+struct PlanProgressSection: View {
+    var store: PlanStore
+    @State private var showsGoal = false
+    @Environment(Router.self) private var router
+    private var study: StudyProgressStore { .shared }
+    private var home: HomeModel { .shared }
+
+    var body: some View {
+        let progress = store.progress
+        VStack(alignment: .leading, spacing: 12) {
+            SectionTitle("Answers per day") { Button("Daily goal") { showsGoal = true }.buttonStyle(.roomy) }
+            StudyActivityChart(streak: study.streak, today: study.today, goal: study.dailyGoal)
+        }
+        .task { await study.refreshAll(); if home.due == nil { await home.load() } }
+        .sheet(isPresented: $showsGoal) { DailyGoalSheet() }
+
+        VStack(alignment: .leading, spacing: 12) {
+            SectionTitle("This week")
+            VStack(alignment: .leading, spacing: 10) {
+                let share = progress.plannedMinutes > 0 ? min(1, Double(progress.completedMinutes) / Double(progress.plannedMinutes)) : 0
+                HStack(alignment: .firstTextBaseline) {
+                    Text(verbatim: StudyText.minutes(progress.completedMinutes)).font(.title2.bold()).foregroundStyle(Color.ink)
+                    Text("studied").foregroundStyle(Color.muted)
+                    Spacer()
+                    Text("\(StudyText.minutes(progress.plannedMinutes)) planned").font(.subheadline).foregroundStyle(Color.muted)
+                }
+                ProgressView(value: share)
+                if progress.loggedMinutes > 0 { Text("\(StudyText.minutes(progress.trackedMinutes)) in the app · \(StudyText.minutes(progress.loggedMinutes)) logged by you").font(.footnote).foregroundStyle(Color.muted) }
+            }
+            .card()
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+                StatTile(title: "Cards reviewed", value: "\(progress.cards)", icon: "rectangle.on.rectangle.angled")
+                StatTile(title: "Questions answered", value: "\(progress.questions)", icon: "checklist", tone: .violet)
+                StatTile(title: "Accuracy", value: progress.cards + progress.questions > 0 ? "\(progress.accuracy)%" : "–", icon: "scope", tone: .success)
+                StatTile(title: "Mastered", value: "\(progress.mastery)%", icon: "star.fill", tone: .warning)
+                StatTile(title: "Streak", value: StudyText.days(max(progress.streak, study.currentStreak)), icon: "flame.fill", tone: .warning)
+                Button { router.open(.study(StudyRequest(packIDs: [], mode: .flashcards, dueOnly: true))) } label: {
+                    StatTile(title: "Due today", value: StudyText.cards(home.due == nil ? progress.dueCards : home.dueCount), icon: "tray.full.fill", tone: .violet)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+
+        VStack(alignment: .leading, spacing: 12) {
+            SectionTitle("Goals")
+            if progress.goals.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("A goal connects your packs, deadline and schedule, and shows how ready you are.").font(.subheadline).foregroundStyle(Color.muted)
+                    Button("Set up my plan") { router.open(.planGoal(nil)) }.font(.subheadline.weight(.semibold)).buttonStyle(.roomy).frame(minHeight: 32)
+                }
+                .card()
+            }
+            ForEach(progress.goals) { goal in
+                Button { router.open(.planGoal(goal.id)) } label: {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(alignment: .top) {
+                            Text(verbatim: goal.title).font(.headline).foregroundStyle(Color.ink).multilineTextAlignment(.leading)
+                            Spacer()
+                            Badge("\(goal.readiness)% ready", tone: goal.isOnTrack ? .success : .warning)
+                        }
+                        ProgressView(value: Double(goal.readiness), total: 100).tint(goal.isOnTrack ? Tone.success.ink : Tone.warning.ink)
+                        Text(verbatim: detail(goal)).font(.footnote).foregroundStyle(Color.muted).multilineTextAlignment(.leading)
+                    }
+                    .card()
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func detail(_ goal: PlanProgress.Goal) -> String {
+        [PlanText.countdown(goal.examDate, today: store.today), store.hasPersonalPace ? loc("\(StudyText.minutes(goal.remainingMinutes)) left at your pace") : nil,
+         loc("\(StudyText.minutes(goal.scheduledMinutes)) scheduled"), loc("\(goal.mastery)% mastered")].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+/// Answered cards and questions over two weeks, with the daily goal as a line.
+struct StudyActivityChart: View {
+    var streak: StreakData
+    var today: String
+    var goal: Int
+    @State private var selected: Date?
+
+    private struct Bar: Identifiable { var day: String; var date: Date; var count: Int; var id: String { day } }
+    private var bars: [Bar] {
+        (0..<14).reversed().compactMap { offset in
+            let day = StudyDay.adding(-offset, to: today)
+            return Format.day(day).map { Bar(day: day, date: $0, count: streak.count(on: day)) }
+        }
+    }
+
+    var body: some View {
+        let bars = bars, shown = selected.map { Format.dayKey($0) }.flatMap { day in bars.first { $0.day == day } } ?? bars.last
+        VStack(alignment: .leading, spacing: 12) {
+            if let shown {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(verbatim: "\(shown.count)").font(.title2.bold().monospacedDigit()).foregroundStyle(Color.ink).contentTransition(.numericText())
+                    Text(verbatim: PlanText.day(shown.day, today: today)).font(.subheadline).foregroundStyle(Color.muted)
+                    Spacer()
+                    Text("Goal: \(goal)").font(.footnote.weight(.medium)).foregroundStyle(Color.muted)
+                }
+            }
+            Chart {
+                ForEach(bars) { bar in
+                    BarMark(x: .value("Day", bar.date, unit: .day), y: .value("Answers", bar.count), width: .ratio(0.62))
+                        .clipShape(UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4))
+                        .foregroundStyle(Color.brand.opacity(bar.day == shown?.day ? 1 : 0.45))
+                        .accessibilityLabel(Text(verbatim: StudyDay.label(bar.day)))
+                        .accessibilityValue(Text("\(bar.count) answers"))
+                }
+                RuleMark(y: .value("Goal", goal)).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4])).foregroundStyle(Color.muted).accessibilityHidden(true)
+            }
+            .chartXSelection(value: $selected)
+            .chartYScale(domain: 0...Double(max(goal, bars.map(\.count).max() ?? 0)) * 1.1)
+            .chartXAxis {
+                AxisMarks(values: .stride(by: .day, count: 3)) { _ in AxisValueLabel(format: .dateTime.day().month(.abbreviated).locale(AppLanguage.current)).foregroundStyle(Color.muted) }
+            }
+            .chartYAxis {
+                AxisMarks(values: .automatic(desiredCount: 3)) { _ in
+                    AxisGridLine().foregroundStyle(Color.line)
+                    AxisValueLabel().foregroundStyle(Color.muted)
+                }
+            }
+            .frame(height: 150)
+        }
+        .card()
+        .sensoryFeedback(.selection, trigger: shown?.day)
+    }
+}

@@ -1,0 +1,18 @@
+// Settings you may want to change before installing the app on your own iPhone.
+
+// Must be unique across all Apple developers. If Xcode says the identifier is
+// not available, add something of your own at the end.
+APP_BUNDLE_IDENTIFIER = com.lectureprocessor.ios
+PRODUCT_BUNDLE_IDENTIFIER = $(APP_BUNDLE_IDENTIFIER)
+
+MARKETING_VERSION = 1.0
+CURRENT_PROJECT_VERSION = 1
+
+// Turns on "Continue with Google". This iOS client ID of the Firebase project is
+// not a secret, and belongs to the bundle identifier above (see README.md).
+// Leave it empty to hide the button.
+GOOGLE_IOS_CLIENT_ID = 374793454161-lqlcnuvtrh8dduio0um3o95o8hjfm3c5.apps.googleusercontent.com
+
+// Your own signing team, so that it stays out of the repository. Make a file
+// Local.xcconfig with one line: DEVELOPMENT_TEAM = <your team identifier>
+#include? "Local.xcconfig"

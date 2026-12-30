@@ -23,6 +23,7 @@ tests_js/
 e2e/
 .ruff_cache/
 docs/
+ios/
 context_dump.txt
 test-*.pdf
 test-*.m4a
