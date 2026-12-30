@@ -21,7 +21,9 @@ final class LibraryStore {
     private(set) var folders: [LibraryFolder] = []
     private(set) var packs: [LibraryPack] = []
     /// Packs that are part of an active study plan.
-    private(set) var plannedIDs: Set<String> = []
+    private var membership: Set<String> = []
+    /// The plan itself knows best, and changes first.
+    var plannedIDs: Set<String> { PlanStore.shared.isLoaded ? PlanStore.shared.packIDs : membership }
     private(set) var hasMore = false
     /// False for a copy from this device, which has no place to continue from.
     var canLoadMore: Bool { hasMore && !cursor.isEmpty }
@@ -50,7 +52,7 @@ final class LibraryStore {
         refreshing?.cancel()
         loadingPage?.cancel()
         (refreshing, loadingPage) = (nil, nil)
-        folders = []; packs = []; plannedIDs = []; pinnedFolderIDs = []
+        folders = []; packs = []; membership = []; pinnedFolderIDs = []
         hasMore = false; loaded = false; error = nil; savedAt = nil; cursor = ""
         refreshedAt = .distantPast
         if let next { pinnedFolderIDs = UserDefaults.standard.stringArray(forKey: "pinnedFolders-\(next)") ?? [] }
@@ -109,7 +111,7 @@ final class LibraryStore {
                 page = try await Self.page(after: page.next_cursor.string)
                 rows += page.study_packs.array
             }
-            let folders = try await folderAnswer.folders, planned = await planAnswer?.pack_ids ?? JSONValue(Array(plannedIDs))
+            let folders = try await folderAnswer.folders, planned = await planAnswer?.pack_ids ?? JSONValue(Array(membership))
             guard self.account == account, !Task.isCancelled else { return }
             apply(folders: folders, packs: .array(rows), planned: planned)
             hasMore = page.has_more.bool
@@ -134,7 +136,7 @@ final class LibraryStore {
         self.folders = folders.array.map(LibraryFolder.init)
         var seen = Set<String>()
         self.packs = packs.array.map(LibraryPack.init).filter { !$0.id.isEmpty && seen.insert($0.id).inserted }
-        plannedIDs = Set(planned.strings)
+        membership = Set(planned.strings)
         let known = Set(self.folders.map(\.id))
         if pinnedFolderIDs.contains(where: { !known.contains($0) }) { pinnedFolderIDs.removeAll { !known.contains($0) }; savePins() }
     }
@@ -255,7 +257,12 @@ final class LibraryStore {
         later()
     }
 
-    private func later() { Task { await reload() } }
+    /// Stops the running load right away: its answer is from before the change.
+    private func later() {
+        refreshing?.cancel()
+        refreshing = Task { await load() }
+        Task { await finishRefreshing() }
+    }
 
     func togglePin(_ id: String) {
         if let index = pinnedFolderIDs.firstIndex(of: id) { pinnedFolderIDs.remove(at: index) } else {

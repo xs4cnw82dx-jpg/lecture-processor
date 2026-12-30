@@ -10,8 +10,27 @@ enum StudyText {
         if minutes < 60 { return loc("\(minutes) min") }
         return minutes % 60 == 0 ? loc("\(minutes / 60) h") : loc("\(minutes / 60) h \(minutes % 60) min")
     }
-    /// "10 cards · 5 questions", or the duration when nothing specific is planned.
+    /// What a session asks. Today it tells what is left and what of it is new; for a later day that is not known yet.
     static func work(_ session: PlanSession) -> String {
+        if let item = HomeModel.shared.today?.item(session.id) { return item.isDone ? loc("Done") : split(item.work, intent: session.intent) }
+        return planned(session)
+    }
+    /// "16 to review · 30 new · 5 questions": reviews are cards that are due, new ones were never studied.
+    static func split(_ work: StudyWork, intent: String = "") -> String {
+        let parts = [work.reviews > 0 ? loc("\(work.reviews) to review") : nil,
+                     work.new > 0 ? (work.reviews + work.extra == 0 ? (work.new == 1 ? loc("1 new card") : loc("\(work.new) new cards")) : loc("\(work.new) new")) : nil,
+                     work.extra > 0 ? loc("\(work.extra) extra") : nil, work.questions > 0 ? questions(work.questions) : nil,
+                     work.notesMinutes > 0 ? loc("\(work.notesMinutes) min notes") : nil,
+                     work.openMinutes > 0 ? (["review", "mixed"].contains(intent) ? loc("\(minutes(work.openMinutes)) revision") : minutes(work.openMinutes)) : nil].compactMap { $0 }
+        return parts.isEmpty ? loc("Done") : parts.joined(separator: " · ")
+    }
+    /// "46 cards and 5 questions", or the time when nothing is counted.
+    static func amount(_ work: StudyWork) -> String {
+        let parts = [work.cards > 0 ? cards(work.cards) : nil, work.questions > 0 ? questions(work.questions) : nil].compactMap { $0 }
+        return parts.isEmpty ? minutes(work.notesMinutes + work.openMinutes) : parts.joined(separator: " · ")
+    }
+    /// "10 cards · 5 questions", or the duration when nothing specific is planned.
+    private static func planned(_ session: PlanSession) -> String {
         let parts = [session.cards > 0 ? cards(session.cards) : nil, session.questions > 0 ? questions(session.questions) : nil,
                      session.notesMinutes > 0 ? loc("\(session.notesMinutes) min notes") : nil].compactMap { $0 }
         return parts.isEmpty ? minutes(session.duration) : parts.joined(separator: " · ")

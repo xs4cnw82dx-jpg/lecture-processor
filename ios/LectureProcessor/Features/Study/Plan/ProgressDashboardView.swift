@@ -53,7 +53,7 @@ struct PlanProgressSection: View {
                 StatTile(title: "Mastered", value: "\(progress.mastery)%", icon: "star.fill", tone: .warning)
                 StatTile(title: "Streak", value: StudyText.days(max(progress.streak, study.currentStreak)), icon: "flame.fill", tone: .warning)
                 Button { router.open(.study(StudyRequest(packIDs: [], mode: .flashcards, dueOnly: true))) } label: {
-                    StatTile(title: "Due today", value: StudyText.cards(home.due == nil ? progress.dueCards : home.dueCount), icon: "tray.full.fill", tone: .violet)
+                    StatTile(title: "To review", value: StudyText.cards(home.due == nil ? progress.dueCards : home.dueCount), icon: "tray.full.fill", tone: .violet)
                 }
                 .buttonStyle(.plain)
             }

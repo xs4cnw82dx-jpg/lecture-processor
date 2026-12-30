@@ -329,7 +329,7 @@ final class Toasts {
         AccessibilityNotification.Announcement(message).post()
         hide?.cancel()
         hide = Task {
-            try? await Task.sleep(for: .seconds(action != nil ? 6 : error ? 5 : 2.5))
+            try? await Task.sleep(for: .seconds(action != nil ? 3.5 : error ? 4 : 2))
             if !Task.isCancelled { withAnimation(.snappy) { self.message = nil } }
         }
     }
@@ -338,6 +338,8 @@ final class Toasts {
 }
 
 struct ToastOverlay: View {
+    /// What it has to stay above, such as the tab bar.
+    var clearance: CGFloat = 16
     private var toasts = Toasts.shared
     var body: some View {
         VStack {
@@ -355,8 +357,7 @@ struct ToastOverlay: View {
                     .padding(.vertical, 12)
                     .background(Color(light: 0x1F2C47, dark: 0x48484C), in: .capsule)
                     .padding(.horizontal, 24)
-                    // Above the tab bar, the timer and the add buttons.
-                    .padding(.bottom, 200)
+                    .padding(.bottom, clearance)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }

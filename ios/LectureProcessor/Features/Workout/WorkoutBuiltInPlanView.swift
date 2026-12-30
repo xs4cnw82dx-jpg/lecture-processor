@@ -76,7 +76,8 @@ struct WorkoutStartWeekRows: View {
     var weeks: Int
     var body: some View {
         let monday = WorkoutMath.monday(start)
-        DatePicker("Start week", selection: $start, displayedComponents: .date)
+        // The picker shows the Monday itself, so it never says another day than the plan does.
+        DatePicker("Start date", selection: Binding(get: { WorkoutMath.monday(start) }, set: { start = $0 }), in: WorkoutMath.monday(.now)..., displayedComponents: .date)
         LabeledContent("Runs from") { Text("\(WorkoutFormat.date(Format.dayKey(monday))) to \(WorkoutFormat.date(Format.dayKey(WorkoutMath.end(of: monday, weeks: weeks))))") }
     }
 }

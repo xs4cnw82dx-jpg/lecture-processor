@@ -35,6 +35,7 @@ final class PlannerStore {
     @ObservationIgnored private var loaded = DateInterval(start: .now, duration: 0)
     @ObservationIgnored private var objects: [String: EKEvent] = [:]
     @ObservationIgnored private var pending: Task<Void, Never>?
+    @ObservationIgnored private var loading: Task<Void, Never>?
 
     var needsAccess: Bool { taskAccess == .unknown || eventAccess == .unknown }
     var hasAnyAccess: Bool { taskAccess == .granted || eventAccess == .granted }
@@ -91,15 +92,28 @@ final class PlannerStore {
         guard interval.start < loaded.start || interval.end > loaded.end else { return }
         let calendar = Calendar.current
         let start = loaded.duration == 0 ? interval.start : min(loaded.start, interval.start), end = loaded.duration == 0 ? interval.end : max(loaded.end, interval.end)
-        loaded = DateInterval(start: calendar.date(byAdding: .day, value: -14, to: start) ?? start, end: calendar.date(byAdding: .day, value: 45, to: end) ?? end)
-        loadEvents()
+        loaded = DateInterval(start: calendar.date(byAdding: .day, value: -28, to: start) ?? start, end: calendar.date(byAdding: .day, value: 90, to: end) ?? end)
+        loading?.cancel()
+        loading = Task { await loadEvents() }
+    }
+    /// The same, for who needs the appointments right away.
+    func showNow(_ interval: DateInterval) async {
+        show(interval)
+        await loading?.value
     }
 
     func load() async {
         checkAccess()
         if loaded.duration == 0 { loaded = DateInterval(start: Calendar.current.startOfDay(for: .now).addingTimeInterval(-7 * 86_400), duration: 60 * 86_400) }
-        loadEvents()
-        guard taskAccess == .granted else { (tasks, doneTasks, lists, isLoaded) = ([], [], [], true); arrange(); return }
+        // Side by side, so tasks do not wait for the calendar.
+        async let appointments: Void = loadEvents()
+        await loadTasks()
+        await appointments
+        isLoaded = true
+    }
+
+    private func loadTasks() async {
+        guard taskAccess == .granted else { (tasks, doneTasks, lists) = ([], [], []); arrange(); return }
         lists = store.calendars(for: .reminder).map(Self.list).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         let today = Calendar.current.startOfDay(for: .now)
         async let open = fetch(store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: nil))
@@ -109,23 +123,45 @@ final class PlannerStore {
         tasks = answer.0.sorted(by: PlannerItem.order)
         doneTasks = answer.1.sorted { ($0.doneAt ?? .distantPast) > ($1.doneAt ?? .distantPast) }
         arrange()
-        isLoaded = true
     }
 
-    private func loadEvents() {
+    private nonisolated struct Found: @unchecked Sendable { var items: [PlannerItem] = []; var objects: [String: EKEvent] = [:] }
+
+    /// Reading many months takes a while, so it does not happen on the main thread: that would stop a swipe halfway.
+    private func loadEvents() async {
         guard eventAccess == .granted else { (events, calendars, objects) = ([], [], [:]); arrange(); return }
         let all = store.calendars(for: .event)
         calendars = all.map(Self.list).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         let visible = all.filter { !hiddenCalendars.contains($0.calendarIdentifier) }
         guard !visible.isEmpty else { (events, objects) = ([], [:]); arrange(); return }
-        var found: [PlannerItem] = [], objects: [String: EKEvent] = [:]
-        for event in store.events(matching: store.predicateForEvents(withStart: loaded.start, end: loaded.end, calendars: visible)) where event.status != .canceled {
-            let item = Self.item(event)
-            objects[item.id] = event
-            found.append(item)
+        let period = loaded
+        nonisolated(unsafe) let store = store, calendars = visible
+        let found = await Task.detached(priority: .userInitiated) {
+            var found = Found()
+            for event in store.events(matching: store.predicateForEvents(withStart: period.start, end: period.end, calendars: calendars)) where event.status != .canceled {
+                let item = Self.item(event)
+                found.objects[item.id] = event
+                found.items.append(item)
+            }
+            found.items = Self.once(found.items)
+            return found
+        }.value
+        // Another period is on its way. What was read for the same period is used, also when a new load has started: those follow each other quickly after opening.
+        guard period == loaded else { return }
+        objects = found.objects
+        if found.items != events { events = found.items; arrange() }
+    }
+
+    /// The same appointment in two calendars, such as a public holiday, is shown once. One that can be changed goes first.
+    nonisolated static func once(_ items: [PlannerItem]) -> [PlannerItem] {
+        struct Key: Hashable { var title: String; var start: Date?; var end: Date?; var hasTime: Bool }
+        var known: [Key: Int] = [:], result: [PlannerItem] = []
+        for item in items {
+            let key = Key(title: item.title.lowercased().trimmed, start: item.start, end: item.end, hasTime: item.hasTime)
+            guard let index = known[key], result[index].list.id != item.list.id else { known[key] = result.count; result.append(item); continue }
+            if item.list.isWritable, !result[index].list.isWritable { result[index] = item }
         }
-        self.objects = objects
-        if found != events { events = found; arrange() }
+        return result
     }
 
     private func fetch(_ predicate: NSPredicate) async -> [PlannerItem] {
@@ -137,6 +173,16 @@ final class PlannerStore {
 
     /// Appointments and open tasks on a day, in the order of the day.
     func items(on day: Date) -> [PlannerItem] { days[Calendar.current.startOfDay(for: day)] ?? [] }
+
+    /// For a list: something that goes on after midnight stands on the day it begins, and not on the next day as well.
+    func listed(on day: Date, now: Date = .now) -> [PlannerItem] {
+        let first = Calendar.current.startOfDay(for: day)
+        return items(on: day).filter { item in
+            guard item.kind == .event, item.hasTime, let start = item.start, start < first, let end = item.end, end.timeIntervalSince(start) < 86_400 else { return true }
+            // It is still going on.
+            return start <= now && now < end && Calendar.current.isDate(now, inSameDayAs: day)
+        }
+    }
 
     /// Sorts everything into days once, because lists and calendars ask for many days at a time.
     private func arrange() {
@@ -176,14 +222,36 @@ final class PlannerStore {
         }
     }
 
+    /// What was deleted, here or in the other apps, leaves "Recently added" as well.
+    func clearLog() {
+        guard taskAccess == .granted, eventAccess == .granted else { return }
+        PlannerLog.shared.forgetMissing { id in store.calendarItem(withIdentifier: id) != nil }
+    }
+
     // MARK: Changing
 
     /// Saves something new and remembers it under "Recently added". Items with the same `batch` are shown together.
     @discardableResult
     func save(_ draft: PlannerDraft, from origin: PlannerLogEntry.Origin, batch: UUID = UUID()) throws -> String {
+        // Something that was said or found once more. What is typed or planned is meant that way.
+        if [.voice, .note, .assistant].contains(origin), let known = twin(of: draft) { return known.id }
         let id = try save(draft)
         if draft.original == nil { PlannerLog.shared.add(PlannerLogEntry(batch: batch, date: .now, origin: origin, itemID: Self.itemID(id), title: draft.title.trimmed)) }
         return id
+    }
+
+    /// The same thing at the same moment that is already there. It is asked from the calendar itself, because the list on screen can be a moment behind.
+    func twin(of draft: PlannerDraft) -> PlannerItem? {
+        guard draft.original == nil else { return nil }
+        if draft.kind == .task { return tasks.first { Self.isTwin($0, of: draft) } }
+        guard eventAccess == .granted, let start = draft.start else { return nil }
+        let day = Calendar.current.startOfDay(for: start)
+        return store.events(matching: store.predicateForEvents(withStart: day, end: day.addingTimeInterval(90_000), calendars: nil)).filter { $0.status != .canceled && !hiddenCalendars.contains($0.calendar?.calendarIdentifier ?? "") }.map(Self.item).first { Self.isTwin($0, of: draft) }
+    }
+    nonisolated static func isTwin(_ item: PlannerItem, of draft: PlannerDraft) -> Bool {
+        item.kind == draft.kind && !item.isDone && item.title.trimmed.lowercased() == draft.title.trimmed.lowercased() && item.hasTime == draft.hasTime && item.start == draft.start
+            // Once is less than every week.
+            && (draft.repeats == nil || item.repeats != nil || item.hasOtherRepeat)
     }
 
     /// Adds or changes an item and returns its identifier.
@@ -358,7 +426,7 @@ final class PlannerStore {
         case .daily: return (.init(frequency: .daily, interval: rule.interval), false)
         case .weekly:
             if days == [.monday, .tuesday, .wednesday, .thursday, .friday], rule.interval == 1 { return (.init(frequency: .weekdays), false) }
-            return days.count > 1 ? (nil, true) : (.init(frequency: .weekly, interval: rule.interval), false)
+            return (.init(frequency: .weekly, interval: rule.interval, days: days.count > 1 ? days.map { ($0.rawValue + 5) % 7 + 1 }.sorted() : []), false)
         case .monthly: return days.isEmpty ? (.init(frequency: .monthly, interval: rule.interval), false) : (nil, true)
         case .yearly: return days.isEmpty ? (.init(frequency: .yearly, interval: rule.interval), false) : (nil, true)
         @unknown default: return (nil, true)
@@ -368,6 +436,9 @@ final class PlannerStore {
     private static func rule(_ value: PlannerRepeat) -> EKRecurrenceRule {
         if value.frequency == .weekdays {
             return EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, daysOfTheWeek: [.monday, .tuesday, .wednesday, .thursday, .friday].map { EKRecurrenceDayOfWeek($0) }, daysOfTheMonth: nil, monthsOfTheYear: nil, weeksOfTheYear: nil, daysOfTheYear: nil, setPositions: nil, end: nil)
+        }
+        if value.frequency == .weekly, !value.days.isEmpty {
+            return EKRecurrenceRule(recurrenceWith: .weekly, interval: value.interval, daysOfTheWeek: value.days.compactMap { EKWeekday(rawValue: $0 % 7 + 1) }.map { EKRecurrenceDayOfWeek($0) }, daysOfTheMonth: nil, monthsOfTheYear: nil, weeksOfTheYear: nil, daysOfTheYear: nil, setPositions: nil, end: nil)
         }
         let frequency: EKRecurrenceFrequency = switch value.frequency { case .daily: .daily; case .monthly: .monthly; case .yearly: .yearly; default: .weekly }
         return EKRecurrenceRule(recurrenceWith: frequency, interval: value.interval, end: nil)

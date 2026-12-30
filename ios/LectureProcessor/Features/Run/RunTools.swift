@@ -42,6 +42,7 @@ extension AssistantTools {
         var value: JSONValue = ["date": .string(Format.dayKey(item.day)), "kind": .string(item.kind.rawValue), "distance_km": .number(item.km), "done": .bool(item.runID != nil)]
         if !item.detail.isEmpty { value["what_to_do"] = .string(item.detail) }
         if !item.pace.isEmpty { value["pace"] = .string(item.pace) }
+        if let clock = item.clock { value["time"] = .string(TrainingReminders.clock(clock)) }
         return value
     }
 
@@ -61,7 +62,13 @@ extension AssistantTools {
                     guard (120...1200).contains(seconds) else { throw APIError(message: "\(key) must be minutes:seconds per kilometre, such as 5:40.") }
                     return seconds
                 }
-                return RunPlanItem(day: Calendar.current.startOfDay(for: day), kind: RunKind(rawValue: value.kind.string) ?? .easy, km: value.distance_km.double, detail: String(value.what_to_do.string.trimmed.prefix(500)), paceFrom: try pace("pace_from"), paceTo: try pace("pace_to"))
+                var clock: Int?
+                if let time = value.time.stringOrNil {
+                    let parts = time.split(separator: ":").compactMap { Int($0) }
+                    guard parts.count == 2, (0..<24).contains(parts[0]), (0..<60).contains(parts[1]) else { throw APIError(message: "time must be HH:MM.") }
+                    clock = parts[0] * 60 + parts[1]
+                }
+                return RunPlanItem(day: Calendar.current.startOfDay(for: day), kind: RunKind(rawValue: value.kind.string) ?? .easy, km: value.distance_km.double, detail: String(value.what_to_do.string.trimmed.prefix(500)), paceFrom: try pace("pace_from"), paceTo: try pace("pace_to"), clock: clock)
             } catch { problems.append("runs[\(index)]: \(APIError.from(error).message)"); return nil }
         }
         guard problems.isEmpty else { throw APIError(message: problems.joined(separator: "\n")) }

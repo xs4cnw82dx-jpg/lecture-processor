@@ -88,7 +88,7 @@ struct WorkoutPlanEditor: View {
             .frame(minHeight: 56)
             .accessibilityElement(children: .combine)
             Divider()
-            if cycle == nil { DatePicker("Start week", selection: $start, displayedComponents: .date).frame(minHeight: 56) }
+            if cycle == nil { DatePicker("Start date", selection: Binding(get: { monday }, set: { start = $0 }), in: WorkoutMath.monday(.now)..., displayedComponents: .date).frame(minHeight: 56) }
             HStack {
                 Text(cycle == nil ? "Runs from" : "Started").foregroundStyle(Color.ink)
                 Spacer()

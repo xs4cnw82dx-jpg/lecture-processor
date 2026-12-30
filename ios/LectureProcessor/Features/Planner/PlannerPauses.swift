@@ -39,34 +39,74 @@ extension PlannerReader {
     nonisolated func sentences(_ text: String) -> [String] {
         var result: [String] = []
         // After a notification "and" begins the next thing.
-        let marked = SpokenAlerts.marked(text).replacing(/([\u{100000}-\u{10FFFF}])\s*,?\s*(?:and|en)\s+(?=\p{L})/.ignoresCase()) { "\($0.1). " }
+        let marked = SpokenRepeats.marked(SpokenAlerts.marked(Self.namedDays(text))).replacing(/([\u{100000}-\u{10FFFF}])\s*,?\s*(?:and|en)\s+(?=\p{L})/.ignoresCase()) { "\($0.1)… " }
+            // "… and every Monday the rubbish", "gym every Monday and call mum tomorrow".
+            .replacing(/\s+(?:and|en)\s+(?=[\u{10F000}-\u{10F7FF}])/.ignoresCase(), with: "… ")
+            .replacing(Self.nextAfterRepeat) { "\($0.1)… " }
         for clause in Self.clauses(healed(marked)) {
             var words = clause
-            _ = SpokenAlerts.take(&words)
+            _ = (SpokenAlerts.take(&words), SpokenRepeats.take(&words))
             if !result.isEmpty, joined.contains(where: { words.lowercased().hasPrefix($0.lowercased()) }) { result[result.count - 1] += " " + clause } else { result.append(clause) }
         }
         return result
     }
 
+    nonisolated(unsafe) private static let nextAfterRepeat = try! Regex<(Substring, Substring)>(#"([\u{10F000}-\u{10F7FF}][^.…]*?)\s+(?:and|en)\s+(?=(?:"# + (openers.sorted() + ["tomorrow", "today", "tonight", "next", "morgen", "overmorgen", "vandaag", "vanavond", "volgende", "ik", "i"]).joined(separator: "|") + #")\s)"#).ignoresCase()
+
     /// What goes to the server: whole sentences, without what was said about notifications.
     nonisolated func whole(_ text: String) -> String {
         sentences(text).map { sentence in
-            var words = sentence
+            var words = SpokenRepeats.spoken(sentence)
             _ = SpokenAlerts.take(&words)
             return words.trimmingCharacters(in: CharacterSet(charactersIn: " ,;:"))
         }.filter { !$0.isEmpty }.joined(separator: ". ")
     }
 
-    /// The server does not know about notifications. They come from what the phone heard for the same item.
-    nonisolated static func keepAlerts(of known: [PlannerDraft], in found: [PlannerDraft]) -> [PlannerDraft] {
+    /// What the phone is sure of stays: notifications, which the server does not know, and how often something repeats.
+    nonisolated static func keep(of known: [PlannerDraft], in found: [PlannerDraft]) -> [PlannerDraft] {
         func words(_ draft: PlannerDraft) -> Set<String> { Set(draft.title.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)) }
-        return found.enumerated().map { index, draft in
+        return unique(found.enumerated().map { index, draft in
             let same = known.max { words($0).intersection(words(draft)).count < words($1).intersection(words(draft)).count }.flatMap { words($0).isDisjoint(with: words(draft)) ? nil : $0 }
             var draft = draft
-            draft.alerts = draft.alerts ?? (same ?? (known.count == found.count ? known[index] : nil))?.alerts
+            guard let heard = same ?? (known.count == found.count ? known[index] : nil) else { return draft }
+            draft.alerts = draft.alerts ?? heard.alerts
+            // The phone reads repeating from fixed words, and knows several weekdays.
+            if let rule = heard.repeats {
+                draft.repeats = rule
+                if draft.start == nil || !rule.days.isEmpty { (draft.start, draft.end, draft.hasTime) = (heard.start, heard.end, heard.hasTime) }
+            }
             return draft
-        }
+        })
     }
+
+    /// The same thing on the same moment is one item, however often it was said or found.
+    nonisolated static func unique(_ drafts: [PlannerDraft]) -> [PlannerDraft] {
+        var result: [PlannerDraft] = []
+        for draft in drafts {
+            // Without a day it is the same thing as the one with a day.
+            guard let index = result.firstIndex(where: { $0.title.lowercased() == draft.title.lowercased() && ($0.start == draft.start && $0.hasTime == draft.hasTime || $0.start == nil || draft.start == nil) }) else { result.append(draft); continue }
+            if result[index].start == nil { (result[index].start, result[index].hasTime, result[index].kind) = (draft.start, draft.hasTime, draft.kind) }
+            result[index].repeats = result[index].repeats ?? draft.repeats
+            result[index].alerts = result[index].alerts ?? draft.alerts
+            result[index].end = result[index].end ?? draft.end
+        }
+        return result
+    }
+
+    /// Days that have a name instead of a number, when they say when something is.
+    nonisolated static func namedDays(_ text: String) -> String {
+        var result = text.replacingOccurrences(of: "’", with: "'")
+        for (name, date) in [("new year's eve|oudejaarsavond|oudejaarsdag|oudjaar", "31 december"), ("new year's day|nieuwjaarsdag|nieuwjaar", "1 januari"), ("christmas eve|kerstavond", "24 december"), ("christmas day|christmas|eerste kerstdag", "25 december"), ("boxing day|tweede kerstdag", "26 december")] {
+            guard let regex = RegexCache.shared(#"(^\s*|[.…\n]\s*|(?<!\p{L})(?:on|for|at|op|met|voor|event|appointment|afspraak) )(?:the |de )?(?:"# + name + #")(?!\p{L})"#) else { continue }
+            result = regex.stringByReplacingMatches(in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "$1 " + date)
+        }
+        return result
+    }
+
+    /// "No, make that six o'clock".
+    nonisolated static let correction = #"^\s*(?:(?:oh |of |or )?(?:no|nee)|sorry|actually|eigenlijk|wait|wacht|i mean|ik bedoel|make (?:it|that)|maak (?:er|het))(?!\p{L})[\s,.…]*(?:(?:no|nee|sorry|make (?:it|that)|maak (?:er|het)|i mean|ik bedoel)(?!\p{L})[\s,.…]*)*"#
+    nonisolated static func isCorrection(_ text: String) -> Bool { RegexCache.shared(correction)?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil }
+    nonisolated static func namesDay(_ text: String) -> Bool { RegexCache.shared(#"(?<!\p{L})(?:today|tomorrow|tonight|vandaag|morgen|overmorgen|vanavond|mon|tues|wednes|thurs|fri|satur|sun|maan|dins|woens|donder|vrij|zater|zon|january|february|march|april|june|july|august|september|october|november|december|januari|februari|maart|juni|juli|augustus|oktober|week)(?:day|dag)?(?!\p{L})"#)?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil }
 
     // MARK: Pauses
 
@@ -97,7 +137,8 @@ extension PlannerReader {
             if let word = words.first?.lowercased(), Self.unfinished.contains(word) || Self.connecting.contains(word) || Self.loose.contains(word) || Self.closers.contains(word) { words[0] = word }
             result[result.count - 1] = before + " " + words.joined(separator: " ")
         }
-        return result.joined(separator: ". ")
+        // A line always ends a sentence. A full stop after a number could be part of it.
+        return result.joined(separator: "\n")
     }
 
     nonisolated private static func words(_ text: String) -> [String] { text.lowercased().split { !$0.isLetter && !$0.isNumber && $0 != "'" }.map(String.init) }
@@ -110,7 +151,7 @@ extension PlannerReader {
         } ?? 0
     }
 
-    nonisolated struct Parts { var title = "", first = "", hasStart = false, hasTime = false, isReference = false }
+    nonisolated struct Parts { var title = "", first = "", hasStart = false, hasTime = false, isReference = false, repeats = false }
     /// What is left as a title after the time, the place and the rest are taken out.
     nonisolated private func parts(_ text: String) -> Parts {
         PartsCache.shared(text, in: "\(Int(reference.timeIntervalSince1970 / 60))|\(lists)|\(calendars)") { readParts(text) }
@@ -118,11 +159,11 @@ extension PlannerReader {
     nonisolated private func readParts(_ text: String) -> Parts {
         var rest = " " + text.replacingOccurrences(of: "’", with: "'") + " ", parts = Parts()
         _ = SpokenAlerts.take(&rest)
+        parts.repeats = SpokenRepeats.take(&rest) != nil
         parts.isReference = target(&rest)?.isReference == true
-        _ = priority(&rest); _ = list(&rest); let hasRepeat = repeats(&rest) != nil; _ = duration(&rest)
+        _ = priority(&rest); _ = list(&rest); parts.repeats = repeats(&rest) != nil || parts.repeats; _ = duration(&rest)
         let reader = SpokenDateReader(reference: reference)
         if let moment = reader.moments(in: rest).first { (rest, parts.hasStart, parts.hasTime) = (moment.title, true, moment.hasTime) } else if rest.contains(where: \.isLetter) { rest = reader.plainTitle(rest) }
-        parts.hasStart = parts.hasStart || hasRepeat
         parts.first = Self.words(rest).first ?? ""
         rest = " " + rest + " "
         _ = place(&rest)
@@ -135,14 +176,19 @@ extension PlannerReader {
     /// Whether what is said after a pause goes on with what was said before it.
     nonisolated private func belongs(_ next: String, to last: String) -> Bool {
         let end = Self.words(last), start = Self.words(next)
+        // "No, at six" changes what was said.
+        if Self.isCorrection(next) { return false }
         // Only a number, or a notification.
         guard !start.isEmpty, next.contains(where: \.isLetter) else { return true }
         let now = parts(next)
         // "Put all of these in my calendar" is about everything.
         if now.isReference { return false }
         if let word = end.last, Self.unfinished.contains(word) { return true }
+        // "From five o'clock … until ten o'clock".
+        if ["until", "till", "tot"].contains(start[0]) { return true }
         let before = parts(last), isOtherMoment = before.hasTime && now.hasStart
-        if now.title.isEmpty { return !isOtherMoment }
+        // "Gym on Monday at 7. Repeat every week."
+        if now.title.isEmpty { return now.repeats || !isOtherMoment }
         if before.title.isEmpty { return !(before.hasTime && now.hasTime) }
         guard !isOtherMoment else { return false }
         let said = Self.words(now.title), known = Self.words(before.title)
@@ -164,7 +210,7 @@ extension PlannerReader {
     ]
     nonisolated private static let starting: Set<String> = ["remind", "me", "remember", "don't", "forget", "herinner", "vergeet", "denk", "eraan", "we", "had", "must", "gotta", "going", "zou", "wou", "oh", "ja", "yes", "well", "ok", "okay", "oké", "and", "nou", "before", "by", "after", "na", "uiterlijk", "rond"]
     /// Nothing new begins with these words.
-    nonisolated private static let connecting: Set<String> = ["with", "about", "regarding", "because", "including", "together", "via", "called", "named", "which", "until", "till", "met", "over", "omdat", "zodat", "inclusief", "samen", "genaamd", "waarbij", "tot"]
+    nonisolated private static let connecting: Set<String> = ["that", "dat", "with", "about", "regarding", "because", "including", "together", "via", "called", "named", "which", "until", "till", "met", "over", "omdat", "zodat", "inclusief", "samen", "genaamd", "waarbij", "tot"]
     /// These can also begin something new, so what follows has to be short and without something to do.
     nonisolated private static let loose: Set<String> = ["for", "at", "in", "on", "to", "near", "from", "of", "or", "voor", "bij", "op", "naast", "van", "vanaf", "of"]
     /// Verbs that need to know what.

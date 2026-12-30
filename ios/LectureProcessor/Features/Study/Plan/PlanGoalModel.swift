@@ -132,7 +132,7 @@ final class PlanGoalModel {
         guard let proposal, proposal.canApply else { return false }
         message = nil
         do {
-            try await store.apply(proposal, key: applyKey)
+            try await store.apply(proposal, key: applyKey, replacing: goal?.id)
             return true
         } catch {
             let failure = APIError.from(error)

@@ -37,6 +37,22 @@
         }
       }
     },
+    "%@ at %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ at %2$@"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ om %@"
+          }
+        }
+      }
+    },
     "%@ before": {
       "localizations": {
         "nl": {
@@ -83,6 +99,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ denkt het uit, jij beslist hier wat er verandert."
+          }
+        }
+      }
+    },
+    "%@ done": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ klaar"
           }
         }
       }
@@ -233,6 +259,16 @@
         }
       }
     },
+    "%@ missed": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ gemist"
+          }
+        }
+      }
+    },
     "%@ missed. Look at a new schedule; nothing moves until you accept it.": {
       "localizations": {
         "nl": {
@@ -359,6 +395,16 @@
         }
       }
     },
+    "%@ revision": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ herhaling"
+          }
+        }
+      }
+    },
     "%@ saved": {
       "localizations": {
         "nl": {
@@ -385,6 +431,32 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ ingepland"
+          }
+        }
+      }
+    },
+    "%@ stays on its day.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ blijft op zijn dag."
+          }
+        }
+      }
+    },
+    "%@ stays on its day. %lld runs before the new start leave the plan.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ stays on its day. %2$lld runs before the new start leave the plan."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ blijft op zijn dag. %2$lld runs vóór de nieuwe start verdwijnen uit het schema."
           }
         }
       }
@@ -745,6 +817,16 @@
         }
       }
     },
+    "%lld cards to review": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld kaarten te herhalen"
+          }
+        }
+      }
+    },
     "%lld characters": {
       "localizations": {
         "nl": {
@@ -905,6 +987,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld oefeningen · %lld sets"
+          }
+        }
+      }
+    },
+    "%lld extra": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld extra"
           }
         }
       }
@@ -1175,6 +1267,26 @@
         }
       }
     },
+    "%lld new": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld nieuw"
+          }
+        }
+      }
+    },
+    "%lld new cards": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld nieuwe kaarten"
+          }
+        }
+      }
+    },
     "%lld of %@ read": {
       "localizations": {
         "en": {
@@ -1405,6 +1517,22 @@
         }
       }
     },
+    "%lld runs and a plan of %lld runs added": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$lld runs and a plan of %2$lld runs added"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld runs en een schema van %lld runs toegevoegd"
+          }
+        }
+      }
+    },
     "%lld selected": {
       "localizations": {
         "nl": {
@@ -1537,12 +1665,48 @@
         }
       }
     },
+    "%lld to review": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld te herhalen"
+          }
+        }
+      }
+    },
     "%lld weeks": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "%lld weken"
+          }
+        }
+      }
+    },
+    "%lld were already there": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld stonden er al"
+          }
+        }
+      }
+    },
+    "%lld workouts a week for %lld weeks, from %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$lld workouts a week for %2$lld weeks, from %3$@"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld trainingen per week, %lld weken lang, vanaf %@"
           }
         }
       }
@@ -1705,6 +1869,16 @@
         }
       }
     },
+    "1 card to review": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 kaart te herhalen"
+          }
+        }
+      }
+    },
     "1 code · %lld quotations": {
       "localizations": {
         "nl": {
@@ -1775,6 +1949,16 @@
         }
       }
     },
+    "1 new card": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 nieuwe kaart"
+          }
+        }
+      }
+    },
     "1 pack": {
       "localizations": {
         "nl": {
@@ -1831,6 +2015,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 taak zonder datum"
+          }
+        }
+      }
+    },
+    "1 was already there": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 stond er al"
           }
         }
       }
@@ -2133,6 +2327,26 @@
         }
       }
     },
+    "A gym plan starts on a Monday. All workouts move along, on the same weekdays.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een trainingsschema begint op een maandag. Alle trainingen schuiven mee, op dezelfde weekdagen."
+          }
+        }
+      }
+    },
+    "A gym plan starts on a Monday. It begins again at week 1, and workouts that are done stay in your history.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een trainingsschema begint op een maandag. Het start opnieuw bij week 1, en trainingen die je hebt gedaan blijven in je geschiedenis."
+          }
+        }
+      }
+    },
     "A job is copied with what it needs, such as your planning, runs or workouts. It leaves this iPhone only when you paste it in the other app.": {
       "localizations": {
         "nl": {
@@ -2209,6 +2423,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Een schema zet je routines op vaste dagen, voor zoveel weken als je wilt."
+          }
+        }
+      }
+    },
+    "A run that you put in your calendar gets the notification of the calendar instead.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een run die je in je agenda zet, krijgt de melding van de agenda."
           }
         }
       }
@@ -3591,6 +3815,16 @@
         }
       }
     },
+    "All planned sessions, also the ones you missed and the ones you added yourself": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle geplande sessies, ook gemiste sessies en sessies die je zelf hebt toegevoegd"
+          }
+        }
+      }
+    },
     "All quotations (%lld) and any open AI draft are removed. Your code book stays.": {
       "localizations": {
         "nl": {
@@ -3803,6 +4037,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ook op"
+          }
+        }
+      }
+    },
+    "Also the evening before": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ook de avond ervoor"
           }
         }
       }
@@ -4207,6 +4451,16 @@
         }
       }
     },
+    "As a whole day, until you fill in the start time.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als hele dag, tot je de starttijd invult."
+          }
+        }
+      }
+    },
     "Ask for advice": {
       "localizations": {
         "nl": {
@@ -4292,7 +4546,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Om %@. Je kunt de run in de agenda verplaatsen."
+            "value": "Om %@. Je kunt het in de agenda verplaatsen."
           }
         }
       }
@@ -4303,6 +4557,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "In een tempo waarin je kunt praten"
+          }
+        }
+      }
+    },
+    "At home": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thuis"
           }
         }
       }
@@ -4627,6 +4891,16 @@
         }
       }
     },
+    "Barbell": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Halterstang"
+          }
+        }
+      }
+    },
     "Based on": {
       "localizations": {
         "nl": {
@@ -4793,6 +5067,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Batches met mislukte onderdelen staan hier."
+          }
+        }
+      }
+    },
+    "Before a run": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voor een run"
+          }
+        }
+      }
+    },
+    "Before a workout": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voor een training"
           }
         }
       }
@@ -5325,16 +5619,6 @@
         }
       }
     },
-    "Cards to review": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kaarten om te herhalen"
-          }
-        }
-      }
-    },
     "Case sensitive": {
       "localizations": {
         "nl": {
@@ -5391,6 +5675,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sessie wijzigen"
+          }
+        }
+      }
+    },
+    "Change start date": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Startdatum wijzigen"
           }
         }
       }
@@ -6145,16 +6439,6 @@
         }
       }
     },
-    "Clear entire plan": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hele planning wissen"
-          }
-        }
-      }
-    },
     "Clear filters": {
       "localizations": {
         "nl": {
@@ -6201,16 +6485,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dit formulier leegmaken?"
-          }
-        }
-      }
-    },
-    "Clear your entire study plan?": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Je hele studieplanning wissen?"
           }
         }
       }
@@ -6480,17 +6754,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Voltooid"
-          }
-        }
-      }
-    },
-    "Completed or removed": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Afgerond of verwijderd"
+            "value": "Afgerond"
           }
         }
       }
@@ -6521,6 +6785,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Afgeronde trainingen blijven hier staan, ook als je een nieuw schema begint."
+          }
+        }
+      }
+    },
+    "Completed · cards studied outside the session": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afgerond · kaarten buiten de sessie geleerd"
           }
         }
       }
@@ -8491,6 +8765,16 @@
         }
       }
     },
+    "Done for today": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klaar voor vandaag"
+          }
+        }
+      }
+    },
     "Done today": {
       "localizations": {
         "nl": {
@@ -8677,6 +8961,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dumbbellgewicht is per hand. Het volume telt beide handen bij oefeningen met twee dumbbells. Bij pull-ups en chin-ups met gewicht kan je lichaamsgewicht meetellen."
+          }
+        }
+      }
+    },
+    "Dumbbells in the gym": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dumbbells in de sportschool"
           }
         }
       }
@@ -9191,6 +9485,26 @@
         }
       }
     },
+    "Evening at": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "'s Avonds om"
+          }
+        }
+      }
+    },
+    "Every %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elke %@"
+          }
+        }
+      }
+    },
     "Every %lld days": {
       "localizations": {
         "nl": {
@@ -9217,6 +9531,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Elke %lld weken"
+          }
+        }
+      }
+    },
+    "Every %lld weeks: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Every %1$lld weeks: %2$@"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elke %lld weken: %@"
           }
         }
       }
@@ -9297,6 +9627,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Elke opname heeft een transcript."
+          }
+        }
+      }
+    },
+    "Every run moves along, on the same weekdays.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle runs schuiven mee, op dezelfde weekdagen."
           }
         }
       }
@@ -10035,6 +10375,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Breng eerst elke set naar %1$lld, bouw daarna op naar %2$lld."
+          }
+        }
+      }
+    },
+    "First run": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eerste run"
           }
         }
       }
@@ -10881,6 +11231,16 @@
         }
       }
     },
+    "Goals with an exam date that has passed: %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leerdoelen waarvan het examen al is geweest: %@"
+          }
+        }
+      }
+    },
     "Good": {
       "localizations": {
         "nl": {
@@ -11017,6 +11377,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Grijs is een deloadweek. Die telt niet mee voor het doel."
+          }
+        }
+      }
+    },
+    "Gym": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sportschool"
           }
         }
       }
@@ -11391,6 +11761,16 @@
         }
       }
     },
+    "How long before": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hoe lang van tevoren"
+          }
+        }
+      }
+    },
     "How to find the address": {
       "localizations": {
         "nl": {
@@ -11457,6 +11837,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ik wist het"
+          }
+        }
+      }
+    },
+    "I know the start time": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ik weet de starttijd"
           }
         }
       }
@@ -12151,6 +12541,16 @@
         }
       }
     },
+    "It takes the place of your current plan right away. Workouts you did stay in your history.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het vervangt direct je huidige schema. Trainingen die je hebt gedaan, blijven in je geschiedenis."
+          }
+        }
+      }
+    },
     "It was deleted. Its packs are in Unorganized.": {
       "localizations": {
         "nl": {
@@ -12529,6 +12929,16 @@
         }
       }
     },
+    "Last run": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laatste run"
+          }
+        }
+      }
+    },
     "Last sign of life": {
       "localizations": {
         "nl": {
@@ -12661,6 +13071,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leren"
+          }
+        }
+      }
+    },
+    "Leave it empty": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leeg laten"
           }
         }
       }
@@ -13271,6 +13691,16 @@
         }
       }
     },
+    "Machine or cable": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apparaat of kabel"
+          }
+        }
+      }
+    },
     "Maintenance": {
       "localizations": {
         "nl": {
@@ -13497,6 +13927,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Maak de vier opties verschillend."
+          }
+        }
+      }
+    },
+    "Make the plan again": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schema opnieuw maken"
+          }
+        }
+      }
+    },
+    "Make the schedule": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schema maken"
           }
         }
       }
@@ -14461,6 +14911,16 @@
         }
       }
     },
+    "New schedule from today: %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nieuw schema vanaf vandaag: %@"
+          }
+        }
+      }
+    },
     "New session": {
       "localizations": {
         "nl": {
@@ -14937,6 +15397,16 @@
         }
       }
     },
+    "No goals and no planned sessions. You can make a new plan later.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geen leerdoelen en geen geplande sessies. Je kunt later een nieuwe planning maken."
+          }
+        }
+      }
+    },
     "No heart rate in these runs.": {
       "localizations": {
         "nl": {
@@ -15309,6 +15779,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nog geen runs"
+          }
+        }
+      }
+    },
+    "No schedule can be made for “%@”. Set it up again with other study times.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voor “%@” kan geen schema worden gemaakt. Stel het opnieuw in met andere studietijden."
           }
         }
       }
@@ -15873,6 +16353,16 @@
         }
       }
     },
+    "Notifications": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meldingen"
+          }
+        }
+      }
+    },
     "Notifications are off": {
       "localizations": {
         "nl": {
@@ -15889,6 +16379,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Meldingen staan uit voor deze app. Zet ze aan in de app Instellingen op je iPhone."
+          }
+        }
+      }
+    },
+    "Notifications for training": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meldingen voor training"
           }
         }
       }
@@ -15953,6 +16453,16 @@
         }
       }
     },
+    "On": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aan"
+          }
+        }
+      }
+    },
     "On the other device": {
       "localizations": {
         "nl": {
@@ -15979,6 +16489,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Op dit apparaat"
+          }
+        }
+      }
+    },
+    "On weekdays at": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doordeweeks om"
+          }
+        }
+      }
+    },
+    "On weekends at": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In het weekend om"
           }
         }
       }
@@ -16059,6 +16589,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Een moment…"
+          }
+        }
+      }
+    },
+    "One notification for everything you do the next day.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eén melding voor alles wat je de volgende dag doet."
           }
         }
       }
@@ -19175,6 +19715,16 @@
         }
       }
     },
+    "Remove the plan": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planning verwijderen"
+          }
+        }
+      }
+    },
     "Remove these items?": {
       "localizations": {
         "nl": {
@@ -19485,6 +20035,16 @@
         }
       }
     },
+    "Reset study plan": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studieplanning resetten"
+          }
+        }
+      }
+    },
     "Reset the coding of this interview?": {
       "localizations": {
         "nl": {
@@ -19791,6 +20351,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Controleer de instellingen van de routering"
+          }
+        }
+      }
+    },
+    "Reviews outside a session": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Herhalen buiten een sessie"
           }
         }
       }
@@ -20971,6 +21541,16 @@
         }
       }
     },
+    "Sessions that you completed": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sessies die je hebt afgerond"
+          }
+        }
+      }
+    },
     "Set": {
       "localizations": {
         "nl": {
@@ -21373,6 +21953,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tonen"
+          }
+        }
+      }
+    },
+    "Show %lld more packs": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toon nog %lld pakketten"
+          }
+        }
+      }
+    },
+    "Show 1 more pack": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toon nog 1 pakket"
           }
         }
       }
@@ -22143,6 +22743,16 @@
         }
       }
     },
+    "Start again from today": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opnieuw beginnen vanaf vandaag"
+          }
+        }
+      }
+    },
     "Start at": {
       "localizations": {
         "nl": {
@@ -22183,6 +22793,26 @@
         }
       }
     },
+    "Start date": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Startdatum"
+          }
+        }
+      }
+    },
+    "Start date changed": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Startdatum gewijzigd"
+          }
+        }
+      }
+    },
     "Start empty workout": {
       "localizations": {
         "nl": {
@@ -22209,6 +22839,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Directe batch starten"
+          }
+        }
+      }
+    },
+    "Start it now": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu al beginnen"
           }
         }
       }
@@ -22333,22 +22973,22 @@
         }
       }
     },
+    "Start this gym plan?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit trainingsschema starten?"
+          }
+        }
+      }
+    },
     "Start time": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Begintijd"
-          }
-        }
-      }
-    },
-    "Start week": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Startweek"
+            "value": "Starttijd"
           }
         }
       }
@@ -23821,6 +24461,22 @@
         }
       }
     },
+    "The clock changes on %@ at %@. Choose another study time for “%@” first.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "The clock changes on %1$@ at %2$@. Choose another study time for “%3$@” first."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Op %@ om %@ gaat de klok een uur vooruit of achteruit. Kies eerst een andere studietijd voor “%@”."
+          }
+        }
+      }
+    },
     "The configuration of this step is invalid.": {
       "localizations": {
         "nl": {
@@ -23897,6 +24553,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Het e-mailadres of wachtwoord klopt niet."
+          }
+        }
+      }
+    },
+    "The evening before a hard or long run": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De avond voor een zware of lange run"
           }
         }
       }
@@ -24187,6 +24853,16 @@
         }
       }
     },
+    "The race": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De wedstrijd"
+          }
+        }
+      }
+    },
     "The recording is not part of a shared link. Ask the owner for a copy.": {
       "localizations": {
         "nl": {
@@ -24303,6 +24979,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "De rijen worden aan dit pakket toegevoegd. Sla het pakket op om ze te bewaren."
+          }
+        }
+      }
+    },
+    "The running file could not be read.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het bestand met runs kon niet worden gelezen."
+          }
+        }
+      }
+    },
+    "The same exams, packs and study times, with a new schedule.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dezelfde examens, pakketten en studietijden, met een nieuw schema."
           }
         }
       }
@@ -24647,6 +25343,16 @@
         }
       }
     },
+    "There is nothing left to plan: everything in these packs is mastered. You can remove the plan.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er valt niets meer te plannen: je beheerst alles in deze pakketten. Je kunt de planning verwijderen."
+          }
+        }
+      }
+    },
     "There is nothing to save: no set has a check mark.": {
       "localizations": {
         "nl": {
@@ -24707,6 +25413,16 @@
         }
       }
     },
+    "These were already in your planning": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze stonden al in je planning"
+          }
+        }
+      }
+    },
     "Third best time": {
       "localizations": {
         "nl": {
@@ -24757,6 +25473,16 @@
         }
       }
     },
+    "This also completes “%@” in your plan today.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiermee is ook “%@” in je planning van vandaag afgerond."
+          }
+        }
+      }
+    },
     "This and all later ones": {
       "localizations": {
         "nl": {
@@ -24803,6 +25529,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deze agenda is alleen-lezen. Wijzig de afspraak waar die is gemaakt."
+          }
+        }
+      }
+    },
+    "This cannot be undone.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit kun je niet ongedaan maken."
           }
         }
       }
@@ -24923,6 +25659,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dit leerdoel is verwijderd. Maak een nieuw leerdoel om deze pakketten opnieuw te plannen."
+          }
+        }
+      }
+    },
+    "This goes": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit verdwijnt"
           }
         }
       }
@@ -25073,6 +25819,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deze maand"
+          }
+        }
+      }
+    },
+    "This needs a connection with the website. Try again in a moment.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiervoor is verbinding met de website nodig. Probeer het zo opnieuw."
           }
         }
       }
@@ -25257,6 +26013,16 @@
         }
       }
     },
+    "This plan has no runs before %@. For an earlier start the app makes a new plan.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit schema heeft geen runs vóór %@. Voor een eerdere start maakt de app een nieuw schema."
+          }
+        }
+      }
+    },
     "This planned session is no longer available. Choose another session in your plan.": {
       "localizations": {
         "nl": {
@@ -25307,16 +26073,6 @@
         }
       }
     },
-    "This removes every goal and unfinished session, including sessions you added yourself. Study packs, completed sessions and learning progress are kept. This cannot be undone.": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dit verwijdert alle leerdoelen en niet-afgeronde sessies, ook sessies die je zelf hebt toegevoegd. Studiepakketten, afgeronde sessies en leervoortgang blijven. Het kan niet ongedaan worden gemaakt."
-          }
-        }
-      }
-    },
     "This routine changed on another device. Save again to replace it with this version.": {
       "localizations": {
         "nl": {
@@ -25343,6 +26099,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deze sessie loopt. Begin de sessie opnieuw om het pakket of de duur te wijzigen."
+          }
+        }
+      }
+    },
+    "This stays": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit blijft"
           }
         }
       }
@@ -25393,6 +26159,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dit kost %lld credits voor tekstextractie. Je krijgt een voorstel dat je beoordeelt voordat er iets wordt toegepast."
+          }
+        }
+      }
+    },
+    "This was already in your planning": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit stond al in je planning"
           }
         }
       }
@@ -25607,22 +26383,22 @@
         }
       }
     },
+    "To review": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te herhalen"
+          }
+        }
+      }
+    },
     "Today": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Vandaag"
-          }
-        }
-      }
-    },
-    "Today at %@": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vandaag om %@"
           }
         }
       }
@@ -25653,6 +26429,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Morgen"
+          }
+        }
+      }
+    },
+    "Tomorrow: %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Morgen: %@"
           }
         }
       }
@@ -26613,6 +27399,16 @@
         }
       }
     },
+    "Use this plan": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit schema gebruiken"
+          }
+        }
+      }
+    },
     "Use your university email or a major email provider.": {
       "localizations": {
         "nl": {
@@ -27193,6 +27989,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lichaamsgewicht met extra gewicht"
+          }
+        }
+      }
+    },
+    "Weights": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gewichten"
           }
         }
       }
@@ -28157,12 +28963,42 @@
         }
       }
     },
+    "Your goals: %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je leerdoelen: %@"
+          }
+        }
+      }
+    },
+    "Your gym plan is ready": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je trainingsschema staat klaar"
+          }
+        }
+      }
+    },
     "Your heart rate rose by %lld%% against your pace. For an easy run you could start slower.": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Je hartslag liep %lld%% op ten opzichte van je tempo. Bij een rustige duurloop kun je langzamer beginnen."
+          }
+        }
+      }
+    },
+    "Your learning progress and streak": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je leervoortgang en reeks"
           }
         }
       }
@@ -28193,6 +29029,16 @@
         }
       }
     },
+    "Your new gym plan": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je nieuwe trainingsschema"
+          }
+        }
+      }
+    },
     "Your next set is ready.": {
       "localizations": {
         "nl": {
@@ -28219,6 +29065,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Je aantekeningen staan op dit apparaat, maar niet op de server. %@"
+          }
+        }
+      }
+    },
+    "Your old plan is removed, but the new schedule is not saved yet.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je oude planning is verwijderd, maar het nieuwe schema is nog niet opgeslagen."
           }
         }
       }
@@ -28319,16 +29175,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Je schema"
-          }
-        }
-      }
-    },
-    "Your plan is clear": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Je planning is leeg"
           }
         }
       }
@@ -28443,6 +29289,16 @@
         }
       }
     },
+    "Your study packs": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je studiepakketten"
+          }
+        }
+      }
+    },
     "Your study packs and progress are kept. Packs move to Unorganized and subfolders move up one level.": {
       "localizations": {
         "nl": {
@@ -28459,6 +29315,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Je studieplanning is klaar"
+          }
+        }
+      }
+    },
+    "Your study plan is removed": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je studieplanning is verwijderd"
           }
         }
       }

@@ -62,6 +62,7 @@ final class AssistantTools {
            "notes": {"type": "string"},
            "repeat": {"type": ["string", "null"], "description": "daily, weekdays, weekly, monthly, yearly or null"},
            "repeat_interval": {"type": "integer"},
+           "repeat_days": {"type": "array", "items": {"type": "integer"}, "description": "For weekly on more than one day: 1 is Monday, 7 is Sunday"},
            "alert_minutes_before": {"type": "array", "items": {"type": "integer"}, "description": "One number for each notification, such as [1440, 60]. 0 is at the time, an empty list gives none"}
          }, "required": ["action"], "additionalProperties": false}}
        }, "required": ["summary", "changes"], "additionalProperties": false}},
@@ -111,7 +112,8 @@ final class AssistantTools {
          "summary": {"type": "string", "description": "One short sentence in the user's language"},
          "runs": {"type": "array", "items": {"type": "object", "properties": {
            "date": {"type": "string", "description": "YYYY-MM-DD"}, "kind": {"type": "string", "enum": ["easy", "long", "tempo", "interval", "race", "other"]}, "distance_km": {"type": "number", "description": "Complete distance, with warming up"},
-           "what_to_do": {"type": "string", "description": "Short, in the user's language"}, "pace_from": {"type": "string", "description": "Fast end, minutes:seconds per kilometre"}, "pace_to": {"type": "string", "description": "Slow end, left out for one pace"}
+           "what_to_do": {"type": "string", "description": "Short, in the user's language"}, "pace_from": {"type": "string", "description": "Fast end, minutes:seconds per kilometre"}, "pace_to": {"type": "string", "description": "Slow end, left out for one pace"},
+           "time": {"type": "string", "description": "HH:MM, only for a run with its own start time, such as a race. The other runs follow the usual time of the user."}
          }, "required": ["date", "kind", "distance_km"], "additionalProperties": false}}
        }, "required": ["summary", "runs"], "additionalProperties": false}}
     ]
@@ -180,7 +182,7 @@ final class AssistantTools {
         }
         if item.priority != .none { value["priority"] = JSONValue(item.priority.rawValue) }
         if !item.place.isEmpty { value["location"] = .string(item.place.replacingOccurrences(of: "\n", with: ", ")) }
-        if let rule = item.repeats { value["repeats"] = .string(rule.interval == 1 ? rule.frequency.rawValue : "\(rule.frequency.rawValue) x\(rule.interval)") } else if item.hasOtherRepeat { value["repeats"] = "custom" }
+        if let rule = item.repeats { value["repeats"] = .string(rule.interval == 1 ? rule.frequency.rawValue : "\(rule.frequency.rawValue) x\(rule.interval)"); if !rule.days.isEmpty { value["repeat_days"] = .array(rule.days.map { JSONValue($0) }) } } else if item.hasOtherRepeat { value["repeats"] = "custom" }
         if !item.notes.trimmed.isEmpty { value["notes"] = .string(String(item.notes.trimmed.prefix(300))) }
         if !item.list.isWritable { value["read_only"] = true }
         return value
@@ -197,7 +199,7 @@ final class AssistantTools {
         let store = PlannerStore.shared
         guard store.hasAnyAccess else { throw APIError(message: "The user has not connected Reminders and Calendar yet. Ask them to do that on the Today screen.") }
         await store.load()
-        store.show(DateInterval(start: from, end: Calendar.current.date(byAdding: .day, value: 1, to: to) ?? to))
+        await store.showNow(DateInterval(start: from, end: Calendar.current.date(byAdding: .day, value: 1, to: to) ?? to))
         if !PlanStore.shared.isLoaded { await PlanStore.shared.load() }
     }
 
@@ -212,7 +214,7 @@ final class AssistantTools {
         let (from, to, days) = try period(input), store = PlannerStore.shared
         try await load(from, to)
         let week: [JSONValue] = days.compactMap { day in
-            let items = store.items(on: day).map(describe) + planned(on: day)
+            let items = store.listed(on: day).map(describe) + planned(on: day)
             return items.isEmpty ? nil : ["date": .string(Format.dayKey(day)), "weekday": .string(day.formatted(.dateTime.weekday(.wide).locale(Locale(identifier: "en_GB")))), "items": .array(items)]
         }
         var answer: JSONValue = ["now": .string("\(Format.dayKey(.now)) \(clock(.now))"), "days_without_items_are_left_out": true]
@@ -255,7 +257,7 @@ final class AssistantTools {
     private func search(_ input: JSONValue) async -> JSONValue {
         let store = PlannerStore.shared, words = input.query.string.lowercased().split(separator: " ")
         await store.load()
-        store.show(DateInterval(start: .now.addingTimeInterval(-90 * 86_400), duration: 455 * 86_400))
+        await store.showNow(DateInterval(start: .now.addingTimeInterval(-90 * 86_400), duration: 455 * 86_400))
         let found = (store.tasks + store.events).filter { item in let text = "\(item.title) \(item.notes) \(item.place)".lowercased(); return words.allSatisfy { text.contains($0) } }
         return ["items": .array(found.prefix(60).map(describe)), "total": JSONValue(found.count)]
     }

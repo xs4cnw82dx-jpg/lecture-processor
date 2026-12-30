@@ -662,7 +662,21 @@ nonisolated struct WorkoutData: Codable {
         features = value.features.strings
     }
 
-    func loads(for type: String) -> [Double] { type == "Backpack/BW" ? backpackLoads : dumbbellLoads }
+    func loads(for type: String) -> [Double] { type == "Backpack/BW" ? backpackLoads : WorkoutGymLoad(rawValue: type)?.loads ?? dumbbellLoads }
     func exercise(_ id: String) -> WorkoutExercise? { exercises.first { $0.id == id } }
     var warmupSteps: [WorkoutWarmupStep] { profile.settings.warmupSteps.isEmpty ? warmupDefaults : profile.settings.warmupSteps }
+}
+
+/// Weights in a gym. The value is stored with the exercise as its kind of weight; other exercises use the weights at home.
+nonisolated enum WorkoutGymLoad: String, CaseIterable, Identifiable {
+    case barbell = "Barbell", dumbbells = "Gym dumbbells", machine = "Machine or cable"
+    var id: Self { self }
+    var name: String { switch self { case .barbell: loc("Barbell"); case .dumbbells: loc("Dumbbells in the gym"); case .machine: loc("Machine or cable") } }
+    var loads: [Double] {
+        switch self {
+        case .barbell: [10, 15] + Array(stride(from: 20, through: 300, by: 2.5))
+        case .dumbbells: Array(stride(from: 1, through: 10, by: 1)) + Array(stride(from: 12, through: 60, by: 2))
+        case .machine: Array(stride(from: 2.5, through: 300, by: 2.5))
+        }
+    }
 }

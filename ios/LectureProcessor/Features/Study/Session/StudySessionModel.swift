@@ -45,6 +45,8 @@ final class StudySessionModel {
     @ObservationIgnored private var activeSince: Date?
     @ObservationIgnored private var matchSince: Date?
     @ObservationIgnored private var skippedNotes = false
+    /// Sessions of the plan that were completed with this, because it studied all their cards.
+    private(set) var completedSessions: [String] = []
 
     init(_ request: StudyRequest) {
         self.request = request
@@ -80,6 +82,8 @@ final class StudySessionModel {
 
     private func loadPlanned(_ sessionID: String) async throws {
         await planned?.close()
+        // Cards of this pack that were studied today already count for the session.
+        await PlanStore.shared.fit(sessionID)
         let session = try await PlannedSession.open(sessionID)
         planned = session
         take([session.pack])
@@ -499,6 +503,14 @@ final class StudySessionModel {
         planned?.pause()
         clearPlace()
         phase = .summary
+        if let planned {
+            // Everything is answered, so there is nothing left to decide.
+            if planned.run.pending.isEmpty, planned.run.canFinish, !planned.isFinished { Task { try? await finishPlanned() } }
+        } else {
+            let ids = Set(packs.map(\.id))
+            completedSessions = HomeModel.shared.today?.items.filter { $0.isWaiting && ids.contains($0.session.packID) }.map(\.session.title) ?? []
+            if !completedSessions.isEmpty { Task { await store.sync(); await PlanStore.shared.settle() } }
+        }
     }
     /// Counts the whole queue, including what was answered before it was resumed.
     private func summarize() {
@@ -582,6 +594,7 @@ final class StudySessionModel {
         Task {
             await planned?.close()
             await store.sync()
+            await PlanStore.shared.settle()
         }
     }
 

@@ -78,6 +78,7 @@ struct WorkoutHome: View {
         let days = WorkoutWeekDay.week(of: .now, occurrences: store.occurrences, history: store.history)
         Screen(spacing: 24) {
             WorkoutSyncBanner()
+            WorkoutPlanImportCard()
             if let log = store.active { WorkoutOpenCard(log: log) } else if let next = store.nextWorkout {
                 WorkoutNextCard(item: next, isDoneToday: days.contains { $0.isToday && $0.state == .done })
             } else { startCard }

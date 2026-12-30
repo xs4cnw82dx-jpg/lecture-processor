@@ -30,9 +30,18 @@ nonisolated struct PlannerRepeat: Codable, Hashable, Sendable {
     enum Frequency: String, Codable, CaseIterable, Identifiable, Sendable { case daily, weekdays, weekly, monthly, yearly; var id: Self { self } }
     var frequency: Frequency
     var interval = 1
+    /// More than one weekday for a weekly rule, 1 is Monday. Empty follows the day of the start.
+    var days: [Int] = []
 
+    /// "Mon, Wed".
+    private var dayNames: String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = AppLanguage.current
+        return days.map { calendar.shortStandaloneWeekdaySymbols[$0 % 7] }.joined(separator: ", ")
+    }
     var name: String {
-        switch frequency {
+        if frequency == .weekly, !days.isEmpty { return interval == 1 ? loc("Every \(dayNames)") : loc("Every \(interval) weeks: \(dayNames)") }
+        return switch frequency {
         case .daily: interval == 1 ? loc("Every day") : loc("Every \(interval) days")
         case .weekdays: loc("Every weekday")
         case .weekly: interval == 1 ? loc("Every week") : loc("Every \(interval) weeks")

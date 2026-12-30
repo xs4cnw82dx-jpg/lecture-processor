@@ -18,7 +18,9 @@ nonisolated struct PlannerReader {
         for marked in sentences(text) {
             var said = marked
             let alerts = SpokenAlerts.take(&said)
-            var clause = said
+            var clause = said, plain = said
+            _ = SpokenRepeats.take(&plain)
+            let corrects = Self.isCorrection(clause) && take(Self.correction, &clause) != nil
             let target = target(&clause)
             if alerts?.isForAll == true { forAll = alerts?.alerts }
             defer { if let alerts, let last = result.indices.last { result[last].alerts = alerts.alerts } }
@@ -31,10 +33,10 @@ nonisolated struct PlannerReader {
             defer { if let target { for index in result.indices where index >= first { apply(target, to: &result[index]) } } }
             let dates = SpokenDateReader(reference: reference)
             // Two moments in one sentence. "Maandag en woensdag sporten" names what happens only once.
-            let moments = dates.moments(in: clause)
+            let moments = clause == plain ? dates.moments(in: clause) : []
             if moments.count > 1, let shared = moments.map(\.title).max(by: { $0.count < $1.count }), shared.count > 2 {
                 for moment in moments {
-                    var draft = draft(from: moment.title.count > 2 ? moment.title : shared)
+                    var draft = draft(from: moment.title.count > 3 ? moment.title : shared)
                     apply(moment, to: &draft)
                     draft.source = clause
                     draft.alerts = alerts?.alerts
@@ -44,6 +46,21 @@ nonisolated struct PlannerReader {
             }
             var draft = draft(from: clause)
             draft.source = clause
+            // "Tomorrow at five. No, at six."
+            if corrects, let last = result.last, Self.isAddition(draft.title), let start = draft.start {
+                let calendar = Calendar.current
+                var changed = last
+                if draft.hasTime, !Self.namesDay(clause), let day = last.start {
+                    let clock = calendar.dateComponents([.hour, .minute], from: start), length = last.end.flatMap { end in last.start.map { end.timeIntervalSince($0) } }
+                    changed.start = calendar.date(bySettingHour: clock.hour ?? 9, minute: clock.minute ?? 0, second: 0, of: day)
+                    changed.end = draft.end.map { $0.addingTimeInterval((changed.start ?? start).timeIntervalSince(start)) } ?? length.flatMap { changed.start?.addingTimeInterval($0) }
+                    changed.hasTime = true
+                } else if draft.hasTime { (changed.start, changed.end, changed.hasTime) = (start, draft.end, true) } else { changed.setDay(start) }
+                changed.kind = target?.kind ?? Self.kind(changed)
+                changed.source += " " + said
+                result[result.count - 1] = changed
+                continue
+            }
             // "Vrijdag heb ik de tandarts. Ik moet er om drie uur zijn."
             if let last = result.last, Self.isAddition(draft.title), draft.start != nil || draft.place != nil {
                 var merged = last
@@ -73,7 +90,7 @@ nonisolated struct PlannerReader {
             if draft.title.count > 1 { result.append(draft) }
         }
         if let forAll { for index in result.indices { result[index].alerts = forAll } }
-        return Array(result.prefix(30))
+        return Array(Self.unique(result).prefix(30))
     }
 
     // MARK: Where it goes
@@ -109,12 +126,14 @@ nonisolated struct PlannerReader {
             let name = calendar(named: found[2]) ?? calendar(named: found.count > 3 ? found[3] : "")
             // "in de agenda om drie uur": the word after it belongs to the sentence.
             if name == nil, found.count > 3, !found[3].isEmpty, found[2].trimmingCharacters(in: .whitespaces).isEmpty, !pattern.contains("{3,}") { text += found[3] + " " }
+            // "Add an event to my calendar for tomorrow".
+            _ = take(#"^\s*(?:(?:can|could|will) you (?:please |just )*|(?:kun|kan|wil) je (?:even )?)?(?:please )?(?:add|create|make|schedule|plan|voeg|zet|maak) (?:an? |the |een |de |nog een )?(?:new |nieuwe )?(?:event|appointment|afspraak|evenement|agendapunt)(?: toe)?(?: (?:called|named|for|to|genaamd|om|voor))?(?!\p{L})"#, &text)
             _ = take(#"^\s*(?:please )?(?:add|put|save|place|schedule|plan|zet|voeg|doe|plaats) (?=.*\p{L})"#, &text)
             let isReference = !found[1].isEmpty && !text.contains(where: \.isLetter)
             return Target(kind: .event, name: name, isReference: isReference, isAll: isReference && found[1].lowercased().firstMatch(of: /all|alle|every|these|those|them|deze|ze|both/) != nil)
         }
         // "Add an event called run club", "maak een taak".
-        if let found = take(#"^\s*(?:(?:hey|hi|hoi|ok|okay|oké|so|dus|en|and|then|dan),? )*(?:(?:can|could|will) you (?:please |just )*|(?:kun|kan|wil|zou) je (?:even )?)?(?:please )?(?:add|create|make|schedule|plan|new|voeg|zet|maak|plan|nieuwe?) (?:the |an? |another |my |een |de |nog een )?(?:new |nieuwe )?(event|appointment|calendar event|task|to-?do|to do|reminder|afspraak|evenement|agendapunt|taak|herinnering)(?: toe)?(?: (?:called|named|titled|for|to|genaamd|met de naam|met als titel|om|voor|dat ik|that i))?(?!\p{L})"#, &text) {
+        if let found = take(#"^\s*(?:(?:hey|hi|hoi|ok|okay|oké|so|dus|en|and|then|dan),? )*(?:(?:can|could|will) you (?:please |just )*|(?:kun|kan|wil|zou) je (?:even )?)?(?:please )?(?:add|create|make|schedule|plan|new|voeg|zet|maak|plan|nieuwe?) (?:the |an? |another |my |een |de |nog een )?(?:new |nieuwe )?(event|appointment|calendar event|task|to-?do|to do|reminder|afspraak|evenement|agendapunt|taak|herinnering)(?: toe)?(?: (?:called|named|titled|for|to|genaamd|met de naam|met als titel|om|voor|dat ik|that i))?(?![\p{L}'])"#, &text) {
             let isTask = ["task", "todo", "to-do", "to do", "reminder", "taak", "herinnering"].contains(found[1].lowercased())
             // "Maak een afspraak bij de tandarts" is something to do.
             if !isTask, found[0].lowercased().contains("maak een afspraak") || found[0].lowercased().contains("make an appointment") { text = " " + found[0].trimmingCharacters(in: .whitespaces) + " " + text; return nil }
@@ -189,7 +208,7 @@ nonisolated struct PlannerReader {
 
     /// One typed line, with where it should go: "gym Friday 9 till 11 in my personal calendar".
     func single(from text: String) -> PlannerDraft {
-        var rest = SpokenAlerts.marked(text)
+        var rest = SpokenRepeats.marked(SpokenAlerts.marked(Self.namedDays(text)))
         let alerts = SpokenAlerts.take(&rest), target = target(&rest)
         var draft = draft(from: rest)
         draft.alerts = alerts?.alerts
@@ -200,10 +219,13 @@ nonisolated struct PlannerReader {
 
     func draft(from text: String) -> PlannerDraft {
         var draft = PlannerDraft(), rest = " " + text.replacingOccurrences(of: "’", with: "'") + " "
-        draft.source = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let often = SpokenRepeats.take(&rest)
+        draft.source = rest.trimmingCharacters(in: .whitespacesAndNewlines)
         draft.priority = priority(&rest)
         draft.listName = list(&rest)
-        draft.repeats = repeats(&rest)
+        draft.repeats = often?.rule ?? repeats(&rest)
+        // "Repeat gym every week" is called "Gym".
+        if often != nil { _ = take(#"^\s*(?:please )?(?:repeat|herhaal)(?: (?:the|de|het))? (?=\p{L})"#, &rest) }
         // What repeats can also start later today or tomorrow, so its time is read from midnight.
         let reader = SpokenDateReader(reference: draft.repeats == nil ? reference : Calendar.current.startOfDay(for: reference)), length = duration(&rest)
         if let moment = reader.moments(in: rest).first {
@@ -213,14 +235,22 @@ nonisolated struct PlannerReader {
             if take(#"(?<!\p{L})(?:vandaag|today)(?!\p{L})"#, &rest) != nil { draft.start = Calendar.current.startOfDay(for: reference) }
             rest = reader.plainTitle(rest)
         }
+        if let often { place(&draft, often) }
         if let rule = draft.repeats, draft.hasTime, let start = draft.start, start <= reference || rule.frequency == .weekdays && Calendar.current.isDateInWeekend(start) { shift(&draft, rule) }
         if let length, draft.hasTime, draft.end == nil { draft.minutes = length }
         // "Elke dag" without a day starts today, or tomorrow when the hour has passed.
         if draft.repeats != nil, draft.start == nil { draft.start = Calendar.current.startOfDay(for: firstDay(draft.repeats)) }
+        // "Until ten o'clock in the evening": the time already says so.
+        if draft.hasTime { _ = take(#"(?<!\p{L})(?:in the (?:morning|afternoon|evening)|at night|'s (?:ochtends|morgens|middags|avonds|nachts))(?!\p{L})"#, &rest) }
         let withPlace = rest
         draft.place = place(&rest).map { PlannerPlace(name: $0) }
         // "Write the report before Friday" is not called "Write the report before".
-        let title = reader.plainTitle(rest).replacing(/[ ,]+(?:before|by|uiterlijk|voor|until|tot)$/.ignoresCase(), with: "")
+        let title = reader.plainTitle(rest).replacing(/[ ,]+(?:before|by|uiterlijk|voor|until|tot|on|op)$/.ignoresCase(), with: "")
+            .replacing(/^(?:called|named|titled|genaamd) (?=\S)/.ignoresCase(), with: "")
+            // "That I'm going to gourmet with my family", "dat ik naar oma ga".
+            .replacing(/^(?:for |voor )?(?:that )?(?:i'm|i am|we're|we are) (?:going to|gonna)(?: the| a)? (?=\S)/.ignoresCase(), with: "")
+            .replacing(/^(?:dat )?(?:ik|we|wij) (?:ga|gaan) (?=\S)/.ignoresCase(), with: "")
+            .replacing(/^dat (?:ik|we|wij) (.+) (?:ga|gaan|heb|hebben|moet|moeten)$/.ignoresCase()) { String($0.1) }
         draft.title = title.count > 1 ? title.replacing(/^[Nn]aar (de|het) (?=\p{L})/, with: "").replacing(#/ te (?=\p{L}+$)/#, with: " ").capitalizedFirst : reader.plainTitle(withPlace).capitalizedFirst
         if draft.title.isEmpty, let place = draft.place { draft.title = place.name }
         draft.kind = Self.kind(draft)
@@ -247,6 +277,25 @@ nonisolated struct PlannerReader {
            words.isDisjoint(with: ["ochtend", "ochtends", "morgens", "am", "morning", "vanochtend", "ontbijt", "breakfast"]), moment.phrase.firstMatch(of: /\d{1,2}[:.]\d{2}/) == nil {
             draft.start = start.addingTimeInterval(43_200)
             draft.end = draft.end.map { $0.addingTimeInterval(43_200) }
+        }
+    }
+
+    /// Moves the start to a weekday or a day of the month that was named with the repeating.
+    private func place(_ draft: inout PlannerDraft, _ often: SpokenRepeats.Found) {
+        let calendar = Calendar.current, today = calendar.startOfDay(for: reference), clock = draft.start.map { calendar.dateComponents([.hour, .minute], from: $0) }
+        func weekday(_ date: Date) -> Int { (calendar.component(.weekday, from: date) + 5) % 7 + 1 }
+        func fits(_ date: Date) -> Bool { often.monthDay.map { calendar.component(.day, from: date) == $0 } ?? often.days.contains(weekday(date)) }
+        guard !often.days.isEmpty || often.monthDay != nil else { return }
+        draft.repeats?.days = often.days.count > 1 ? often.days : []
+        let before = draft.start
+        if let start = draft.start, fits(start), start > reference || !draft.hasTime { return }
+        for offset in 0..<62 {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: today), fits(day) else { continue }
+            let start = draft.hasTime ? calendar.date(bySettingHour: clock?.hour ?? 9, minute: clock?.minute ?? 0, second: 0, of: day) ?? day : day
+            if draft.hasTime, start <= reference { continue }
+            draft.end = draft.end.flatMap { end in before.map { start.addingTimeInterval(end.timeIntervalSince($0)) } }
+            draft.start = start
+            return
         }
     }
 

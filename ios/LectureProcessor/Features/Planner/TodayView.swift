@@ -54,7 +54,7 @@ struct TodayView: View {
     }
 
     private func list(_ now: Date) -> some View {
-        let late = store.overdue(at: now), items = store.items(on: now), timed = items.filter(\.hasTime), rest = items.filter { !$0.hasTime }
+        let late = store.overdue(at: now), items = store.listed(on: now), timed = items.filter(\.hasTime), rest = items.filter { !$0.hasTime }
         let passed = timed.filter { ($0.end ?? $0.start ?? now) <= now && $0.kind == .event }, ahead = timed.filter { !passed.contains($0) }
         return List {
             Group {
@@ -146,24 +146,26 @@ struct TodayView: View {
         let training = session.isAdmin ? workouts.occurrences.filter { $0.date == Format.dayKey(.now) && $0.status != .skipped } : []
         // A run that is in the calendar is already in the list above.
         let runs = session.isAdmin ? RunStore.shared.planned(on: .now).filter { $0.itemID == nil || $0.runID != nil } : []
-        if !sessions.isEmpty || home.dueCount > 0 || !training.isEmpty || !runs.isEmpty || workouts.active != nil {
+        if !sessions.isEmpty || (home.today?.reviewCount ?? 0) > 0 || !training.isEmpty || !runs.isEmpty || workouts.active != nil {
             Section {
-                if home.dueCount > 0 {
-                    PlannerExtraRow(icon: "rectangle.on.rectangle.angled", tone: .violet, title: loc("Review \(StudyText.cards(home.dueCount))"), detail: home.due?.prefix(3).map(\.title).joined(separator: ", ") ?? "") { router.show(.study, .study(home.dueReview)) }
+                // Cards that no session of today takes: the others are in its row.
+                if let work = home.today, work.reviewCount > 0 {
+                    PlannerExtraRow(icon: "rectangle.on.rectangle.angled", tone: .violet, title: loc("Review \(StudyText.cards(work.reviewCount))"), detail: work.reviews.prefix(3).map(\.title).joined(separator: ", ")) { router.show(.study, .study(home.otherReview)) }
                 }
                 ForEach(sessions) { item in
-                    PlannerExtraRow(icon: "graduationcap.fill", tone: .brand, title: item.title, detail: "\(item.time) · \(StudyText.work(item))", isDone: item.status == .completed) { router.show(.study, .study(StudyRequest(packIDs: [item.packID], mode: .learn, sessionID: item.id))) }
-                        .disabled(item.status == .completed)
+                    let isDone = home.today?.item(item.id)?.isDone ?? (item.status == .completed)
+                    PlannerExtraRow(icon: "graduationcap.fill", tone: .brand, title: item.title, detail: "\(item.time) · \(StudyText.work(item))", isDone: isDone) { router.show(.study, .study(StudyRequest(packIDs: [item.packID], mode: .learn, sessionID: item.id))) }
+                        .disabled(isDone)
                 }
                 if let log = workouts.active {
                     PlannerExtraRow(icon: "figure.strengthtraining.traditional", tone: .success, title: log.session.title, detail: loc("In progress")) { router.show(.training); workouts.showsLogger = true }
                 } else {
                     ForEach(training) { item in
-                        PlannerExtraRow(icon: "figure.strengthtraining.traditional", tone: .success, title: item.focus.isEmpty ? item.name : item.focus, detail: loc("\(item.exercises.count) exercises"), isDone: item.status == .completed) { router.show(.training) }
+                        PlannerExtraRow(icon: "figure.strengthtraining.traditional", tone: .success, title: item.focus.isEmpty ? item.name : item.focus, detail: [TrainingReminders.shared.gymTime(on: .now) ?? "", loc("\(item.exercises.count) exercises")].filter { !$0.isEmpty }.joined(separator: " · "), isDone: item.status == .completed) { router.show(.training) }
                     }
                 }
                 ForEach(runs) { item in
-                    PlannerExtraRow(icon: "figure.run", tone: .success, title: item.title, detail: [item.detail, item.hint].filter { !$0.isEmpty }.joined(separator: " · "), isDone: item.runID != nil) { router.show(.training, .runs) }
+                    PlannerExtraRow(icon: "figure.run", tone: .success, title: item.title, detail: [TrainingReminders.shared.runTime(item) ?? "", item.detail, item.hint].filter { !$0.isEmpty }.joined(separator: " · "), isDone: item.runID != nil) { router.show(.training, .runs) }
                 }
             } header: { heading("Study and training") }
         }

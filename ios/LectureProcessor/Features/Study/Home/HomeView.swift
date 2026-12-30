@@ -16,14 +16,13 @@ struct StudyHubView: View {
                 }
             }
             if !jobs.jobs.isEmpty { HomeJobs() }
-            HomeNextStep(model: model)
+            StudyTodayCard(model: model)
             stats
-            if let due = model.due, !due.isEmpty { dueCards(due) }
-            packs
             VStack(spacing: 0) {
-                link("Study plan", model.nextSession.map { "\(PlanText.day($0.date, today: StudyProgressStore.shared.today)) \($0.time) · \($0.title)" } ?? loc("Divides your cards over the time until your exam"), "calendar", .success) { router.open(.plan) }
+                link("Study plan", PlanStore.shared.outline ?? loc("Divides your cards over the time until your exam"), "calendar", .success) { router.open(.plan) }
             }
             .card(padding: 0)
+            packs
         }
         .navigationTitle("Study")
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("New study material", systemImage: "plus") { router.open(.createHub) }.tint(.ink) } }
@@ -50,7 +49,7 @@ struct StudyHubView: View {
         HStack(alignment: .top, spacing: 10) {
             Button { router.open(.progress) } label: { HomeStat(title: "Streak", value: "\(model.streak)", unit: model.streak == 1 ? "day" : "days", icon: "flame.fill", tone: .warning) }
             Button { router.open(.study(model.dueReview)) } label: {
-                HomeStat(title: "Due today", value: model.due == nil ? "–" : "\(model.dueCount)", unit: model.dueCount == 1 ? "card" : "cards", icon: "tray.full.fill", tone: .violet)
+                HomeStat(title: "To review", value: model.due == nil ? "–" : "\(model.dueCount)", unit: model.dueCount == 1 ? "card" : "cards", icon: "tray.full.fill", tone: .violet)
             }
             .allowsHitTesting(model.dueCount > 0)
             Button { showsGoal = true } label: {
@@ -61,27 +60,6 @@ struct StudyHubView: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .buttonStyle(.plain)
-    }
-
-    private func dueCards(_ due: [HomeModel.DuePack]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionTitle("Cards to review") {
-                // Without a session today, the review of all cards is the button at the top.
-                if due.count > 1, model.sessionToday != nil { Button("Review all") { router.open(.study(model.dueReview)) }.buttonStyle(.roomy) }
-            }
-            VStack(spacing: 0) {
-                ForEach(Array(due.prefix(5).enumerated()), id: \.element.id) { index, pack in
-                    if index > 0 { Divider().padding(.leading, 14) }
-                    NavigationLink(value: Route.study(StudyRequest(packIDs: [pack.id], mode: .flashcards, dueOnly: true))) {
-                        HomeRow(title: pack.title, detail: pack.isPlanned ? loc("In study plan") : pack.cards.prefix(3).map(\.front).filter { !$0.isEmpty }.joined(separator: " · "), icon: "rectangle.on.rectangle.angled", tone: .violet) {
-                            Badge(verbatim: StudyText.cards(pack.count), tone: .violet)
-                        }
-                    }
-                }
-            }
-            .card(padding: 0)
-            .buttonStyle(.plain)
-        }
     }
 
     @ViewBuilder private var packs: some View {
@@ -107,22 +85,16 @@ struct StudyHubView: View {
     }
 }
 
-/// The one thing to do now.
-private struct HomeNextStep: View {
+/// Everything for today with one button for the first of it. The plan page and Today show the same work.
+private struct StudyTodayCard: View {
     var model: HomeModel
     @Environment(Router.self) private var router
 
     var body: some View {
-        // What is due today goes before a session on a later day.
-        if let next = model.sessionToday ?? (model.dueCount == 0 ? model.nextSession : nil), !next.packID.isEmpty {
-            let isToday = next.date == StudyProgressStore.shared.today
-            hero(isToday ? loc("Today at \(next.time)") : "\(StudyDay.label(next.date, .dateTime.weekday(.wide).day().month())) · \(next.time)", next.title, StudyText.work(next), next.hasRun ? "Continue session" : "Start session") {
-                router.open(.study(StudyRequest(packIDs: [next.packID], mode: .learn, sessionID: next.id)))
-            }
-        } else if model.dueCount > 0 {
-            hero(loc("Due today"), loc("Review \(StudyText.cards(model.dueCount))"), model.due?.prefix(3).map(\.title).joined(separator: " · ") ?? "", "Start reviewing") {
-                router.open(.study(model.dueReview))
-            }
+        let today = model.today, plan = PlanStore.shared
+        if let today, !today.left.isEmpty { work(today) } else if let next = plan.upcoming, !next.packID.isEmpty {
+            hero(today?.items.isEmpty == false || model.answeredToday > 0 ? loc("Done for today") : loc("Nothing planned today"), next.title,
+                 "\(PlanText.day(next.date, today: plan.today)) \(next.time) · \(StudyText.work(next))", next.hasRun ? "Continue session" : "Start it now", isQuiet: true) { PlanStore.start(next, router) }
         } else if let pack = model.planPack ?? model.packs?.first(where: { $0.cards > 0 }) {
             hero(loc("Continue"), pack.title, StudyText.material(cards: pack.cards, questions: pack.questions), "Study this pack") {
                 router.open(.study(StudyRequest(packIDs: [pack.id], mode: pack.cards > 0 ? .flashcards : .test)))
@@ -138,16 +110,102 @@ private struct HomeNextStep: View {
         }
     }
 
-    private func hero(_ moment: String, _ title: String, _ detail: String, _ button: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+    private func work(_ today: StudyToday) -> some View {
+        let first = today.items.first { !$0.isDone && !$0.session.packID.isEmpty }
+        return VStack(alignment: .leading, spacing: 0) {
+            StudyWorkTitle(work: today.left).padding([.horizontal, .top], 18).padding(.bottom, 10)
+            StudyTodayRows(today: today)
+            Group {
+                if let first {
+                    Button { PlanStore.start(first.session, router) } label: { Label(first.session.hasRun ? "Continue session" : "Start session", systemImage: "play.fill") }
+                } else {
+                    Button { router.open(.study(model.otherReview)) } label: { Label("Start reviewing", systemImage: "play.fill") }
+                }
+            }
+            .buttonStyle(.primary)
+            .padding(18)
+            // Only a task of your own is left, and that has nothing to open here.
+            .frame(height: first == nil && today.reviews.isEmpty ? 0 : nil).clipped()
+        }
+        .card(padding: 0)
+    }
+
+    private func hero(_ moment: String, _ title: String, _ detail: String, _ button: LocalizedStringKey, isQuiet: Bool = false, action: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 5) {
                 Text(verbatim: moment).font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand)
                 Text(verbatim: title).font(.title2.bold()).foregroundStyle(Color.ink).lineLimit(3)
                 Text(verbatim: detail).font(.subheadline).foregroundStyle(Color.muted)
             }
-            Button(action: action) { Label(button, systemImage: "play.fill") }.buttonStyle(.primary)
+            Group { if isQuiet { Button(button, action: action).buttonStyle(.secondary) } else { Button(action: action) { Label(button, systemImage: "play.fill") }.buttonStyle(.primary) } }
         }
         .card(padding: 18)
+    }
+}
+
+/// "46 cards" with what of it is a review and what is new.
+struct StudyWorkTitle: View {
+    var work: StudyWork
+    var day: LocalizedStringKey? = "Today"
+    var body: some View {
+        let split = StudyText.split(work), isOneKind = [work.reviews, work.new, work.extra, work.questions, work.notesMinutes + work.openMinutes].count { $0 > 0 } == 1
+        VStack(alignment: .leading, spacing: 5) {
+            if let day { Text(day).font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand) }
+            Text(verbatim: isOneKind ? (work.reviews > 0 ? (work.reviews == 1 ? loc("1 card to review") : loc("\(work.reviews) cards to review")) : split) : StudyText.amount(work)).font(.title2.bold()).foregroundStyle(Color.ink)
+            if !isOneKind { Text(verbatim: split).font(.subheadline).foregroundStyle(Color.muted) }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The sessions of today and the reviews beside them. Together they are the number above them. What is finished takes one line.
+struct StudyTodayRows: View {
+    var today: StudyToday
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        let left = today.items.filter { !$0.isDone }, done = today.items.count - left.count
+        VStack(spacing: 0) {
+            ForEach(left) { item in
+                Button { if item.session.packID.isEmpty { router.open(.plan) } else { PlanStore.start(item.session, router) } } label: {
+                    HomeRow(title: item.session.title, detail: "\(item.session.time) · \(StudyText.work(item.session))", icon: "calendar", tone: .brand) {}
+                }
+                if item.id != left.last?.id || !today.reviews.isEmpty { Divider().padding(.leading, 66) }
+            }
+            StudyReviewRows(reviews: today.reviews)
+            if done > 0 {
+                Label { Text("\(StudyText.sessions(done)) done").foregroundStyle(Color.muted) } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(Tone.success.ink) }
+                    .font(.subheadline)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 18).padding(.top, 10)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Packs with due cards that no session of today takes.
+struct StudyReviewRows: View {
+    var reviews: [DuePack]
+    @State private var showsAll = false
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        let limit = showsAll || reviews.count <= 4 ? reviews.count : 3
+        VStack(spacing: 0) {
+            ForEach(reviews.prefix(limit)) { pack in
+                Button { router.open(.study(StudyRequest(packIDs: [pack.id], mode: .flashcards, dueOnly: true))) } label: {
+                    HomeRow(title: pack.title, detail: loc("\(pack.count) to review"), icon: "rectangle.on.rectangle.angled", tone: .violet) {}
+                }
+                if pack.id != reviews.last?.id { Divider().padding(.leading, 66) }
+            }
+            if limit < reviews.count {
+                Button { withAnimation(.snappy) { showsAll = true } } label: {
+                    Text(reviews.count - limit == 1 ? "Show 1 more pack" : "Show \(reviews.count - limit) more packs").font(.subheadline.weight(.medium)).foregroundStyle(Color.brand).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).padding(.leading, 66).contentShape(.rect)
+                }
+            }
+        }
+        .buttonStyle(.plain)
     }
 }
 

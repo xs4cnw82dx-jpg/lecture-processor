@@ -4,12 +4,13 @@ import SwiftUI
 struct PlanView: View {
     enum Section: String, CaseIterable { case today, schedule, progress }
     enum Sheet: Identifiable {
-        case editor(PlanSession?, String), log(PlanSession), calendars
+        case editor(PlanSession?, String), log(PlanSession), calendars, reset
         var id: String {
             switch self {
             case .editor(let session, _): "editor-" + (session?.id ?? "new")
             case .log(let session): "log-" + session.id
             case .calendars: "calendars"
+            case .reset: "reset"
             }
         }
     }
@@ -17,7 +18,6 @@ struct PlanView: View {
     private var store = PlanStore.shared
     @State private var section = Section.today
     @State private var sheet: Sheet?
-    @State private var confirmsClear = false
     @State private var error: APIError?
     @Environment(Router.self) private var router
     @Environment(\.scenePhase) private var scenePhase
@@ -31,6 +31,7 @@ struct PlanView: View {
             }
             .pickerStyle(.segmented)
             if let removed = store.removed { removedBanner(removed) }
+            if store.hasUnfinishedRestart, !store.isRestarting { PlanRestartBanner(store: store, error: $error) }
             if store.isLoaded, let error = store.error {
                 Banner(verbatim: error.isOffline ? loc("You are offline. This is your last saved plan. Changes need a connection.") : error.message, tone: .warning, icon: error.isOffline ? "wifi.slash" : "exclamationmark.triangle.fill") {
                     AsyncButton("Try again") { await store.load() }.buttonStyle(.roomy).frame(minHeight: 32)
@@ -56,13 +57,8 @@ struct PlanView: View {
             case .editor(let session, let day): PlanSessionEditor(session: session, day: day)
             case .log(let session): StudyLogSheet(session: session)
             case .calendars: PlanCalendarView()
+            case .reset: PlanResetSheet()
             }
-        }
-        .alert("Clear your entire study plan?", isPresented: $confirmsClear) {
-            Button("Clear entire plan", role: .destructive) { clear() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This removes every goal and unfinished session, including sessions you added yourself. Study packs, completed sessions and learning progress are kept. This cannot be undone.")
         }
         .errorAlert($error)
     }
@@ -78,9 +74,7 @@ struct PlanView: View {
         ToolbarItem(placement: .topBarTrailing) {
             Menu("More", systemImage: "ellipsis") {
                 Button("Calendars and reminders", systemImage: "bell") { sheet = .calendars }
-                if !store.activeGoals.isEmpty || store.visibleSessions.contains(where: { $0.status != .completed }) {
-                    Button("Clear entire plan", systemImage: "trash", role: .destructive) { confirmsClear = true }
-                }
+                if store.canReset { Button("Reset study plan", systemImage: "arrow.counterclockwise") { sheet = .reset } }
             }
         }
     }
@@ -94,15 +88,6 @@ struct PlanView: View {
             .frame(minHeight: 32)
         }
     }
-    private func clear() {
-        Task {
-            do {
-                try await store.clear()
-                Toasts.shared.show(loc("Your plan is clear"))
-            } catch { self.error = .from(error) }
-        }
-    }
-
     #if DEBUG
     private static var hasOpenedLaunchSheet = false
     #endif
@@ -112,11 +97,12 @@ struct PlanView: View {
         guard AppConfig.usesPreviewServer, !Self.hasOpenedLaunchSheet, let value = UserDefaults.standard.string(forKey: "LPPlan") else { return }
         Self.hasOpenedLaunchSheet = true
         if let start = Section(rawValue: value) { section = start }
-        let next = store.nextSession
+        let next = HomeModel.shared.today?.next?.session ?? store.upcoming
         if value == "editor" { sheet = .editor(next, store.today) }
         if value == "log", let next { sheet = .log(next) }
         if value == "calendars" { sheet = .calendars }
-        if value == "session", let next, router.paths[.study, default: []].count < 2 { router.open(.study(StudyRequest(packIDs: [next.packID], mode: .learn, sessionID: next.id))) }
+        if value == "reset" { sheet = .reset }
+        if value == "session", let next, router.paths[.study, default: []].count < 2 { PlanStore.start(next, router) }
         #endif
     }
 }
@@ -137,23 +123,37 @@ private struct PlanTodaySection: View {
             }
             .frame(minHeight: 340)
         } else {
-            next
-            if store.needsCatchUp, let goal = store.activeGoals.first { catchUp(goal) }
+            let today = HomeModel.shared.today ?? StudyToday(), first = today.next?.session ?? store.upcoming
+            if !today.left.isEmpty { StudyWorkTitle(work: today.left, day: nil) } else if !today.items.isEmpty { Label("Done for today", systemImage: "checkmark.circle.fill").font(.headline).foregroundStyle(Tone.success.ink) }
+            next(first)
+            if store.needsCatchUp, let goal = store.restartable.first { catchUp(goal) }
             // The next session is at the top already, with the same actions.
-            let sessions = store.sessions(on: store.today).filter { $0.id != store.nextSession?.id }
-            if !sessions.isEmpty || store.nextSession?.date != store.today {
+            let sessions = store.sessions(on: store.today).filter { $0.id != first?.id }
+            if !sessions.isEmpty || first?.date != store.today {
                 VStack(alignment: .leading, spacing: 12) {
-                    SectionTitle(store.nextSession?.date == store.today ? "Also today" : "Today") { Button("Add session") { open(.editor(nil, store.today)) }.buttonStyle(.roomy) }
+                    SectionTitle(first?.date == store.today ? "Also today" : "Today") { Button("Add session") { open(.editor(nil, store.today)) }.buttonStyle(.roomy) }
                     if sessions.isEmpty { Text("No sessions today.").font(.subheadline).foregroundStyle(Color.muted).card() }
                     PlanSessionList(sessions: sessions, store: store, open: open, error: $error)
                 }
             }
+            if !today.reviews.isEmpty { reviews(today) }
             goals
+            Button { open(.reset) } label: { Label("Reset study plan", systemImage: "arrow.counterclockwise") }.buttonStyle(.secondary)
         }
     }
 
-    @ViewBuilder private var next: some View {
-        if let session = store.nextSession {
+    /// Cards that are due but not part of a session today. With the sessions above they are the number at the top.
+    private func reviews(_ today: StudyToday) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionTitle("Reviews outside a session") {
+                if today.reviews.count > 1 { Button("Review all") { router.open(.study(HomeModel.shared.otherReview)) }.buttonStyle(.roomy) }
+            }
+            StudyReviewRows(reviews: today.reviews).card(padding: 0)
+        }
+    }
+
+    @ViewBuilder private func next(_ session: PlanSession?) -> some View {
+        if let session {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     Badge(verbatim: "\(PlanText.day(session.date, today: store.today)) · \(session.time)", tone: .brand, icon: "clock")
@@ -168,7 +168,7 @@ private struct PlanTodaySection: View {
                     Text(verbatim: session.title).font(.title3.bold()).foregroundStyle(Color.ink)
                     Text(verbatim: StudyText.work(session)).font(.subheadline).foregroundStyle(Color.muted)
                 }
-                if !session.packID.isEmpty { Button(session.hasRun ? "Continue session" : "Start session") { PlanSessionMenu.start(session, router) }.buttonStyle(.primary) }
+                if !session.packID.isEmpty { Button(session.hasRun ? "Continue session" : "Start session") { PlanStore.start(session, router) }.buttonStyle(.primary) }
                 HStack(spacing: 10) {
                     Button("Log study") { open(.log(session)) }.buttonStyle(.secondary)
                     Button("Reschedule") { open(.editor(session, session.date)) }.buttonStyle(.secondary)
@@ -264,7 +264,7 @@ private struct PlanScheduleSection: View {
 
     var body: some View {
         let days = days
-        let sessions = store.visibleSessions.filter { $0.date >= days[0] && $0.date <= days[6] }
+        let sessions = store.visibleSessions.filter { $0.date >= days[0] && $0.date <= days[6] }, counted = sessions.filter { $0.status != .skipped }
         let colors = PlanText.colorIndexes(Set(store.visibleSessions.map(\.packID)))
         VStack(alignment: .leading, spacing: 14) {
             HStack {
@@ -272,7 +272,7 @@ private struct PlanScheduleSection: View {
                 Spacer()
                 VStack(spacing: 2) {
                     Text(verbatim: "\(StudyDay.label(days[0])) – \(StudyDay.label(days[6], .dateTime.day().month().year()))").font(.headline).foregroundStyle(Color.ink)
-                    Text("\(StudyText.minutes(sessions.filter { $0.status != .skipped }.reduce(0) { $0 + $1.duration })) in \(StudyText.sessions(sessions.count))").font(.footnote).foregroundStyle(Color.muted)
+                    Text("\(StudyText.minutes(counted.reduce(0) { $0 + $1.duration })) in \(StudyText.sessions(counted.count))").font(.footnote).foregroundStyle(Color.muted)
                 }
                 .accessibilityElement(children: .combine)
                 Spacer()
@@ -287,7 +287,7 @@ private struct PlanScheduleSection: View {
         }
         .card(padding: 12)
 
-        if store.isEmpty {
+        if store.isEmpty, store.visibleSessions.isEmpty {
             EmptyState("Your schedule starts with a goal", message: "Choose what to study, your deadline and when you have time.", icon: "calendar.badge.plus") {
                 Button("Set up my plan") { router.open(.planGoal(nil)) }.buttonStyle(.borderedProminent).tint(.brandFill).controlSize(.large)
             }
@@ -381,13 +381,13 @@ private struct PlanSessionList: View {
 
     private func detail(_ session: PlanSession) -> String {
         switch session.status {
-        case .completed: session.isLogged ? loc("Completed · logged by you") : loc("Completed")
+        case .completed: StudyToday.isCovered(session) ? loc("Completed · cards studied outside the session") : session.isLogged ? loc("Completed · logged by you") : loc("Completed")
         case .skipped: loc("Skipped")
         default: session.hasRun ? loc("In progress · \(StudyText.work(session))") : StudyText.work(session)
         }
     }
 
-    private func start(_ session: PlanSession) { PlanSessionMenu.start(session, router) }
+    private func start(_ session: PlanSession) { PlanStore.start(session, router) }
 }
 
 /// What can be done with a session, in the menu of its row and of the session at the top.
@@ -400,15 +400,11 @@ private struct PlanSessionMenu: View {
     var isShort = false
     @Environment(Router.self) private var router
 
-    static func start(_ session: PlanSession, _ router: Router) {
-        router.open(.study(StudyRequest(packIDs: [session.packID], mode: StudyRequest.Mode(rawValue: session.suggestedMode.rawValue) ?? .learn, sessionID: session.id)))
-    }
-
     var body: some View {
         switch session.status {
         case .planned:
             if !isShort {
-                if !session.packID.isEmpty { Button(session.hasRun ? "Continue session" : "Start session", systemImage: "play") { Self.start(session, router) } }
+                if !session.packID.isEmpty { Button(session.hasRun ? "Continue session" : "Start session", systemImage: "play") { PlanStore.start(session, router) } }
                 Button("Log study", systemImage: "checkmark.circle") { open(.log(session)) }
                 Button("Change", systemImage: "pencil") { open(.editor(session, session.date)) }
             }

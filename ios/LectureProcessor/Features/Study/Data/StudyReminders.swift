@@ -6,7 +6,7 @@ enum StudyReminders {
     static let choices = [0, 10, 30, 60, 1440]
     private static let prefix = "plan-session-"
     /// iOS keeps at most 64 waiting notifications for an app.
-    private static let limit = 48
+    private static let limit = 36
 
     private static var key: String { "studyReminderMinutes-" + StudyProgressStore.shared.uid }
     /// Minutes before the start, or nil when reminders are off.

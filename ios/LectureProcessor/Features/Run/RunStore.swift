@@ -95,10 +95,48 @@ final class RunStore {
         draft.kind = .event
         draft.title = item.title
         draft.notes = [item.detail, item.hint].filter { !$0.isEmpty }.joined(separator: "\n")
-        if known == nil { draft.move(to: Calendar.current.date(bySettingHour: plan.hour, minute: plan.minute, second: 0, of: item.day), hasTime: true) } else { draft.setDay(item.day) }
-        draft.minutes = item.minutes
+        if known != nil { draft.setDay(item.day) } else if let clock = clock(of: item, in: plan) { draft.move(to: Calendar.current.date(bySettingHour: clock / 60, minute: clock % 60, second: 0, of: item.day), hasTime: true) } else { draft.move(to: item.day, hasTime: false) }
+        if draft.hasTime { draft.minutes = item.minutes }
         return PlannerStore.itemID(try store.save(draft, from: .plan, batch: batch))
     }
+    /// When a run starts, in minutes after midnight. Nil for a race whose time is not known yet.
+    func clock(of item: RunPlanItem, in plan: RunPlan? = nil) -> Int? {
+        let reminders = TrainingReminders.shared, plan = plan ?? saved.plan
+        if item.clock != nil || item.kind == .race || reminders.knowsTimes { return reminders.settings.start(of: item) }
+        return plan.map { $0.hour * 60 + $0.minute }
+    }
+
+    // MARK: Start date
+
+    /// What a new start date does. A race stays on its day, so a later start leaves out the first runs. Without a race the
+    /// whole plan moves, on the same weekdays.
+    nonisolated static func moved(_ coming: [RunPlanItem], to start: Date, race: Date?) -> (items: [RunPlanItem], leftOut: [RunPlanItem]) {
+        let calendar = Calendar.current, start = calendar.startOfDay(for: start)
+        guard let first = coming.map(\.day).min() else { return ([], []) }
+        if race != nil || coming.contains(where: { $0.kind == .race }) { return (coming.filter { $0.day >= start }, coming.filter { $0.day < start }) }
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: first), to: start).day ?? 0
+        // The first day on or after the start with the same weekday.
+        let shift = Int((Double(days) / 7).rounded(.up)) * 7
+        return (coming.map { item in var item = item; item.day = calendar.date(byAdding: .day, value: shift, to: item.day) ?? item.day; return item }, [])
+    }
+    /// The race the plan works towards, while it is still to come.
+    var planRace: RunRace? { saved.plan?.raceID.flatMap(race).flatMap { $0.daysLeft() >= 0 ? $0 : nil } }
+    func start(on date: Date) {
+        guard let plan = saved.plan else { return }
+        let coming = coming, change = Self.moved(coming, to: date, race: planRace?.date), batch = UUID()
+        removeFromCalendar(change.leftOut)
+        let ids = Set(coming.map(\.id))
+        saved.plan?.items.removeAll { ids.contains($0.id) }
+        saved.plan?.items += change.items.map { item in
+            var item = item
+            if item.itemID != nil { item.itemID = schedule(item, plan, batch: batch) }
+            return item
+        }
+        saved.plan?.items.sort { $0.day < $1.day }
+        matchPlan()
+        save()
+    }
+
     /// Follows what was changed in the calendar: a run that was moved there moves in the plan, and one that was deleted there is no longer linked.
     func followCalendar() {
         guard PlannerStore.shared.eventAccess == .granted, var plan = saved.plan else { return }
@@ -137,6 +175,8 @@ final class RunStore {
         saved.plan = plan
     }
 
+    /// Without an account nothing is saved.
+    var hasAccount: Bool { !uid.isEmpty }
     func activate() { load(AuthStore.shared.isSignedIn ? AuthStore.shared.account?.uid ?? "" : "") }
     func load(_ account: String) {
         guard account != uid else { return }
@@ -170,6 +210,7 @@ final class RunStore {
     }
     private func save() {
         guard !uid.isEmpty else { return }
+        TrainingReminders.shared.update()
         let copy = saved, target = file
         files.async { try? JSONEncoder().encode(copy).write(to: target, options: .atomic) }
     }

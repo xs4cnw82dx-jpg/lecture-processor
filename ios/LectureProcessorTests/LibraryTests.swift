@@ -546,6 +546,136 @@ struct LibraryServerTests {
         try await LibraryStore.shared.delete([id])
     }
 
+    // MARK: Study plan
+
+    private var plan: PlanStore { .shared }
+    private func goal(_ title: String, _ pack: String, days: Int = 14, at start: String = "17:00") -> JSONValue {
+        ["goal": ["title": .string(title), "exam_date": .string(StudyDay.adding(days, to: plan.today)), "pack_ids": [.string(pack)]],
+         "preferences": ["timezone": "Europe/Amsterdam", "cadence": "daily", "availability_preset": "daily", "daily_start": .string(start), "default_session_minutes": 30, "reminder_offset_minutes": 30,
+                         "availability": .array((0..<7).map { ["weekday": JSONValue($0), "start": .string(start), "end": .string(PlanText.end(of: start, after: 30)!)] })]]
+    }
+    private func session(_ id: String, _ pack: String, day: Int = 0, _ time: String = "09:00", cards: Int, goal: String = "", origin: String = "automatic") async throws {
+        _ = try await api.json("PUT", "/api/study-plan/items/\(id)", body: ["title": .string("Study \(id)"), "pack_id": .string(pack), "date": .string(StudyDay.adding(day, to: plan.today)), "time": .string(time), "duration": 30, "status": "planned",
+            "locked": false, "origin": .string(origin), "goal_id": .string(goal), "planned_outcomes": ["flashcards": JSONValue(cards), "questions": 0, "notes_minutes": 0]])
+    }
+    private func item(_ id: String) -> StudyToday.Item? { HomeModel.shared.today?.item(id) }
+
+    @Test func reviewingDueCardsCountsForTheSessionOfToday() async throws {
+        try await signIn()
+        let home = HomeModel.shared, progress = StudyProgressStore.shared, pack = try await make(cards: 8), key = "t\(Int.random(in: 100_000...999_999))"
+        try await plan.clear()
+        _ = try await api.json("PUT", "/api/study-progress", body: ["card_states": .object([pack: ["fc_0": ["flip_count": 1], "fc_1": ["flip_count": 1]]])])
+        try await session(key, pack, cards: 4)
+        await LibraryStore.shared.reload()
+        await home.load()
+        // Its two due cards belong to the session and not also to the reviews. A session that has passed is still today's work.
+        #expect(item(key)?.work == StudyWork(reviews: 2, new: 2))
+        #expect(home.today?.reviews.contains { $0.id == pack } == false && home.due?.contains { $0.id == pack } == true)
+        for id in ["fc_0", "fc_1"] { progress.review(pack, id, .good) }
+        #expect(item(key)?.work == StudyWork(new: 2) && item(key)?.isDone == false)
+        for id in ["fc_2", "fc_3"] { progress.review(pack, id, .good) }
+        #expect(item(key)?.isWaiting == true)
+        progress.releaseHeld()
+        await progress.sync()
+        await plan.settle()
+        // Now the plan says it too, also on the website, and card progress was written once.
+        let saved = try await api.json("GET", "/api/study-plan", query: ["from": plan.today, "to": plan.today]).sessions.array.first { $0.id.string == key }
+        #expect(saved?.status.string == "completed" && item(key)?.isWaiting == false && item(key)?.isDone == true)
+        #expect((0..<4).allSatisfy { progress.states[pack]?["fc_\($0)"]?.counters.seen == 1 })
+        // Nobody logged time for it, so the plan does not say so.
+        await plan.load()
+        #expect(plan.progress.loggedMinutes == 0 && plan.sessions.first { $0.id == key }.map(StudyToday.isCovered) == true)
+        try await plan.clear()
+        try await LibraryStore.shared.delete([pack])
+    }
+
+    @Test func aNewScheduleClosesMissedSessions() async throws {
+        try await signIn()
+        let pack = try await make(cards: 20), key = "t\(Int.random(in: 100_000...999_999))"
+        try await plan.clear()
+        let first = goal("Exam", pack)
+        try await plan.apply(try await plan.preview(goal: first.goal, preferences: first.preferences), key: "k" + key)
+        let made = try #require(plan.activeGoals.first)
+        try await session(key, pack, day: -1, cards: 5, goal: made.id)
+        await plan.load()
+        #expect(plan.missedCount == 1)
+        var again = first.goal
+        again["goal_id"] = .string(made.id)
+        again["revision"] = JSONValue(made.revision)
+        try await plan.apply(try await plan.preview(goal: again, preferences: first.preferences), key: "l" + key, replacing: made.id)
+        #expect(plan.missedCount == 0 && plan.sessions.first { $0.id == key }?.status == .skipped)
+        // Deleting the goal leaves nothing behind either.
+        try await session(key + "b", pack, day: -1, "10:00", cards: 5, goal: made.id)
+        await plan.load()
+        #expect(plan.missedCount == 1)
+        try await plan.delete(try #require(plan.activeGoals.first))
+        #expect(plan.missedCount == 0 && plan.isEmpty && plan.outline == nil)
+        try await plan.clear()
+        try await LibraryStore.shared.delete([pack])
+    }
+
+    @Test func thePlanStartsAgainOrGoesAway() async throws {
+        try await signIn()
+        let home = HomeModel.shared, a = try await make(cards: 20), b = try await make(cards: 20), key = "t\(Int.random(in: 100_000...999_999))"
+        try await plan.clear()
+        for (index, (title, pack, start)) in [("First exam", a, "17:00"), ("Second exam", b, "19:00")].enumerated() {
+            let wanted = goal(title, pack, days: 10 + index, at: start)
+            try await plan.apply(try await plan.preview(goal: wanted.goal, preferences: wanted.preferences), key: "\(index)" + key)
+        }
+        _ = try await api.json("PUT", "/api/study-progress", body: ["card_states": .object([a: ["fc_0": ["seen": 1, "correct": 1, "interval_days": 3, "last_review_date": .string(plan.today), "next_review_date": .string(StudyDay.adding(3, to: plan.today))]]])])
+        // One missed, one of your own, and one from before the days that the app loads.
+        try await session(key + "missed", a, day: -2, cards: 5, goal: plan.activeGoals[0].id)
+        try await session(key + "own", b, day: 1, "08:00", cards: 0, origin: "manual")
+        try await session(key + "old", a, day: -40, cards: 5)
+        await plan.load()
+        let old = Set(plan.goals.map(\.id)), before = plan.activeGoals
+        #expect(plan.canReset && plan.missedCount == 1)
+
+        let count = try await plan.restart()
+        #expect(plan.activeGoals.map(\.title) == ["First exam", "Second exam"] && plan.activeGoals.map(\.examDate) == before.map(\.examDate) && plan.activeGoals.map(\.packIDs) == [[a], [b]])
+        #expect(old.isDisjoint(with: plan.activeGoals.map(\.id)))
+        #expect(plan.activeGoals.map(\.preferences?.dailyStart) == ["17:00", "19:00"])
+        #expect(plan.missedCount == 0 && !plan.hasUnfinishedRestart && count == plan.sessions.count { $0.status == .planned } && count > 15)
+        let all = try await api.json("GET", "/api/study-plan", query: ["from": StudyDay.adding(-60, to: plan.today), "to": plan.today]).sessions.array
+        #expect(all.allSatisfy { !$0.id.string.hasPrefix(key) || $0.status.string == "cancelled" })
+        await home.load()
+        #expect(home.today?.items.allSatisfy { $0.isDone || [a, b].contains($0.session.packID) } == true && LibraryStore.shared.plannedIDs == [a, b])
+        // Asked for itself: late in the day the pack has no session left today, and its progress is not loaded.
+        #expect(await StudyProgressStore.shared.refresh(a))
+        #expect(StudyProgressStore.shared.states[a]?["fc_0"]?.counters.seen == 1)
+
+        try await plan.clear()
+        #expect(plan.isEmpty && !plan.sessions.contains { $0.status == .planned })
+        #expect(home.today?.items.contains { !$0.isDone } == false && LibraryStore.shared.plannedIDs.isEmpty)
+        for id in [a, b] { try await LibraryStore.shared.delete([id]) }
+    }
+
+    /// The connection is lost between removing the old plan and saving the new one.
+    @Test func anInterruptedRestartIsFinishedOnce() async throws {
+        try await signIn()
+        let pack = try await make(cards: 20), wanted = goal("Exam", pack), files = StudyProgressStore.shared.files
+        func interrupt(cleared: Bool) { files.write("plan-restart") { ["isCleared": .bool(cleared), "goals": [["goal": wanted.goal, "preferences": wanted.preferences, "proposal": "", "key": ""]]] as JSONValue } }
+        func settled() async throws { for _ in 0..<100 where plan.hasUnfinishedRestart || plan.isRestarting { try await Task.sleep(for: .milliseconds(100)) } }
+        try await plan.clear()
+        interrupt(cleared: true)
+        await plan.load()
+        try await settled()
+        #expect(plan.activeGoals.map(\.title) == ["Exam"] && plan.sessions.contains { $0.status == .planned })
+        // The answer to the last step got lost: the goal is there already and does not come twice.
+        interrupt(cleared: true)
+        await plan.load()
+        try await settled()
+        #expect(plan.activeGoals.count == 1 && !plan.hasUnfinishedRestart)
+        // It stopped before anything was removed: the plan stays as it is.
+        interrupt(cleared: false)
+        let ids = plan.activeGoals.map(\.id)
+        await plan.load()
+        try await settled()
+        #expect(plan.activeGoals.map(\.id) == ids && (files.read("plan-restart") as JSONValue?) == nil)
+        try await plan.clear()
+        try await LibraryStore.shared.delete([pack])
+    }
+
     @Test func exportsEveryFormat() async throws {
         try await signIn()
         await LibraryStore.shared.refresh()

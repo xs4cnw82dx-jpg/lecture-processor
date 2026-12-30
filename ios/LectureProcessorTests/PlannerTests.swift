@@ -14,7 +14,7 @@ struct PlannerReaderTests {
             if draft.priority != .none { parts.append("P\(draft.priority.rawValue)") }
             if let list = draft.listName { parts.append("#" + list) }
             if let alerts = draft.alerts { parts.append("!" + alerts.map { String($0.rawValue) }.joined(separator: ",")) }
-            if let rule = draft.repeats { parts.append("\(rule.frequency.rawValue) \(rule.interval)") }
+            if let rule = draft.repeats { parts.append("\(rule.frequency.rawValue) \(rule.interval)" + (rule.days.isEmpty ? "" : " " + rule.days.map(String.init).joined(separator: ","))) }
             return parts.joined(separator: " | ")
         }
     }
@@ -106,12 +106,41 @@ struct PlannerReaderTests {
         ("Meeting an hour before lunch", ["task | Meeting an hour before lunch"]),
     ]) func readsSeveralNotifications(_ text: String, _ expected: [String]) { #expect(read(text) == expected) }
 
+    /// However it is said, the words do not end up in the title and it stays one item.
+    @Test(arguments: [
+        "Gym on Monday at 7, repeat every week", "Gym on Monday at 7. Repeat every week.", "Gym on Monday at 7… repeat it every single… week", "Gym every single week on Monday at 7", "Gym every weak on Monday at 7", "Gym on Monday at 7 and make it repeat every week",
+        "Gym on Monday at 7 each week", "Gym on Mondays at 7", "Every single Monday at 7 gym", "Repeat gym every week on Monday at 7", "Gym on Monday at 7. Every week.", "Gym on Monday at 7 repeat weekly", "Gym Monday at 7 repeat every",
+        "Gym maandag om 7 uur, herhaal dit elke week", "Gym elke week op maandag om 7 uur", "Gym maandag om 7 uur… iedere week", "Gym maandag om 7 uur en herhaal dat wekelijks",
+    ]) func repeatsEveryWeek(_ text: String) { #expect(read(text) == ["event | Gym | 2027-01-04 07:00 | weekly 1"]) }
+
+    @Test(arguments: [
+        ("Gym every Monday and Wednesday at 7", ["event | Gym | 2027-01-04 07:00 | weekly 1 1,3"]),
+        ("Run every Tuesday, Thursday and Sunday at 8", ["event | Run | 2026-12-31 08:00 | weekly 1 2,4,7"]),
+        ("Gym on Monday at 7 every other week", ["event | Gym | 2027-01-04 07:00 | weekly 2"]),
+        ("Om de week op dinsdag papier buiten zetten", ["task | Papier buiten zetten | 2027-01-05 | weekly 2"]),
+        ("Pay rent on the 1st of every month", ["task | Pay rent | 2027-01-01 | monthly 1"]),
+        ("Clean the kitchen every weekend", ["task | Clean the kitchen | 2027-01-02 | weekly 1 6,7"]),
+        ("Gym every Monday at 7 and call mum tomorrow at 5", ["event | Gym | 2027-01-04 07:00 | weekly 1", "task | Call mum | 2026-12-31 17:00"]),
+        ("Every time I run I should stretch", ["task | Every time I run I should stretch"]),
+    ]) func repeatsInOtherWays(_ text: String, _ expected: [String]) { #expect(read(text) == expected) }
+
+    /// From a sentence that was saved twice under a strange name.
+    @Test(arguments: [
+        "Add an event for tomorrow… from 5 o'clock… until 10 o'clock… that I'm going to gourmet with my family", "Add an event to my calendar for tomorrow at 5 till 10 pm that I'm going to gourmet with my family",
+        "Can you add an event for New Year's Eve that I'm going to gourmet with my family from 5 till 10", "Add an event that I'm going to gourmet with my family tomorrow at 5. Tomorrow at 5 till 10.",
+    ]) func saysTheSameOnce(_ text: String) { #expect(read(text) == ["event | Gourmet with my family | 2026-12-31 17:00-22:00"]) }
+
+    @Test func correctsWhatWasSaid() {
+        #expect(read("Dentist tomorrow at 5. No, at 6.") == ["event | Dentist | 2026-12-31 18:00"])
+        #expect(read("Dentist tomorrow at 5. Sorry, Friday at 6.") == ["event | Dentist | 2027-01-01 18:00"])
+    }
+
     /// The server gets whole sentences and does not know about notifications.
     @Test func keepsNotificationsWhenTheServerAnswers() throws {
         let reader = PlannerReader(reference: Self.now), text = "Dinner with… Anna… on Friday at 7, remind me a day and an hour before. Buy milk"
         #expect(reader.whole(text) == "Dinner with Anna on Friday at 7. Buy milk")
         let answer = [try #require(PlannerExtractor.draft(["title": "Buy milk"])), try #require(PlannerExtractor.draft(["title": "Dinner with Anna", "kind": "event", "date": "2027-01-01", "time": "19:00"]))]
-        #expect(PlannerReader.keepAlerts(of: reader.drafts(in: text), in: answer).map { $0.alerts?.map(\.rawValue) } == [nil, [1440, 60]])
+        #expect(PlannerReader.keep(of: reader.drafts(in: text), in: answer).map { $0.alerts?.map(\.rawValue) } == [nil, [1440, 60]])
     }
 
     /// Something with a time is an appointment, unless it is clearly something to do.
@@ -188,6 +217,21 @@ struct PlannerItemTests {
         #expect(blocks.last?.length == 1)
     }
 
+    /// A public holiday in two calendars is one line. Two real appointments in one calendar stay two.
+    @Test func showsTheSameAppointmentOnce() {
+        let other = PlannerList(id: "b", name: "Feestdagen", account: "", hex: 0, isWritable: false)
+        func copy(_ item: PlannerItem, _ id: String, in list: PlannerList) -> PlannerItem { var item = item; (item.id, item.list) = (id, list); return item }
+        let day = item("Nieuwjaarsdag", .event, 0, 24, hasTime: false), gym = item("Gym", .event, 9, 10)
+        let found = PlannerStore.once([copy(day, "x", in: other), day, gym, copy(gym, "y", in: list), item("Gym", .event, 11, 12)])
+        #expect(found.map(\.id) == ["Nieuwjaarsdag", "Gym", "y", "Gym"])
+    }
+
+    @Test func turnsWholePages() {
+        let monday = PlannerTimeline.start(of: 0, count: 7)
+        #expect(PlannerTimeline.page(of: monday.addingTimeInterval(6.5 * 86_400), count: 7) == 0 && PlannerTimeline.page(of: monday.addingTimeInterval(-3600), count: 7) == -1)
+        for count in [1, 3, 7] { for page in [-20, -1, 0, 1, 30] { #expect(PlannerTimeline.page(of: PlannerTimeline.start(of: page, count: count), count: count) == page) } }
+    }
+
     @Test func movingKeepsTimeAndLength() {
         var draft = PlannerDraft(item("a", .event, 10, 11.5))
         let next = Calendar.current.date(byAdding: .day, value: 3, to: day)!
@@ -230,6 +274,70 @@ struct PlannerItemTests {
 }
 
 struct SpeechTextTests {
+    /// The check mark stops the recogniser, which then gives its last sentence once more.
+    @Test(arguments: ["Gym on Monday at 7 repeat every week", "Gym on Monday at 7, repeat every week.", "Gym on Monday at seven. Repeat every week"])
+    func theLastSentenceComesOnce(again: String) {
+        var text = SpeechText()
+        text.take("Gym on Monday", ends: false, from: 1)
+        text.take("Gym on Monday at 7 repeat every weak", ends: false, from: 1)
+        text.close()
+        text.take(again, ends: true, from: 1)
+        #expect(text.text == again)
+        // Going on after the pause adds to it.
+        text.take("Buy milk", ends: false, from: 2)
+        #expect(text.text.hasPrefix(again) && text.text.hasSuffix(" Buy milk"))
+    }
+    @Test func aFinishedSentenceComesOnceToo() {
+        var text = SpeechText()
+        text.take("Dentist on Tuesday at 3", ends: true, from: 1)
+        text.take("Dentist on Tuesday at 3", ends: true, from: 1)
+        #expect(text.text == "Dentist on Tuesday at 3")
+        text.close()
+        text.take("Dentist on Tuesday at 3.", ends: true, from: 1)
+        #expect(text.text == "Dentist on Tuesday at 3.")
+    }
+    /// Some versions of iOS repeat everything after each sentence, others only give the new one.
+    @Test func bothKindsOfRecogniserGiveTheSame() {
+        var whole = SpeechText(), parts = SpeechText()
+        whole.take("Gym on Monday at 7", ends: true, from: 1)
+        whole.take("Gym on Monday at 7 buy", ends: false, from: 1)
+        whole.take("Gym on Monday at 7 buy milk", ends: true, from: 1)
+        whole.take("Gym on Monday at 7 buy milk call mum tomorrow", ends: true, from: 1)
+        #expect(whole.text == "Gym on Monday at 7 buy milk call mum tomorrow")
+        for said in ["Gym", "Gym on Monday", "Gym on Monday at 7"] { parts.take(said, ends: said.hasSuffix("7"), from: 1) }
+        for said in ["buy", "buy milk"] { parts.take(said, ends: said.hasSuffix("milk"), from: 1) }
+        parts.close()
+        parts.take("buy milk", ends: true, from: 1)
+        #expect(parts.text == "Gym on Monday at 7… buy milk")
+    }
+    @Test func aNewSentenceWithTheSameWordsStays() {
+        var text = SpeechText()
+        text.take("Gym on Monday at 7", ends: true, from: 1)
+        for said in ["Gym", "Gym on", "Gym on Wednesday at 7"] { text.take(said, ends: false, from: 1) }
+        #expect(text.text == "Gym on Monday at 7… Gym on Wednesday at 7")
+        #expect(!SpeechText.isAgain("Gym on Wednesday at 7", "Gym on Monday at 7") && !SpeechText.isAgain("Gym on Monday at 8", "Gym on Monday at 7") && SpeechText.isAgain("Gym on Monday at 7:30", "Gym on Monday at 7"))
+    }
+    /// What was said just before stays when only the last sentence comes again.
+    @Test func aShortSentenceBeforeItStays() {
+        var text = SpeechText()
+        for said in ["Buy milk", "Gym on Monday at 7", "gym on Monday at seven."] { text.take(said, ends: true, from: 1) }
+        #expect(text.text == "Buy milk… gym on Monday at seven.")
+        text.close()
+        text.take("Gym on Monday at 7", ends: true, from: 1)
+        #expect(text.text == "Buy milk… Gym on Monday at 7")
+        text.take("Buy milk gym on Monday at 7", ends: true, from: 1)
+        #expect(text.text == "Buy milk gym on Monday at 7")
+    }
+    @Test func theLastWordsAreNotLost() {
+        var text = SpeechText()
+        text.take("Buy milk", ends: true, from: 1)
+        text.close()
+        // Said just before the check mark, and only now recognised.
+        text.take("Call mum tomorrow", ends: true, from: 1)
+        #expect(text.text == "Buy milk… Call mum tomorrow")
+        text.take("mum tomorrow", ends: true, from: 1)
+        #expect(text.text == "Buy milk… Call mum tomorrow")
+    }
     @Test func laterVersionsReplaceEarlierOnes() {
         var text = SpeechText()
         for said in ["Ik moet", "Ik moet morgen", "Ik moet morgen Sanne bellen"] { text.take(said, ends: false) }
@@ -246,5 +354,41 @@ struct SpeechTextTests {
         text.take("en vrijdag naar de tandarts", ends: true)
         text.take("Melk kopen", ends: false)
         #expect(text.text == "Ik moet morgen Sanne bellen… en vrijdag naar de tandarts… Melk kopen")
+    }
+}
+
+struct PlannerCardTests {
+    private let monday = Calendar.current.date(from: DateComponents(year: 2027, month: 1, day: 4, hour: 7))!
+    private func draft(_ title: String, _ start: Date? = nil, source: String = "") -> PlannerDraft {
+        var draft = PlannerDraft(kind: start == nil ? .task : .event, title: title, start: start, hasTime: start != nil)
+        draft.source = source.isEmpty ? title : source
+        return draft
+    }
+
+    /// The server reads the text again and gives other titles and another order.
+    @Test func aChangedCardDoesNotComeBackNextToItself() {
+        let cards = [draft("Milk"), draft("Gym", monday)]
+        var edited = cards[1]
+        edited.title = "Gym with Tom"
+        edited.move(to: monday.addingTimeInterval(3600), hasTime: true)
+        let changed = [edited.id: PlannerCards.Edit(before: cards[1], after: edited)], shown = [cards[0], edited]
+        for found in [[draft("Go to the gym", monday), draft("Buy milk")], [draft("Eggs"), draft("Milk"), draft("Gym", monday)], [draft("Workout", monday), draft("Milk"), draft("Eggs")]] {
+            let next = PlannerCards.next(found, cards: shown, changed: changed, removed: [])
+            #expect(next.count == found.count && next.count { $0.start != nil } == 1 && next.contains(edited), "\(next.map(\.title))")
+            #expect(Set(next.map(\.id)).count == next.count)
+        }
+    }
+    @Test func whatWasRemovedStaysAway() {
+        let gym = draft("Gym", monday, source: "Gym on Monday at 7"), other = draft("Gym", monday.addingTimeInterval(2 * 86_400), source: "Gym on Wednesday at 7")
+        #expect(PlannerCards.next([draft("Gym session", monday), other], cards: [], changed: [:], removed: [gym]).map(\.start) == [other.start])
+    }
+    @Test func theSameThingIsNotAddedTwice() {
+        var item = PlannerItem(id: "1", sourceID: "1", kind: .event, title: "gym ", start: monday, hasTime: true, list: PlannerList(id: "a", name: "A", account: "", hex: 0, isWritable: true))
+        var weekly = draft("Gym", monday)
+        #expect(PlannerStore.isTwin(item, of: weekly) && !PlannerStore.isTwin(item, of: draft("Gym", monday.addingTimeInterval(3600))) && !PlannerStore.isTwin(item, of: draft("Gym")))
+        weekly.repeats = PlannerRepeat(frequency: .weekly)
+        #expect(!PlannerStore.isTwin(item, of: weekly))
+        item.repeats = weekly.repeats
+        #expect(PlannerStore.isTwin(item, of: weekly))
     }
 }

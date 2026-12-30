@@ -58,9 +58,10 @@ nonisolated enum SpokenAlerts {
 
     /// Takes the signs out of a text. Nil when nothing was said about notifications.
     static func take(_ text: inout String) -> Found? {
-        let signs = text.unicodeScalars.filter { $0.value >= first }
+        func isSign(_ value: Unicode.Scalar) -> Bool { (first..<first + UInt32(limit)).contains(value.value) || value == forAll || value == nothing }
+        let signs = text.unicodeScalars.filter(isSign)
         guard !signs.isEmpty else { return nil }
-        text = String(String.UnicodeScalarView(text.unicodeScalars.filter { $0.value < first })).replacing(/\ {2,}/, with: " ")
+        text = String(String.UnicodeScalarView(text.unicodeScalars.filter { !isSign($0) })).replacing(/\ {2,}/, with: " ")
         return Found(alerts: PlannerAlert.sorted(signs.filter { $0.value < first + UInt32(limit) }.map { PlannerAlert(rawValue: Int($0.value - first)) }), isForAll: signs.contains(forAll))
     }
 
