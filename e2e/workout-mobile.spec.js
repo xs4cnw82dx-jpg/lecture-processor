@@ -319,3 +319,68 @@ test('finishing a workout offline queues it and does not bring the workout back'
   expect(queued).toEqual(['POST /api/admin/workout/sessions/session-offline/finish']);
   expect(browserErrors).toEqual([]);
 });
+
+test('a long custom plan shows its own week, days and targets', async ({ page }, testInfo) => {
+  const browserErrors = [];
+  page.on('pageerror', (error) => browserErrors.push(error.message));
+  await page.clock.setFixedTime(new Date('2026-12-30T12:00:00'));
+  const weeks = 26;
+  const days = [1, 1, 2, 3, 4, 5, 6, 7, 7];
+  const fixture = workoutBootstrapFixture();
+  fixture.active_cycle = {
+    id: 'cycle-1', name: 'Marathon en kracht', start_monday: '2026-09-28', weeks,
+    plan: { name: 'Marathon en kracht', weeks, days: days.map((weekday) => ({ weekday, routine_id: 'routine-1', optional: weekday === 7 })), deload_weeks: [14] },
+  };
+  fixture.occurrences = days.map((weekday, index) => ({
+    id: `occurrence-${index}`, week: 14, block: 0, phase: 'Semi-deload', day: 'ABCDEFGHI'[index], weekday, routine_id: 'routine-1',
+    name: 'Full body', date: weekday < 5 ? `2026-12-${27 + weekday}` : `2027-01-0${weekday - 4}`,
+    status: index < 2 ? 'completed' : 'planned', optional: weekday === 7, exercises: [{ exercise_id: 'exercise-1', sets: 2 }],
+  }));
+  fixture.statistics.weekly = Object.fromEntries(Array.from({ length: weeks }, (_, index) => [String(index + 1), {
+    target_sets: 14, completed_sets: index === 13 ? 4 : 0, muscles: index === 13 ? { Quadriceps: 4 } : {},
+  }]));
+  fixture.statistics.muscle_targets = [{ muscle_group: 'Quadriceps', weekly_sets: Array.from({ length: weeks }, (_, index) => index + 1) }];
+  fixture.statistics.summary.optional_d_completed = 1;
+  await page.addInitScript((bootstrapPayload) => {
+    window.LectureProcessorBootstrap = {
+      getAuth: () => ({}),
+      onAuthStateReady: (_auth, callback) => queueMicrotask(() => callback({ uid: 'workout-e2e-admin' })),
+    };
+    window.LectureProcessorAuth = {
+      createAuthClient: () => ({
+        authFetch: async () => new Response(JSON.stringify(bootstrapPayload), { headers: { 'Content-Type': 'application/json' } }),
+      }),
+    };
+  }, fixture);
+  await page.route('**/admin/workout', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: workoutTemplateForBrowser() }));
+  await page.route('**/admin/workout/service-worker.js', (route) => route.fulfill({ status: 404, body: '' }));
+  await page.goto('/admin/workout');
+
+  await expect(page.locator('#workout-greeting')).toHaveText('Week 14 · Semi-deload');
+  await expect(page.locator('#workout-cycle-label')).toHaveText('Marathon en kracht');
+  await expect(page.locator('#workout-week-copy')).toContainText('Optional workouts do not affect');
+  await expect(page.locator('.workout-schedule-card')).toHaveCount(9);
+  await expect(page.locator('.workout-schedule-card.is-next')).toContainText('D');
+  await expect(page.locator('.workout-optional-label')).toHaveText(['Optional', 'Optional']);
+
+  await page.getByRole('button', { name: 'Progress', exact: true }).click();
+  await expect(page.locator('#workout-weekly-bars .workout-bar-row')).toHaveCount(weeks);
+  await expect(page.locator('#workout-weekly-bars .workout-bar-row').last()).toContainText('W26');
+  await expect(page.locator('#workout-weekly-caption')).toHaveText('Planned workouts');
+  await expect(page.locator('#workout-kpi-grid')).toContainText('1 optional workout');
+  await expect(page.locator('#workout-kpi-grid')).not.toContainText('fourth');
+  await expect(page.locator('#workout-muscle-bars')).toContainText('4/14');
+
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const name of ['Today', 'Progress']) {
+      await page.getByRole('button', { name, exact: true }).click();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.screenshot({ path: testInfo.outputPath(`custom-plan-${name.toLowerCase()}-${width}.png`), fullPage: true, animations: 'disabled' });
+    }
+  }
+  await page.getByRole('button', { name: 'Today', exact: true }).click();
+  await page.getByRole('button', { name: 'Manage plan', exact: true }).click();
+  await expect(page.locator('#workout-sheet-content')).toContainText('This starts the built-in 10-week plan.');
+  expect(browserErrors).toEqual([]);
+});

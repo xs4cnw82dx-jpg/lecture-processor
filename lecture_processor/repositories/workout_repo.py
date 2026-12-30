@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import dataclass
+import json
 
 from .query_utils import apply_where
 
@@ -29,6 +30,10 @@ WORKOUT_COLLECTIONS = (
 )
 
 _MEMORY = {name: {} for name in WORKOUT_COLLECTIONS}
+
+# Firestore refuses a commit above 500 writes or 10 MiB. Field names and types add to the size of the JSON.
+MAX_BATCH_WRITES = 400
+MAX_BATCH_JSON_BYTES = 5 * 1024 * 1024
 
 
 @dataclass
@@ -92,6 +97,40 @@ def delete_record(db, collection_name: str, uid: str, record_id: str) -> None:
         _MEMORY[collection_name].pop(key, None)
         return
     db.collection(collection_name).document(key).delete()
+
+
+def write_many(db, uid: str, writes) -> None:
+    """Apply (collection, record id, payload) writes in order; a payload of None deletes the record.
+
+    One commit is atomic. A longer list needs several commits, so callers put
+    the record that makes the change visible last.
+    """
+    writes = list(writes)
+    if any(collection_name not in _MEMORY for collection_name, _, _ in writes):
+        raise ValueError('Unknown workout collection')
+    if db is None:
+        for collection_name, record_id, payload in writes:
+            if payload is None:
+                delete_record(None, collection_name, uid, record_id)
+            else:
+                set_record(None, collection_name, uid, record_id, payload)
+        return
+    batch, count, size = db.batch(), 0, 0
+    for collection_name, record_id, payload in writes:
+        safe = None if payload is None else {**payload, 'uid': uid, 'id': record_id}
+        added = 0 if safe is None else len(json.dumps(safe, default=str))
+        if count and (count >= MAX_BATCH_WRITES or size + added > MAX_BATCH_JSON_BYTES):
+            batch.commit()
+            batch, count, size = db.batch(), 0, 0
+        reference = db.collection(collection_name).document(_document_key(uid, record_id))
+        if safe is None:
+            batch.delete(reference)
+        else:
+            batch.set(reference, safe, merge=False)
+        count += 1
+        size += added
+    if count:
+        batch.commit()
 
 
 def list_records(db, collection_name: str, uid: str, limit=500, *, filters=(), order_by=None, descending=False) -> list[dict]:
