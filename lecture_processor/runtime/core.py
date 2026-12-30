@@ -546,13 +546,13 @@ def is_email_allowed(email):
 
 MODEL_SLIDES = 'gemini-3.5-flash-lite'
 
-MODEL_AUDIO = 'gemini-3.8-flash'
+MODEL_AUDIO = 'gemini-helium'
 
-MODEL_INTEGRATION = 'gemini-3.1-pro-preview'
+MODEL_INTEGRATION = 'gemini-helium'
 
 MODEL_INTERVIEW = MODEL_AUDIO
 
-MODEL_INTERVIEW_CODING = 'gemini-3.8-flash'
+MODEL_INTERVIEW_CODING = 'gemini-helium'
 
 MODEL_STUDY = 'gemini-3.5-flash-lite'
 

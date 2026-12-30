@@ -164,7 +164,7 @@ def claim_run(runtime, uid, pack_id, cost, *, email=''):
         now = runtime.time.time()
         run = {
             'run_id': new_ref.id, 'runtime_job_id': new_ref.id, 'uid': uid, 'pack_id': pack_id, 'status': 'queued',
-            'model': getattr(runtime, 'MODEL_INTERVIEW_CODING', 'gemini-3.8-flash'),
+            'model': getattr(runtime, 'MODEL_INTERVIEW_CODING', 'gemini-helium'),
             'thinking_level': 'high', 'prompt_version': getattr(runtime, 'PROMPT_REGISTRY_VERSION', 'v1'),
             'proposed_codes': [], 'proposed_quotations': [], 'token_usage_by_stage': {},
             'credit_cost': receipt['components']['primary']['quoted_credits'], 'credit_charged': charged,

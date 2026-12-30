@@ -16,6 +16,13 @@ test.afterEach(async ({}, testInfo) => {
 async function openCalculator(page, futureRates = false) {
   const pricing = JSON.parse(fs.readFileSync('config/model_pricing.json', 'utf8'));
   pricing.pricing_as_of = futureRates ? '2027-01-01' : '2026-10-07';
+  // Models kept for old jobs still use prompt-length tiers and a dated price change.
+  Object.assign(pricing.scenarios, {
+    old_merge: { label: 'Old merge', stages: [
+      { stage: 'Merge (notes)', model: 'gemini-3.1-pro-preview', input_tokens: 60000, output_tokens: 25000 }] },
+    old_coding: { label: 'Old coding', stages: [
+      { stage: 'Themes + quotations', model: 'gemini-3.8-flash', input_tokens: 30000, output_tokens: 10000 }] },
+  });
   if (futureRates) {
     for (const rates of Object.values(pricing.models)) {
       for (const change of rates.rate_schedule || []) Object.assign(rates, change);
@@ -54,39 +61,48 @@ async function selectScenario(page, key) {
   await page.locator(`#calc-scenario-menu [data-value="${key}"]`).click();
 }
 
-test('calculator uses Flash audio prices and switches only Pro stages above 200k tokens', async ({ page }) => {
+test('calculator uses one Helium price for audio and notes at any prompt length', async ({ page }) => {
   await openCalculator(page);
-  await expect(page.locator('#calc-total')).toHaveText('$1.0280');
+  await expect(page.locator('#calc-total')).toHaveText('$1.3730');
   await expect(page.locator('.calc-stage-model').first()).toContainText('Gemini 3.5 Flash-Lite');
   const lectureAudio = page.locator('.calc-stage-card').nth(1);
-  await expect(lectureAudio.locator('.calc-stage-model')).toContainText('Gemini 3.8 Flash');
-  await expect(lectureAudio.locator('.cost-stage')).toHaveText('$0.4875');
-
-  // Long-context tiers still apply to the Pro merge stage, not Flash transcription.
+  await expect(lectureAudio.locator('.calc-stage-model')).toContainText('Gemini Helium');
+  await expect(lectureAudio.locator('.cost-stage')).toHaveText('$0.9750');
   const merge = page.locator('.calc-stage-card').nth(2);
+  await expect(merge.locator('.calc-stage-model')).toContainText('Gemini Helium');
+  await expect(merge.locator('.cost-stage')).toHaveText('$0.2775');
+  await merge.locator('.calc-in').fill('300000');
+  await expect(merge.locator('.cost-stage')).toHaveText('$0.6375');
+
+  await selectScenario(page, 'interview_1h');
+  await expect(page.locator('#calc-total')).toHaveText('$1.1025');
+  const transcription = page.locator('.calc-stage-card').first();
+  await expect(transcription.locator('.calc-stage-model')).toContainText('Gemini Helium');
+  await expect(transcription.locator('.cost-stage')).toHaveText('$1.0500');
+  await selectScenario(page, 'audio_1h');
+  await expect(page.locator('#calc-total')).toHaveText('$0.9750');
+  await selectScenario(page, 'interview_coding');
+  await expect(page.locator('#calc-total')).toHaveText('$0.1200');
+});
+
+test('calculator still switches the Pro tier above 200k tokens', async ({ page }) => {
+  await openCalculator(page);
+  await selectScenario(page, 'old_merge');
+  const merge = page.locator('.calc-stage-card').first();
   await merge.locator('.calc-in').fill('200000');
   await expect(merge.locator('.calc-stage-model')).toContainText('Standard <=200k');
   await expect(merge.locator('.cost-stage')).toHaveText('$0.7000');
   await merge.locator('.calc-in').fill('200001');
   await expect(merge.locator('.calc-stage-model')).toContainText('Standard >200k');
   await expect(merge.locator('.cost-stage')).toHaveText('$1.2500');
-
-  await selectScenario(page, 'interview_1h');
-  await expect(page.locator('#calc-total')).toHaveText('$0.5775');
-  const transcription = page.locator('.calc-stage-card').first();
-  await expect(transcription.locator('.calc-stage-model')).toContainText('Gemini 3.8 Flash');
-  await expect(transcription.locator('.cost-stage')).toHaveText('$0.5250');
-  await expect(transcription.locator('.calc-stage-model')).not.toContainText('>200k');
-  await selectScenario(page, 'audio_1h');
-  await expect(page.locator('#calc-total')).toHaveText('$0.4875');
 });
 
-test('interview coding calculator uses the scheduled Flash price change', async ({ page }) => {
+test('calculator follows the dated Flash price change', async ({ page }) => {
   await openCalculator(page);
-  await selectScenario(page, 'interview_coding');
+  await selectScenario(page, 'old_coding');
   await expect(page.locator('#calc-total')).toHaveText('$0.0600');
   await openCalculator(page, true);
-  await selectScenario(page, 'interview_coding');
+  await selectScenario(page, 'old_coding');
   await expect(page.locator('#calc-total')).toHaveText('$0.1200');
 });
 

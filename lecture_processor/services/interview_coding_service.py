@@ -183,7 +183,7 @@ def _coding_state_payload(app_ctx, pack_id, pack, transcript, uid):
             'credit_cost': credit_cost,
             'credit_scheme': credit_scheme,
             'charged_credits': charged_credits,
-            'model': getattr(app_ctx, 'MODEL_INTERVIEW_CODING', 'gemini-3.8-flash'),
+            'model': getattr(app_ctx, 'MODEL_INTERVIEW_CODING', 'gemini-helium'),
             'thinking_level': 'high',
         },
     }
@@ -522,7 +522,8 @@ def _run_ai_coding_job(job_id, transcript, runtime):
             response = provider_session.generate(
                 'interview_coding',
                 [TextPart(prompt)],
-                max_output_tokens=32768,
+                # The limit includes thinking, so a low cap can cut off the JSON.
+                max_output_tokens=65536,
                 retry_tracker=retry_tracker,
                 operation_name=operation,
                 record_discarded=lambda _stage, partial_result, key=operation: tokens.record_result(

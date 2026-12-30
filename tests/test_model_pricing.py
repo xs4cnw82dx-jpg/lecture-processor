@@ -21,6 +21,8 @@ def timestamp(day):
 @pytest.mark.parametrize('model,mode,tokens,input_rate,output_rate', [
     ('gemini-3.5-flash-lite', 'standard', 500000, 0.30, 2.50),
     ('gemini-3.5-flash-lite', 'batch', 500000, 0.15, 1.25),
+    ('gemini-helium', 'standard', 500000, 1.50, 7.50),
+    ('gemini-helium', 'batch', 500000, 0.75, 3.75),
     ('gemini-3.8-flash', 'standard', 500000, 0.75, 3.75),
     ('gemini-3.8-flash', 'batch', 500000, 0.375, 1.875),
     ('gemini-3.1-pro-preview', 'standard', 200000, 2.00, 12.00),
@@ -105,6 +107,8 @@ def test_legacy_jobs_still_have_their_original_prices(pricing):
         ('gemini-3.1-flash-lite', 'standard', 'audio', 500000, 0.50, 1.50),
         ('gemini-3-flash-preview', 'batch', 'text', 500000, 0.25, 1.50),
         ('gemini-2.5-pro', 'standard', 'audio', 200001, 2.50, 15.00),
+        ('gemini-3.8-flash', 'batch', 'audio', 500000, 0.375, 1.875),
+        ('gemini-3.1-pro-preview', 'standard', 'text', 200001, 4.00, 18.00),
     ]:
         rate = metrics.resolve_stage_pricing(pricing, model, mode, modality, tokens, as_of=timestamp('2026-05-20'))
         assert rate['matched'] is True
@@ -122,17 +126,17 @@ def test_admin_pricing_endpoint_serves_current_catalog(client, core, runtime, mo
     response = client.get('/api/admin/model-pricing')
     assert response.status_code == 200
     payload = response.get_json()
-    assert payload['version'] == '2026-11-15'
-    assert payload['models']['gemini-3.8-flash']['input_audio_per_M'] == 0.75
-    assert payload['models']['gemini-3.8-flash-batch']['input_audio_per_M'] == 0.375
+    assert payload['version'] == '2026-12-30'
+    assert payload['models']['gemini-helium']['input_audio_per_M'] == 1.50
+    assert payload['models']['gemini-helium-batch']['input_audio_per_M'] == 0.75
     for scenario in payload['scenarios'].values():
         for stage in scenario['stages']:
             if stage.get('audio'):
-                assert stage['model'] == core.MODEL_AUDIO == 'gemini-3.8-flash'
+                assert stage['model'] == core.MODEL_AUDIO == 'gemini-helium'
     assert payload['scenarios']['interview_1h']['stages'][1]['model'] == core.MODEL_STUDY
     active_models = {core.MODEL_SLIDES, core.MODEL_AUDIO, core.MODEL_INTEGRATION, core.MODEL_INTERVIEW,
                      core.MODEL_STUDY, core.MODEL_TOOLS, core.MODEL_INTERVIEW_CODING}
-    assert active_models == {'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview', 'gemini-3.8-flash'}
+    assert active_models == {'gemini-3.5-flash-lite', 'gemini-helium'}
     assert active_models <= payload['pricing_table'].keys()
     assert {stage['model'] for scenario in payload['scenarios'].values() for stage in scenario['stages']} == active_models
 

@@ -248,12 +248,12 @@ test('admin distinguishes processing jobs, recorded credits and localized provid
   await openAdminRoute(page, 'activity/jobs');
   await expect(page.locator('#jobs-body')).toContainText('10 credits charged · 2 credits refunded');
   await openAdminRoute(page, 'costs/calculator');
-  await expect(page.locator('#calc-total')).toHaveText('$1.0280');
+  await expect(page.locator('#calc-total')).toHaveText('$1.3730');
   await page.evaluate(() => window.LectureI18n.setLanguage('nl'));
   await expect(page.locator('#m-revenue')).toHaveText('€\u00a012,34');
-  await expect(page.locator('#calc-total')).toHaveText('$\u00a01,0280');
+  await expect(page.locator('#calc-total')).toHaveText('$\u00a01,3730');
   await page.evaluate(() => window.LectureI18n.setLanguage('en'));
-  await expect(page.locator('#calc-total')).toHaveText('$1.0280');
+  await expect(page.locator('#calc-total')).toHaveText('$1.3730');
 });
 
 for (const surface of ['buy', 'admin']) {
