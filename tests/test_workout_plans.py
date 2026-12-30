@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from lecture_processor.domains.workout import models, plans
+from lecture_processor.domains.workout import builtin_plan, models, plans
 from lecture_processor.repositories import workout_repo
 from lecture_processor.services import access_service
 
@@ -137,7 +137,7 @@ def test_the_largest_plan_is_accepted(api):
 def test_the_built_in_plan_is_unchanged_without_a_custom_one(api):
     body = start(api)
     cycle_id = body['cycle']['id']
-    expected = models.build_cycle('lifter', cycle_id, MONDAY, now_ts=0, routines=models.baseline_routines('lifter'))
+    expected = builtin_plan.build_cycle('lifter', cycle_id, MONDAY, now_ts=0, routines=models.baseline_routines('lifter'))
     without_time = lambda item: {key: value for key, value in item.items() if key not in {'created_at', 'updated_at'}}  # noqa: E731
     assert without_time(body['cycle']) == without_time(expected[0])
     assert [without_time(item) for item in body['occurrences']] == [without_time(item) for item in expected[1]]
@@ -367,6 +367,182 @@ def test_restoring_the_original_routines_keeps_a_custom_plan_intact(api):
     assert api('POST', '/program/restore', {})['restored_occurrences'] == 12
     after = api('GET', '/occurrences')['occurrences']
     assert [item['exercises'] for item in after] == [item['exercises'] for item in body['occurrences']]
+
+
+# The week's own targets in the built-in plan
+
+TARGETS = ('exercise_id', 'exercise_name', 'muscle_group', 'sets', 'rep_min', 'rep_max', 'start_kg', 'rest_seconds',
+           'technique', 'early_rpe', 'last_rpe')
+
+
+def targets(occurrence):
+    return [{key: item[key] for key in TARGETS} for item in occurrence['exercises']]
+
+
+def imported(occurrence):
+    """The exercises that the imported schedule has for this week and day."""
+    rows = [item for item in models.load_seed()['prescriptions']
+            if item['week'] == occurrence['week'] and item['day'][0] == occurrence['day']]
+    return [{key: item[key] for key in TARGETS} for item in sorted(rows, key=lambda item: item['order'])]
+
+
+def planned_for(api, letter):
+    return {item['week']: item for item in api('GET', '/occurrences')['occurrences'] if item['day'] == letter}
+
+
+def edit_upper(api, change):
+    """Change the routine for day A of weeks 1 to 5 the way the app does: load it, change it, send it back."""
+    routine = next(item for item in api('GET', '/routines')['routines'] if item['id'] == UPPER)
+    change(routine)
+    return api('PATCH', f'/routines/{UPPER}', {
+        'base_revision': routine['revision'], 'name': routine['name'], 'exercises': routine['exercises']})
+
+
+def test_every_workout_of_the_built_in_plan_follows_the_imported_week(api):
+    occurrences = start(api)['occurrences']
+    assert len(occurrences) == 40
+    for occurrence in occurrences:
+        assert targets(occurrence) == imported(occurrence), (occurrence['week'], occurrence['day'])
+    assert len({item['muscle_group'] for item in planned_for(api, 'D')[1]['exercises']} - {''}) > 1
+
+
+def test_restoring_the_original_plan_brings_every_workout_back(api):
+    start(api)
+    edit_upper(api, lambda routine: routine['exercises'].pop())
+    assert api('POST', '/program/restore', {})['restored_occurrences'] == 40
+    for occurrence in api('GET', '/occurrences')['occurrences']:
+        assert targets(occurrence) == imported(occurrence), (occurrence['week'], occurrence['day'])
+
+
+def damage(occurrence):
+    """Turn a workout into what the server stored before these targets were kept."""
+    originals = {item['exercise_id']: item for routine in models.baseline_routines('lifter')
+                 if (routine['block'], routine['day']) == (occurrence['block'], occurrence['day']) for item in routine['exercises']}
+    for item in occurrence['exercises']:
+        if occurrence['day'] == 'D':
+            item.update({'exercise_name': item['exercise_id'], 'muscle_group': '', 'early_rpe': None, 'last_rpe': None})
+        if occurrence['day'] == 'B':  # An edit of its routine.
+            item.update({'early_rpe': 8, 'last_rpe': 9})
+        if occurrence['week'] == 5:
+            item.update({key: originals[item['exercise_id']][key] for key in ('sets', 'technique')})
+    if occurrence['day'] == 'D' and occurrence['week'] == 7:  # After restoring the original plan.
+        occurrence['exercises'] = []
+    workout_repo.set_record(None, workout_repo.OCCURRENCE_COLLECTION, 'lifter', occurrence['id'], occurrence)
+    return occurrence
+
+
+def stored(occurrence):
+    return workout_repo.get_record(None, workout_repo.OCCURRENCE_COLLECTION, 'lifter', occurrence['id']).to_dict()
+
+
+def test_an_older_plan_is_complete_again_when_it_is_read(api):
+    before = {item['id']: damage(item) for item in start(api)['occurrences']}
+    started = {('D', 1): 'completed', ('D', 2): 'active', ('D', 3): 'skipped'}
+    for occurrence in before.values():
+        if (occurrence['day'], occurrence['week']) in started:
+            occurrence['status'] = started[(occurrence['day'], occurrence['week'])]
+            workout_repo.set_record(None, workout_repo.OCCURRENCE_COLLECTION, 'lifter', occurrence['id'], occurrence)
+
+    listed = api('GET', '/occurrences')['occurrences']
+
+    assert listed == api('GET', '/bootstrap')['occurrences']
+    for occurrence in listed:
+        if occurrence['status'] in {'completed', 'active'}:
+            assert occurrence == before[occurrence['id']]
+        else:
+            assert targets(occurrence) == imported(occurrence), (occurrence['week'], occurrence['day'])
+            assert occurrence['revision'] == before[occurrence['id']]['revision']
+        # Reading alone does not write.
+        assert stored(occurrence) == before[occurrence['id']]
+
+
+def test_the_next_change_of_an_older_workout_stores_the_repair(api):
+    occurrences = [damage(item) for item in start(api)['occurrences']]
+    moved, trained, removed = (item for item in occurrences if item['day'] == 'D' and item['week'] in (5, 6, 7))
+
+    answer = api('PATCH', f"/occurrences/{moved['id']}", {'base_revision': 1, 'date': '2027-02-02'})['occurrence']
+    assert targets(answer) == imported(moved) and stored(moved)['exercises'] == answer['exercises']
+
+    session = train(api, trained)
+    assert [item['exercise_name'] for item in session['exercises']] == [item['exercise_name'] for item in imported(trained)]
+    assert [item['last_rpe'] for item in session['exercises']] == [item['last_rpe'] for item in imported(trained)]
+    assert targets(stored(trained)) == imported(trained) and stored(trained)['status'] == 'completed'
+
+    # A finished workout stays as it was, until deleting it plans the workout again.
+    removed.update({'status': 'completed', 'session_id': session['id']})
+    workout_repo.set_record(None, workout_repo.OCCURRENCE_COLLECTION, 'lifter', removed['id'], removed)
+    session.update({'occurrence_id': removed['id']})
+    workout_repo.set_record(None, workout_repo.SESSION_COLLECTION, 'lifter', session['id'], session)
+    assert targets(api('DELETE', f"/sessions/{session['id']}")['occurrence']) == imported(removed)
+
+
+def test_renaming_a_built_in_routine_only_changes_the_name(api):
+    start(api)
+    before = planned_for(api, 'A')
+    changed = edit_upper(api, lambda routine: routine.update(name='Rug en borst'))
+    assert changed['propagated_occurrences'] == 5
+    after = planned_for(api, 'A')
+    assert {week: item['name'] for week, item in after.items() if week <= 5} == dict.fromkeys(range(1, 6), 'Rug en borst')
+    for week in range(1, 11):
+        assert after[week]['exercises'] == before[week]['exercises']
+        assert week <= 5 or after[week] == before[week]
+
+
+def test_an_edit_reaches_every_week_but_keeps_its_effort_and_deload(api):
+    start(api)
+    before = {week: targets(item) for week, item in planned_for(api, 'A').items()}
+
+    def change(routine):
+        first, second, third = routine['exercises'][:3]
+        first.update({'rep_min': 5, 'start_kg': 7.5})
+        second.update({'sets': 5, 'technique': 'Langzaam zakken'})
+        third['sets'] = 2
+        routine['exercises'][3:5] = reversed(routine['exercises'][3:5])
+
+    edit_upper(api, change)
+
+    for week, occurrence in planned_for(api, 'A').items():
+        expected = [dict(item) for item in before[week]]
+        if week <= 5:
+            expected[0].update({'rep_min': 5, 'start_kg': 7.5})
+            # The deload week never has more than three sets of an exercise.
+            expected[1].update({'sets': 3 if week == 5 else 5, 'technique': 'Langzaam zakken'})
+            expected[2]['sets'] = 2
+            expected[3:5] = reversed(expected[3:5])
+        assert targets(occurrence) == expected, week
+    # Starting again gives the same plan as changing the running one.
+    changed = {week: targets(item) for week, item in planned_for(api, 'A').items()}
+    start(api)
+    assert {week: targets(item) for week, item in planned_for(api, 'A').items()} == changed
+
+
+def test_a_new_exercise_gets_the_name_and_targets_of_each_week(api):
+    own = api('POST', '/exercises', {'name': 'Kuitheffen', 'muscle_group': 'Kuiten'}, 201)['exercise']
+    start(api)
+    before = {week: targets(item) for week, item in planned_for(api, 'A').items()}
+    # Both clients send this effort for every exercise that is added to a routine.
+    added = {'exercise_id': own['id'], 'sets': 4, 'rep_min': 10, 'rep_max': 15, 'rest_seconds': 90, 'early_rpe': 8, 'last_rpe': 9}
+    edit_upper(api, lambda routine: routine['exercises'].insert(1, added))
+
+    after = planned_for(api, 'A')
+    rows = {week: after[week]['exercises'].pop(1) for week in range(1, 6)}
+    assert {week: targets(after[week]) for week in after} == before
+    assert {(row['exercise_name'], row['muscle_group'], row['rep_max'], row['order']) for row in rows.values()} == {
+        ('Kuitheffen', 'Kuiten', 15, 2)}
+    # Exercises with this rest build up to the second week and ease off in the fifth.
+    assert [(row['early_rpe'], row['last_rpe'], row['sets']) for row in rows.values()] == [
+        (8.5, 9.5, 4), (9.5, 10, 4), (9.5, 10, 4), (9.5, 10, 4), (7, 8, 3)]
+
+
+def test_an_edit_does_not_bring_back_earlier_ones_in_an_original_plan(api):
+    edit_upper(api, lambda routine: (routine['exercises'].pop(), routine['exercises'][0].update(sets=1)))
+    api('POST', '/cycles', {'start_monday': MONDAY, 'restore_excel_baseline': True})
+    edit_upper(api, lambda routine: routine['exercises'][1].update(rep_max=20))
+    for week, occurrence in planned_for(api, 'A').items():
+        expected = imported(occurrence)
+        if week <= 5:
+            expected[1]['rep_max'] = 20
+        assert targets(occurrence) == expected, week
 
 
 # Deleting a workout

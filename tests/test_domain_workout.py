@@ -2,7 +2,7 @@ from copy import deepcopy
 
 import pytest
 
-from lecture_processor.domains.workout import models
+from lecture_processor.domains.workout import builtin_plan, models
 
 
 def _exercise_log(*, reps=(10, 10, 10), rpes=(8, 8.5, 9), completed=True, load=10, target_sets=3, rep_min=8, rep_max=10, last_rpe=9):
@@ -78,7 +78,7 @@ def test_seed_validation_rejects_duplicate_or_missing_muscle_targets():
 
 
 def test_cycle_builds_40_occurrences_and_exact_phase_boundaries():
-    cycle, occurrences = models.build_cycle('admin-1', 'cycle-1', '2026-07-13', now_ts=0, routines=models.baseline_routines('admin-1'))
+    cycle, occurrences = builtin_plan.build_cycle('admin-1', 'cycle-1', '2026-07-13', now_ts=0, routines=models.baseline_routines('admin-1'))
     assert cycle['start_monday'] == '2026-07-13'
     assert len(occurrences) == 40
     assert occurrences[0]['date'] == '2026-07-13'
@@ -87,7 +87,7 @@ def test_cycle_builds_40_occurrences_and_exact_phase_boundaries():
     assert {item['phase'] for item in occurrences if item['week'] == 5} == {'Semi-deload'}
     assert {item['phase'] for item in occurrences if item['week'] == 6} == {'Novelty'}
 
-    _, custom_days = models.build_cycle(
+    _, custom_days = builtin_plan.build_cycle(
         'admin-1',
         'cycle-2',
         '2026-07-13',
