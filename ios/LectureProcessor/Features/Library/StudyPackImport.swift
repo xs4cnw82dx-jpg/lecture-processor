@@ -123,7 +123,7 @@ struct StudyPackImportCard: View {
         Task {
             defer { ScreenAwake.set("packs", false) }
             let count = waiting.packs.count
-            do { try await waiting.add(); Toasts.shared.show(loc("\(count) study packs added")) } catch { if !APIError.isCancellation(error) { self.error = .from(error) } }
+            do { try await waiting.add(); Toasts.shared.show(count == 1 ? loc("1 study pack added") : loc("\(count) study packs added")) } catch { if !APIError.isCancellation(error) { self.error = .from(error) } }
         }
     }
 }

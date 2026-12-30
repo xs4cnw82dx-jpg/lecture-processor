@@ -26,6 +26,8 @@ A native SwiftUI app for tasks, appointments, studying and training. For studyin
 
 **The focus timer** (Pomodoro and stopwatch) takes the appointment of this moment from the calendar and counts down to its end; this can be turned off. It exists only in the app. Its history stays on the device and can be exported as CSV. Dates in voice notes are recognised too, and are added only after you confirm them.
 
+**Voice notes in folders:** *More › Voice notes* has folders inside folders. Hold a note to move it. Folders are kept on the iPhone; the website has one list. **Spoken notes** are audio with text that came over the cable, see *Spoken notes and study packs from the Mac*: the text follows the voice, tapping a paragraph goes there, listening goes on where it stopped, and a folder can play straight through. They need no connection and are never sent for transcription.
+
 The physio workspace, the xPED course studio, Book Studio and the Video Overlay Builder stay on the website.
 
 ## Install on your own iPhone with a free Apple ID
@@ -67,6 +69,12 @@ xcrun devicectl device copy to --device <udid> --domain-type appDataContainer --
 ```
 
 Open the app afterwards. It reads the file once and says how many runs were added.
+
+## Spoken notes and study packs from the Mac
+
+Audio with text goes in `Library/Application Support/Listening/incoming/`: the files in `audio/`, and `manifest.json` with `folders` (`id`, `name`, `parent_id`) and `notes` (`id`, `title`, `about`, `folder_id`, `file`, `seconds`, `order`, and `paragraphs`: for each paragraph a list of `[start in seconds, sentence]`). The app takes them over when it opens and every file is there. The same `id` again replaces a note and keeps its folder and how far it was heard. The audio is left out of the backup of the iPhone, so keep the files.
+
+Study packs go in `Library/Application Support/Listening/packs-incoming.json`: `title`, `folders`, and `packs` (`id`, `title`, `folder_id`, `flashcards`, `test_questions`, and `note_id` for the spoken note about the same subject). They wait on the Study tab until you add them, and then become normal packs on your account. After a lost connection it goes on where it was.
 
 ## Signing in
 

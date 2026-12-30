@@ -2092,6 +2092,26 @@
         }
       }
     },
+    "1 spoken note added": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 gesproken notitie toegevoegd"
+          }
+        }
+      }
+    },
+    "1 study pack added": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 studiepakket toegevoegd"
+          }
+        }
+      }
+    },
     "1 task": {
       "localizations": {
         "nl": {

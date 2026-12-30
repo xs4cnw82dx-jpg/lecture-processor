@@ -244,6 +244,6 @@ final class VoiceShelf {
     func takeAndTell() {
         activate()
         guard FileManager.default.fileExists(atPath: incoming.path) else { return }
-        Task { let count = await takeIncoming(); if count > 0 { Toasts.shared.show(loc("\(count) spoken notes added")) } }
+        Task { let count = await takeIncoming(); if count > 0 { Toasts.shared.show(count == 1 ? loc("1 spoken note added") : loc("\(count) spoken notes added")) } }
     }
 }
