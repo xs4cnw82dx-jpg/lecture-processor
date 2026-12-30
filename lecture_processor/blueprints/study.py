@@ -5,6 +5,7 @@ from lecture_processor.runtime.container import get_runtime
 from lecture_processor.services import (
     interview_coding_service,
     planner_api_service,
+    planner_extraction_service,
     study_api_service,
     study_progress_service,
     study_plan_service,
@@ -157,6 +158,12 @@ def get_planner_settings():
 def update_planner_settings():
     runtime = get_runtime()
     return planner_api_service.update_planner_settings(runtime, request)
+
+
+@study_bp.route('/api/planner/extract', methods=['POST'])
+def extract_planner_items():
+    runtime = get_runtime()
+    return planner_extraction_service.extract_planner_items(runtime, request)
 
 
 @study_bp.route('/api/planner/sessions', methods=['GET'])

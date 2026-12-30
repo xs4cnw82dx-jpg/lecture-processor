@@ -144,9 +144,9 @@ for (const language of ['en', 'nl']) {
     await openAdminRoute(page, 'costs/calculator');
     const cards = page.locator('#calc-stage-grid .calc-stage-card');
     await expect(cards).toHaveCount(4);
-    // Published fixture rates: .0615 + .4875 + .4200 + .0590 = 1.0280 USD.
-    await expect(cards.locator('.cost-share')).toHaveText(['6.0%', '47.4%', '40.9%', '5.7%']);
-    await expect(page.locator('#calc-total')).toContainText(language === 'nl' ? '1,0280' : '1.0280');
+    // Published fixture rates: .0615 + .9750 + .2775 + .0590 = 1.3730 USD.
+    await expect(cards.locator('.cost-share')).toHaveText(['4.5%', '71.0%', '20.2%', '4.3%']);
+    await expect(page.locator('#calc-total')).toContainText(language === 'nl' ? '1,3730' : '1.3730');
     for (const input of await cards.locator('.calc-in, .calc-out').all()) await input.fill('0');
     await expect(cards.locator('.cost-share')).toHaveText(['0.0%', '0.0%', '0.0%', '0.0%']);
     await cards.first().locator('.calc-in').fill('1000000');

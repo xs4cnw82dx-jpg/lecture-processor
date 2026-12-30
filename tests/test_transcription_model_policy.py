@@ -31,7 +31,7 @@ def fake_provider(core, monkeypatch):
 
 
 def assert_audio_payload(call):
-    assert call['model'] == 'gemini-3.8-flash'
+    assert call['model'] == 'gemini-helium'
     config = call['config'].model_dump(mode='json', exclude_none=True)
     assert config == {'max_output_tokens': 65536, 'thinking_config': {'thinking_level': 'HIGH'}}
     assert call['contents'][0].parts[0].file_data.mime_type == 'audio/mpeg'
@@ -58,7 +58,7 @@ def test_plain_timestamped_and_fallback_transcription(core, fake_provider, times
 
 
 @pytest.mark.parametrize('mode', ['interview', 'voice-note', 'general'])
-def test_single_transcription_pipelines_use_flash_high(core, monkeypatch, tmp_path, fake_provider, mode):
+def test_single_transcription_pipelines_use_helium_with_high_thinking(core, monkeypatch, tmp_path, fake_provider, mode):
     calls, _, _ = fake_provider
     job_id = 'model-policy-' + mode
     audio = tmp_path / 'synthetic.wav'
@@ -84,7 +84,7 @@ def test_single_transcription_pipelines_use_flash_high(core, monkeypatch, tmp_pa
     assert len(calls) == 1
     assert_audio_payload(calls[0])
     usage = next(iter(snapshot['token_usage_by_stage'].values()))
-    assert usage['model'] == 'gemini-3.8-flash'
+    assert usage['model'] == 'gemini-helium'
     assert usage['input_modality'] == 'audio'
     assert usage['output_tokens'] == 100
 
@@ -103,7 +103,7 @@ def test_instant_batch_transcription_payload_and_billing(core, monkeypatch, fake
     assert len(calls) == 1
     assert_audio_payload(calls[0])
     usage = next(iter(tokens.stages.values()))
-    assert usage['model'] == 'gemini-3.8-flash'
+    assert usage['model'] == 'gemini-helium'
     assert usage['billing_mode'] == 'instant_batch'
     assert usage['output_tokens'] == 100
 
@@ -117,7 +117,7 @@ def test_deferred_transcription_removes_obsolete_parameters(core, stage):
     }}
     preserved = deepcopy(original)
     payload = batch_orchestrator._request_with_stage_config(original, stage, core)
-    assert batch_orchestrator._batch_model(stage, core) == 'gemini-3.8-flash'
+    assert batch_orchestrator._batch_model(stage, core) == 'gemini-helium'
     assert payload['generationConfig'] == {
         'responseMimeType': 'application/json', 'maxOutputTokens': 65536,
         'thinkingConfig': {'includeThoughts': False, 'thinkingLevel': 'high'},

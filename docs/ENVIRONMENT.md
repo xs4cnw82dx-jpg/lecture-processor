@@ -1,6 +1,6 @@
 # Environment reference
 
-The web app, deployment command and local companion read 145 named settings. The table lists application defaults. Deployment overrides are in [render.yaml](../render.yaml).
+The web app, deployment command and local companion read 147 named settings. The table lists application defaults. Deployment overrides are in [render.yaml](../render.yaml).
 
 Regenerate with `python scripts/generate_environment_reference.py`. The generator reads checked-in source without loading application configuration.
 
@@ -95,6 +95,8 @@ Boolean flags accept `1`, `true`, `yes` and `on`, ignoring case and surrounding 
 | `OPENROUTER_REQUEST_HTTP_TIMEOUT_MS` | `60000 (maximum 3600000)` | [environment.py](../lecture_processor/runtime/environment.py) |
 | `PHYSIO_CODEX_BINARY` | Optional companion executable path. The launcher otherwise discovers Codex. | [run_physio_companion.py](../scripts/run_physio_companion.py) |
 | `PHYSIO_COMPANION_URL` | Defaults to `http://127.0.0.1:8765/physio`. | [pages.py](../lecture_processor/web/pages.py) |
+| `PLANNER_EXTRACT_RATE_LIMIT_MAX_REQUESTS` | `30 (minimum 1, maximum 300)` | [core.py](../lecture_processor/runtime/core.py) |
+| `PLANNER_EXTRACT_RATE_LIMIT_WINDOW_SECONDS` | `600 (minimum 30, maximum 86400)` | [core.py](../lecture_processor/runtime/core.py) |
 | `PORT` | 5000 for local app.py, 10000 for Gunicorn in Docker. | [Dockerfile](../Dockerfile), [app.py](../app.py) |
 | `PROVIDER_RETRY_BASE_SECONDS` | `1.2 (minimum 0.2, maximum 10.0)` | [core.py](../lecture_processor/runtime/core.py) |
 | `PROVIDER_RETRY_MAX_ATTEMPTS` | `3 (minimum 1, maximum 6)` | [core.py](../lecture_processor/runtime/core.py) |

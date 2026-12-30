@@ -146,11 +146,11 @@ class FakeGeminiClient:
 
 
 class FakeProvider:
-    def __init__(self, runtime):
+    def __init__(self, runtime, **limits):
         if not isinstance(getattr(runtime, 'client', None), FakeGeminiClient):
             raise ValueError('Fake provider requires a local fake client.')
         from .gemini import GeminiProvider
-        self._delegate = GeminiProvider(runtime)
+        self._delegate = GeminiProvider(runtime, **limits)
 
     def upload_file(self, part, *, operation_name, retry_tracker=None):
         return self._delegate.upload_file(part, operation_name=operation_name, retry_tracker=retry_tracker)

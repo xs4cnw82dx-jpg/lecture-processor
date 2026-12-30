@@ -125,7 +125,7 @@ def make_coding(monkeypatch):
     def generate(*_args, **_kwargs):
         state.provider_calls += 1
         return GenerationResult('{"codes":[{"temp_id":"c1","name":"Guidance"}],"quotations":[]}',
-                                None, Usage(), 'gemini', 'gemini-3.8-flash')
+                                None, Usage(), 'gemini', 'gemini-helium')
 
     def submit(target, *args, **kwargs):
         state.queued.append((target, args, kwargs))

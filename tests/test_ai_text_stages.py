@@ -172,7 +172,7 @@ def test_coding_native_chunk_prompts_unique_usage_and_completion_control(coding,
         '  CODES\n[{"code_id": "", "name": "Guidance", "description": "", "parent_code_id": ""}]\nSEGMENTS\n'
         + segments + '\n  ')
     for call in calls:
-        assert_native_config(call, 32768, coding.runtime.MODEL_INTERVIEW_CODING)
+        assert_native_config(call, 65536, coding.runtime.MODEL_INTERVIEW_CODING)
     run = coding.docs('interview_ai_coding_runs')[run_id]
     assert run['status'] == 'draft' and [item['name'] for item in run['proposed_codes']] == ['Guidance', 'Evidence']
     assert set(run['token_usage_by_stage']) == {'interview_ai_coding_1', 'interview_ai_coding_2'}
@@ -362,7 +362,7 @@ def test_coding_owned_session_preserves_chunk_and_terminal_boundaries(coding, mo
     for index, (stage, parts, options) in enumerate(session.calls, 1):
         assert stage == 'interview_coding' and len(parts) == 1 and isinstance(parts[0], TextPart)
         assert options['operation_name'] == f'interview_ai_coding_{index}'
-        assert options['max_output_tokens'] == 32768 and options.get('schema') is None
+        assert options['max_output_tokens'] == 65536 and options.get('schema') is None
     run = coding.docs('interview_ai_coding_runs')[run_id]
     if stop == 'complete':
         assert run['status'] == 'draft'

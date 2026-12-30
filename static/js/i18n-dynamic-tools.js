@@ -120,6 +120,7 @@
   "Interview transcription": "Interviewtranscriptie",
   "Voice note transcription": "Transcriptie van spraaknotities",
   "Tools transcription": "Transcriptietools",
+  "Planner entry from text": "Planneritem uit tekst",
   "Routing file missing.": "Het routeringsbestand ontbreekt.",
   "Routing file could not be read.": "Het routeringsbestand kon niet worden gelezen.",
   "Routing JSON is invalid.": "De routerings-JSON is ongeldig.",

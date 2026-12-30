@@ -13,6 +13,15 @@ Both settings accept positive integers. Missing, empty, non-integer, zero, or
 negative values use their defaults. These are per-request transport limits;
 existing retry policies and overall job deadlines still apply separately.
 
+A workflow session can set a lower limit with `timeout_ms` and reduce the number
+of attempts with `max_attempts`. Neither can exceed the configured values.
+`POST /api/planner/extract` uses this because the user is waiting: one attempt
+of at most 20 seconds. It runs the `planner_extraction` stage on `MODEL_TOOLS`
+with a JSON schema in Gemini's dialect (`nullable`), charges no credits and
+saves its token use in the job log with mode `planner-extract`. The captured
+text is not logged or stored. `PLANNER_EXTRACT_RATE_LIMIT_MAX_REQUESTS` and
+`PLANNER_EXTRACT_RATE_LIMIT_WINDOW_SECONDS` set its limit per account.
+
 ## Optional OpenRouter adapter
 
 The checked-in routing configuration still selects Gemini for every stage.
