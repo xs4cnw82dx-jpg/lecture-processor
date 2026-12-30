@@ -250,6 +250,12 @@ def sanitize_routine(payload: dict, *, uid: str, existing=None, now_ts: float) -
     }, ''
 
 
+def plan_slot(routine: dict) -> tuple[int, str] | None:
+    """The block and day a routine fills in the built-in plan. Copies made earlier can still carry them."""
+    block, day = _integer(routine.get('block'), 0, 0, 2), str(routine.get('day', '') or '')
+    return (block, day) if routine.get('seeded') and block and day else None
+
+
 def baseline_routines(uid: str) -> list[dict]:
     routines = []
     for template in load_seed()['templates']:
@@ -293,7 +299,7 @@ def prescriptions_for(week: int, day: str) -> list[dict]:
 
 def build_cycle(uid: str, cycle_id: str, start_monday, *, now_ts: float, routines: list[dict] | None = None, training_days: dict | None = None) -> tuple[dict, list[dict]]:
     start = normalize_start_monday(start_monday)
-    routine_map = {(int(item.get('block', 0)), str(item.get('day', ''))): item for item in (routines or []) if not item.get('archived')}
+    routine_map = {plan_slot(item): item for item in (routines or []) if plan_slot(item) and not item.get('archived')}
     cycle = {
         'id': cycle_id,
         'uid': uid,

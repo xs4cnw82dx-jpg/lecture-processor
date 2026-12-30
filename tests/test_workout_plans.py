@@ -33,7 +33,8 @@ def api(client, runtime, monkeypatch, allow_account_writes):
                         lambda _request, check_revoked=False: {'uid': 'lifter', 'email': 'admin@example.com'})
     monkeypatch.setitem(runtime.__dict__, 'is_admin_user', lambda _decoded: True)
     monkeypatch.setattr(runtime, 'db', None, raising=False)
-    monkeypatch.setattr(models, 'today', lambda: TODAY)
+    clock = SimpleNamespace(today=TODAY)
+    monkeypatch.setattr(models, 'today', lambda: clock.today)
     workout_repo.clear_memory_state()
 
     def call(method, path, payload=None, status=200):
@@ -41,12 +42,17 @@ def api(client, runtime, monkeypatch, allow_account_writes):
         assert response.status_code == status, response.get_json()
         return response.get_json()
 
+    call.clock = clock
     yield call
     workout_repo.clear_memory_state()
 
 
 def start(api, value=None, monday=MONDAY):
-    return api('POST', '/cycles', {'start_monday': monday, **({'plan': value} if value else {})})
+    """Start a plan on its first Monday; afterwards it is Wednesday 30 December."""
+    api.clock.today = date.fromisoformat(monday)
+    body = api('POST', '/cycles', {'start_monday': monday, **({'plan': value} if value else {})})
+    api.clock.today = TODAY
+    return body
 
 
 def train(api, occurrence, kg=10, finish=True):
@@ -100,6 +106,25 @@ def test_a_deload_week_keeps_at_least_one_set(api):
     routine = api('POST', '/routines', {'name': 'Kort', 'exercises': [exercise]}, 201)['routine']
     [first] = start(api, plan(day(1, routine['id']), weeks=1, deload_weeks=[1]))['occurrences']
     assert (first['exercises'][0]['sets'], first['exercises'][0]['start_kg']) == (1, 7.5)
+
+
+def test_a_plan_started_halfway_through_the_week_begins_today(api):
+    value = plan(day(1), day(3), day(5, LOWER), weeks=2)
+    body = api('POST', '/cycles', {'start_monday': MONDAY, 'plan': value})
+    assert (body['cycle']['start_monday'], body['cycle']['weeks']) == (MONDAY, 2)
+    assert [(item['date'], item['week'], item['day']) for item in body['occurrences']] == [
+        ('2026-12-30', 1, 'B'), ('2027-01-01', 1, 'C'), ('2027-01-04', 2, 'A'), ('2027-01-06', 2, 'B'), ('2027-01-08', 2, 'C')]
+    train(api, body['occurrences'][0])
+    # Monday was never planned, so it does not count as missed.
+    assert api('GET', '/statistics')['summary']['adherence_percent'] == 100
+
+
+@pytest.mark.parametrize('monday,weeks', [(MONDAY, 1), ('2026-11-02', 4)], ids=['days_passed', 'long_over'])
+def test_a_plan_without_workouts_from_today_on_is_refused(api, monday, weeks):
+    current = start(api, plan())['cycle']
+    refused = api('POST', '/cycles', {'start_monday': monday, 'plan': plan(day(1), day(2), weeks=weeks)}, 400)
+    assert 'later start date' in refused['error']
+    assert api('GET', '/bootstrap')['active_cycle'] == current
 
 
 def test_the_largest_plan_is_accepted(api):
@@ -294,6 +319,45 @@ def test_the_built_in_plan_still_follows_block_and_day(api):
     assert changed['propagated_occurrences'] == 5
     counts = {(item['week'], len(item['exercises'])) for item in api('GET', '/occurrences')['occurrences'] if item['day'] == 'A'}
     assert {week for week, count in counts if count == 2} == {1, 2, 3, 4, 5}
+
+
+@pytest.mark.parametrize('custom', [True, False], ids=['custom', 'built_in'])
+@pytest.mark.parametrize('whole_routine', [True, False], ids=['whole_routine', 'only_archived'])
+def test_archiving_and_restoring_a_routine_leaves_planned_workouts_alone(api, custom, whole_routine):
+    planned = start(api, plan(day(1), day(3), weeks=5, deload_weeks=[5]) if custom else None)['occurrences']
+    efforts = {(item['early_rpe'], item['last_rpe']) for occurrence in planned for item in occurrence['exercises']}
+    assert custom or len(efforts) > 1
+    for archived in (True, False):
+        routine = next(item for item in api('GET', '/routines')['routines'] if item['id'] == UPPER)
+        body = {**routine, 'archived': archived} if whole_routine else {'archived': archived}
+        changed = api('PATCH', f'/routines/{UPPER}', body)
+        assert changed['routine']['archived'] is archived and changed['propagated_occurrences'] == 0
+        assert api('GET', '/occurrences')['occurrences'] == planned
+    # A real change still reaches the plan, also in the same request as archiving.
+    assert api('PATCH', f'/routines/{UPPER}', {'archived': True, 'name': 'Rug'})['propagated_occurrences'] > 0
+
+
+def test_a_copied_routine_is_not_part_of_the_built_in_plan(api):
+    planned = start(api)['occurrences']
+    copy = api('POST', f'/routines/{UPPER}/duplicate', {}, 201)['routine']
+    assert (copy['block'], copy['day'], copy['seeded']) == (0, '', False)
+
+    changed = api('PATCH', f"/routines/{copy['id']}", {**copy, 'name': 'Kopie', 'exercises': copy['exercises'][:1]})
+
+    assert changed['propagated_occurrences'] == 0
+    assert api('GET', '/occurrences')['occurrences'] == planned
+    assert [item['name'] for item in start(api)['occurrences']] == [item['name'] for item in planned]
+
+
+def test_a_copy_from_before_this_fix_no_longer_changes_the_plan(api):
+    planned = start(api)['occurrences']
+    copy = {**models.baseline_routines('lifter')[0], 'id': 'routine-old', 'name': 'A · Pull Copy', 'seeded': False, 'revision': 1}
+    workout_repo.set_record(None, workout_repo.ROUTINE_COLLECTION, 'lifter', 'routine-old', copy)
+    changed = api('PATCH', '/routines/routine-old', {'exercises': copy['exercises'][:1]})
+    assert changed['propagated_occurrences'] == 0
+    assert api('GET', '/occurrences')['occurrences'] == planned
+    contents = [[item['exercise_id'] for item in occurrence['exercises']] for occurrence in planned]
+    assert [[item['exercise_id'] for item in occurrence['exercises']] for occurrence in start(api)['occurrences']] == contents
 
 
 def test_restoring_the_original_routines_keeps_a_custom_plan_intact(api):

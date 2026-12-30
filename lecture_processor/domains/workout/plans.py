@@ -99,7 +99,7 @@ def _with_plan(cycle: dict, plan: dict, *, now_ts: float) -> dict:
 
 
 def _build_occurrences(cycle: dict, routines: list[dict], exercises_by_id: dict, *, now_ts: float,
-                       from_date: date | None = None) -> list[dict]:
+                       from_date: date) -> list[dict]:
     plan, start, stamp = cycle['plan'], date.fromisoformat(cycle['start_monday']), models.utc_iso(now_ts)
     by_id = {item['id']: item for item in routines}
     # Replaced workouts get new ids, so a kept workout can never share one with its successor.
@@ -109,7 +109,7 @@ def _build_occurrences(cycle: dict, routines: list[dict], exercises_by_id: dict,
         deload = week in plan['deload_weeks']
         for letter, day in zip(DAY_LETTERS, plan['days']):
             day_date = start + timedelta(days=(week - 1) * 7 + day['weekday'] - 1)
-            if from_date is not None and day_date < from_date:
+            if day_date < from_date:
                 continue
             routine = by_id[day['routine_id']]
             occurrence = {
@@ -145,7 +145,11 @@ def build_cycle(uid: str, cycle_id: str, start_monday, plan: dict, *, now_ts: fl
         'revision': 1,
         'created_at': models.utc_iso(now_ts),
     }, plan, now_ts=now_ts)
-    return cycle, _build_occurrences(cycle, routines, exercises_by_id, now_ts=now_ts)
+    # Days that have already passed would only count as missed.
+    occurrences = _build_occurrences(cycle, routines, exercises_by_id, now_ts=now_ts, from_date=models.today())
+    if not occurrences:
+        raise PlanError('This plan has no workouts from today on. Choose a later start date or more weeks.')
+    return cycle, occurrences
 
 
 def _planned_date(occurrence: dict, start: date, training_days: dict) -> str:

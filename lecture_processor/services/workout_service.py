@@ -429,6 +429,10 @@ def update_routine(app_ctx, request, routine_id):
     safe['id'] = safe_id
     safe['seeded'] = bool(existing.get('seeded'))
     workout_repo.set_record(app_ctx.db, workout_repo.ROUTINE_COLLECTION, uid, safe_id, safe)
+    before, _ = models.sanitize_routine({}, uid=uid, existing=existing, now_ts=app_ctx.time.time())
+    if before and all(before[key] == safe[key] for key in ('name', 'focus', 'block', 'day', 'exercises')):
+        # Archiving or restoring changes nothing in a workout, so planned ones keep their own targets.
+        return app_ctx.jsonify({'ok': True, 'routine': safe, 'propagated_occurrences': 0})
     _, _, occurrences = _active_cycle_data(app_ctx, uid, _profile(app_ctx, uid))
     planned = [item for item in occurrences if item.get('status') == 'planned']
     changed = [item for item in planned if item.get('routine_id') == safe_id]
@@ -437,12 +441,11 @@ def update_routine(app_ctx, request, routine_id):
         lookup = {item['id']: item for item in exercises}
         for occurrence in changed:
             plans.apply_routine(occurrence, safe, lookup)
-    if safe.get('day') and safe.get('block'):
+    slot = models.plan_slot(safe)
+    if slot:
         # The built-in plan has no routine ids: its workouts follow the routine for their block and day.
-        for occurrence in planned:
-            if occurrence.get('routine_id') or int(occurrence.get('block', 0) or 0) != int(safe['block']) or occurrence.get('day') != safe['day']:
-                continue
-            changed.append(_apply_routine_to_occurrence(occurrence, safe))
+        changed += [_apply_routine_to_occurrence(item, safe) for item in planned
+                    if not item.get('routine_id') and (item.get('block'), item.get('day')) == slot]
     for occurrence in changed:
         _touch(app_ctx, occurrence)
     workout_repo.write_many(app_ctx.db, uid, _occurrence_writes(changed))
@@ -465,6 +468,8 @@ def duplicate_routine(app_ctx, request, routine_id):
     copy['id'] = f"routine-{secrets.token_hex(6)}"
     copy['name'] = f"{source.get('name', 'Routine')} Copy"
     copy['seeded'] = False
+    # Only the original fills a day of the built-in plan.
+    copy['block'], copy['day'] = 0, ''
     copy['revision'] = 1
     copy['updated_at'] = models.utc_iso(app_ctx.time.time())
     workout_repo.set_record(app_ctx.db, workout_repo.ROUTINE_COLLECTION, uid, copy['id'], copy)
