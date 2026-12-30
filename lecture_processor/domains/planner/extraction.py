@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 MAX_TEXT_CHARS = 6000
+# These apply to the task lists and to the calendars.
 MAX_LISTS = 50
 MAX_LIST_NAME_CHARS = 100
 MAX_ITEMS = 30
@@ -29,6 +30,8 @@ FREQUENCIES = ('daily', 'weekdays', 'weekly', 'monthly', 'yearly')
 _DATE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
 _TIME = re.compile(r'([0-9]{1,2}):([0-9]{2})(?::[0-9]{2})?')
 _EMPTY_WORDS = {'null', 'none', 'n/a', 'nil', '-'}
+# Words that ask for a task. Without one of them, something with a time belongs in the calendar.
+_TASK_WORDS = re.compile(r'\b(?:taak|taken|taakje|herinner\w*|to-?do\w*|to do|tasks?|remind\w*)\b', re.IGNORECASE)
 
 
 def _nullable(kind):
@@ -54,6 +57,7 @@ RESPONSE_SCHEMA = {
                     'location': _nullable('string'),
                     'priority': _nullable('integer'),
                     'list': _nullable('string'),
+                    'calendar': _nullable('string'),
                     'recurrence': {
                         'type': 'object',
                         'nullable': True,
@@ -66,7 +70,7 @@ RESPONSE_SCHEMA = {
                     'notes': _nullable('string'),
                 },
                 'required': ['source', 'kind', 'title', 'date', 'time', 'end_date', 'end_time', 'location',
-                             'priority', 'list', 'recurrence', 'notes'],
+                             'priority', 'list', 'calendar', 'recurrence', 'notes'],
             },
         },
     },
@@ -88,6 +92,7 @@ class ExtractionRequest:
     language: str
     now: datetime
     lists: tuple = field(repr=False)
+    calendars: tuple = field(default=(), repr=False)
 
 
 def _encodable(value):
@@ -117,14 +122,15 @@ def _parse_now(value, timezone_name):
     return now.astimezone(zone)
 
 
-def _parse_lists(value):
+def _parse_names(value, name_of_field):
     if value is None:
         return ()
     if not isinstance(value, list) or len(value) > MAX_LISTS:
-        raise ExtractionInputError(f'lists must contain at most {MAX_LISTS} names.')
+        raise ExtractionInputError(f'{name_of_field} must contain at most {MAX_LISTS} names.')
     for name in value:
         if not isinstance(name, str) or len(name) > MAX_LIST_NAME_CHARS or not _encodable(name):
-            raise ExtractionInputError(f'Each list name must be text of at most {MAX_LIST_NAME_CHARS} characters.')
+            raise ExtractionInputError(
+                f'Each name in {name_of_field} must be text of at most {MAX_LIST_NAME_CHARS} characters.')
     return tuple(dict.fromkeys(name for name in value if name.strip()))
 
 
@@ -139,12 +145,14 @@ def parse_request(payload):
         raise ExtractionInputError('language must be nl or en.')
     return ExtractionRequest(
         text=text.strip(), language=language,
-        now=_parse_now(payload.get('now'), payload.get('timezone')), lists=_parse_lists(payload.get('lists')),
+        now=_parse_now(payload.get('now'), payload.get('timezone')),
+        lists=_parse_names(payload.get('lists'), 'lists'),
+        calendars=_parse_names(payload.get('calendars'), 'calendars'),
     )
 
 
 def build_prompt(template, request):
-    """Return the instructions and, separately, the user's words and lists as JSON data."""
+    """Return the instructions and, separately, the user's words and names as JSON data."""
     names = WEEKDAYS[request.language]
     today = request.now.date()
     calendar = '\n'.join(
@@ -155,7 +163,8 @@ def build_prompt(template, request):
         now=f'{names[today.weekday()]} {request.now.isoformat(sep=" ", timespec="minutes")}',
         calendar=calendar, language=LANGUAGES[request.language], max_items=MAX_ITEMS,
     )
-    data = json.dumps({'lists': list(request.lists), 'text': request.text}, ensure_ascii=False)
+    data = json.dumps({'lists': list(request.lists), 'calendars': list(request.calendars), 'text': request.text},
+                      ensure_ascii=False)
     return instructions, data
 
 
@@ -223,7 +232,7 @@ def _end(raw, day, minutes, today):
     return end_day, end_minutes
 
 
-def _list_name(value, names):
+def _known_name(value, names):
     if not isinstance(value, str):
         return None
     if value in names:
@@ -247,6 +256,15 @@ def _clock(minutes):
     return None if minutes is None else f'{minutes // 60:02d}:{minutes % 60:02d}'
 
 
+def _kind(raw, day, minutes, calendar, request):
+    """An event needs a day. With a day, a named calendar or a time makes it one unless a task was asked for."""
+    if day is None:
+        return 'task'
+    if calendar is not None or (minutes is not None and not _TASK_WORDS.search(request.text)):
+        return 'event'
+    return raw['kind']
+
+
 def _item(raw, request):
     if not isinstance(raw, dict) or raw.get('kind') not in KINDS:
         return None
@@ -257,9 +275,9 @@ def _item(raw, request):
     end_day, end_minutes = _end(raw, day, minutes, request.now.date())
     priority = _whole_number(raw.get('priority'))
     source = raw.get('source')
+    calendar = _known_name(raw.get('calendar'), request.calendars)
     return {
-        # Without a day there is no place for it in a calendar.
-        'kind': raw['kind'] if day is not None else 'task',
+        'kind': _kind(raw, day, minutes, calendar, request),
         'title': title,
         'date': day.isoformat() if day else None,
         'time': _clock(minutes),
@@ -267,7 +285,8 @@ def _item(raw, request):
         'end_time': _clock(end_minutes),
         'location': _text(raw.get('location'), MAX_LOCATION_CHARS),
         'priority': priority if priority in (1, 2, 3) else None,
-        'list': _list_name(raw.get('list'), request.lists),
+        'list': _known_name(raw.get('list'), request.lists),
+        'calendar': calendar,
         'recurrence': _recurrence(raw.get('recurrence')),
         'notes': _text(raw.get('notes'), MAX_NOTES_CHARS),
         'source': source.strip()[:MAX_SOURCE_CHARS] if isinstance(source, str) else '',

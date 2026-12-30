@@ -17,7 +17,7 @@ STAGE = 'planner_extraction'
 REQUEST_TIMEOUT_MS = 20_000
 RETRY_AFTER_SECONDS = 5
 MAX_OUTPUT_TOKENS = 8192
-# Room for the longest text and lists with every character escaped in JSON.
+# Room for the longest text, lists and calendars with every character escaped in JSON.
 MAX_BODY_BYTES = 256 * 1024
 
 
