@@ -250,6 +250,11 @@ def sanitize_float(value, default=0.0, min_value=0.0, max_value=10000000.0, runt
     return parsed
 
 
+def sanitize_reset_at(payload, runtime=None):
+    """When progress was set back to zero, in milliseconds. Merging keeps only what belongs to the newest reset."""
+    return sanitize_float((payload or {}).get('reset_at', 0), default=0.0, min_value=0.0, max_value=9999999999999999.0, runtime=runtime)
+
+
 def sanitize_streak_data(payload, runtime=None):
     resolved_runtime = _resolve_runtime(runtime)
     base = default_streak_data(runtime=resolved_runtime)
@@ -278,6 +283,9 @@ def sanitize_streak_data(payload, runtime=None):
         max_value=100000,
         runtime=resolved_runtime,
     )
+    reset_at = sanitize_reset_at(payload, runtime=resolved_runtime)
+    if reset_at > 0:
+        base['reset_at'] = reset_at
     if isinstance(payload.get('daily_progress_by_device'), dict):
         daily_by_device = sanitize_daily_progress_by_device(
             payload.get('daily_progress_by_device'),
@@ -421,6 +429,9 @@ def sanitize_card_state_entry(payload, runtime=None):
     )
     if updated_at > 0:
         cleaned['updated_at'] = updated_at
+    reset_at = sanitize_reset_at(payload, runtime=resolved_runtime)
+    if reset_at > 0:
+        cleaned['reset_at'] = reset_at
     return cleaned
 
 
@@ -529,6 +540,11 @@ def merge_streak_data(server_payload, incoming_payload, runtime=None):
     resolved_runtime = _resolve_runtime(runtime)
     server = sanitize_streak_data(server_payload, runtime=resolved_runtime)
     incoming = sanitize_streak_data(incoming_payload, runtime=resolved_runtime)
+    # A streak from before the newest reset does not come back. The answers per day stay.
+    merged_reset_at = max(server.get('reset_at', 0), incoming.get('reset_at', 0))
+    for side in (server, incoming):
+        if side.get('reset_at', 0) < merged_reset_at:
+            side.update({'last_study_date': '', 'current_streak': 0})
 
     merged_last_study_date = max(
         server.get('last_study_date', ''),
@@ -619,6 +635,7 @@ def merge_streak_data(server_payload, incoming_payload, runtime=None):
         'current_streak': merged_current_streak,
         'daily_progress_date': merged_daily_progress_date,
         'daily_progress_count': merged_daily_progress_count,
+        'reset_at': merged_reset_at,
     }
     if has_device_progress:
         merged_payload['daily_progress_by_device'] = merged_daily_by_device
@@ -704,6 +721,9 @@ def merge_card_state_entries(server_entry, incoming_entry, runtime=None):
         return cleaned_incoming
     if cleaned_incoming is None:
         return cleaned_server
+    server_reset_at, incoming_reset_at = cleaned_server.get('reset_at', 0), cleaned_incoming.get('reset_at', 0)
+    if server_reset_at != incoming_reset_at:
+        return cleaned_server if server_reset_at > incoming_reset_at else cleaned_incoming
 
     server_last = sanitize_progress_date(cleaned_server.get('last_review_date', ''), runtime=resolved_runtime)
     incoming_last = sanitize_progress_date(cleaned_incoming.get('last_review_date', ''), runtime=resolved_runtime)
@@ -820,6 +840,7 @@ def merge_card_state_entries(server_entry, incoming_entry, runtime=None):
     merged_updated_at = max(server_updated_at, incoming_updated_at)
     if merged_updated_at > 0:
         merged_entry['updated_at'] = merged_updated_at
+    merged_entry['reset_at'] = server_reset_at
     return sanitize_card_state_entry(merged_entry, runtime=resolved_runtime)
 
 

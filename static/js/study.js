@@ -594,7 +594,7 @@ function loadStreakData() {
     var raw = localStorage.getItem(getStreakKey());
     if (!raw) return { last_study_date: '', current_streak: 0, daily_progress_date: '', daily_progress_count: 0, daily_progress_by_device: {} };
     var parsed = JSON.parse(raw) || {};
-    return {
+    var streak = {
       last_study_date: parsed.last_study_date || '',
       current_streak: parseInt(parsed.current_streak, 10) || 0,
       daily_progress_date: parsed.daily_progress_date || '',
@@ -603,6 +603,8 @@ function loadStreakData() {
         ? parsed.daily_progress_by_device
         : {}
     };
+    if (Number(parsed.reset_at) > 0) streak.reset_at = Number(parsed.reset_at);
+    return streak;
   } catch (e) {
     return { last_study_date: '', current_streak: 0, daily_progress_date: '', daily_progress_count: 0, daily_progress_by_device: {} };
   }
