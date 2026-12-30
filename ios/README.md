@@ -42,10 +42,13 @@ Limits of a free account: three apps of your own at the same time on one iPhone,
 
 Use the email address and password of your account on the website.
 
-If you use Google on the website, there are two ways:
+If you use Google on the website, choose **Continue with Google**. "Forgot password?" does not help for an account that only uses Google: no email arrives.
 
-- Choose **Forgot password?** in the app. The link in the email lets you add a password to the account.
-- Turn on **Continue with Google**. Open the [Firebase console](https://console.firebase.google.com), choose the project, then **Project settings › General › Add app › iOS**. Enter the bundle identifier of the app and finish the steps; the SDK is not needed. Download `GoogleService-Info.plist`, copy the value of `CLIENT_ID` to `GOOGLE_IOS_CLIENT_ID` in `Config.xcconfig`, and run the app again.
+The Google button works through an iOS app registered in the Firebase project, with the bundle identifier `com.lectureprocessor.ios`. If you change the bundle identifier, register the new one too:
+
+1. Open the [Firebase console](https://console.firebase.google.com), choose the project, then **Project settings › General › Add app › iOS**.
+2. Enter the bundle identifier and finish the steps. The SDK is not needed.
+3. Download `GoogleService-Info.plist` and copy the value of `CLIENT_ID` to `GOOGLE_IOS_CLIENT_ID` in `Config.xcconfig`. The button is hidden when this value is empty.
 
 ## Development
 

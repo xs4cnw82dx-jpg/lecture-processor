@@ -6628,12 +6628,12 @@
         }
       }
     },
-    "Do you use Google on the website? Choose “Forgot password?” to add a password to the same account.": {
+    "Accounts that sign in with Google on the website cannot sign in here yet.": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gebruik je Google op de website? Kies ‘Wachtwoord vergeten?’ om een wachtwoord aan hetzelfde account toe te voegen."
+            "value": "Met een account dat op de website via Google inlogt, kun je hier nog niet inloggen."
           }
         }
       }

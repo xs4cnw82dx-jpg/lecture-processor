@@ -85,7 +85,7 @@ struct SignInView: View {
         case .signIn:
             Button("Create an account") { change(.signUp) }.font(.subheadline.weight(.semibold))
             if !GoogleSignIn.isAvailable {
-                Text("Do you use Google on the website? Choose “Forgot password?” to add a password to the same account.")
+                Text("Accounts that sign in with Google on the website cannot sign in here yet.")
                     .font(.footnote).foregroundStyle(Color.muted).multilineTextAlignment(.center)
             }
         case .signUp, .reset:
