@@ -223,7 +223,9 @@ nonisolated struct SpeechText: Equatable {
         if source != self.source { commit(); self.source = source; isClosed = false }
         if !said.isEmpty, partial.isEmpty || isClosed {
             let own = pieces.reversed().prefix { $0.source == source }.reversed().map(\.text) + (partial.isEmpty ? [] : [partial])
-            if let count = stride(from: own.count, through: 1, by: -1).first(where: { Self.isAgain(said, own.suffix($0).joined(separator: " ")) }) {
+            // The longest one goes first, but only counts when it fits best: a short sentence before it is not part of what comes again.
+            let fits = stride(from: own.count, through: 1, by: -1).map { (count: $0, score: Self.likeness(said, own.suffix($0).joined(separator: " "))) }
+            if let score = fits.map(\.score).max(), score >= 0.7, let count = fits.first(where: { $0.score == score })?.count {
                 pieces.removeLast(count - (partial.isEmpty ? 0 : 1))
                 partial = ""
             } else if isClosed {
@@ -256,18 +258,21 @@ nonisolated struct SpeechText: Equatable {
     private static func moments(_ words: some Sequence<String>) -> Set<String> { Set(words.filter { $0.allSatisfy(\.isNumber) || PlannerReader.namesDay($0) }) }
 
     /// Whether `said` is `before` once more, perhaps corrected and with more words behind it.
-    static func isAgain(_ said: String, _ before: String) -> Bool {
+    static func isAgain(_ said: String, _ before: String) -> Bool { likeness(said, before) >= 0.7 }
+    /// The part of the words that is the same, from 0 to 1.
+    private static func likeness(_ said: String, _ before: String) -> Double {
         let old = words(before), new = words(said)
-        guard !old.isEmpty, new.count * 10 >= old.count * 7 else { return false }
-        let start = Array(new.prefix(old.count + 2))
-        return moments(old).isSubset(of: moments(start)) && same(old, start) * 10 >= old.count * 7
+        guard !old.isEmpty, !new.isEmpty else { return 0 }
+        let start = Array(new.prefix(old.count + 2)), found = same(old, start)
+        guard moments(old).isSubset(of: moments(start)) else { return 0 }
+        return Double(found.count) / Double(max(old.count, found.end))
     }
     private static func isEnd(_ said: String, of before: String) -> Bool {
         let new = words(said), end = Array(words(before).suffix(new.count + 1))
-        return !new.isEmpty && same(new, end) * 10 >= new.count * 8
+        return !new.isEmpty && same(new, end).count * 10 >= new.count * 8
     }
-    /// How many words two sentences have in common, in the same order.
-    private static func same(_ first: [String], _ second: [String]) -> Int {
+    /// How many words two sentences have in common, in the same order, and how far into the second one they go.
+    private static func same(_ first: [String], _ second: [String]) -> (count: Int, end: Int) {
         var row = [Int](repeating: 0, count: second.count + 1)
         for word in first {
             var diagonal = 0
@@ -277,7 +282,8 @@ nonisolated struct SpeechText: Equatable {
                 diagonal = above
             }
         }
-        return row.last ?? 0
+        let count = row.last ?? 0
+        return (count, row.firstIndex(of: count) ?? 0)
     }
 }
 

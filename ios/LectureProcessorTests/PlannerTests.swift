@@ -317,6 +317,17 @@ struct SpeechTextTests {
         #expect(text.text == "Gym on Monday at 7… Gym on Wednesday at 7")
         #expect(!SpeechText.isAgain("Gym on Wednesday at 7", "Gym on Monday at 7") && !SpeechText.isAgain("Gym on Monday at 8", "Gym on Monday at 7") && SpeechText.isAgain("Gym on Monday at 7:30", "Gym on Monday at 7"))
     }
+    /// What was said just before stays when only the last sentence comes again.
+    @Test func aShortSentenceBeforeItStays() {
+        var text = SpeechText()
+        for said in ["Buy milk", "Gym on Monday at 7", "gym on Monday at seven."] { text.take(said, ends: true, from: 1) }
+        #expect(text.text == "Buy milk… gym on Monday at seven.")
+        text.close()
+        text.take("Gym on Monday at 7", ends: true, from: 1)
+        #expect(text.text == "Buy milk… Gym on Monday at 7")
+        text.take("Buy milk gym on Monday at 7", ends: true, from: 1)
+        #expect(text.text == "Buy milk gym on Monday at 7")
+    }
     @Test func theLastWordsAreNotLost() {
         var text = SpeechText()
         text.take("Buy milk", ends: true, from: 1)
