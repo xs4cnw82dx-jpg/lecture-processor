@@ -102,8 +102,7 @@ struct PlannerEditor: View {
             Button("Focus on this", systemImage: "timer") { FocusStore.shared.focus(on: draft.title.trimmed); dismiss(); router.openFocus() }.buttonStyle(.secondary)
         }
         if draft.original != nil && !isLocked || onRemove != nil {
-            Button(draft.kind == .task ? "Delete task" : "Delete appointment", systemImage: "trash", role: .destructive) { if let onRemove { onRemove(); dismiss() } else { asksDelete = true } }
-                .font(.subheadline.weight(.medium)).foregroundStyle(Tone.danger.ink).frame(maxWidth: .infinity, minHeight: 44)
+            Button(draft.kind == .task ? "Delete task" : "Delete appointment", systemImage: "trash", role: .destructive) { if let onRemove { onRemove(); dismiss() } else { asksDelete = true } }.buttonStyle(.secondary(.danger))
         }
         if let place = draft.place, place.latitude != nil, draft.original != nil {
             Button("Directions", systemImage: "arrow.triangle.turn.up.right.diamond") { openMap(place) }.font(.subheadline.weight(.medium)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44, isWide: true))
@@ -267,6 +266,7 @@ struct PlannerDateSheet: View {
                                     .padding(.horizontal, 14).frame(minHeight: 52).contentShape(.rect)
                             }
                             .buttonStyle(.plain)
+                            if let rule = copy.repeats, rule.frequency == .weekly { weekdays(rule) }
                         }
                     }
                     .card(padding: 0)
@@ -289,6 +289,30 @@ struct PlannerDateSheet: View {
         var all: [PlannerRepeat] = [.init(frequency: .daily), .init(frequency: .weekdays), .init(frequency: .weekly), .init(frequency: .weekly, interval: 2), .init(frequency: .monthly), .init(frequency: .yearly)]
         if let own = copy.repeats, !all.contains(own) { all.append(own) }
         return all
+    }
+
+    /// Several days of the week, such as Monday and Wednesday.
+    private func weekdays(_ rule: PlannerRepeat) -> some View {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = AppLanguage.current
+        let first = copy.start.map { (calendar.component(.weekday, from: $0) + 5) % 7 + 1 } ?? 1, chosen = rule.days.isEmpty ? [first] : rule.days
+        return HStack(spacing: 6) {
+            ForEach(1...7, id: \.self) { day in
+                let isOn = chosen.contains(day)
+                Button { choose(isOn ? chosen.filter { $0 != day } : chosen + [day]) } label: {
+                    Text(verbatim: calendar.veryShortStandaloneWeekdaySymbols[day % 7]).font(.subheadline.weight(.semibold)).foregroundStyle(isOn ? .white : Color.inkSoft).frame(maxWidth: .infinity, minHeight: 40).background(isOn ? Color.brandFill : .surfaceSoft, in: .rect(cornerRadius: 11)).contentShape(.rect)
+                }
+                .buttonStyle(.plain).accessibilityLabel(Text(verbatim: calendar.standaloneWeekdaySymbols[day % 7])).accessibilityAddTraits(isOn ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 14).padding(.bottom, 12)
+    }
+    private func choose(_ days: [Int]) {
+        guard !days.isEmpty else { return }
+        copy.repeats?.days = days.count > 1 ? days.sorted() : []
+        // The first time has to be on one of the days.
+        let calendar = Calendar.current, start = calendar.startOfDay(for: copy.start ?? .now)
+        if let next = (0..<7).compactMap({ calendar.date(byAdding: .day, value: $0, to: start) }).first(where: { days.contains((calendar.component(.weekday, from: $0) + 5) % 7 + 1) }) { copy.setDay(next) }
     }
 
     private func choice(_ name: String, _ icon: String, _ color: Color, detail: String, action: @escaping () -> Void) -> some View {

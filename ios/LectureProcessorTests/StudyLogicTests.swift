@@ -110,6 +110,109 @@ struct DuePackTests {
     }
 }
 
+@Suite("Today's study work")
+struct StudyTodayTests {
+    private let today = "2026-12-30"
+    private func session(_ id: String, _ pack: String, _ time: String, cards: Int = 0, questions: Int = 0, _ changes: JSONValue = [:]) -> PlanSession {
+        let value: JSONValue = ["id": .string(id), "title": .string("Study " + pack), "date": .string(today), "time": .string(time), "duration": 30, "pack_id": .string(pack), "status": "planned", "origin": "automatic",
+                                "planned_outcomes": ["flashcards": JSONValue(cards), "questions": JSONValue(questions)]]
+        return PlanSession(.object(value.object.merging(changes.object) { $1 }))
+    }
+    private func due(_ id: String, _ cards: ClosedRange<Int>) -> DuePack { DuePack(id: id, title: id, cards: cards.map { .init(id: "fc_\($0)") }) }
+    private func studied(_ cards: ClosedRange<Int>, on day: String = "2026-12-30", next: String = "2027-01-02") -> [String: CardState] {
+        Dictionary(uniqueKeysWithValues: cards.map { ("fc_\($0)", CardState(["seen": 1, "correct": 1, "interval_days": 3, "last_review_date": .string(day), "next_review_date": .string(next)])) })
+    }
+    private func work(_ due: [DuePack], _ sessions: [PlanSession], runs: [String: PlannedRun] = [:], credits: [String: StudyToday.Credit] = [:], states: [String: CardState] = [:], cards: Int = 100) -> StudyToday {
+        StudyToday(due: due, sessions: sessions, runs: runs, credits: credits, on: today) { _ in .init(cards: cards, questions: 20, states: states) }
+    }
+
+    @Test func aCardCountsOnce() {
+        // The session of 26 takes the 6 due cards of its pack first. Only the other pack is left beside it.
+        let result = work([due("a", 0...5), due("b", 0...9)], [session("s", "a", "17:00", cards: 26)], states: studied(0...5, on: "2026-12-28", next: today))
+        #expect(result.items.map(\.work) == [StudyWork(reviews: 6, new: 20)])
+        #expect(result.reviews.map(\.id) == ["b"] && result.reviewCount == 10)
+        #expect(result.left == StudyWork(reviews: 16, new: 20) && result.left.cards == 36)
+    }
+    @Test func twoSessionsOfOnePackShareItsDueCards() {
+        let result = work([due("a", 0...13)], [session("late", "a", "19:00", cards: 10), session("early", "a", "09:00", cards: 10)], states: studied(0...13, on: "2026-12-20", next: today))
+        // In order of time, also when the first one has passed.
+        #expect(result.items.map(\.id) == ["early", "late"])
+        #expect(result.items.map(\.work) == [StudyWork(reviews: 10), StudyWork(reviews: 4, new: 6)])
+        #expect(result.reviews.isEmpty && result.next?.id == "early")
+    }
+    @Test func reviewsThatDoNotFitStayBesideTheSession() {
+        let result = work([due("a", 0...13)], [session("s", "a", "09:00", cards: 10)], states: studied(0...13, on: "2026-12-20", next: today))
+        #expect(result.items[0].work == StudyWork(reviews: 10) && result.reviewCount == 4 && result.left.cards == 14)
+    }
+    @Test func studyingElsewhereCountsForTheSession() {
+        // Reviewed through "Due today": the session asks for what is left of its number.
+        let some = work([], [session("s", "a", "17:00", cards: 26)], states: studied(0...5))
+        #expect(some.items[0].work == StudyWork(new: 20) && some.items[0].credit.cards == 6 && !some.items[0].isDone)
+        let all = work([], [session("s", "a", "17:00", cards: 26)], states: studied(0...25))
+        #expect(all.items[0].isDone && all.items[0].isWaiting && all.left.isEmpty && all.next == nil)
+        // The same cards do not count for a second session.
+        let two = work([], [session("one", "a", "09:00", cards: 10), session("two", "a", "17:00", cards: 10)], states: studied(0...13))
+        #expect(two.items.map(\.isDone) == [true, false] && two.items[1].work.cards == 6)
+    }
+    @Test func aWrongAnswerIsNotDone() {
+        // "Again" keeps a card due today, so it stays a review.
+        let states = studied(0...5).merging(studied(6...6, next: today)) { $1 }
+        let result = work([due("a", 6...6)], [session("s", "a", "17:00", cards: 7)], states: states)
+        #expect(result.items[0].work == StudyWork(reviews: 1) && !result.items[0].isDone)
+    }
+    @Test func aFinishedSessionKeepsItsOwnCards() {
+        let done = session("done", "a", "09:00", cards: 10, ["status": "completed", "completion": ["source": "tracked"]])
+        let result = work([], [done, session("next", "a", "17:00", cards: 10)], states: studied(0...9))
+        #expect(result.items.map(\.isDone) == [true, false] && result.items[1].work.cards == 10)
+        // Logged time says nothing about cards.
+        let logged = session("done", "a", "09:00", cards: 10, ["status": "completed", "completion": ["source": "offline", "activity_id": "offline_x"]])
+        #expect(work([], [logged, session("next", "a", "17:00", cards: 10)], states: studied(0...9)).items[1].isDone)
+    }
+    @Test func aFittedSessionDoesNotCountTheSameCardsAgain() {
+        // 26 cards were planned, 6 were done before it started, and the plan now says 20.
+        let result = work([], [session("s", "a", "17:00", cards: 20)], credits: ["s": .init(cards: 6, day: today)], states: studied(0...5))
+        #expect(result.items[0].work.cards == 20)
+    }
+    @Test func cardsOfAStartedSessionDoNotCountForTheNextOne() {
+        // 6 of its 10 cards were done before it started. They stay with this session when it is in progress, also without its list.
+        let sessions = [session("s", "a", "09:00", cards: 4, ["active_run_id": "r"]), session("next", "a", "17:00", cards: 26)], credits = ["s": StudyToday.Credit(cards: 6, day: today)]
+        var run = PlannedRun(["activity_id": "r", "pack_id": "a", "plan_item_id": "s", "duration_seconds": 900, "queue": .array((6...9).map { ["id": .string("fc_\($0)"), "type": "fc", "index": JSONValue($0), "reason": "New"] })])
+        #expect(work([], sessions, runs: ["s": run], credits: credits, states: studied(0...5)).items.map(\.work.cards) == [4, 26])
+        #expect(work([], sessions, credits: credits, states: studied(0...5)).items.map(\.work.cards) == [4, 26])
+        for id in run.queue.map(\.id) { _ = run.record(id, .good) }
+        #expect(work([], sessions, runs: ["s": run], credits: credits, states: studied(0...9)).items.map(\.work.cards) == [0, 26])
+        // And when it is completed.
+        let done = [session("s", "a", "09:00", cards: 4, ["status": "completed", "completion": ["source": "tracked"]]), sessions[1]]
+        #expect(work([], done, credits: credits, states: studied(0...9)).items.map(\.work.cards) == [0, 26])
+    }
+    @Test func skippedAndRemovedSessionsAreNoWork() {
+        let result = work([due("a", 0...5)], [session("s", "a", "09:00", cards: 10, ["status": "skipped"]), session("c", "a", "10:00", cards: 10, ["status": "cancelled"])], states: studied(0...5, on: "2026-12-28", next: today))
+        #expect(result.items.isEmpty && result.left == StudyWork(reviews: 6))
+    }
+    @Test func aSessionWithoutAPackStaysToDo() {
+        let result = work([], [session("s", "", "21:00", ["origin": "manual"])])
+        #expect(result.items[0].work == StudyWork(openMinutes: 30) && !result.items[0].isDone)
+    }
+    @Test func aPackThatIsUsedUpGivesWhatItHas() {
+        // Everything was studied before: the session of 30 can only take the 12 cards there are.
+        let result = work([due("a", 0...1)], [session("s", "a", "17:00", cards: 30)], states: studied(0...11, on: "2026-12-28", next: "2027-01-05").merging(studied(0...1, on: "2026-12-28", next: today)) { $1 }, cards: 12)
+        #expect(result.items[0].work == StudyWork(reviews: 2, extra: 10))
+    }
+    @Test func aSessionInProgressTellsWhatItsListHasLeft() {
+        var run = PlannedRun(["activity_id": "r", "pack_id": "a", "plan_item_id": "s", "duration_seconds": 1800, "queue": [
+            ["id": "fc_0", "type": "fc", "index": 0, "reason": "Due today"], ["id": "fc_1", "type": "fc", "index": 1, "reason": "Due today"], ["id": "fc_9", "type": "fc", "index": 9, "reason": "New"], ["id": "q_0", "type": "q", "index": 0, "reason": "New"],
+        ]])
+        let sessions = [session("s", "a", "17:00", cards: 3, questions: 1, ["active_run_id": "r"])], states = studied(0...1, on: "2026-12-28", next: today)
+        #expect(work([due("a", 0...1)], sessions, runs: ["s": run], states: states).left == StudyWork(reviews: 2, new: 1, questions: 1))
+        _ = run.record("fc_0", .good)
+        // Counted at once, before the server knows.
+        #expect(work([due("a", 0...1)], sessions, runs: ["s": run], states: states).left == StudyWork(reviews: 1, new: 1, questions: 1))
+        for id in ["fc_1", "fc_9", "q_0"] { _ = run.record(id, .good) }
+        let done = work([due("a", 0...1)], sessions, runs: ["s": run], states: states)
+        #expect(done.left.isEmpty && done.items[0].isDone)
+    }
+}
+
 @Suite("Study ledger")
 struct StudyLedgerTests {
     private let today = "2026-12-29"

@@ -25,6 +25,9 @@ struct StudySummaryView: View {
                     StatTile(title: "Daily goal", value: "\(min(store.answeredToday, store.dailyGoal)) / \(store.dailyGoal)", icon: "target", tone: .brand)
                 }
             }
+            ForEach(model.completedSessions, id: \.self) { title in
+                Label("This also completes “\(title)” in your plan today.", systemImage: "calendar.badge.checkmark").font(.subheadline).foregroundStyle(Tone.success.ink)
+            }
             if store.hasUnsyncedChanges || model.planned?.status == .onDevice {
                 Label("Saved on this device. It syncs when there is a connection.", systemImage: "iphone").font(.footnote).foregroundStyle(Color.muted)
             }

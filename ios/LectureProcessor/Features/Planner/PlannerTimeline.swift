@@ -1,86 +1,108 @@
 import SwiftUI
 
-/// One day, three days or a week, with the hours below each other. Tap an empty hour to add something there, pinch to see more or less of the day.
+/// How far the hours are scrolled. All pages stand at the same hour.
+@Observable
+final class PlannerScroll {
+    var y: CGFloat
+    init(y: CGFloat) { self.y = y }
+}
+
+/// One day, three days or a week, with the hours below each other. Swipe for the next ones, tap an empty hour to add something there, pinch to see more or less of the day.
 struct PlannerTimeline: View {
     @Binding var day: Date
     /// 1, 3 or 7 days next to each other. A week starts on Monday.
     var count = 3
     /// Opens a day from the heading of a week.
     var onOpen: (Date) -> Void = { _ in }
-    @State private var page: Int?
+    @State private var page: Int
+    @State private var scroll: PlannerScroll
+    @Environment(Router.self) private var router
+
+    private static let calendar: Calendar = { var calendar = Calendar.current; calendar.firstWeekday = 2; return calendar }()
+    /// The first day of page 0.
+    private static func origin(_ count: Int) -> Date { count == 7 ? calendar.dateInterval(of: .weekOfYear, for: .now)?.start ?? calendar.startOfDay(for: .now) : calendar.startOfDay(for: .now) }
+    static func page(of day: Date, count: Int) -> Int { Int((Double(calendar.dateComponents([.day], from: origin(count), to: calendar.startOfDay(for: day)).day ?? 0) / Double(count)).rounded(.down)) }
+    static func start(of page: Int, count: Int) -> Date { calendar.date(byAdding: .day, value: page * count, to: origin(count)) ?? .now }
+
+    init(day: Binding<Date>, count: Int = 3, onOpen: @escaping (Date) -> Void = { _ in }) {
+        (_day, self.count, self.onOpen) = (day, count, onOpen)
+        let page = Self.page(of: day.wrappedValue, count: count), start = Self.start(of: page, count: count), calendar = Self.calendar
+        _page = State(initialValue: page)
+        // Opens an hour before now, or at seven on another day.
+        let isNow = start <= .now && (calendar.dateComponents([.day], from: start, to: .now).day ?? count) < count
+        _scroll = State(initialValue: PlannerScroll(y: CGFloat(isNow ? max(0, calendar.component(.hour, from: .now) - 1) : 7) * (UserDefaults.standard.object(forKey: "plannerHourHeight") as? Double ?? 56)))
+    }
+
+    var body: some View {
+        PageTurner(page: $page) { number in
+            PlannerTimelinePage(start: Self.start(of: number, count: count), count: count, scroll: scroll, onOpen: onOpen).environment(router)
+        }
+        .ignoresSafeArea(edges: .bottom)
+        .onChange(of: page) { _, value in
+            guard value != Self.page(of: day, count: count) else { return }
+            // Another week keeps the weekday that was chosen.
+            let calendar = Self.calendar, first = Self.start(of: Self.page(of: day, count: count), count: count), place = calendar.dateComponents([.day], from: first, to: day).day ?? 0
+            day = calendar.date(byAdding: .day, value: place, to: Self.start(of: value, count: count)) ?? day
+        }
+        .onChange(of: day) { let next = Self.page(of: day, count: count); if page != next { page = next } }
+    }
+}
+
+/// One page of the timeline: the days with what takes the whole day, and the hours below it.
+private struct PlannerTimelinePage: View {
+    var start: Date
+    var count: Int
+    var scroll: PlannerScroll
+    var onOpen: (Date) -> Void
     @State private var vertical = ScrollPosition()
+    /// Only after the first layout there is something to scroll.
+    @State private var isPlaced = false
+    @State private var y: CGFloat = 0
     @State private var pinch: Double?
     @AppStorage("plannerHourHeight") private var height = 56.0
     private let calendar: Calendar = { var calendar = Calendar.current; calendar.firstWeekday = 2; return calendar }()
     private var store: PlannerStore { .shared }
 
-    init(day: Binding<Date>, count: Int = 3, onOpen: @escaping (Date) -> Void = { _ in }) {
-        (_day, self.count, self.onOpen) = (day, count, onOpen)
-        // Known before the first layout, so it does not open at another day.
-        _page = State(initialValue: offset)
-    }
-
     private var hour: CGFloat { height }
     private var isWeek: Bool { count == 7 }
     private var gutter: CGFloat { isWeek ? 32 : 50 }
-    /// Where the columns are counted from.
-    private var origin: Date { isWeek ? calendar.dateInterval(of: .weekOfYear, for: .now)?.start ?? calendar.startOfDay(for: .now) : calendar.startOfDay(for: .now) }
-    private func date(_ offset: Int) -> Date { calendar.date(byAdding: .day, value: offset, to: origin) ?? origin }
-    /// The first column when `day` is shown.
-    private var offset: Int {
-        let days = calendar.dateComponents([.day], from: origin, to: day).day ?? 0
-        return isWeek ? Int((Double(days) / 7).rounded(.down)) * 7 : days
-    }
+    private func date(_ offset: Int) -> Date { calendar.date(byAdding: .day, value: offset, to: start) ?? start }
 
     var body: some View {
-        let start = page ?? offset
         VStack(spacing: 0) {
-            heading(start)
+            heading
             ScrollView {
                 HStack(alignment: .top, spacing: 0) {
                     hours
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(spacing: 0) {
-                            ForEach(-364..<735, id: \.self) { index in column(date(index)).containerRelativeFrame(.horizontal, count: count, spacing: 0) }
-                        }
-                        .scrollTargetLayout()
-                    }
-                    .scrollTargetBehavior(PlannerSnap(isPaging: count != 3))
-                    .scrollPosition(id: $page, anchor: .leading)
-                    .frame(height: hour * 24)
+                    ForEach(0..<count, id: \.self) { index in column(date(index)).frame(maxWidth: .infinity) }
                 }
                 .padding(.top, 8)
-                .padding(.bottom, 110)
+                .padding(.bottom, 170)
             }
             .scrollPosition($vertical)
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, value in y = value }
+            .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height > $0.containerSize.height && $0.containerSize.height > 0 } action: { _, isReady in
+                guard isReady, !isPlaced else { return }
+                vertical.scrollTo(y: scroll.y)
+                isPlaced = true
+            }
+            .onScrollPhaseChange { old, phase in if phase == .idle, isPlaced, old != .animating, abs(scroll.y - y) > 1 { scroll.y = y } }
             .simultaneousGesture(MagnifyGesture().onChanged { value in
                 let from = pinch ?? height
                 pinch = from
                 height = min(130, max(34, from * value.magnification))
             }.onEnded { _ in pinch = nil })
         }
-        .onAppear {
-            page = offset
-            // Open an hour before now, or at seven on another day.
-            let isNow = calendar.isDateInToday(day) || isWeek && calendar.isDate(day, equalTo: .now, toGranularity: .weekOfYear)
-            vertical.scrollTo(y: CGFloat(isNow ? max(0, calendar.component(.hour, from: .now) - 1) : 7) * hour)
-        }
-        .onChange(of: page) { _, value in
-            guard let value, value != offset else { return }
-            // Another week keeps the weekday that was chosen.
-            let weekday = isWeek ? ((calendar.dateComponents([.day], from: origin, to: day).day ?? 0) % 7 + 7) % 7 : 0
-            day = date(value + weekday)
-        }
-        .onChange(of: day) { if page != offset { withAnimation(.smooth(duration: 0.3)) { page = offset } } }
+        .onChange(of: scroll.y) { _, value in if isPlaced, abs(value - y) > 1 { vertical.scrollTo(y: value) } }
     }
 
-    private func heading(_ start: Int) -> some View {
+    private var heading: some View {
         HStack(alignment: .top, spacing: 0) {
             Group {
-                if isWeek { Text(verbatim: "\(calendar.component(.weekOfYear, from: date(start)))").font(.caption2.weight(.semibold).monospacedDigit()).foregroundStyle(Color.muted).padding(.top, 2).accessibilityLabel("Week \(calendar.component(.weekOfYear, from: date(start)))") } else { Color.clear.frame(height: 1) }
+                if isWeek { Text(verbatim: "\(calendar.component(.weekOfYear, from: start))").font(.caption2.weight(.semibold).monospacedDigit()).foregroundStyle(Color.muted).padding(.top, 2).accessibilityLabel("Week \(calendar.component(.weekOfYear, from: start))") } else { Color.clear.frame(height: 1) }
             }
             .frame(width: gutter)
-            ForEach(start..<(start + count), id: \.self) { index in
+            ForEach(0..<count, id: \.self) { index in
                 let value = date(index), items = store.items(on: value).filter { !$0.hasTime }, isToday = calendar.isDateInToday(value)
                 VStack(spacing: 4) {
                     if count > 1 {
@@ -184,14 +206,6 @@ struct PlannerTimeline: View {
         .buttonStyle(.plain)
         .contextMenu { PlannerMenu(item: item) }
         .accessibilityLabel(Text(verbatim: "\(item.title), \(PlannerText.times(item.start ?? .now, item.end))"))
-    }
-}
-
-/// Whole pages for a day or a week, single days for three days.
-private struct PlannerSnap: ScrollTargetBehavior {
-    var isPaging: Bool
-    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
-        if isPaging { PagingScrollTargetBehavior().updateTarget(&target, context: context) } else { ViewAlignedScrollTargetBehavior().updateTarget(&target, context: context) }
     }
 }
 

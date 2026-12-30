@@ -16,6 +16,8 @@ nonisolated struct RunPlanItem: Codable, Hashable, Identifiable, Sendable {
     var runID: String?
     /// The appointment in Apple Calendar.
     var itemID: String?
+    /// Minutes after midnight, for a run with its own start time, such as a race.
+    var clock: Int?
 
     var pace: String { paceFrom.map { from in paceTo.map { $0 > from ? "\(RunFormat.pace(Double(from)))–\(RunFormat.pace(Double($0)))/km" : "\(RunFormat.pace(Double(from)))/km" } ?? "\(RunFormat.pace(Double(from)))/km" } ?? "" }
     /// The pace, unless what to do already says it.
@@ -77,10 +79,10 @@ nonisolated enum RunPlanner {
         return Paces(easy: round5(easy - 5)...round5(easy + 25), tempo: round5(tempo), interval: round5(tempo * 0.94), race: goal.map { Int($0.rounded()) })
     }
 
-    static func plan(race: RunRace?, runs: [RunLog], wishes: Wishes, maxHeartRate: Int?, today: Date = .now, weeks requested: Int = 8) -> [RunPlanItem] {
+    static func plan(race: RunRace?, runs: [RunLog], wishes: Wishes, maxHeartRate: Int?, today: Date = .now, start: Date? = nil, weeks requested: Int = 8) -> [RunPlanItem] {
         var calendar = Calendar(identifier: .iso8601)
         calendar.timeZone = .current
-        let first = calendar.startOfDay(for: today)
+        let first = calendar.startOfDay(for: max(start ?? today, today))
         guard let monday = calendar.dateInterval(of: .weekOfYear, for: first)?.start, !wishes.weekdays.isEmpty else { return [] }
         let raceDay = race.map { calendar.startOfDay(for: $0.date) }
         let raceWeek = raceDay.flatMap { day in calendar.dateInterval(of: .weekOfYear, for: day).map { calendar.dateComponents([.weekOfYear], from: monday, to: $0.start).weekOfYear ?? 0 } }

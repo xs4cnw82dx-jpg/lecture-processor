@@ -51,7 +51,8 @@ struct RunsView: View {
         let runs = store.runs
         Screen(spacing: 24) {
             if let waiting = AssistantDesk.shared.current { AssistantWaitingCard(waiting: waiting) { router.isShowingAssistant = true } }
-            if let race = store.races.first { raceCard(race) }
+            // The race of the plan is the big one. One on the way stands above it when it comes first.
+            ForEach(store.races.prefix(2)) { raceCard($0) }
             RunNextCard()
             if runs.isEmpty {
                 EmptyState("No runs yet", message: "Choose screenshots of a run, and Claude or ChatGPT reads the distance, pace and heart rate.", icon: "figure.run") { Button { showsAdd = true } label: { Label("Add run", systemImage: "plus").padding(.horizontal, 28) }.buttonStyle(.primary).fixedSize().padding(.top, 8) }

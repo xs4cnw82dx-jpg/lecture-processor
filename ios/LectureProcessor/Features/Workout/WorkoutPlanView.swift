@@ -8,6 +8,7 @@ struct WorkoutPlanView: View {
     @State private var edits = false
     @State private var makesNew = false
     @State private var confirmsStop = false
+    @State private var movesStart = false
     @State private var needsUpdate = false
 
     var body: some View {
@@ -27,6 +28,7 @@ struct WorkoutPlanView: View {
             if let cycle = store.cycle { NavigationStack { WorkoutPlanEditor(plan: .current(cycle, store.occurrences, week: store.week), cycle: cycle) { edits = false } } }
         }
         .sheet(item: $moving) { WorkoutMoveView(item: $0) }
+        .sheet(isPresented: $movesStart) { if let cycle = store.cycle { WorkoutStartDateView(cycle: cycle) } }
     }
 
     private func plan(_ cycle: WorkoutCycle) -> some View {
@@ -65,6 +67,7 @@ struct WorkoutPlanView: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("Edit") { if store.can("custom_plan") { edits = true } else { needsUpdate = true } }
                 Menu("Options", systemImage: "ellipsis") {
+                    Button("Change start date", systemImage: "calendar") { movesStart = true }
                     Button("New training plan", systemImage: "calendar.badge.plus") { makesNew = true }
                     Button("Stop plan", systemImage: "stop.circle", role: .destructive) { if store.can("custom_plan") { confirmsStop = true } else { needsUpdate = true } }
                 }
@@ -89,6 +92,7 @@ struct WorkoutPlanView: View {
             }
             .font(.subheadline.weight(.medium)).foregroundStyle(Color.ink)
             Text("\(done) of \(required) workouts done").font(.subheadline).foregroundStyle(Color.muted)
+            if cycle.phase() == .upcoming { Button("Change start date", systemImage: "calendar") { movesStart = true }.font(.subheadline.weight(.medium)).foregroundStyle(Color.brand).buttonStyle(.borderless).frame(minHeight: 32) }
         }
         .padding(.vertical, 6)
     }

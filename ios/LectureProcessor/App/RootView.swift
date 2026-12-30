@@ -6,6 +6,13 @@ struct RootView: View {
     @Environment(JobCenter.self) private var jobs
     @Environment(Router.self) private var router
 
+    /// Just above the tab bar, and above the add buttons and the timer when they are there.
+    private var clearance: CGFloat {
+        guard auth.isSignedIn else { return 16 }
+        let hasAddButtons = [.today, .upcoming].contains(router.tab) && router.paths[router.tab, default: []].isEmpty && PlannerStore.shared.hasAnyAccess
+        return (hasAddButtons ? 130 : 60) + (FocusStore.shared.run != nil ? 52 : 0)
+    }
+
     var body: some View {
         Group {
             switch auth.state {
@@ -15,8 +22,10 @@ struct RootView: View {
             }
         }
         .animation(.smooth, value: auth.isSignedIn)
-        .overlay { ToastOverlay() }
+        .overlay { ToastOverlay(clearance: clearance) }
         .task { LibraryAccount.watch() }
+        // The file can arrive while the app is open.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in RunImport.takeAndTell() }
         .task(id: auth.account?.uid) {
             #if DEBUG
             await PreviewLaunch.prepare(auth: auth, router: router)
@@ -37,6 +46,7 @@ struct RootView: View {
             VoiceNoteStore.shared.activate()
             FocusStore.shared.activate()
             RunStore.shared.activate()
+            RunImport.takeAndTell()
             WorkoutStore.shared.restore()
             await session.refresh()
             // Today, Planning and the lock screen show the training too, also before that tab was opened.

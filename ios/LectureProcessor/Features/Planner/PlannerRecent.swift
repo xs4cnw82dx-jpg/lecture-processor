@@ -23,6 +23,8 @@ final class PlannerLog {
 
     func add(_ entry: PlannerLogEntry) { entries = Self.kept([entry] + entries); save() }
     func remove(_ ids: Set<UUID>) { entries.removeAll { ids.contains($0.id) }; save() }
+    /// Leaves out what no longer exists. Completed tasks stay until the user clears them.
+    func forgetMissing(_ exists: (String) -> Bool) { let gone = entries.filter { !exists($0.itemID) }.map(\.itemID); if !gone.isEmpty { forget(gone) } }
     /// For items that the app takes away itself, such as runs of a plan that was replaced.
     func forget(_ itemIDs: [String]) { let ids = Set(itemIDs); entries.removeAll { ids.contains($0.itemID) }; save() }
     private func save() { UserDefaults.standard.set(try? JSONEncoder().encode(entries), forKey: Self.key) }
@@ -59,7 +61,7 @@ struct PlannerRecentView: View {
                         HStack {
                             Text(verbatim: "\(PlannerText.day(batch.date)) \(PlannerText.time(batch.date)) · \(name(batch.origin))").font(.subheadline.weight(.semibold)).lineLimit(1).textCase(nil)
                             Spacer()
-                            if found.count(where: { $0.item != nil }) > 1 { Button("Remove all") { removing = batch }.font(.footnote).textCase(nil) }
+                            if found.count(where: { $0.item != nil }) > 1 { Button("Remove all") { removing = batch }.font(.footnote).textCase(nil) } else if found.allSatisfy({ $0.item == nil }) { Button("Clear") { withAnimation { log.remove(Set(batch.entries.map(\.id))) } }.font(.footnote).textCase(nil) }
                         }
                     }
                 }
@@ -76,7 +78,8 @@ struct PlannerRecentView: View {
             } message: { batch in Text("\(batch.entries.count) items are deleted from Reminders and Calendar.") }
         }
         .overlay { ToastOverlay() }
-        .task { await store.load() }
+        .task { await store.load(); store.clearLog() }
+        .onChange(of: store.events) { store.clearLog() }
     }
 
     private func row(_ entry: PlannerLogEntry, _ item: PlannerItem?) -> some View {
@@ -90,7 +93,7 @@ struct PlannerRecentView: View {
                             PlannerDetail(text: PlannerText.when(item.start, item.end, hasTime: item.hasTime), icon: "clock", color: item.start.map { PlannerText.color($0, hasTime: item.hasTime) } ?? .muted)
                             PlannerDetail(text: item.list.name, icon: item.kind == .task ? "tray" : "calendar")
                             if !item.place.isEmpty { PlannerDetail(text: item.place.components(separatedBy: "\n")[0], icon: "mappin.and.ellipse") }
-                        } else { PlannerDetail(text: loc("Completed or removed"), icon: "minus.circle") }
+                        } else { PlannerDetail(text: loc("Completed"), icon: "checkmark.circle") }
                     }
                     .font(.footnote)
                 }
@@ -99,7 +102,7 @@ struct PlannerRecentView: View {
             .multilineTextAlignment(.leading).contentShape(.rect)
         }
         .buttonStyle(.plain).disabled(item == nil)
-        .swipeActions(edge: .trailing) { if let item { Button("Delete", systemImage: "trash", role: .destructive) { PlannerActions.delete(item) } } }
+        .swipeActions(edge: .trailing) { Button("Delete", systemImage: "trash", role: .destructive) { withAnimation { if let item { PlannerActions.delete(item) } else { log.remove([entry.id]) } } } }
         .swipeActions(edge: .leading) { if let item { Button(item.kind == .task ? "Make appointment" : "Make task", systemImage: item.kind == .task ? "calendar" : "circle") { change(entry, item) }.tint(.brandFill) } }
     }
 

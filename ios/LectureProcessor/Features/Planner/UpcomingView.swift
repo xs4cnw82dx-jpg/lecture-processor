@@ -128,8 +128,10 @@ struct PlannerDaySection: View {
     private var store: PlannerStore { .shared }
 
     var body: some View {
-        let items = store.items(on: day), key = Format.dayKey(day)
+        let items = store.listed(on: day), key = Format.dayKey(day)
         let sessions = PlanStore.shared.sessions(on: key).filter { $0.status == .planned && !$0.packID.isEmpty }, training = isAdmin ? WorkoutStore.shared.occurrences.filter { $0.date == key && $0.status == .planned } : []
+        // A run that is in the calendar already stands above.
+        let runs = isAdmin ? RunStore.shared.planned(on: day).filter { $0.itemID == nil && $0.runID == nil } : []
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(verbatim: title).font(.subheadline.weight(.semibold)).foregroundStyle(Calendar.current.isDateInToday(day) ? Color.brand : .inkSoft).accessibilityAddTraits(.isHeader)
@@ -139,15 +141,18 @@ struct PlannerDaySection: View {
             .padding(.leading, 18).padding(.trailing, 6)
             ForEach(items) { item in
                 PlannerRow(item: item).padding(.leading, 8).padding(.trailing, 16).padding(.vertical, 9)
-                if item.id != items.last?.id || !sessions.isEmpty || !training.isEmpty { Divider().padding(.leading, 54) }
+                if item.id != items.last?.id || !sessions.isEmpty || !training.isEmpty || !runs.isEmpty { Divider().padding(.leading, 54) }
             }
             ForEach(sessions) { item in
                 PlannerExtraRow(icon: "graduationcap.fill", tone: .brand, title: item.title, detail: "\(item.time) · \(StudyText.work(item))") { router.show(.study, .study(StudyRequest(packIDs: [item.packID], mode: .learn, sessionID: item.id))) }.padding(.leading, 8).padding(.trailing, 16).padding(.vertical, 8)
             }
             ForEach(training) { item in
-                PlannerExtraRow(icon: "figure.strengthtraining.traditional", tone: .success, title: item.focus.isEmpty ? item.name : item.focus, detail: loc("\(item.exercises.count) exercises")) { router.show(.training) }.padding(.leading, 8).padding(.trailing, 16).padding(.vertical, 8)
+                PlannerExtraRow(icon: "figure.strengthtraining.traditional", tone: .success, title: item.focus.isEmpty ? item.name : item.focus, detail: [TrainingReminders.shared.gymTime(on: day) ?? "", loc("\(item.exercises.count) exercises")].filter { !$0.isEmpty }.joined(separator: " · ")) { router.show(.training) }.padding(.leading, 8).padding(.trailing, 16).padding(.vertical, 8)
             }
-            Rectangle().fill(Color.line).frame(height: 0.5).padding(.top, items.isEmpty && sessions.isEmpty && training.isEmpty ? 2 : 6)
+            ForEach(runs) { item in
+                PlannerExtraRow(icon: "figure.run", tone: .success, title: item.title, detail: [TrainingReminders.shared.runTime(item) ?? "", item.hint, item.detail].filter { !$0.isEmpty }.joined(separator: " · ")) { router.show(.training, .runs) }.padding(.leading, 8).padding(.trailing, 16).padding(.vertical, 8)
+            }
+            Rectangle().fill(Color.line).frame(height: 0.5).padding(.top, items.isEmpty && sessions.isEmpty && training.isEmpty && runs.isEmpty ? 2 : 6)
         }
     }
 
@@ -164,7 +169,7 @@ struct PlannerCalendarStrip: View {
     var day: Date
     var isMonth: Bool
     var choose: (Date) -> Void
-    @State private var page: Int?
+    @State private var page = 0
     private let calendar: Calendar = { var calendar = Calendar.current; calendar.firstWeekday = 2; return calendar }()
     private var store: PlannerStore { .shared }
 
@@ -190,22 +195,12 @@ struct PlannerCalendarStrip: View {
             }
             .padding(.horizontal, 10)
             .accessibilityHidden(true)
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 0) {
-                    ForEach(isMonth ? -24...60 : -104...260, id: \.self) { number in
-                        grid(start(number)).padding(.horizontal, 10).containerRelativeFrame(.horizontal)
-                    }
-                }
-                .scrollTargetLayout()
-            }
-            .scrollTargetBehavior(.paging)
-            .scrollPosition(id: $page)
-            .frame(height: isMonth ? 46 * 6 : 48)
-            .id(isMonth)
+            PageTurner(page: $page) { number in grid(start(number)).padding(.horizontal, 10) }
+                .frame(height: isMonth ? 46 * 6 : 48)
+                .id(isMonth)
         }
-        .onAppear { page = page(of: day) }
         .onChange(of: isMonth) { page = page(of: day) }
-        .onChange(of: day) { _, value in let next = page(of: value); if next != page { withAnimation(.smooth(duration: 0.3)) { page = next } } }
+        .onChange(of: day) { _, value in let next = page(of: value); if next != page { page = next } }
     }
 
     private func grid(_ start: Date) -> some View {
@@ -217,7 +212,7 @@ struct PlannerCalendarStrip: View {
 
     private func cell(_ date: Date, month: Date?) -> some View {
         let isChosen = calendar.isDate(date, inSameDayAs: day), isToday = calendar.isDateInToday(date), isOutside = month.map { !calendar.isDate(date, equalTo: $0, toGranularity: .month) } ?? false
-        let items = store.items(on: date)
+        let items = store.listed(on: date)
         return Button { choose(calendar.startOfDay(for: date)) } label: {
             VStack(spacing: 3) {
                 Text(verbatim: "\(calendar.component(.day, from: date))").font(.body.weight(isToday || isChosen ? .bold : .regular).monospacedDigit())

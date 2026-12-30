@@ -5,8 +5,8 @@ struct VoiceAddView: View {
     @State private var listener = SpeechListener()
     @State private var cards: [PlannerDraft] = []
     /// Cards that were changed by hand stay as they are.
-    @State private var changed: [UUID: PlannerDraft] = [:]
-    @State private var removed: Set<String> = []
+    @State private var changed: [UUID: PlannerCards.Edit] = [:]
+    @State private var removed: [PlannerDraft] = []
     /// Cards that belong with the one above.
     @State private var joined: Set<String> = []
     @State private var editing: PlannerDraft?
@@ -167,14 +167,7 @@ struct VoiceAddView: View {
     }
 
     private func show(_ found: [PlannerDraft]) {
-        var next: [PlannerDraft] = [], used: Set<String> = []
-        for (index, var draft) in found.enumerated() where !removed.contains(draft.source) && !removed.contains(draft.title.lowercased()) {
-            // The place in the text is the identity of a card, so it does not jump while it grows.
-            if !used.insert(draft.source).inserted { draft.source += " \(index)" }
-            if cards.indices.contains(next.count) { draft.id = cards[next.count].id }
-            next.append(changed[draft.id] ?? draft)
-        }
-        cards = next
+        cards = PlannerCards.next(found, cards: cards, changed: changed, removed: removed)
     }
 
     /// The server understands loose sentences and corrections better. Its answer replaces the cards, unless more was said meanwhile.
@@ -186,12 +179,12 @@ struct VoiceAddView: View {
         let reader = reader
         guard let better = await PlannerExtractor.items(in: reader.whole(text), lists: store.lists.map(\.name), calendars: reader.calendars), text == listener.text, reader.joined == joined else { return }
         improvedFor = text
-        show(PlannerReader.keepAlerts(of: reader.drafts(in: text), in: better))
+        show(PlannerReader.keep(of: reader.drafts(in: text), in: better))
     }
 
     private func change(_ draft: PlannerDraft) {
         guard let index = cards.firstIndex(where: { $0.id == draft.id }) else { return }
-        changed[draft.id] = draft
+        changed[draft.id] = PlannerCards.Edit(before: changed[draft.id]?.before ?? cards[index], after: draft)
         cards[index] = draft
     }
     /// Two cards that are about one thing. What is still said later is read in the same way.
@@ -207,7 +200,7 @@ struct VoiceAddView: View {
         Task { await improve() }
     }
     private func remove(_ draft: PlannerDraft) {
-        removed.formUnion([draft.source, draft.title.lowercased()])
+        removed.append(contentsOf: [draft] + (changed.removeValue(forKey: draft.id).map { [$0.before] } ?? []))
         cards.removeAll { $0.id == draft.id }
     }
 
@@ -220,10 +213,15 @@ struct VoiceAddView: View {
         Task {
             // The last words may not have been improved yet. Waiting longer than this is not worth it.
             let deadline = Date.now.addingTimeInterval(4)
-            if improvedFor != listener.text, !isImproving { Task { await improve() } }
-            while (isImproving || improvedFor.isEmpty), improvedFor != listener.text, Date.now < deadline {
+            await listener.settle()
+            var hasTried = false
+            while improvedFor != listener.text, Date.now < deadline {
+                if !isImproving {
+                    if hasTried { break }
+                    hasTried = true
+                    Task { await improve() }
+                }
                 try? await Task.sleep(for: .milliseconds(100))
-                if !isImproving { break }
             }
             save()
             isFinishing = false
@@ -231,17 +229,19 @@ struct VoiceAddView: View {
     }
     private func save() {
         let all = cards, batch = UUID()
-        var saved: [String] = []
+        var saved = 0, known = 0
         do {
             for card in all where !card.title.trimmed.isEmpty {
-                saved.append(try store.save(card, from: .voice, batch: batch))
+                if store.twin(of: card) != nil { known += 1 } else { try store.save(card, from: .voice, batch: batch); saved += 1 }
                 // When a later one fails, the first is not added twice.
                 remove(card)
             }
         } catch { self.error = .from(error); return }
         listener.stop()
         dismiss()
-        Toasts.shared.show(saved.count == 1 ? loc("Added") : loc("\(saved.count) items added"), action: ("View", { PlannerSheets.shared.sheet = .recent }))
+        if saved == 0, known > 0 { return Toasts.shared.show(known == 1 ? loc("This was already in your planning") : loc("These were already in your planning")) }
+        let added = saved == 1 ? loc("Added") : loc("\(saved) items added")
+        Toasts.shared.show(known == 0 ? added : added + ". " + (known == 1 ? loc("1 was already there") : loc("\(known) were already there")), action: ("View", { PlannerSheets.shared.sheet = .recent }))
     }
 }
 

@@ -100,6 +100,8 @@ extension AssistantTools {
         }
         if given.contains("repeat") {
             draft.repeats = PlannerRepeat.Frequency(rawValue: value["repeat"].string).map { PlannerRepeat(frequency: $0, interval: max(1, value.repeat_interval.intOrNil ?? 1)) }
+            let days = Set(value.repeat_days.array.compactMap(\.intOrNil).filter { (1...7).contains($0) }).sorted()
+            if draft.repeats?.frequency == .weekly, days.count > 1 { draft.repeats?.days = days }
             if draft.repeats != nil, draft.start == nil { throw APIError(message: "Something that repeats needs a date.") }
         }
         // One number, or a list for several notifications.

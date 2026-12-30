@@ -476,6 +476,10 @@ struct WorkoutExerciseEditor: View {
                 Group {
                     Section {
                         TextField("Name", text: $draft.name)
+                        Picker("Weights", selection: Binding(get: { WorkoutGymLoad(rawValue: draft.loadType)?.rawValue ?? "" }, set: { draft.loadType = $0.isEmpty ? "Custom" : $0 })) {
+                            Text("At home").tag("")
+                            ForEach(WorkoutGymLoad.allCases) { Text(verbatim: $0.name).tag($0.rawValue) }
+                        }
                         Picker("Tracking", selection: $draft.tracking) { ForEach(WorkoutTracking.allCases) { Text($0.name).tag($0) } }
                         Picker("Default rest", selection: $draft.restSeconds) { ForEach(WorkoutRestOptions.including(draft.restSeconds), id: \.self) { Text(WorkoutFormat.rest($0)).tag($0) } }
                     }

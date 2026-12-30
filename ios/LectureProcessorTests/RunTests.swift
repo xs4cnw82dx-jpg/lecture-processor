@@ -178,4 +178,52 @@ struct RunPlanTests {
         let text = String(decoding: try JSONEncoder().encode(["summary": "Schema", "running_plan": [good]] as JSONValue), as: UTF8.self)
         #expect(try await AssistantHandoff.proposal(in: "```json\n\(text)\n```").changes.count == 1)
     }
+
+    /// Without a race everything moves along on the same weekdays; a race stays where it is.
+    @Test func aPlanCanStartOnAnotherDay() {
+        func date(_ key: String) -> Date { Calendar.current.startOfDay(for: Format.day(key)!) }
+        func run(_ key: String, _ kind: RunKind = .easy) -> RunPlanItem { RunPlanItem(day: date(key), kind: kind, km: 8) }
+        let plan = [run("2027-01-05"), run("2027-01-10", .long), run("2027-01-12")]
+        #expect(RunStore.moved(plan, to: date("2027-01-18"), race: nil).items.map { Format.dayKey($0.day) } == ["2027-01-19", "2027-01-24", "2027-01-26"])
+        #expect(RunStore.moved(plan, to: date("2027-01-06"), race: nil).items.map { Format.dayKey($0.day) } == ["2027-01-12", "2027-01-17", "2027-01-19"])
+        #expect(RunStore.moved(plan, to: date("2027-01-04"), race: nil).items.map(\.day) == plan.map(\.day))
+        #expect(RunStore.moved(plan, to: date("2026-12-28"), race: nil).items.map { Format.dayKey($0.day) } == ["2026-12-29", "2027-01-03", "2027-01-05"])
+        let tied = RunStore.moved(plan + [run("2027-04-11", .race)], to: date("2027-01-11"), race: date("2027-04-11"))
+        #expect(tied.items.map { Format.dayKey($0.day) } == ["2027-01-12", "2027-04-11"] && tied.leftOut.count == 2)
+    }
+    @Test func aNewPlanBeginsOnTheChosenDay() {
+        let today = Format.day("2026-12-30")!, race = RunRace(name: "Race", date: Format.day("2027-04-11")!, km: 42.195, goalSeconds: 14_100)
+        let items = RunPlanner.plan(race: race, runs: [], wishes: .init(weekdays: [2, 3, 5, 7]), maxHeartRate: nil, today: today, start: Format.day("2027-01-04"))
+        #expect(items.first.map { Format.dayKey($0.day) } == "2027-01-05" && items.last?.kind == .race && items.last.map { Format.dayKey($0.day) } == "2027-04-11")
+        // Never before today.
+        #expect(RunPlanner.plan(race: nil, runs: [], wishes: .init(), maxHeartRate: nil, today: today, start: Format.day("2026-12-01")).allSatisfy { $0.day >= Calendar.current.startOfDay(for: today) })
+    }
+
+    /// A file from the Mac: runs that are known are completed, wrong ones are left out, and it is read once.
+    @Test func takesOverAFile() throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString), store = RunStore(folder: folder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func day(_ offset: Int) -> JSONValue { .string(Format.dayKey(Calendar.current.date(byAdding: .day, value: offset, to: .now)!)) }
+        store.load("test")
+        let race = RunRace(name: "Marathon", date: Calendar.current.date(byAdding: .day, value: 103, to: .now)!, km: 42.2)
+        store.save(race)
+        let value: JSONValue = ["race": ["name": "Spring Marathon", "date": day(102), "distance_km": 42.195, "goal_seconds": 14_100], "races": [["name": "Half", "date": day(39), "distance_km": 21.0975]], "user_max_heart_rate": 192,
+                                "runs": [["date": day(-3), "time": "09:00", "distance_km": 12, "duration_seconds": 4000], ["date": day(-2), "distance_km": 12, "duration_seconds": 5]],
+                                "running_plan": [["date": day(2), "kind": "easy", "distance_km": 8, "pace_from": "5:40", "pace_to": "6:05"], ["date": day(102), "kind": "race", "distance_km": 42.195, "pace_from": "4:57", "time": "10:00"]]]
+        let file = folder.appending(path: "incoming.json")
+        try JSONEncoder().encode(value).write(to: file)
+        // Before the account is known the file waits.
+        #expect(RunImport.take(from: file, into: RunStore(folder: folder)) == nil)
+        let found = try #require(RunImport.take(from: file, into: store))
+        #expect(found == (1, 2, 1) && store.runs.count == 1 && store.maxHeartRate == 192)
+        #expect(store.races.map(\.name) == ["Half", "Spring Marathon"] && store.races[1].id == race.id && store.races[1].goalSeconds == 14_100 && store.planRace?.id == race.id)
+        #expect(store.coming.map(\.clock) == [nil, 600])
+        #expect(store.next()?.km == 8 && RunImport.take(from: file, into: store) == nil)
+        // It is still there after a restart.
+        store.flush()
+        let again = RunStore(folder: folder)
+        again.load("test")
+        #expect(again.runs.count == 1 && again.coming.count == 2 && again.races.count == 2)
+    }
 }

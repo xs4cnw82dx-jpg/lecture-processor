@@ -15,6 +15,8 @@ nonisolated struct PlanSession: Identifiable, Hashable, Sendable {
     var cards: Int
     var questions: Int
     var notesMinutes: Int
+    /// Time for repeating that comes on top of the numbers above.
+    var revisionMinutes: Int
     var isAutomatic: Bool
     var isLocked: Bool
     var status: Status
@@ -36,6 +38,7 @@ nonisolated struct PlanSession: Identifiable, Hashable, Sendable {
         cards = value.planned_outcomes.flashcards.int
         questions = value.planned_outcomes.questions.int
         notesMinutes = value.planned_outcomes.notes_minutes.int
+        revisionMinutes = value.revision_minutes.int
         isAutomatic = value.origin.string == "automatic"
         isLocked = value.locked.bool
         status = Status(rawValue: value.status.string) ?? .planned
@@ -92,6 +95,7 @@ nonisolated struct PlanPreferences: Hashable, Sendable {
 }
 
 nonisolated struct PlanGoal: Identifiable, Hashable, Sendable {
+    var raw: JSONValue
     var id: String
     var title: String
     var examDate: String
@@ -102,6 +106,7 @@ nonisolated struct PlanGoal: Identifiable, Hashable, Sendable {
     var revision: Int
 
     init(_ value: JSONValue) {
+        raw = value
         id = value.goal_id.string
         title = value.title.string
         examDate = value.exam_date.string
@@ -181,7 +186,11 @@ nonisolated struct PlanFeed: Identifiable, Hashable, Sendable {
 
 /// A schedule that the server proposes. Nothing changes until it is accepted.
 nonisolated struct PlanProposal: Hashable, Sendable {
-    nonisolated struct Conflict: Hashable, Sendable { var date: String; var time: String }
+    nonisolated struct Conflict: Hashable, Sendable {
+        var date: String; var time: String
+        /// The time does not exist or comes twice on the day that the clock changes.
+        var isClock = false
+    }
     var id: String
     var sessions: [PlanSession]
     var keptSessions: [PlanSession]
@@ -197,7 +206,7 @@ nonisolated struct PlanProposal: Hashable, Sendable {
         id = value.proposal_id.string
         sessions = value.sessions.array.map(PlanSession.init)
         keptSessions = value.retained_sessions.array.map(PlanSession.init)
-        conflicts = value.conflicts.array.map { Conflict(date: $0["date"].string, time: $0.time.string) }
+        conflicts = value.conflicts.array.map { Conflict(date: $0["date"].string, time: $0.time.string, isClock: $0.reason.string == "daylight_saving_time") }
         excludedDays = value.excluded_dates.array.count
         requiredMinutes = value.summary.required_minutes.int
         shortageMinutes = value.summary.shortage_minutes.int

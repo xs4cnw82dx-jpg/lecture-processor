@@ -61,6 +61,7 @@ struct RunPlanView: View {
     @State private var editing: RunPlanItem?
     @State private var showsSetup = false
     @State private var asksDelete = false
+    @State private var movesStart = false
     @Environment(Router.self) private var router
     private var store: RunStore { .shared }
     private let calendar: Calendar = { var calendar = Calendar(identifier: .iso8601); calendar.timeZone = .current; return calendar }()
@@ -104,6 +105,7 @@ struct RunPlanView: View {
                     if open.contains(where: { $0.itemID == nil }) { Button("Put all in my calendar", systemImage: "calendar.badge.plus") { addAll(open) } }
                     if open.contains(where: { $0.itemID != nil }) { Button("Take out of my calendar", systemImage: "calendar.badge.minus") { store.removeFromCalendar(open); Toasts.shared.show(loc("Removed from your calendar")) } }
                     Button("Change with Claude or ChatGPT", systemImage: "sparkles") { AssistantDesk.shared.start(.runPlan, router: router) }
+                    if !open.isEmpty { Button("Change start date", systemImage: "calendar") { movesStart = true } }
                     Button("Make again", systemImage: "arrow.clockwise") { showsSetup = true }
                     Button("Delete plan", systemImage: "trash", role: .destructive) { asksDelete = true }
                 }
@@ -111,6 +113,7 @@ struct RunPlanView: View {
         }
         .sheet(item: $editing) { RunPlanEditor(item: $0) }
         .sheet(isPresented: $showsSetup) { RunPlanSetup() }
+        .sheet(isPresented: $movesStart) { RunStartDateView { showsSetup = true } }
         .alert("Delete the running plan?", isPresented: $asksDelete) {
             Button("Delete", role: .destructive) { store.deletePlan() }
             Button("Cancel", role: .cancel) {}
@@ -170,13 +173,19 @@ struct RunPlanEditor: View {
                         DatePicker("Day", selection: $item.day, displayedComponents: .date)
                         Picker("Kind of run", selection: $item.kind) { ForEach(RunKind.allCases) { Text($0.name).tag($0) } }
                         LabeledContent("Distance (km)") { TextField("8", text: $km).keyboardType(.decimalPad).multilineTextAlignment(.trailing) }
+                        if item.kind == .race {
+                            Toggle("I know the start time", isOn: Binding(get: { item.clock != nil }, set: { item.clock = $0 ? 10 * 60 : nil }))
+                            if let clock = item.clock {
+                                DatePicker("Start time", selection: Binding(get: { Calendar.current.date(bySettingHour: clock / 60, minute: clock % 60, second: 0, of: .now) ?? .now }, set: { let parts = Calendar.current.dateComponents([.hour, .minute], from: $0); item.clock = (parts.hour ?? 0) * 60 + (parts.minute ?? 0) }), displayedComponents: .hourAndMinute)
+                            }
+                        }
                     }
                     Section("Pace per km") {
                         LabeledContent("From") { TextField("5:40", text: $from).keyboardType(.numbersAndPunctuation).multilineTextAlignment(.trailing) }
                         LabeledContent("To") { TextField("Optional", text: $to).keyboardType(.numbersAndPunctuation).multilineTextAlignment(.trailing) }
                     }
                     Section("What to do") { TextField("For example 2 km easy, 5 km faster", text: $item.detail, axis: .vertical).lineLimit(2...6) }
-                    if item.runID == nil { Section { Toggle("In my calendar", isOn: $inCalendar) } footer: { if let plan = store.plan { Text("At \(String(format: "%02d:%02d", plan.hour, plan.minute)). You can move it in the calendar.") } } }
+                    if item.runID == nil { Section { Toggle("In my calendar", isOn: $inCalendar) } footer: { if let plan = store.plan { if let clock = store.clock(of: item, in: plan) { Text("At \(TrainingReminders.clock(clock)). You can move it in the calendar.") } else { Text("As a whole day, until you fill in the start time.") } } } }
                     if !isNew { Section { Button("Remove from plan", systemImage: "trash", role: .destructive) { store.remove(item); dismiss() }.foregroundStyle(Tone.danger.ink) } }
                 }
                 .listRowBackground(Color.surface)
@@ -202,6 +211,7 @@ struct RunPlanEditor: View {
         func pace(_ text: String) -> Int? { let value = RunForm.seconds(text); return (120...1200).contains(value) ? value : nil }
         item.day = Calendar.current.startOfDay(for: item.day)
         item.km = distance
+        if item.kind != .race { item.clock = nil }
         (item.paceFrom, item.paceTo) = (pace(from), pace(to))
         if !inCalendar, item.itemID != nil { store.removeFromCalendar([item]); item.itemID = nil }
         store.put(item)
@@ -222,6 +232,7 @@ struct RunPlanSetup: View {
     @State private var raceID = ""
     @State private var weeks = 8
     @State private var weeklyKm = 0
+    @State private var start = Calendar.current.startOfDay(for: .now)
     @State private var time = Calendar.current.date(bySettingHour: 8, minute: 0, second: 0, of: .now) ?? .now
     @State private var inCalendar = false
     @State private var newRace: RunRaceDraft?
@@ -231,7 +242,7 @@ struct RunPlanSetup: View {
 
     private var race: RunRace? { store.race(raceID) }
     private var items: [RunPlanItem] {
-        RunPlanner.plan(race: race, runs: store.runs, wishes: .init(weekdays: days, longDay: days.contains(longDay) ? longDay : days.max() ?? 7, legDays: Self.legDays, weeklyKm: Double(weeklyKm)), maxHeartRate: store.maxHeartRate, weeks: weeks)
+        RunPlanner.plan(race: race, runs: store.runs, wishes: .init(weekdays: days, longDay: days.contains(longDay) ? longDay : days.max() ?? 7, legDays: Self.legDays, weeklyKm: Double(weeklyKm)), maxHeartRate: store.maxHeartRate, start: start, weeks: weeks)
     }
     /// Weekdays with leg exercises in the strength plan of the coming week.
     static var legDays: Set<Int> {
@@ -243,7 +254,7 @@ struct RunPlanSetup: View {
     }
 
     var body: some View {
-        let items = items, start = Calendar.current.startOfDay(for: .now), first = items.filter { $0.day < start.addingTimeInterval(8 * 86_400) }
+        let items = items, first = items.filter { $0.day < (items.first?.day ?? start).addingTimeInterval(7 * 86_400) }
         NavigationStack {
             Form {
                 Group {
@@ -253,6 +264,7 @@ struct RunPlanSetup: View {
                             ForEach(store.races) { Text(verbatim: $0.name).tag($0.id) }
                         }
                         if race == nil { Stepper(value: $weeks, in: 2...26) { LabeledContent("Length") { Text("\(weeks) weeks").monospacedDigit() } } }
+                        DatePicker("Start date", selection: $start, in: Calendar.current.startOfDay(for: .now)...(race.map { max($0.date, .now) } ?? .distantFuture), displayedComponents: .date)
                         Button("Add race", systemImage: "flag.checkered") { newRace = RunRaceDraft() }
                     }
                     Section {
@@ -293,12 +305,14 @@ struct RunPlanSetup: View {
                 guard days.isEmpty else { return }
                 days = Set(savedDays.split(separator: ",").compactMap { Int($0) })
                 if days.isEmpty { days = [2, 4, 7] }
-                raceID = (from ?? store.races.first)?.id ?? ""
+                raceID = (from ?? store.planRace ?? store.races.first)?.id ?? ""
                 inCalendar = store.isInCalendar()
                 weeklyKm = Int((RunPlanner.usual(store.runs) / 5).rounded()) * 5
-                if let plan = store.plan { time = Calendar.current.date(bySettingHour: plan.hour, minute: plan.minute, second: 0, of: .now) ?? time }
+                if let clock = store.clock(of: RunPlanItem(day: .now, kind: .easy, km: 1)) { time = Calendar.current.date(bySettingHour: clock / 60, minute: clock % 60, second: 0, of: .now) ?? time }
+                if let next = store.coming.first?.day { start = next }
             }
             .onChange(of: store.races) { old, new in if new.count > old.count, let added = new.first(where: { race in !old.contains { $0.id == race.id } }) { raceID = added.id } }
+            .onChange(of: raceID) { if let race { start = min(start, max(race.date, Calendar.current.startOfDay(for: .now))) } }
             .onChange(of: days) { if !days.contains(longDay) { longDay = days.max() ?? 7 } }
         }
     }
@@ -313,6 +327,11 @@ struct RunPlanSetup: View {
         savedDays = days.sorted().map(String.init).joined(separator: ",")
         let clock = Calendar.current.dateComponents([.hour, .minute], from: time)
         store.setPlan(items, raceID: raceID.isEmpty ? nil : raceID, hour: clock.hour, minute: clock.minute)
+        // The time that was chosen here is also the one for notifications. A time for the weekend alone stays.
+        if inCalendar, let hour = clock.hour {
+            let reminders = TrainingReminders.shared, chosen = hour * 60 + (clock.minute ?? 0)
+            if reminders.knowsTimes, reminders.settings.run != chosen { (reminders.settings.run, reminders.settings.runWeekend) = (chosen, reminders.settings.run == reminders.settings.runWeekend ? chosen : reminders.settings.runWeekend) }
+        }
         if inCalendar { do { try store.addToCalendar(store.coming) } catch { Toasts.shared.show(error) } }
         dismiss()
         Toasts.shared.show(loc("Your running plan is ready"))

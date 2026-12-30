@@ -23,6 +23,7 @@ final class SpeechListener {
     @ObservationIgnored private var silence: Task<Void, Never>?
     @ObservationIgnored private var interruption: NSObjectProtocol?
     @ObservationIgnored private var number = 0
+    @ObservationIgnored private var isSettled = true
     /// How often recognition stopped in a row without hearing anything.
     @ObservationIgnored private var failures = 0
     /// Names that recognition should expect, such as those of lists.
@@ -72,12 +73,15 @@ final class SpeechListener {
         request.shouldReportPartialResults = true
         request.addsPunctuation = true
         request.taskHint = .dictation
-        request.contextualStrings = Array(names.prefix(80))
+        // Without these "every week" is often heard as "every weak".
+        request.contextualStrings = (isDutch ? ["elke week", "iedere week", "elke maandag", "elke dag", "herhaal dit elke week", "wekelijks", "om de week", "een uur van tevoren"] : ["every week", "every single week", "every other week", "repeat every week", "repeat this every week", "every Monday", "every day", "weekly", "remind me an hour before"]) + names.prefix(80)
         // On the phone, unless its model turns out not to work.
         request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition && failures < 2
         self.request = request
         feed?.request = request
         number += 1
+        // What the one before said is finished.
+        words.commit()
         let current = number
         task = recognizer.recognitionTask(with: request) { @Sendable [weak self] result, error in
             let words = result?.bestTranscription.formattedString, ends = result?.isFinal == true || result?.speechRecognitionMetadata != nil, isOver = result?.isFinal == true || error != nil
@@ -94,7 +98,8 @@ final class SpeechListener {
         #if DEBUG
         if UserDefaults.standard.string(forKey: "LPSpeechFile") != nil { NSLog("LPHEARD %@ ends=%d over=%d", said ?? "-", ends ? 1 : 0, isOver ? 1 : 0) }
         #endif
-        if let said { words.take(said, ends: ends); waitForSilence() }
+        if isOver { isSettled = true }
+        if let said { words.take(said, ends: ends, from: source); waitForSilence() }
         // The recogniser stops by itself after a while. Go on with a new one.
         guard isOver, state == .listening else { return }
         words.commit()
@@ -124,9 +129,16 @@ final class SpeechListener {
     func pause() {
         guard state == .listening else { return }
         state = .paused
+        isSettled = task == nil
         halt()
-        words.commit()
+        // The recogniser still gives its last sentence, a little better than before.
+        words.close()
         pauses += 1
+    }
+    /// Waits for the last sentence after a pause. It takes a moment, and does not always come.
+    func settle() async {
+        let deadline = Date.now.addingTimeInterval(1.2)
+        while !isSettled, state == .paused, Date.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
     }
     /// Stops for good. The text stays.
     func stop() {
@@ -180,7 +192,7 @@ final class SpeechListener {
         for word in sample.split(separator: " ") {
             guard state == .listening else { return }
             said += (said.isEmpty ? "" : " ") + word
-            words.take(said, ends: false)
+            words.take(said, ends: false, from: number)
             for _ in 0..<3 { hear(.random(in: 0.2...0.95)); try? await Task.sleep(for: .milliseconds(45)) }
         }
         words.commit()
@@ -190,23 +202,82 @@ final class SpeechListener {
 }
 
 /// Puts the pieces from the recogniser together. Each piece replaces the one before it, until a sentence ends.
+///
+/// A recogniser says things more than once. When it is stopped it gives its last sentence again, and some versions of iOS
+/// repeat everything since the start after each sentence. Those words are already here, so they replace what they repeat.
 nonisolated struct SpeechText: Equatable {
-    private var finished = ""
+    private struct Piece: Equatable { var text: String; var source: Int }
+    private var pieces: [Piece] = []
     private var partial = ""
-    var text: String { [finished, partial].filter { !$0.isEmpty }.joined(separator: " ") }
+    private var source = 0
+    /// The recogniser was stopped: what still comes is about words that were already said.
+    private var isClosed = false
+    var text: String {
+        let all = (pieces.map(\.text) + [partial]).filter { !$0.isEmpty }.joined(separator: " ")
+        // The sign of a pause only means something between two pieces.
+        return all.hasSuffix("…") ? String(all.dropLast()) : all
+    }
 
-    mutating func take(_ said: String, ends: Bool) {
-        // After a silence some versions of iOS begin again with an empty text. What was there stays.
-        if said.count + 12 < partial.count, !partial.lowercased().hasPrefix(said.lowercased().prefix(8)) || said.isEmpty { commit() }
+    /// `source` is the number of the recogniser.
+    mutating func take(_ said: String, ends: Bool, from source: Int = 0) {
+        if source != self.source { commit(); self.source = source; isClosed = false }
+        if !said.isEmpty, partial.isEmpty || isClosed {
+            let own = pieces.reversed().prefix { $0.source == source }.reversed().map(\.text) + (partial.isEmpty ? [] : [partial])
+            if let count = stride(from: own.count, through: 1, by: -1).first(where: { Self.isAgain(said, own.suffix($0).joined(separator: " ")) }) {
+                pieces.removeLast(count - (partial.isEmpty ? 0 : 1))
+                partial = ""
+            } else if isClosed {
+                // Only the last words again.
+                if Self.isEnd(said, of: own.joined(separator: " ")) { return }
+                if Self.words(partial).count <= Self.words(said).count { partial = "" } else { commit() }
+            }
+        } else if !partial.isEmpty, isRestart(said) { commit() }
         if !said.isEmpty { partial = said }
         if ends { commit() }
     }
+    /// After a silence some versions of iOS begin again with an empty text. What was there stays.
+    private func isRestart(_ said: String) -> Bool {
+        guard said.count + 12 < partial.count else { return false }
+        // Nobody takes back a whole sentence: one word after many is the start of the next one, also when it is the same word.
+        return said.isEmpty || !partial.lowercased().hasPrefix(said.lowercased().prefix(8)) || Self.words(said).count <= 2 && Self.words(partial).count >= 5
+    }
     mutating func commit() {
         guard !partial.isEmpty else { return }
-        finished = text
         // A pause is not the end of a sentence. `PlannerReader` decides from the words whether something new begins.
-        if let last = finished.last, last.isLetter || last.isNumber { finished += "…" }
+        if let last = partial.last, last.isLetter || last.isNumber { partial += "…" }
+        pieces.append(Piece(text: partial, source: source))
         partial = ""
+    }
+    mutating func close() { isClosed = true }
+
+    private static let numbers = ["one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10", "eleven": "11", "twelve": "12", "een": "1", "één": "1", "twee": "2", "drie": "3", "vier": "4", "vijf": "5", "zes": "6", "zeven": "7", "acht": "8", "negen": "9", "tien": "10", "elf": "11", "twaalf": "12"]
+    private static func words(_ text: String) -> [String] { text.lowercased().replacing("’", with: "'").split { !$0.isLetter && !$0.isNumber && $0 != "'" }.map { numbers[String($0)] ?? String($0) } }
+    /// What makes two sentences with the same words different things: the day and the time.
+    private static func moments(_ words: some Sequence<String>) -> Set<String> { Set(words.filter { $0.allSatisfy(\.isNumber) || PlannerReader.namesDay($0) }) }
+
+    /// Whether `said` is `before` once more, perhaps corrected and with more words behind it.
+    static func isAgain(_ said: String, _ before: String) -> Bool {
+        let old = words(before), new = words(said)
+        guard !old.isEmpty, new.count * 10 >= old.count * 7 else { return false }
+        let start = Array(new.prefix(old.count + 2))
+        return moments(old).isSubset(of: moments(start)) && same(old, start) * 10 >= old.count * 7
+    }
+    private static func isEnd(_ said: String, of before: String) -> Bool {
+        let new = words(said), end = Array(words(before).suffix(new.count + 1))
+        return !new.isEmpty && same(new, end) * 10 >= new.count * 8
+    }
+    /// How many words two sentences have in common, in the same order.
+    private static func same(_ first: [String], _ second: [String]) -> Int {
+        var row = [Int](repeating: 0, count: second.count + 1)
+        for word in first {
+            var diagonal = 0
+            for index in second.indices {
+                let above = row[index + 1]
+                row[index + 1] = word == second[index] ? diagonal + 1 : max(above, row[index])
+                diagonal = above
+            }
+        }
+        return row.last ?? 0
     }
 }
 

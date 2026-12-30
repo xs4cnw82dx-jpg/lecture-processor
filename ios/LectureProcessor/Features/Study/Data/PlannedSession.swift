@@ -38,6 +38,7 @@ final class PlannedSession {
     @ObservationIgnored private var isClosed = false
 
     private static var openRuns: Set<String> = []
+    static func isOpen(_ session: PlanSession) -> Bool { openRuns.contains(session.raw.active_run_id.string) }
 
     var isFinished: Bool { status == .finished }
     /// Answers are accepted: not during a break, and not when the session is gone.
@@ -82,6 +83,8 @@ final class PlannedSession {
         self.uid = uid
         Self.openRuns.insert(run.id)
         Self.conflicts.remove(run.id)
+        PlanStore.shared.replace(PlanSession(session))
+        PlanStore.shared.note(run)
     }
 
     /// Chooses the mode and starts the timer. Without a connection the session continues in any mode and is saved later.
@@ -189,6 +192,7 @@ final class PlannedSession {
     private func persist() {
         let stored = Stored(run: run, session: session.raw, pack: packValue, acknowledged: acknowledged)
         files.write("run-" + run.id) { stored }
+        PlanStore.shared.note(run)
     }
 
     private func checkpoint() async throws {
@@ -270,6 +274,11 @@ final class PlannedSession {
     }
 
     // MARK: Later
+
+    /// The copies on this device of sessions in progress, by session.
+    static func savedRuns(_ files: StudyFiles, of sessions: [PlanSession]) -> [String: PlannedRun] {
+        Dictionary(sessions.compactMap { session in files.read("run-" + session.raw.active_run_id.string, as: Stored.self).map { (session.id, $0.run) } }, uniquingKeysWith: { first, _ in first })
+    }
 
     private static func stored(in files: StudyFiles) -> [Stored] {
         files.names(prefix: "run-").compactMap { files.read($0, as: Stored.self) }

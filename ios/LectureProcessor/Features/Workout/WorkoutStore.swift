@@ -622,7 +622,7 @@ final class WorkoutStore {
         queueChanges += 1
         do { try disk?.save(queue) } catch { sync = .failed(loc("This device could not save the workout. Free up some storage.")) }
     }
-    private func saveData() { if let data { disk?.save(data) } }
+    private func saveData() { if let data { disk?.save(data) }; TrainingReminders.shared.update() }
 
     // MARK: Conflicts
 
@@ -713,6 +713,16 @@ final class WorkoutStore {
     func start(_ plan: WorkoutPlan, monday: String) async throws {
         take(try await request("POST", Self.api + "/cycles", ["start_monday": .string(monday), "plan": plan.json]))
         await refresh()
+    }
+    /// The same plan from another week. Days that were skipped beforehand stay skipped when they are still in it.
+    func restart(_ cycle: WorkoutCycle, monday: String) async throws {
+        let today = Format.dayKey(.now), skipped = Set(occurrences.filter { $0.status == .skipped && $0.date >= today }.map(\.date))
+        if let plan = cycle.plan { try await start(plan, monday: monday) } else { try await startCycle(monday: monday, originalPlan: false) }
+        await skip(skipped)
+    }
+    /// Skips planned workouts on these days, such as the ones just before a race. One that does not work out can still be skipped by hand.
+    func skip(_ dates: Set<String>) async {
+        for item in occurrences where item.status == .planned && dates.contains(item.date) { try? await update(item, skipped: true) }
     }
     /// Changes the running plan from today on.
     func change(_ cycle: WorkoutCycle, to plan: WorkoutPlan) async throws {
@@ -834,6 +844,7 @@ final class WorkoutStore {
             "equipment": .string(exercise.equipment), "muscle_group": .string(exercise.muscle), "pair_multiplier": JSONValue(exercise.pairMultiplier),
             "bodyweight_contributes": .bool(exercise.bodyweightContributes), "notes": .string(exercise.notes), "archived": .bool(exercise.archived),
         ]
+        if !exercise.loadType.isEmpty { body["load_type"] = .string(exercise.loadType) }
         if exercise.id.isEmpty {
             data?.exercises.append(WorkoutExercise(try await request("POST", Self.api + "/exercises", body).exercise))
         } else {
@@ -848,6 +859,21 @@ final class WorkoutStore {
             }
         }
         data?.exercises.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        saveData()
+    }
+
+    /// Adds an exercise or a routine with its own id, or replaces the one with that id.
+    func add(exercise: JSONValue) async throws {
+        let saved = WorkoutExercise(try await request("POST", Self.api + "/exercises", exercise).exercise)
+        data?.exercises.removeAll { $0.id == saved.id }
+        data?.exercises.append(saved)
+        data?.exercises.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        saveData()
+    }
+    func add(routine: JSONValue) async throws {
+        let saved = WorkoutRoutine(try await request("POST", Self.api + "/routines", routine).routine)
+        data?.routines.removeAll { $0.id == saved.id }
+        data?.routines.append(saved)
         saveData()
     }
 
