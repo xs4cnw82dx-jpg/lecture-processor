@@ -220,6 +220,11 @@ struct RunPlanTests {
         #expect(store.races.map(\.name) == ["Half", "Spring Marathon"] && store.races[1].id == race.id && store.races[1].goalSeconds == 14_100 && store.planRace?.id == race.id)
         #expect(store.coming.map(\.clock) == [nil, 600])
         #expect(store.next()?.km == 8 && RunImport.take(from: file, into: store) == nil)
+        // The same race with another date, filled in by hand. The one of the plan stays, with the plan.
+        store.save(RunRace(name: "spring marathon ", date: Calendar.current.date(byAdding: .day, value: 90, to: .now)!, km: 42.2, goalSeconds: 15_000))
+        try JSONEncoder().encode(["race": value.race] as JSONValue).write(to: file)
+        #expect(try #require(RunImport.take(from: file, into: store)) == (0, 0, 0))
+        #expect(store.races.map(\.name) == ["Half", "Spring Marathon"] && store.planRace?.id == race.id && store.coming.count == 2)
         // It is still there after a restart.
         store.flush()
         let again = RunStore(folder: folder)

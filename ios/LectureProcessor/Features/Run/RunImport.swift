@@ -26,9 +26,14 @@ enum RunImport {
         var raceID: String?
         for (index, item) in ([value.race] + value.races.array).enumerated() where !item.object.isEmpty {
             guard let change = try? tools.race(item), case .race(var race) = change.action else { leftOut += 1; continue }
-            // The same race is changed instead of added again.
-            if let known = store.races.first(where: { abs($0.date.timeIntervalSince(race.date)) < 7 * 86_400 && abs($0.km - race.km) < 1 }) { race.id = known.id }
+            // The same race is changed instead of added again. With the same name the date may have been a guess.
+            let known = store.races.filter { other in
+                let days = abs(other.date.timeIntervalSince(race.date)) / 86_400
+                return abs(other.km - race.km) < 1 && (days < 7 || days < 60 && other.name.trimmed.lowercased() == race.name.trimmed.lowercased())
+            }
+            if let kept = known.first(where: { $0.id == store.planRace?.id }) ?? known.first { race.id = kept.id }
             store.save(race)
+            for double in known where double.id != race.id { store.delete(double) }
             // The plan works towards `race`. The others are on the way.
             if index == 0 { raceID = race.id }
         }
@@ -62,6 +67,7 @@ enum RunImport {
         RunStore.shared.activate()
         guard AuthStore.shared.isSignedIn, RunStore.shared.hasAccount, let found = take() else { return }
         RunStore.shared.flush()
-        if found.runs + found.planned == 0 { Toasts.shared.show(loc("The running file could not be read."), error: true) } else { Toasts.shared.show(loc("\(found.runs) runs and a plan of \(found.planned) runs added")) }
+        // A file can also hold only a race or times.
+        if found.runs + found.planned == 0 { if found.leftOut > 0 { Toasts.shared.show(loc("The running file could not be read."), error: true) } } else { Toasts.shared.show(loc("\(found.runs) runs and a plan of \(found.planned) runs added")) }
     }
 }
