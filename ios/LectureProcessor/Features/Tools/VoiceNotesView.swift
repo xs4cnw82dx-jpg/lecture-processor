@@ -1,10 +1,21 @@
 import SwiftUI
 
-/// All voice notes, with one tap to record a new one.
+/// All voice notes, with one tap to record a new one. With a folder only what is in it.
 struct VoiceNotesView: View {
+    var folderID: String?
+    init(folderID: String? = nil) { self.folderID = folderID }
+
     private enum Filter: String, CaseIterable { case all, pinned, pending, archived }
 
     @State private var store = VoiceNoteStore.shared
+    @State private var shelf = VoiceShelf.shared
+    @State private var asksFolder = false
+    @State private var asksRename = false
+    @State private var asksDeleteFolder = false
+    @State private var folderName = ""
+    /// A note, or a folder, on its way to another folder.
+    @State private var moving: Moving?
+    @State private var removing: ListenNote?
     @State private var search = ""
     @State private var filter = Filter.all
     @State private var tag = ""
@@ -17,22 +28,29 @@ struct VoiceNotesView: View {
     @State private var error: APIError?
     @Environment(Router.self) private var router
 
+    private enum Moving: Identifiable {
+        case note(String), folder(String)
+        var id: String { switch self { case .note(let id), .folder(let id): id } }
+    }
+
     var body: some View {
         List {
             if !store.isOnline { offline }
-            if filter == .all || filter == .pending, !queue.isEmpty { queueSection }
+            if filter == .all, search.isEmpty, tag.isEmpty { foldersSection }
+            if filter == .all, tag.isEmpty { spokenSection }
+            if folderID == nil, filter == .all || filter == .pending, !queue.isEmpty { queueSection }
             if filter != .pending { notesSections }
         }
         .listStyle(.insetGrouped)
         .appBackground()
         .overlay { emptyState }
-        .navigationTitle("Voice notes")
+        .navigationTitle(folderID.flatMap { shelf.folder($0)?.name } ?? loc("Voice notes"))
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Title, transcript or tag")
         .toolbar { toolbar }
-        .safeAreaInset(edge: .bottom) { VoiceRecordBar(importing: importing, record: { recording = true }, pick: { picking = true }) }
+        .safeAreaInset(edge: .bottom) { if folderID == nil { VoiceRecordBar(importing: importing, record: { recording = true }, pick: { picking = true }) } }
         .refreshable { await store.refresh(); store.work() }
-        .task { store.activate(); await store.refresh(); store.work(); openForPreview() }
+        .task { shelf.activate(); shelf.follow(); store.activate(); await store.refresh(); store.work(); if folderID == nil { openForPreview() } }
         .sheet(isPresented: $recording) { VoiceRecorderView() }
         .sheet(isPresented: $showSettings) { VoiceSettingsView() }
         .fileImporter(isPresented: $picking, allowedContentTypes: ToolsAudio.types) { result in Task { await importFile(result) } }
@@ -45,6 +63,75 @@ struct VoiceNotesView: View {
             Button("Cancel", role: .cancel) {}
         } message: { _ in Text("It has not been transcribed yet and only exists on this device.") }
         .errorAlert($error)
+        .modifier(folderDialogs)
+    }
+
+    // MARK: Folders
+
+    private var spoken: [ListenNote] {
+        guard !search.trimmed.isEmpty else { return shelf.notes(in: folderID) }
+        // Searching looks in the folders below as well.
+        let tree = folderID.map(shelf.tree)
+        return shelf.notes.filter { note in note.matches(search.trimmed) && (tree == nil || shelf.place(of: note.id).map { tree!.contains($0) } == true) }.sorted { ($0.order, $0.title) < ($1.order, $1.title) }
+    }
+
+    @ViewBuilder private var foldersSection: some View {
+        let folders = shelf.folders(in: folderID)
+        if !folders.isEmpty {
+            Section {
+                ForEach(folders) { folder in
+                    NavigationLink(value: Route.voiceFolder(folder.id)) { VoiceFolderRow(folder: folder, summary: shelf.summary(folder.id, voiceNotes: store.visibleNotes)) }
+                        .listRowBackground(Color.surface)
+                        .contextMenu {
+                            if let first = shelf.first(in: folder.id) { Button("Play folder", systemImage: "play.fill") { shelf.play(first) } }
+                            if shelf.hasStarted(in: folder.id) { Button("Reset all players", systemImage: "arrow.counterclockwise") { shelf.reset(shelf.ids(inside: folder.id)) } }
+                            Button("Move to folder", systemImage: "folder") { moving = .folder(folder.id) }
+                        }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var spokenSection: some View {
+        let notes = spoken
+        if !notes.isEmpty {
+            Section {
+                if let folderID, search.isEmpty, notes.count > 1, let first = shelf.first(in: folderID) {
+                    Button { shelf.play(first) } label: { Label(first.position > 3 ? "Go on listening" : "Play in order", systemImage: "play.circle.fill").font(.headline).foregroundStyle(Color.brand).frame(minHeight: 36) }
+                        .listRowBackground(Color.surface)
+                }
+                ForEach(notes) { note in
+                    NavigationLink(value: Route.listenNote(note.id)) { ListenNoteRow(note: note) }
+                        .listRowBackground(Color.surface)
+                        .swipeActions {
+                            Button("Delete", systemImage: "trash", role: .destructive) { removing = note }.tint(Tone.danger.ink)
+                            Button("Move", systemImage: "folder") { moving = .note(note.id) }.tint(.brandFill)
+                        }
+                        .swipeActions(edge: .leading) {
+                            if !note.isDone { Button("Heard", systemImage: "checkmark") { shelf.setDone(note.id, true) }.tint(Tone.success.ink) }
+                            if shelf.isStarted(note) { Button("Reset", systemImage: "arrow.counterclockwise") { shelf.reset([note.id]) }.tint(.brandFill) }
+                        }
+                        .contextMenu {
+                            Button("Play", systemImage: "play.fill") { shelf.play(note) }
+                            if shelf.isStarted(note) { Button("Reset player", systemImage: "arrow.counterclockwise") { shelf.reset([note.id]) } }
+                            Button("Move to folder", systemImage: "folder") { moving = .note(note.id) }
+                            if let pack = note.packID { Button("Open study pack", systemImage: "books.vertical") { router.open(.pack(pack)) } }
+                            Button("Delete", systemImage: "trash", role: .destructive) { removing = note }
+                        }
+                }
+            }
+        }
+    }
+
+    private var folderDialogs: some ViewModifier {
+        VoiceFolderDialogs(asksFolder: $asksFolder, asksRename: $asksRename, asksDelete: $asksDeleteFolder, name: $folderName, folderID: folderID, removing: $removing, isMoving: isShown($moving)) {
+            if let moving {
+                switch moving {
+                case .note(let id): VoiceFolderPicker(current: shelf.place(of: id)) { shelf.move([id], to: $0) }
+                case .folder(let id): VoiceFolderPicker(current: shelf.folder(id)?.parentID, excluded: shelf.tree(id)) { shelf.moveFolder(id, to: $0) }
+                }
+            }
+        }
     }
 
     // MARK: Data
@@ -53,6 +140,9 @@ struct VoiceNotesView: View {
     private var shown: [VoiceNote] {
         store.visibleNotes.filter { note in
             guard note.archived == (filter == .archived), filter != .pinned || note.pinned, tag.isEmpty || note.tags.contains(tag) else { return false }
+            // Without a search or a filter a note is only in its own folder.
+            let place = shelf.place(of: note.id)
+            if filter == .all, tag.isEmpty, search.trimmed.isEmpty { guard place == folderID else { return false } } else if let folderID { guard place.map(shelf.tree(folderID).contains) == true else { return false } }
             return note.matches(search.trimmed)
         }
         .sorted { $0.createdAt > $1.createdAt }
@@ -112,6 +202,7 @@ struct VoiceNotesView: View {
             }
             .contextMenu {
                 Button(note.pinned ? "Unpin" : "Pin", systemImage: note.pinned ? "pin.slash" : "pin") { pin(note) }
+                Button("Move to folder", systemImage: "folder") { moving = .note(note.id) }
                 Button("Open study pack", systemImage: "books.vertical") { router.open(.pack(note.id)) }
                 ShareLink(item: "\(note.title)\n\n\(note.transcript)") { Label("Share transcript", systemImage: "square.and.arrow.up") }
                 Button(note.archived ? "Restore" : "Archive", systemImage: note.archived ? "tray.and.arrow.up" : "archivebox") { archive(note) }
@@ -120,9 +211,11 @@ struct VoiceNotesView: View {
     }
 
     @ViewBuilder private var emptyState: some View {
-        let empty = (filter == .pending || shown.isEmpty) && (filter != .all && filter != .pending || queue.isEmpty)
+        let hasSpoken = filter == .all && tag.isEmpty && (!spoken.isEmpty || search.isEmpty && !shelf.folders(in: folderID).isEmpty)
+        let empty = (filter == .pending || shown.isEmpty) && (filter != .all && filter != .pending || queue.isEmpty) && !hasSpoken
         if empty {
-            if !store.loaded, store.loadError == nil, filter != .pending { ProgressView().controlSize(.large).accessibilityLabel("Loading") }
+            if folderID != nil, search.isEmpty, filter == .all, tag.isEmpty { EmptyState("This folder is empty", message: "Hold a note in the list and choose Move to folder.", icon: "folder") }
+            else if !store.loaded, store.loadError == nil, filter != .pending { ProgressView().controlSize(.large).accessibilityLabel("Loading") }
             else if !store.loaded, let error = store.loadError, !error.isOffline { LoadState<Never?, EmptyView>(value: nil, error: error, retry: store.refresh) { _ in EmptyView() } }
             else if !search.isEmpty { ContentUnavailableView.search(text: search) }
             else {
@@ -157,7 +250,18 @@ struct VoiceNotesView: View {
             } label: { Image(systemName: filter == .all && tag.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill") }
             .accessibilityLabel("Filter")
         }
-        ToolbarItem(placement: .topBarTrailing) { Button("Settings", systemImage: "gearshape") { showSettings = true } }
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu("More", systemImage: "ellipsis") {
+                Button("New folder", systemImage: "folder.badge.plus") { folderName = ""; asksFolder = true }
+                if let folderID, let folder = shelf.folder(folderID) {
+                    Button("Rename folder", systemImage: "pencil") { folderName = folder.name; asksRename = true }
+                    Button("Move folder", systemImage: "folder") { moving = .folder(folderID) }
+                    Toggle("Go on with the next note", isOn: Binding(get: { shelf.goesOn }, set: { shelf.goesOn = $0 }))
+                    if shelf.hasStarted(in: folderID) { Button("Reset all players", systemImage: "arrow.counterclockwise") { shelf.reset(shelf.ids(inside: folderID)) } }
+                    Button("Delete folder", systemImage: "trash", role: .destructive) { asksDeleteFolder = true }
+                } else { Button("Settings", systemImage: "gearshape") { showSettings = true } }
+            }
+        }
     }
 
     // MARK: Actions
@@ -198,6 +302,43 @@ struct VoiceNotesView: View {
         default: break
         }
         #endif
+    }
+}
+
+/// The questions about folders, apart from the list so that the compiler can read it.
+private struct VoiceFolderDialogs<Picker: View>: ViewModifier {
+    @Binding var asksFolder: Bool
+    @Binding var asksRename: Bool
+    @Binding var asksDelete: Bool
+    @Binding var name: String
+    var folderID: String?
+    @Binding var removing: ListenNote?
+    @Binding var isMoving: Bool
+    @ViewBuilder var picker: () -> Picker
+    @Environment(Router.self) private var router
+    private var shelf: VoiceShelf { .shared }
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: $isMoving, content: picker)
+            .alert("New folder", isPresented: $asksFolder) {
+                TextField("Name", text: $name)
+                Button("Make") { if !name.trimmed.isEmpty { shelf.addFolder(name, in: folderID) } }
+                Button("Cancel", role: .cancel) {}
+            }
+            .alert("Rename folder", isPresented: $asksRename) {
+                TextField("Name", text: $name)
+                Button("Save") { if let folderID { shelf.rename(folderID, name) } }
+                Button("Cancel", role: .cancel) {}
+            }
+            .alert("Delete this folder?", isPresented: $asksDelete) {
+                Button("Delete folder", role: .destructive) { if let folderID { shelf.deleteFolder(folderID); router.pop() } }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text("The notes and folders in it stay and move up one level.") }
+            .alert("Delete this spoken note?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { note in
+                Button("Delete", role: .destructive) { shelf.delete(note) }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in Text("The audio and the text are deleted from this device.") }
     }
 }
 

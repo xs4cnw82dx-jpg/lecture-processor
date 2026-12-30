@@ -311,3 +311,18 @@ def test_active_plan_summary_reads_progress_and_goals_once_and_projects_due_pack
     assert progress_reads == ['owner'] and goal_reads == [1]
     pack_reads = [call for call in batched if call[0] == ['study_packs/active']]
     assert pack_reads == [(['study_packs/active'], list(study_repo.STUDY_PACK_DUE_FIELDS))]
+
+
+def test_resetting_a_pack_clears_what_is_due_and_stays_that_way(setup):
+    runtime, db, _ = setup
+    seed_pack(db, 'a', ['2000-01-01', '2000-01-01'])
+    seed_pack(db, 'b', ['2000-01-01'])
+    old = deepcopy(db.data['study_card_states/owner__a']['state'])
+    reset = {card: {'reset_at': 5000} for card in old}
+
+    assert_ok(update(runtime, {'card_states': {'a': reset}}))
+    assert assert_ok(summary(runtime))['due_today'] == 1
+    # A browser that was closed for weeks still has the old numbers.
+    assert_ok(update(runtime, {'card_states': {'a': old}}))
+    assert assert_ok(summary(runtime))['due_today'] == 1
+    assert all(entry['seen'] == 0 for entry in db.data['study_card_states/owner__a']['state'].values())

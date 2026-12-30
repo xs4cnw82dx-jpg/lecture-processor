@@ -9,6 +9,8 @@ enum Route: Hashable {
     case editPack(String?)
     case interviewCoding(packID: String)
     case sharedStudy(token: String)
+    /// A PDF of a pack, at a page or with words found.
+    case pdf(String, query: String? = nil, page: Int? = nil)
     // Studying
     case study(StudyRequest)
     /// A goal to change, or nil for a new one that starts with these packs.
@@ -25,6 +27,8 @@ enum Route: Hashable {
     // Tools
     case voiceNotes
     case voiceNote(String)
+    case voiceFolder(String)
+    case listenNote(String)
     case reader(ReaderSource)
     case transcriber
     case lectureDownloader
@@ -152,6 +156,9 @@ struct RouteView: View {
         case .batchDetail(let id, let instant): BatchDetailView(batchID: id, instant: instant)
         case .voiceNotes: VoiceNotesView()
         case .voiceNote(let id): VoiceNoteView(packID: id)
+        case .voiceFolder(let id): VoiceNotesView(folderID: id)
+        case .listenNote(let id): ListenNoteView(noteID: id)
+        case .pdf(let id, let query, let page): PDFReaderView(fileID: id, query: query, startPage: page).id(id)
         case .reader(let source): ReaderToolView(source: source)
         case .transcriber: TranscriberView()
         case .lectureDownloader: LectureDownloaderView()

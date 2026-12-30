@@ -25,7 +25,10 @@ struct PackView: View {
     @State private var isPastHeader = false
     @State private var confirmsDelete = false
     @State private var confirmsClear = false
+    @State private var confirmsReset = false
+    @State private var isResetting = false
     @State private var failure: APIError?
+    @State private var picksPDF = false
     @FocusState private var searching: Bool
     @Environment(Router.self) private var router
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -85,12 +88,19 @@ struct PackView: View {
         .alert("Delete “\(model.pack?.summary.displayTitle ?? "")”?", isPresented: $confirmsDelete) {
             Button("Delete pack", role: .destructive, action: delete)
             Button("Cancel", role: .cancel) {}
-        } message: { Text("The notes, cards, questions, progress and recording are removed. This cannot be undone.") }
+        } message: { Text(hasPDF ? "The notes, PDFs, cards, questions, progress and recording are removed. This cannot be undone." : "The notes, cards, questions, progress and recording are removed. This cannot be undone.") }
+        .alert("Reset “\(model.pack?.summary.displayTitle ?? "")”?", isPresented: $confirmsReset) {
+            Button("Reset pack", role: .destructive, action: reset)
+            Button("Cancel", role: .cancel) {}
+        } message: { Text(isInPlan ? "All cards and questions become new again, and the pack leaves your study plan. The pack itself and your streak stay. This cannot be undone." : "All cards and questions become new again. The pack itself and your streak stay. This cannot be undone.") }
+        .overlay { if isResetting { ProgressView("Resetting…").padding(24).background(.regularMaterial, in: .rect(cornerRadius: 18)) } }
+        .disabled(isResetting)
         .alert("Clear all highlights?", isPresented: $confirmsClear) {
             Button("Clear highlights", role: .destructive) { model.clearHighlights() }
             Button("Cancel", role: .cancel) {}
         } message: { Text("You can undo this while the pack stays open.") }
         .errorAlert($failure)
+        .fileImporter(isPresented: $picksPDF, allowedContentTypes: [.pdf], allowsMultipleSelection: true, onCompletion: addPDF)
         .sensoryFeedback(.selection, trigger: pane)
     }
 
@@ -119,7 +129,7 @@ struct PackView: View {
             if pack.summary.kind == .voiceNote {
                 NavigationLink(value: Route.voiceNote(pack.id)) { Label("Open in Voice notes", systemImage: "mic.fill") }.buttonStyle(.secondary(.success))
             }
-            if !pack.cards.isEmpty || !pack.questions.isEmpty { StudyPanel(pack: pack, stats: model.stats) { editorStart = $0 == .test ? .questions : .cards } } else if ![.interview, .voiceNote].contains(pack.summary.kind) {
+            if !pack.cards.isEmpty || !pack.questions.isEmpty { StudyPanel(pack: pack, stats: model.stats, isPlanned: isInPlan) { editorStart = $0 == .test ? .questions : .cards } } else if ![.interview, .voiceNote].contains(pack.summary.kind) {
                 Button { editorStart = .cards } label: { Label("Add flashcards", systemImage: "plus") }.buttonStyle(.secondary)
             }
             if pack.hasAudio {
@@ -148,7 +158,7 @@ struct PackView: View {
     private func current(_ pack: LibraryPackDetail) -> Pane {
         let available = panes(pack).map(\.pane)
         // Without notes, the page opens with what there is.
-        return pane.flatMap { available.contains($0) ? $0 : nil } ?? available.first { $0 != .notes || !pack.notes.trimmed.isEmpty } ?? .notes
+        return pane.flatMap { available.contains($0) ? $0 : nil } ?? available.first { $0 != .notes || !pack.notes.trimmed.isEmpty || hasPDF } ?? .notes
     }
 
     private func paneBar(_ pack: LibraryPackDetail) -> some View {
@@ -192,9 +202,13 @@ struct PackView: View {
         switch current(pack) {
         case .notes:
             notesNotice
-            if model.document.isEmpty {
+            PackPDFList(packID: pack.id)
+            if model.document.isEmpty, hasPDF {
+                Button { write(pack, from: 0) } label: { Label("Write notes of your own", systemImage: "square.and.pencil") }.buttonStyle(.secondary)
+            } else if model.document.isEmpty {
                 EmptyState("No notes yet", message: "What you write here stays with this pack.", icon: "text.book.closed") {
                     Button("Write notes") { write(pack, from: 0) }.buttonStyle(.borderedProminent).controlSize(.large)
+                    Button("Add PDF") { picksPDF = true }.controlSize(.large)
                 }
             } else {
                 if let notice = model.highlightNotice { Banner(verbatim: notice, tone: .warning, icon: "highlighter") }
@@ -291,6 +305,7 @@ struct PackView: View {
                 Menu("More", systemImage: "ellipsis.circle") {
                     Section {
                         Button("Edit pack", systemImage: "square.and.pencil") { editorStart = .details }
+                        Button("Add PDF", systemImage: "doc.badge.plus") { picksPDF = true }
                         Button("Share", systemImage: "person.crop.circle.badge.plus") { sheet = .share }
                         Button("Export", systemImage: "square.and.arrow.up") { sheet = .export }
                     }
@@ -304,7 +319,10 @@ struct PackView: View {
                             else { Button("Add to study plan", systemImage: "calendar.badge.plus") { router.open(.planGoal(nil, packIDs: [pack.id])) } }
                         }
                     }
-                    Section { Button("Delete pack", systemImage: "trash", role: .destructive) { confirmsDelete = true } }
+                    Section {
+                        if !pack.cards.isEmpty || !pack.questions.isEmpty { Button("Reset pack", systemImage: "arrow.counterclockwise") { confirmsReset = true } }
+                        Button("Delete pack", systemImage: "trash", role: .destructive) { confirmsDelete = true }
+                    }
                 }
             }
         }
@@ -463,6 +481,34 @@ struct PackView: View {
 
     private func reload() { Task { await model.load() } }
 
+    private var hasPDF: Bool { !PDFShelf.shared.files(of: packID).isEmpty }
+    private func addPDF(_ result: Result<[URL], any Error>) {
+        Task {
+            do {
+                PDFShelf.shared.activate()
+                for url in try result.get() { let picked = try PickedFile(importing: url); try await PDFShelf.shared.add(picked.url, packID: packID) }
+                pane = .notes
+                Toasts.shared.show(loc("PDF added. It is kept on this device."))
+            } catch { if !APIError.isCancellation(error) { failure = .from(error) } }
+        }
+    }
+
+    /// In a goal, or with a session of its own.
+    private var isInPlan: Bool { store.plannedIDs.contains(packID) || PlanStore.shared.suggestedIDs.contains(packID) }
+    /// First out of the plan: when that does not work, nothing is wiped.
+    private func reset() {
+        isResetting = true
+        Task {
+            defer { isResetting = false }
+            do {
+                try await PlanStore.shared.remove(packID: packID)
+                try await StudyProgressStore.shared.reset(packID)
+                await model.load()
+                Toasts.shared.show(loc("The pack is new again"))
+                await HomeModel.shared.load()
+            } catch { failure = .from(error) }
+        }
+    }
     private func delete() {
         Task {
             do {

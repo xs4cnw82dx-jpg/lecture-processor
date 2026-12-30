@@ -110,8 +110,13 @@ nonisolated struct CardState: Hashable, Sendable {
     var devices: [String: CardCounters] = [:]
     /// Milliseconds since 1970.
     var updatedAt = 0.0
+    /// When the pack was reset, in milliseconds. Merging keeps only what was learned after the newest reset, so old progress on
+    /// another device does not come back.
+    var resetAt = 0.0
 
     init() {}
+    /// A card that is new again.
+    init(resetAt now: Date) { resetAt = Self.milliseconds(now) }
     init(_ value: JSONValue) {
         counters = CardCounters(value)
         level = CardLevel(rawValue: value.level.string.lowercased()) ?? .new
@@ -125,6 +130,7 @@ nonisolated struct CardState: Hashable, Sendable {
         lastAction = ReviewAction(rawValue: value.last_action.string.lowercased())
         devices = value.device_counters.object.filter { StudyDevice.isValid($0.key) }.mapValues(CardCounters.init)
         updatedAt = max(0, value.updated_at.double)
+        resetAt = max(0, value.reset_at.double)
     }
 
     var json: JSONValue {
@@ -138,6 +144,7 @@ nonisolated struct CardState: Hashable, Sendable {
         value["last_action"] = .string(lastAction?.rawValue ?? "")
         value["device_counters"] = .object(devices.mapValues(\.json))
         value["updated_at"] = .number(updatedAt)
+        if resetAt > 0 { value["reset_at"] = .number(resetAt) }
         return value
     }
 
@@ -188,6 +195,7 @@ nonisolated struct CardState: Hashable, Sendable {
 
     static func merge(_ local: CardState?, _ remote: CardState?) -> CardState? {
         guard let local, let remote else { return local ?? remote }
+        if local.resetAt != remote.resetAt { return local.resetAt > remote.resetAt ? local : remote }
         let source: CardState = if local.updatedAt != remote.updatedAt { local.updatedAt > remote.updatedAt ? local : remote }
             else if local.lastReviewDate != remote.lastReviewDate { local.lastReviewDate > remote.lastReviewDate ? local : remote }
             else { remote.ranks(above: local) ? remote : local }
@@ -203,6 +211,7 @@ nonisolated struct CardState: Hashable, Sendable {
         merged.difficulty = source.difficulty
         merged.lastAction = source.lastAction
         merged.updatedAt = max(local.updatedAt, remote.updatedAt)
+        merged.resetAt = local.resetAt
         return merged
     }
 
@@ -232,7 +241,6 @@ nonisolated struct DuePack: Identifiable, Hashable, Sendable {
     var title: String
     var cards: [Card]
     /// Part of an active study plan. The website's dashboard counts only these packs, its library counts all packs.
-    var isPlanned = false
     var count: Int { cards.count }
 
     /// Puts what was studied on this device over the server's list, which is older. `packs` gives the title and the
@@ -244,7 +252,7 @@ nonisolated struct DuePack: Identifiable, Hashable, Sendable {
             let fronts = Dictionary((known[id]?.cards ?? []).map { ($0.id, $0.front) }, uniquingKeysWith: { first, _ in first })
             let numbers = states.compactMap { key, state in !state.counters.isEmpty && state.isDue(on: today) && key.hasPrefix("fc_") ? Int(key.dropFirst(3)) : nil }
             let cards = numbers.filter { $0 < pack.cards }.sorted().map { Card(id: "fc_\($0)", front: fronts["fc_\($0)"] ?? "") }
-            known[id] = cards.isEmpty ? nil : DuePack(id: id, title: pack.title, cards: cards, isPlanned: known[id]?.isPlanned ?? false)
+            known[id] = cards.isEmpty ? nil : DuePack(id: id, title: pack.title, cards: cards)
         }
         // The server's order: what is due longest first. New packs follow.
         let order = Dictionary(server.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -259,6 +267,8 @@ nonisolated struct StreakData: Hashable, Sendable {
     var dailyDate = ""
     var dailyCount = 0
     var byDevice: [String: [String: Int]] = [:]
+    /// When the streak was set back to zero, in milliseconds. A streak from before that does not count any more.
+    var resetAt = 0.0
 
     init() {}
     init(_ value: JSONValue) {
@@ -266,15 +276,20 @@ nonisolated struct StreakData: Hashable, Sendable {
         currentStreak = CardCounters.bounded(value.current_streak, limit: 36500)
         dailyDate = value.daily_progress_date.string
         dailyCount = CardCounters.bounded(value.daily_progress_count)
+        resetAt = max(0, value.reset_at.double)
         for (day, devices) in value.daily_progress_by_device.object where StudyDay.isValid(day) {
             byDevice[day] = devices.object.filter { StudyDevice.isValid($0.key) }.mapValues { CardCounters.bounded($0) }
         }
     }
     var json: JSONValue {
-        ["last_study_date": .string(lastStudyDate), "current_streak": JSONValue(currentStreak),
-         "daily_progress_date": .string(dailyDate), "daily_progress_count": JSONValue(dailyCount),
-         "daily_progress_by_device": .object(byDevice.mapValues { .object($0.mapValues { JSONValue($0) }) })]
+        var value: JSONValue = ["last_study_date": .string(lastStudyDate), "current_streak": JSONValue(currentStreak),
+                                "daily_progress_date": .string(dailyDate), "daily_progress_count": JSONValue(dailyCount),
+                                "daily_progress_by_device": .object(byDevice.mapValues { .object($0.mapValues { JSONValue($0) }) })]
+        if resetAt > 0 { value["reset_at"] = .number(resetAt) }
+        return value
     }
+    /// Back to zero. The answers per day stay, and the next day of studying is day 1.
+    mutating func reset(now: Date = .now) { (lastStudyDate, currentStreak, resetAt) = ("", 0, (now.timeIntervalSince1970 * 1000).rounded(.down)) }
 
     func count(on day: String) -> Int { normalizedByDevice[day]?.values.reduce(0, +) ?? 0 }
     /// Zero as soon as a complete day was missed.
@@ -312,6 +327,12 @@ nonisolated struct StreakData: Hashable, Sendable {
         merged.byDevice = local.normalizedByDevice.merging(remote.normalizedByDevice) { $0.merging($1, uniquingKeysWith: max) }
         merged.dailyDate = max(local.dailyDate, remote.dailyDate)
         merged.dailyCount = merged.byDevice[merged.dailyDate]?.values.reduce(0, +) ?? 0
+        merged.resetAt = max(local.resetAt, remote.resetAt)
+        if local.resetAt != remote.resetAt {
+            let newest = local.resetAt > remote.resetAt ? local : remote
+            (merged.lastStudyDate, merged.currentStreak) = (newest.lastStudyDate, newest.currentStreak)
+            return merged
+        }
         merged.lastStudyDate = max(local.lastStudyDate, remote.lastStudyDate)
         merged.currentStreak = local.lastStudyDate == remote.lastStudyDate ? max(local.currentStreak, remote.currentStreak)
             : local.lastStudyDate > remote.lastStudyDate ? local.currentStreak : remote.currentStreak

@@ -446,6 +446,11 @@
     return updated;
   }
 
+  // When progress was set back to zero, in milliseconds. Only what belongs to the newest reset counts.
+  function resetMoment(source) {
+    return Math.max(0, Number(source && source.reset_at) || 0);
+  }
+
   function mergeStreakData(localStreak, remoteStreak) {
     var local = localStreak && typeof localStreak === 'object' ? localStreak : {};
     var remote = remoteStreak && typeof remoteStreak === 'object' ? remoteStreak : {};
@@ -467,19 +472,24 @@
     var count = Object.keys(mergedByDevice[dailyDate] || {}).reduce(function (total, deviceId) {
       return total + toBoundedCounter(mergedByDevice[dailyDate][deviceId]);
     }, 0);
+    var resetAt = Math.max(resetMoment(local), resetMoment(remote));
+    if (resetMoment(local) < resetAt) local = {};
+    if (resetMoment(remote) < resetAt) remote = {};
     var localLastStudy = String(local.last_study_date || '');
     var remoteLastStudy = String(remote.last_study_date || '');
     var lastStudyDate = localLastStudy > remoteLastStudy ? localLastStudy : remoteLastStudy;
     var currentStreak = localLastStudy === remoteLastStudy
       ? Math.max(toBoundedCounter(local.current_streak, 36500), toBoundedCounter(remote.current_streak, 36500))
       : toBoundedCounter(lastStudyDate === localLastStudy ? local.current_streak : remote.current_streak, 36500);
-    return {
+    var merged = {
       last_study_date: lastStudyDate,
       current_streak: currentStreak,
       daily_progress_date: dailyDate,
       daily_progress_count: count,
       daily_progress_by_device: mergedByDevice,
     };
+    if (resetAt) merged.reset_at = resetAt;
+    return merged;
   }
 
   function cardStateEntryRank(entry) {
@@ -507,6 +517,7 @@
     var remote = remoteEntry && typeof remoteEntry === 'object' ? remoteEntry : null;
     if (!local) return remote ? Object.assign({}, remote) : null;
     if (!remote) return Object.assign({}, local);
+    if (resetMoment(local) !== resetMoment(remote)) return Object.assign({}, resetMoment(local) > resetMoment(remote) ? local : remote);
 
     var localUpdatedAt = Math.max(0, Number(local.updated_at || 0));
     var remoteUpdatedAt = Math.max(0, Number(remote.updated_at || 0));
@@ -534,7 +545,7 @@
     var lastAction = String(scheduleSource.last_action || '').trim().toLowerCase();
     if (['retry', 'hard', 'good', 'easy'].indexOf(lastAction) < 0) lastAction = '';
 
-    return {
+    var merged = {
       seen: seen,
       correct: correct,
       wrong: wrong,
@@ -554,6 +565,8 @@
       device_counters: deviceCounters,
       updated_at: Math.max(localUpdatedAt, remoteUpdatedAt),
     };
+    if (resetMoment(local)) merged.reset_at = resetMoment(local);
+    return merged;
   }
 
   function mergeCardStateMaps(localState, remoteState) {

@@ -15,6 +15,7 @@ struct StudyHubView: View {
                     AsyncButton("Try again") { await model.load() }.buttonStyle(.roomy).frame(minHeight: 32)
                 }
             }
+            StudyPackImportCard()
             if !jobs.jobs.isEmpty { HomeJobs() }
             StudyTodayCard(model: model)
             stats

@@ -8,6 +8,14 @@ struct UpcomingView: View {
         var id: String { rawValue }
         var name: LocalizedStringKey { switch self { case .agenda: "List"; case .day: "Day"; case .timeline: "3 days"; case .week: "Week" } }
         var icon: String { switch self { case .agenda: "list.bullet"; case .day: "calendar.day.timeline.left"; case .timeline: "rectangle.split.3x1"; case .week: "calendar" } }
+        /// Whether today is what you look at: the first day of the list, the day itself, or one of the days next to each other.
+        func showsToday(from day: Date) -> Bool {
+            switch self {
+            case .agenda, .day: Calendar.current.isDateInToday(day)
+            case .timeline: PlannerTimeline.page(of: day, count: 3) == 0
+            case .week: PlannerTimeline.page(of: day, count: 7) == 0
+            }
+        }
     }
     @State private var store = PlannerStore.shared
     @State private var day = Calendar.current.startOfDay(for: .now)
@@ -39,7 +47,10 @@ struct UpcomingView: View {
         .navigationTitle("Planning")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) { if !calendar.isDateInToday(day) { Button("Today") { go(first) }.fontWeight(.semibold).tint(.ink) } }
+            // The same place as on Today. On other days the way back to today stands here.
+            ToolbarItem(placement: .topBarLeading) {
+                if layout.showsToday(from: day) { Button("Assistant", systemImage: "sparkles") { router.isShowingAssistant = true }.tint(.brand) } else { Button("Today") { go(first) }.fontWeight(.semibold).tint(.ink) }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu { Picker("View", selection: Binding(get: { layout }, set: { value in withAnimation(.smooth(duration: 0.25)) { layout = value; showsMonth = false } })) { ForEach(Layout.allCases) { Label($0.name, systemImage: $0.icon).tag($0) } } } label: { Label("View", systemImage: layout.icon) }.tint(.ink)
             }

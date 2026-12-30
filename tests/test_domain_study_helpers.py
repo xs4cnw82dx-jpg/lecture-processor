@@ -166,6 +166,35 @@ def test_same_day_streak_sync_cannot_lower_the_server_streak():
     assert retried['current_streak'] == 7
 
 
+def test_a_reset_streak_does_not_come_back_from_another_device():
+    runtime = SimpleNamespace()
+    today = {'daily_progress_date': '2026-12-30', 'daily_progress_count': 9, 'daily_progress_by_device': {'2026-12-30': {'phone': 9}}}
+    old, reset = {'last_study_date': '2026-12-30', 'current_streak': 12, **today}, {'reset_at': 1000, **today}
+
+    for merged in (progress.merge_streak_data(old, reset, runtime=runtime), progress.merge_streak_data(reset, old, runtime=runtime)):
+        assert (merged['current_streak'], merged['last_study_date'], merged['reset_at']) == (0, '', 1000)
+        # What was answered today stays.
+        assert merged['daily_progress_count'] == 9
+        # Studying again starts at one, also when the old browser syncs once more.
+        again = progress.merge_streak_data(merged, {'last_study_date': '2026-12-31', 'current_streak': 1, 'reset_at': 1000}, runtime=runtime)
+        assert progress.merge_streak_data(again, {'last_study_date': '2026-12-31', 'current_streak': 13}, runtime=runtime)['current_streak'] == 1
+    assert 'reset_at' not in progress.merge_streak_data(old, old, runtime=runtime)
+
+
+def test_a_reset_card_does_not_come_back_from_another_device():
+    runtime = SimpleNamespace()
+    old = {'seen': 5, 'correct': 5, 'interval_days': 20, 'last_review_date': '2026-12-01', 'next_review_date': '2026-12-21', 'updated_at': 500}
+    reset = {'reset_at': 1000}
+
+    for merged in (progress.merge_card_state_entries(old, reset, runtime=runtime), progress.merge_card_state_entries(reset, old, runtime=runtime)):
+        assert (merged['seen'], merged['level'], merged['next_review_date'], merged['reset_at']) == (0, 'new', '', 1000)
+        studied = progress.merge_card_state_entries(merged, {'seen': 1, 'correct': 1, 'interval_days': 2, 'reset_at': 1000, 'updated_at': 1500}, runtime=runtime)
+        assert (studied['seen'], studied['reset_at']) == (1, 1000)
+        assert progress.merge_card_state_entries(studied, old, runtime=runtime)['seen'] == 1
+    assert progress.count_due_cards_in_state({'fc_0': reset}, '2026-12-31', runtime=runtime) == 0
+    assert 'reset_at' not in progress.merge_card_state_entries(old, old, runtime=runtime)
+
+
 def test_audio_storage_round_trip_and_persist(tmp_path):
     root = tmp_path / 'uploads' / 'study_audio'
     runtime = SimpleNamespace(

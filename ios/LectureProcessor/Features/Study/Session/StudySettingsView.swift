@@ -53,7 +53,7 @@ struct StudySettingsView: View {
     private func apply() {
         model.saveSettings()
         let new = model.settings
-        let changesQueue = (new.slots, new.limit, new.swapSides) != (before.slots, before.limit, before.swapSides) || new.randomSwap != before.randomSwap || new.shuffleQuestions != before.shuffleQuestions || model.onlyDue != onlyDueBefore
+        let changesQueue = (new.slots, new.limit, new.swapSides) != (before.slots, before.limit, before.swapSides) || new.isListOrder != before.isListOrder || new.randomSwap != before.randomSwap || new.shuffleQuestions != before.shuffleQuestions || model.onlyDue != onlyDueBefore
         if changesQueue, [.flashcards, .test, .write, .learn].contains(model.mode), !(model.planned != nil && model.mode == .learn) { model.begin(model.mode, fresh: true) }
     }
 
@@ -86,20 +86,29 @@ struct StudySettingsView: View {
 
     private var order: some View {
         Section {
-            Picker("Order", selection: Binding(get: { model.settings.preset }, set: { if let preset = $0 { model.settings.slots = preset.slots } })) {
-                ForEach(ReviewPreset.allCases, id: \.self) { Text(verbatim: $0.name).tag(Optional($0)) }
-                if model.settings.preset == nil { Text("Custom").tag(ReviewPreset?.none) }
+            Picker("Order", selection: Binding(get: { model.settings.isListOrder ? .list : model.settings.preset.map(OrderChoice.preset) ?? .custom }, set: choose)) {
+                Text("As in the list").tag(OrderChoice.list)
+                ForEach(ReviewPreset.allCases, id: \.self) { Text(verbatim: $0.name).tag(OrderChoice.preset($0)) }
+                if model.settings.preset == nil { Text("Custom").tag(OrderChoice.custom) }
             }
-            DisclosureGroup("Adjust the pattern") {
-                ForEach(Array(model.settings.slots.enumerated()), id: \.offset) { index, slot in
-                    Picker("Slot \(index + 1)", selection: Binding(get: { slot }, set: { model.settings.slots[index] = $0 })) {
-                        ForEach(ReviewSlot.allCases, id: \.self) { Text(verbatim: $0.name).tag($0) }
+            if !model.settings.isListOrder {
+                DisclosureGroup("Adjust the pattern") {
+                    ForEach(Array(model.settings.slots.enumerated()), id: \.offset) { index, slot in
+                        Picker("Slot \(index + 1)", selection: Binding(get: { slot }, set: { model.settings.slots[index] = $0 })) {
+                            ForEach(ReviewSlot.allCases, id: \.self) { Text(verbatim: $0.name).tag($0) }
+                        }
                     }
                 }
             }
         } header: { Text("Card order") } footer: {
-            Text("The five slots repeat through the session. Cards that need attention come first. Remaster means a card that was mastered before and is due again or has slipped.")
+            Text(model.settings.isListOrder ? "The cards come in the order in which they were added to the pack." : "The five slots repeat through the session. Cards that need attention come first. Remaster means a card that was mastered before and is due again or has slipped.")
         }
+    }
+
+    private enum OrderChoice: Hashable { case list, preset(ReviewPreset), custom }
+    private func choose(_ order: OrderChoice) {
+        model.settings.keepsListOrder = order == .list ? true : nil
+        if case .preset(let preset) = order { model.settings.slots = preset.slots }
     }
 
     private var mastery: some View {

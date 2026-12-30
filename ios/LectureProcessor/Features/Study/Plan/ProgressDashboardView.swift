@@ -4,6 +4,7 @@ import SwiftUI
 /// Progress over the week and per goal, as its own screen.
 struct ProgressDashboardView: View {
     private var store = PlanStore.shared
+    @State private var asksReset = false
     var body: some View {
         Screen(spacing: 20) {
             LoadState(value: store.isLoaded ? store : nil, error: store.error, retry: { await store.load() }) { store in
@@ -11,6 +12,13 @@ struct ProgressDashboardView: View {
             }
         }
         .navigationTitle("Progress")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { Menu("More", systemImage: "ellipsis") { Button("Reset streak", systemImage: "arrow.counterclockwise") { asksReset = true } }.tint(.ink) }
+        }
+        .alert("Reset your streak?", isPresented: $asksReset) {
+            Button("Reset streak", role: .destructive) { Task { await StudyProgressStore.shared.resetStreak(); Toasts.shared.show(loc("Your streak starts again")); await store.load() } }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("Your streak goes back to 0, also on the website. Your answers, cards and study time stay. This cannot be undone.") }
         .refreshable { await store.load() }
         .task { await store.load() }
     }
@@ -51,7 +59,7 @@ struct PlanProgressSection: View {
                 StatTile(title: "Questions answered", value: "\(progress.questions)", icon: "checklist", tone: .violet)
                 StatTile(title: "Accuracy", value: progress.cards + progress.questions > 0 ? "\(progress.accuracy)%" : "–", icon: "scope", tone: .success)
                 StatTile(title: "Mastered", value: "\(progress.mastery)%", icon: "star.fill", tone: .warning)
-                StatTile(title: "Streak", value: StudyText.days(max(progress.streak, study.currentStreak)), icon: "flame.fill", tone: .warning)
+                StatTile(title: "Streak", value: StudyText.days(study.streakDays(server: progress.streak)), icon: "flame.fill", tone: .warning)
                 Button { router.open(.study(StudyRequest(packIDs: [], mode: .flashcards, dueOnly: true))) } label: {
                     StatTile(title: "To review", value: StudyText.cards(home.due == nil ? progress.dueCards : home.dueCount), icon: "tray.full.fill", tone: .violet)
                 }

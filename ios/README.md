@@ -16,6 +16,12 @@ A native SwiftUI app for tasks, appointments, studying and training. For studyin
 
 **The assistant** (the sparkles on Today) works with the Claude or ChatGPT subscription you already have. Tap a job: the app copies it with what it needs from your planning, studying or training and opens the other app. Paste it there, copy the answer and paste it back. You see every change and approve it before anything happens. Working inside the app itself is possible with an API key (**Settings of the assistant › API key**), which the provider bills per use; it is not needed for anything.
 
+**Reviewing:** only packs in the study plan ask for a review. Without a plan nothing is suggested, and any pack can still be studied from its own page. **Reset pack**, in the menu of a pack, makes all its cards and questions new again and takes it out of the study plan; other packs in the same goal get a new schedule. The study settings have a card order that follows the pack from the first card to the last.
+
+**PDFs:** a pack can hold PDFs, above its notes. The viewer searches in one PDF or in all of them at once, shows the contents, pages, bookmarks and marked text, cuts off white margins, can make the pages dark, remembers the page, and turns selected text into a flashcard of the pack. The library search looks inside PDFs too. PDFs, marks and bookmarks are only on this device.
+
+**Starting again:** a spoken note, a folder of them, a pack and the streak can each be reset. For cards and the streak the moment of the reset (`reset_at`) goes along when devices merge their progress, so old progress on another device does not come back.
+
 **Getting stronger:** for each exercise the app works out a goal from all workouts. Reps go up first (8 to 12, adjustable), and when every set reaches the top the weight goes up. It only suggests weights you own. When the next weight is a big step it asks for more reps first, and when progress stops it looks at your real rest times and effort for the reason. The page of an exercise has graphs of reps, weight, estimated strength, volume and rest.
 
 **Running:** add a run from screenshots of Huawei Health or Strava. Claude or ChatGPT reads them, the app checks that the numbers are possible, and you approve before anything is saved. The **running plan** is made on the iPhone from your race, your weekly distance, your own easy pace and the days with leg training. It shows the next run, can be changed run by run or with Claude or ChatGPT, goes to Apple Calendar when you want that, and marks a run when you log one on the same day. **Change start date** moves a running plan or a gym plan. A race stays on its day, and a gym plan always starts on a Monday. Runs, a race and a plan can also be put on the phone from the Mac, see *Running data from the Mac*. Useful screenshots: *Segments* and *Details* in Huawei Health, and once *Heart Rate Zones* in Strava for your maximum heart rate. Runs are stored on the iPhone only, so they are lost when the app is deleted without a backup of the phone.
@@ -25,6 +31,8 @@ A native SwiftUI app for tasks, appointments, studying and training. For studyin
 **Lock screen:** the focus timer and an open workout are shown as a Live Activity, with buttons to pause, complete a set or change the rest.
 
 **The focus timer** (Pomodoro and stopwatch) takes the appointment of this moment from the calendar and counts down to its end; this can be turned off. It exists only in the app. Its history stays on the device and can be exported as CSV. Dates in voice notes are recognised too, and are added only after you confirm them.
+
+**Voice notes in folders:** *More › Voice notes* has folders inside folders. Hold a note to move it. Folders are kept on the iPhone; the website has one list. **Spoken notes** are audio with text that came over the cable, see *Spoken notes and study packs from the Mac*: the text follows the voice, tapping a paragraph goes there, listening goes on where it stopped, and a folder can play straight through. They need no connection and are never sent for transcription.
 
 The physio workspace, the xPED course studio, Book Studio and the Video Overlay Builder stay on the website.
 
@@ -67,6 +75,14 @@ xcrun devicectl device copy to --device <udid> --domain-type appDataContainer --
 ```
 
 Open the app afterwards. It reads the file once and says how many runs were added.
+
+## Spoken notes and study packs from the Mac
+
+Audio with text goes in `Library/Application Support/Listening/incoming/`: the files in `audio/`, and `manifest.json` with `folders` (`id`, `name`, `parent_id`) and `notes` (`id`, `title`, `about`, `folder_id`, `file`, `seconds`, `order`, and `paragraphs`: for each paragraph a list of `[start in seconds, sentence]`). The app takes them over when it opens and every file is there. The same `id` again replaces a note and keeps its folder and how far it was heard. The audio is left out of the backup of the iPhone, so keep the files.
+
+PDFs go in `Library/Application Support/PDF/incoming/`: the files in `files/`, and `manifest.json` with `files` (`id`, `pack_id`, `title`, `file`). Copy the manifest last. The same `id` again replaces a PDF and keeps its marks.
+
+Study packs go in `Library/Application Support/Listening/packs-incoming.json`: `title`, `folders`, and `packs` (`id`, `title`, `folder_id`, `flashcards`, `test_questions`, and `note_id` for the spoken note about the same subject). They wait on the Study tab until you add them, and then become normal packs on your account. After a lost connection it goes on where it was.
 
 ## Signing in
 

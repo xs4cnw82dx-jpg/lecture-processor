@@ -163,6 +163,24 @@ test('daily progress sums device buckets and deduplicates same-device retries', 
   assert.equal(retry.daily_progress_count, 1);
 });
 
+test('progress that was reset on one device does not come back from another', () => {
+  const card = { seen: 5, correct: 5, interval_days: 20, next_review_date: '2026-12-21', updated_at: 500 };
+  [progressUtils.mergeCardStateEntry(card, { reset_at: 1000 }), progressUtils.mergeCardStateEntry({ reset_at: 1000 }, card)].forEach((merged) => {
+    assert.equal(progressUtils.countDueCardsInState({ fc_0: merged }, '2026-12-31'), 0);
+    // Studying it again keeps the reset, so the old numbers still lose.
+    const studied = progressUtils.applyReviewToEntry(merged, 'good', { today: '2026-12-31', deviceId: 'device_a', now: 1500 });
+    assert.equal(studied.reset_at, 1000);
+    assert.equal(progressUtils.mergeCardStateEntry(card, studied).seen, 1);
+  });
+
+  const streak = { last_study_date: '2026-12-30', current_streak: 12, daily_progress_date: '2026-12-30', daily_progress_count: 9 };
+  const merged = progressUtils.mergeStreakData(streak, { reset_at: 1000 });
+  assert.deepEqual([merged.current_streak, merged.last_study_date, merged.daily_progress_count, merged.reset_at], [0, '', 9, 1000]);
+  const again = progressUtils.recordStudyDay(merged, '2026-12-31');
+  assert.equal(progressUtils.mergeStreakData(again, Object.assign({}, streak, { last_study_date: '2026-12-31', current_streak: 13 })).current_streak, 1);
+  assert.equal('reset_at' in progressUtils.mergeStreakData(streak, streak), false);
+});
+
 test('progress device id is stable in browser storage', () => {
   const values = new Map();
   const storage = {

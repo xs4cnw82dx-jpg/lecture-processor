@@ -353,6 +353,41 @@ final class StudyProgressStore {
         return ledger.states.filter { (changes[$0.key] ?? 0) > moment || held.contains($0.key) }
     }
 
+    /// Makes every card and question of a pack new again. The moment goes along to the website, so progress that another device
+    /// still has does not come back.
+    func reset(_ packID: String) async throws {
+        activate()
+        let account = uid
+        guard !account.isEmpty, !packID.isEmpty else { return }
+        releaseHeld()
+        delay?.cancel()
+        // What other devices did has to be known first, or it would stay.
+        guard await refresh(packID) else { throw APIError(message: loc("The website could not be reached, so nothing was reset. Try again in a moment.")) }
+        guard uid == account else { throw CancellationError() }
+        let now = Date.now
+        ledger.states[packID] = (ledger.states[packID] ?? [:]).mapValues { _ in CardState(resetAt: now) }
+        // Rounds that were left halfway, and the best times of the match game.
+        for mode in StudyMode.allCases { files.remove("place-\(packID)-\(mode.rawValue)") }
+        files.remove("match-" + packID)
+        mark(packID)
+        touch(packID)
+        save(packID)
+        saveSummary()
+        await sync()
+    }
+
+    /// Sets the streak back to zero, here and on the website.
+    func resetStreak() async {
+        activate()
+        releaseHeld()
+        ledger.streak.reset()
+        mark(Self.summaryMarker)
+        saveSummary()
+        await sync()
+    }
+    /// The streak in days. The server can know more than this device, but not after a reset that it has not heard of.
+    func streakDays(server: Int) -> Int { streak.resetAt > 0 ? currentStreak : max(server, currentStreak) }
+
     /// Removes the local progress of a pack that no longer exists.
     func forget(_ packID: String) {
         ledger.forget(packID)

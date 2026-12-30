@@ -47,6 +47,9 @@ final class PlanStore {
     var upcoming: PlanSession? { let today = today; return sessions.first { $0.status == .planned && $0.date > today } }
     /// Packs of the active goals. The library, the study page and the plan mark the same packs.
     var packIDs: Set<String> { Set(goals.filter(\.isActive).flatMap(\.packIDs)) }
+    /// Packs to suggest reviews for: those of a goal, and those with a session that is still planned. What someone studies
+    /// without a plan is never asked again by itself.
+    var suggestedIDs: Set<String> { let today = today; return packIDs.union(sessions.filter { $0.status == .planned && $0.date >= today && !$0.packID.isEmpty }.map(\.packID)) }
     /// Sessions that passed, or progress that changed the remaining work.
     var missed: [PlanSession] { let today = today; return sessions.filter { $0.status == .planned && $0.date < today && $0.isAutomatic } }
     var missedCount: Int { missed.count }
@@ -281,6 +284,23 @@ final class PlanStore {
         await load()
         // The server removes sessions from today on.
         await closeMissed(of: goal.id, as: .cancelled)
+    }
+    /// Takes a pack out of the plan. A goal with only this pack goes. Another goal gets a new schedule for the packs that are left.
+    func remove(packID: String) async throws {
+        await StudyProgressStore.shared.sync()
+        await load()
+        if let error { throw error }
+        for goal in activeGoals where goal.packIDs.contains(packID) {
+            let rest = goal.packIDs.filter { $0 != packID }
+            if rest.isEmpty || goal.examDate <= today { try await delete(goal); continue }
+            let minutes = goal.raw.notes_minutes_by_pack.object.filter { $0.key != packID }
+            let body: JSONValue = ["goal_id": .string(goal.id), "revision": JSONValue(goal.revision), "title": .string(goal.title), "exam_date": .string(goal.examDate), "pack_ids": JSONValue(rest), "notes_minutes_by_pack": .object(minutes)]
+            let proposal = try await preview(goal: body, preferences: goal.raw.schedule_preferences.object.isEmpty ? raw.preferences : goal.raw.schedule_preferences)
+            guard proposal.canApply else { throw APIError(message: loc("No new schedule can be made for the other packs of “\(goal.title)”. Take this pack out of that goal in the study plan first.")) }
+            try await apply(proposal, key: "idem_" + UUID().uuidString.lowercased(), replacing: goal.id)
+        }
+        for session in sessions where session.packID == packID && session.status == .planned { try await setStatus(.cancelled, of: session) }
+        removed = nil
     }
     /// Removes all goals and unfinished sessions, also missed ones. Returns how many sessions went. The key makes a repeated request harmless.
     @discardableResult
