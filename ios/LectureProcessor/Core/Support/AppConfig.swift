@@ -3,10 +3,10 @@ import Foundation
 /// Where the app talks to. The Firebase web key is public by design: it only
 /// identifies the project, and every request still needs a signed-in user.
 enum AppConfig {
-    static let productionURL = URL(string: "https://lectureprocessor.com")!
+    nonisolated static let productionURL = URL(string: "https://lectureprocessor.com")!
     static let firebaseAPIKey = "AIzaSyBAAeEUCPNvP5qnqpP3M6HnFZ6vaaijUvM"
 
-    static let baseURL: URL = {
+    nonisolated static let baseURL: URL = {
         #if DEBUG
         // Test builds can point at ios/Tools/preview_server.py.
         if let value = UserDefaults.standard.string(forKey: "LPBaseURL"), let url = URL(string: value) { return url }
@@ -14,7 +14,7 @@ enum AppConfig {
         return productionURL
     }()
 
-    static var usesPreviewServer: Bool { baseURL != productionURL }
+    nonisolated static var usesPreviewServer: Bool { baseURL != productionURL }
 
     static var identityURL: URL {
         usesPreviewServer ? baseURL.appending(path: "identitytoolkit.googleapis.com") : URL(string: "https://identitytoolkit.googleapis.com")!

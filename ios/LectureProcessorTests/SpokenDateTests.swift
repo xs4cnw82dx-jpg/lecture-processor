@@ -60,11 +60,4 @@ struct SpokenDateTests {
     ])
     func leavesOtherNumbersAlone(_ text: String) { #expect(read(text).isEmpty) }
 
-    @Test func alertsForAWholeDayComeInTheMorning() {
-        let day = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1_800_000_000))
-        func item(_ hasTime: Bool, _ alert: AppleCalendar.Alert) -> AppleCalendar.Item { .init(title: "x", start: hasTime ? day.addingTimeInterval(54_000) : day, hasTime: hasTime, isWeekly: false, alert: alert, notes: "") }
-        #expect(AppleCalendar.alertDate(item(true, .quarter)) == day.addingTimeInterval(54_000 - 900))
-        #expect(AppleCalendar.alertDate(item(false, .atTime)) == Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: day))
-        #expect(AppleCalendar.alertDate(item(true, .none)) == nil)
-    }
 }

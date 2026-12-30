@@ -1,0 +1,106 @@
+import Foundation
+
+/// Running for the assistant: what it can read, and runs or races it proposes. Texts here are for the model.
+extension AssistantTools {
+    func running(_ input: JSONValue) -> JSONValue {
+        let store = RunStore.shared, weeks = min(max(input.weeks.intOrNil ?? 12, 1), 104), since = Date.now.addingTimeInterval(-Double(weeks) * 7 * 86_400)
+        let runs = store.runs.filter { $0.date >= since }
+        func split(_ value: RunSplit) -> JSONValue {
+            var item: JSONValue = ["km": .number(value.km), "pace": .string(RunFormat.pace(value.pace))]
+            if let rate = value.heartRate { item["heart_rate"] = JSONValue(rate) }
+            if let cadence = value.cadence { item["cadence"] = JSONValue(cadence) }
+            return item
+        }
+        func run(_ index: Int, _ value: RunLog) -> JSONValue {
+            var item: JSONValue = ["run_id": .string(value.id), "date": .string(Format.dayKey(value.date)), "time": .string(value.date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(Locale(identifier: "en_GB")))),
+                                   "kind": .string(value.kind.rawValue), "distance_km": .number(value.km), "duration_seconds": JSONValue(value.seconds), "pace_per_km": .string(RunFormat.pace(value.pace))]
+            for (key, number) in [("average_heart_rate", value.heartRate), ("max_heart_rate", value.maxHeartRate), ("cadence", value.cadence), ("ascent_m", value.ascent), ("vo2max", value.vo2max), ("recovery_hours", value.recoveryHours)] { if let number { item[key] = JSONValue(number) } }
+            if let drift = RunCoach.drift(value) { item["heart_rate_drift_percent"] = .number((drift * 10).rounded() / 10) }
+            // The latest runs in detail, the rest in one line.
+            if index < 6, !value.splits.isEmpty { item["splits"] = .array(value.splits.map(split)) }
+            if !value.notes.trimmed.isEmpty { item["notes"] = .string(String(value.notes.prefix(300))) }
+            return item
+        }
+        func race(_ value: RunRace) -> JSONValue {
+            var item: JSONValue = ["race_id": .string(value.id), "name": .string(value.name), "date": .string(Format.dayKey(value.date)), "days_left": JSONValue(value.daysLeft()), "distance_km": .number(value.km)]
+            if let goal = value.goalSeconds { item["goal_seconds"] = JSONValue(goal); item["goal_pace"] = .string(RunFormat.pace(Double(goal) / value.km)) }
+            if let guess = RunCoach.prediction(value.km, from: store.runs) { item["estimated_seconds_from_recent_runs"] = JSONValue(guess.seconds) }
+            if !value.notes.isEmpty { item["notes"] = .string(value.notes) }
+            return item
+        }
+        var answer: JSONValue = ["runs": .array(runs.prefix(60).enumerated().map { run($0.offset, $0.element) }), "races": .array(store.races.map(race))]
+        answer["weeks"] = .array(RunCoach.weeks(store.runs, count: min(weeks, 16)).map { ["monday": .string(Format.dayKey($0.monday)), "km": .number(($0.km * 10).rounded() / 10)] })
+        if let maximum = store.maxHeartRate { answer["user_max_heart_rate"] = JSONValue(maximum) }
+        if let load = RunCoach.load(store.runs) { answer["last_7_days_km"] = .number(load.recent.rounded()); answer["usual_week_km"] = .number(load.usual.rounded()) }
+        if let easy = RunCoach.easyShare(store.runs, maxHeartRate: store.maxHeartRate) { answer["easy_time_percent_last_4_weeks"] = JSONValue(Int((easy * 100).rounded())) }
+        return answer
+    }
+
+    /// Reads runs and refuses numbers that cannot be right, so a misread screenshot does not end up in the statistics.
+    func runs(_ input: JSONValue) throws -> [AssistantChange] {
+        guard !input.runs.array.isEmpty else { throw APIError(message: "runs is empty. Give at least one run.") }
+        var problems: [String] = []
+        var changes = input.runs.array.enumerated().compactMap { index, value -> AssistantChange? in
+            do {
+                let found = try run(value)
+                return .init(action: .run(found), remark: RunStore.shared.runs.contains { found.isSame(as: $0) } ? loc("Completes a run you already have") : nil)
+            } catch { problems.append("runs[\(index)]: \(APIError.from(error).message)"); return nil }
+        }
+        guard problems.isEmpty else { throw APIError(message: problems.joined(separator: "\n")) }
+        if let maximum = input.user_max_heart_rate.intOrNil, maximum != RunStore.shared.maxHeartRate {
+            guard (140...230).contains(maximum) else { throw APIError(message: "user_max_heart_rate must be between 140 and 230.") }
+            changes.append(.init(action: .maxHeartRate(maximum)))
+        }
+        return changes
+    }
+
+    private func run(_ value: JSONValue) throws -> RunLog {
+        guard let day = Format.day(value["date"].string) else { throw APIError(message: "date must be YYYY-MM-DD.") }
+        var date = Calendar.current.startOfDay(for: day).addingTimeInterval(12 * 3600)
+        if let time = value.time.stringOrNil {
+            let parts = time.split(separator: ":").compactMap { Int($0) }
+            guard parts.count >= 2, (0..<24).contains(parts[0]), (0..<60).contains(parts[1]), let exact = Calendar.current.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: day) else { throw APIError(message: "time \"\(time)\" is not HH:MM.") }
+            date = exact
+        }
+        guard date < Date.now.addingTimeInterval(86_400) else { throw APIError(message: "date is in the future. Put planned runs in the planning with propose_changes.") }
+        let km = value.distance_km.double, seconds = value.duration_seconds.int
+        guard (0.1...500).contains(km), seconds > 0, (120.0...1800).contains(Double(seconds) / km) else { throw APIError(message: "distance_km and duration_seconds give an impossible pace. Read them again; duration_seconds is the whole run in seconds.") }
+        func number(_ key: String, _ range: ClosedRange<Int>) throws -> Int? {
+            guard let found = value[key].doubleOrNil.map({ Int($0.rounded()) }) else { return nil }
+            guard range.contains(found) else { throw APIError(message: "\(key) \(found) is not possible.") }
+            return found
+        }
+        var run = RunLog(date: date, km: km, seconds: seconds, kind: RunKind(rawValue: value.kind.string) ?? (km >= 18 ? .long : .easy))
+        run.heartRate = try number("average_heart_rate", 60...230)
+        run.maxHeartRate = try number("max_heart_rate", 60...240)
+        run.cadence = try number("cadence", 60...260)
+        run.ascent = try number("ascent_m", 0...10_000)
+        run.calories = try number("calories", 0...20_000)
+        run.vo2max = try number("vo2max", 15...95)
+        run.recoveryHours = try number("recovery_hours", 0...240)
+        run.splits = value.splits.array.map { RunSplit(km: $0.km.double, seconds: $0.seconds.int, heartRate: $0.heart_rate.intOrNil, cadence: $0.cadence.intOrNil) }
+        if !run.splits.isEmpty {
+            guard run.splits.allSatisfy({ $0.km > 0 && (100.0...2400).contains($0.pace) }) else { throw APIError(message: "A split has an impossible pace. seconds is the time of that split alone.") }
+            let distance = run.splits.reduce(0) { $0 + $1.km }
+            guard abs(distance - km) <= max(1.1, km * 0.12) else { throw APIError(message: "The splits add up to \(distance) km, but distance_km is \(km). Include every split, also the last part, or leave splits out.") }
+        }
+        run.notes = String(value.notes.string.trimmed.prefix(2000))
+        return run
+    }
+
+    func race(_ input: JSONValue) throws -> AssistantChange {
+        guard let name = input.name.stringOrNil, let date = Format.day(input["date"].string) else { throw APIError(message: "name and date (YYYY-MM-DD) are required.") }
+        guard (0.4...500).contains(input.distance_km.double) else { throw APIError(message: "distance_km is not possible.") }
+        var race = RunRace(name: name, date: date, km: input.distance_km.double)
+        if let id = input.race_id.stringOrNil {
+            guard let known = RunStore.shared.race(id) else { throw APIError(message: "race_id is unknown. Use an id from get_running, or leave it out for a new race.") }
+            race.id = known.id
+        }
+        if let goal = input.goal_seconds.intOrNil {
+            guard (120.0...1800).contains(Double(goal) / race.km) else { throw APIError(message: "goal_seconds gives an impossible pace.") }
+            race.goalSeconds = goal
+        }
+        race.notes = input.notes.string.trimmed
+        return .init(action: .race(race))
+    }
+}

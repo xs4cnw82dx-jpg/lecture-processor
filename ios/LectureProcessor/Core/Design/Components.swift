@@ -103,7 +103,7 @@ extension View {
         self.padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.surface, in: .rect(cornerRadius: Metrics.radius))
-            .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Color.line.opacity(0.7), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Color(light: 0xE3E3E7, dark: 0x282829), lineWidth: 1))
     }
 
     func errorAlert(_ error: Binding<APIError?>) -> some View {
@@ -298,16 +298,19 @@ final class Toasts {
     static let shared = Toasts()
     private(set) var message: String?
     private(set) var isError = false
+    /// A button in the message, such as "Undo".
+    private(set) var action: (title: LocalizedStringKey, perform: () -> Void)?
     private var hide: Task<Void, Never>?
-    func show(_ message: String, error: Bool = false) {
-        withAnimation(.snappy) { self.message = message; isError = error }
+    func show(_ message: String, error: Bool = false, action: (title: LocalizedStringKey, perform: () -> Void)? = nil) {
+        withAnimation(.snappy) { self.message = message; isError = error; self.action = action }
         AccessibilityNotification.Announcement(message).post()
         hide?.cancel()
         hide = Task {
-            try? await Task.sleep(for: .seconds(error ? 5 : 2.5))
+            try? await Task.sleep(for: .seconds(action != nil ? 6 : error ? 5 : 2.5))
             if !Task.isCancelled { withAnimation(.snappy) { self.message = nil } }
         }
     }
+    func hideNow() { hide?.cancel(); withAnimation(.snappy) { message = nil } }
     func show(_ error: Error) { if !APIError.isCancellation(error) { show(APIError.from(error).message, error: true) } }
 }
 
@@ -317,17 +320,23 @@ struct ToastOverlay: View {
         VStack {
             Spacer()
             if let message = toasts.message {
-                Label(message, systemImage: toasts.isError ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+                HStack(spacing: 14) {
+                    Label(message, systemImage: toasts.isError ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+                    if let action = toasts.action {
+                        Button { action.perform(); toasts.hideNow() } label: { Text(action.title).fontWeight(.bold).foregroundStyle(Color(light: 0xA9C1FF, dark: 0xA9C1FF)).frame(minHeight: 32).contentShape(.rect) }.buttonStyle(.plain)
+                    }
+                }
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 12)
-                    .background(Color(light: 0x1F2C47, dark: 0x3A4B66), in: .capsule)
+                    .background(Color(light: 0x1F2C47, dark: 0x48484C), in: .capsule)
                     .padding(.horizontal, 24)
-                    .padding(.bottom, 70)
+                    // Above the tab bar, the timer and the add buttons.
+                    .padding(.bottom, 200)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .allowsHitTesting(false)
+        .allowsHitTesting(toasts.action != nil && toasts.message != nil)
     }
 }

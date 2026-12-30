@@ -10,7 +10,10 @@ struct LectureProcessorApp: App {
     @State private var router = AppDelegate.router
     @Environment(\.scenePhase) private var scenePhase
 
-    init() { AppLanguage.saved.activate() }
+    init() {
+        AppLanguage.saved.activate()
+        AppSession.shared.restore()
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -37,6 +40,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        ActivityCenter.shared.start()
         return true
     }
 
@@ -50,7 +54,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         let info = response.notification.request.content.userInfo
         let pack = info["pack"] as? String, tab = info["tab"] as? String, isFocus = info["focus"] != nil
         await MainActor.run {
-            if isFocus { if !Self.router.isShowingFocus { Self.router.show(.home, .focus) } } else if let pack { Self.router.show(.library, .pack(pack)) } else if let tab = tab.flatMap(AppTab.init) { Self.router.show(tab) }
+            if isFocus { Self.router.openFocus() } else if let pack { Self.router.show(.study, .pack(pack)) } else if let tab { Self.router.show(notification: tab) }
         }
     }
 }

@@ -169,7 +169,6 @@ struct LibraryView: View {
                     chip("All packs", "books.vertical", .all)
                     chip("Unorganized", "tray", .unorganized)
                     chip("Interviews", "person.2.wave.2", .interviews)
-                    chip("Voice notes", "mic", .voiceNotes)
                 }
                 .padding(.trailing, 28)
             }
@@ -320,7 +319,7 @@ struct LibraryView: View {
                 Menu("Add", systemImage: "plus") {
                     Section {
                         Button("New study pack", systemImage: "square.and.pencil") { sheet = .newPack(scope.packFolderID) }
-                        Button("New from a lecture", systemImage: "waveform") { router.show(.create, .create(.lectureNotes)) }
+                        Button("New from a lecture", systemImage: "waveform") { router.show(.study, .create(.lectureNotes)) }
                         Button("Import CSV", systemImage: "tablecells") { sheet = .importCSV(scope.packFolderID) }
                     }
                     Section { Button(isRoot ? "New folder" : "New subfolder", systemImage: "folder.badge.plus") { sheet = .folder(nil, parent: scope.parentID) } }
@@ -329,7 +328,7 @@ struct LibraryView: View {
                 Menu("More", systemImage: "ellipsis.circle") {
                     Button("Select packs", systemImage: "checkmark.circle") { withAnimation { editMode = .active } }.disabled(packs.isEmpty && nestedPacks.isEmpty)
                     if let folder { folderActions(folder) }
-                    if scope == .voiceNotes { Button("Open Voice notes", systemImage: "mic") { router.show(.create, .voiceNotes) } }
+                    if scope == .voiceNotes { Button("Open Voice notes", systemImage: "mic") { router.show(.more, .voiceNotes) } }
                 }
             }
         }
@@ -364,7 +363,7 @@ struct LibraryView: View {
             if searching { ContentUnavailableView.search(text: query) } else if isRoot, scope == .all, store.packs.isEmpty {
                 EmptyState("No study packs yet", message: "Make one from a lecture recording and slides, or write it yourself.", icon: "books.vertical") {
                     VStack(spacing: 10) {
-                        Button("Upload a lecture") { router.show(.create, .create(.lectureNotes)) }.buttonStyle(.primary)
+                        Button("Upload a lecture") { router.show(.study, .create(.lectureNotes)) }.buttonStyle(.primary)
                         Button("Write a study pack") { sheet = .newPack("") }.buttonStyle(.secondary)
                         Button("Import CSV") { sheet = .importCSV("") }.buttonStyle(.secondary)
                         AsyncButton("Try a demo pack") { open(try await LibraryDemo.create()) }.padding(.top, 6)
@@ -373,8 +372,8 @@ struct LibraryView: View {
                 }
             } else if folders.isEmpty {
                 switch scope {
-                case .interviews: EmptyState("No interviews yet", message: "Transcribe a recording to code and quote it here.", icon: LibraryMode.interview.icon) { Button("Transcribe an interview") { router.show(.create, .create(.interview)) }.buttonStyle(.borderedProminent) }
-                case .voiceNotes: EmptyState("No voice notes yet", message: "Record a thought and get it back as text.", icon: LibraryMode.voiceNote.icon) { Button("Open Voice notes") { router.show(.create, .voiceNotes) }.buttonStyle(.borderedProminent) }
+                case .interviews: EmptyState("No interviews yet", message: "Transcribe a recording to code and quote it here.", icon: LibraryMode.interview.icon) { Button("Transcribe an interview") { router.show(.study, .create(.interview)) }.buttonStyle(.borderedProminent) }
+                case .voiceNotes: EmptyState("No voice notes yet", message: "Record a thought and get it back as text.", icon: LibraryMode.voiceNote.icon) { Button("Open Voice notes") { router.show(.more, .voiceNotes) }.buttonStyle(.borderedProminent) }
                 case .unorganized: EmptyState("Everything is in a folder", message: "Packs without a folder show here.", icon: "tray")
                 case .folder where folder == nil: EmptyState("This folder is gone", message: "It was deleted. Its packs are in Unorganized.", icon: "folder.badge.questionmark")
                 case .all, .folder: EmptyState("This folder is empty", message: "Add a new pack, or move packs here from the library.", icon: "folder") { Button("New study pack") { sheet = .newPack(scope.packFolderID) }.buttonStyle(.borderedProminent) }

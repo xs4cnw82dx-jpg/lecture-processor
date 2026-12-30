@@ -36,6 +36,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from memory_firestore import MemoryFirestore, transactional  # noqa: E402
+from preview_assistant import install_assistants  # noqa: E402
 from scripts.isolated_runtime import force_isolated_provider_environment  # noqa: E402
 
 SEED_EMAIL = 'student@example.edu'
@@ -144,6 +145,12 @@ def _coding_payload(prompt):
 def scripted_text(prompt):
     if 'qualitative research coding assistant' in prompt:
         return json.dumps(_coding_payload(prompt), ensure_ascii=False)
+    if 'tasks and calendar events for their planner' in prompt:
+        tomorrow, empty = (date.today() + timedelta(days=1)).isoformat(), dict.fromkeys(('end_date', 'end_time', 'location', 'priority', 'list', 'recurrence', 'notes'))
+        return json.dumps({'items': [
+            {**empty, 'source': 'overleg', 'kind': 'event', 'title': 'Overleg met Sanne', 'date': tomorrow, 'time': '15:30', 'end_time': '16:15', 'location': 'Coffee Company'},
+            {**empty, 'source': 'verslag', 'kind': 'task', 'title': 'Verslag inleveren', 'date': tomorrow, 'time': None, 'priority': 1},
+        ]})
     if '"flashcards"' in prompt or 'test_questions' in prompt:
         return json.dumps(_tools_payload())
     if 'Transcribe this voice note' in prompt:
@@ -428,6 +435,11 @@ def main() -> None:
                    return_value=FirebaseInitResult(db=database, init_error='')), \
              patch('lecture_processor.runtime.container._start_cleanup_thread_once'):
             app = create_app()
+            install_assistants(app)
+            # A slow connection: IOS_PREVIEW_DELAY_FILE holds the seconds that every request waits.
+            delay_file = os.getenv('IOS_PREVIEW_DELAY_FILE', '')
+            if delay_file:
+                app.before_request(lambda: time.sleep(float(Path(delay_file).read_text(encoding='utf-8') or 0)) if os.path.exists(delay_file) else None)
         app.config['TESTING'] = True
 
         from lecture_processor.runtime.container import get_runtime

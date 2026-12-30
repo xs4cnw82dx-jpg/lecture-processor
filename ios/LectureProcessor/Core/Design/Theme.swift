@@ -19,17 +19,18 @@ extension Color {
         return String(format: "#%02x%02x%02x", byte(red), byte(green), byte(blue))
     }
 
-    nonisolated static let canvas = Color(light: 0xF6F8FC, dark: 0x101723)
-    nonisolated static let surface = Color(light: 0xFFFFFF, dark: 0x192333)
-    nonisolated static let surfaceSoft = Color(light: 0xF1F4FA, dark: 0x202C3E)
-    nonisolated static let ink = Color(light: 0x17233C, dark: 0xECF2FC)
-    nonisolated static let inkSoft = Color(light: 0x34435C, dark: 0xD5DEEC)
-    nonisolated static let muted = Color(light: 0x5F6B84, dark: 0xACBAD0)
-    nonisolated static let line = Color(light: 0xDFE5EF, dark: 0x36465D)
-    nonisolated static let brand = Color(light: 0x2558D9, dark: 0x9BBCFF)
+    // Neutral greys: only actions, dates and lists have a colour.
+    nonisolated static let canvas = Color(light: 0xF7F7F8, dark: 0x1C1C1D)
+    nonisolated static let surface = Color(light: 0xFFFFFF, dark: 0x282829)
+    nonisolated static let surfaceSoft = Color(light: 0xEFEFF1, dark: 0x353537)
+    nonisolated static let ink = Color(light: 0x202124, dark: 0xF4F4F5)
+    nonisolated static let inkSoft = Color(light: 0x3D4046, dark: 0xD8D8DB)
+    nonisolated static let muted = Color(light: 0x666A72, dark: 0xA2A2A8)
+    nonisolated static let line = Color(light: 0xE3E3E7, dark: 0x3C3C3F)
+    nonisolated static let brand = Color(light: 0x2558D9, dark: 0x8AADFF)
     /// Fill for prominent buttons. White text is readable on it in both appearances.
-    nonisolated static let brandFill = Color(light: 0x2558D9, dark: 0x3F6FE0)
-    nonisolated static let brandSoft = Color(light: 0xEAF0FF, dark: 0x21375A)
+    nonisolated static let brandFill = Color(light: 0x2558D9, dark: 0x3C6CE4)
+    nonisolated static let brandSoft = Color(light: 0xE9EFFF, dark: 0x2A3550)
 }
 
 extension UIColor {
@@ -55,16 +56,16 @@ enum Tone: Hashable {
         switch self {
         case .neutral: .surfaceSoft
         case .brand: .brandSoft
-        case .success: Color(light: 0xE8F7F1, dark: 0x18392F)
-        case .warning: Color(light: 0xFFF4DE, dark: 0x3A3022)
-        case .danger: Color(light: 0xFFF1F2, dark: 0x402833)
-        case .violet: Color(light: 0xFCE7F3, dark: 0x342C4D)
+        case .success: Color(light: 0xE8F7F1, dark: 0x233A30)
+        case .warning: Color(light: 0xFFF4DE, dark: 0x40351F)
+        case .danger: Color(light: 0xFFF1F2, dark: 0x472B2F)
+        case .violet: Color(light: 0xFCE7F3, dark: 0x383150)
         }
     }
 }
 
 nonisolated enum Metrics {
-    static let radius: CGFloat = 16
+    static let radius: CGFloat = 18
     static let smallRadius: CGFloat = 11
     static let spacing: CGFloat = 16
     /// Keeps text lines readable on iPad and in landscape.

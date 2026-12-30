@@ -25,6 +25,14 @@ final class WorkoutStore {
     /// The workout that was finished last, for the summary. Records arrive with the server's answer.
     var finished: WorkoutSession?
     private(set) var finishedIsSent = false
+    /// How reps and weight go up; see `WorkoutCoach`.
+    var rules = WorkoutRules.saved { didSet { if rules != oldValue, self === WorkoutStore.shared { rules.save() } } }
+    /// Older workouts than the ones in `data`, for graphs and suggestions.
+    private(set) var archive: [WorkoutSession] = []
+    @ObservationIgnored private var archivedAt = Date.distantPast
+    @ObservationIgnored private var results: (stamp: ResultStamp, values: [String: [WorkoutResult]])?
+    /// The logging screen is open. `WorkoutView` presents it; set this after `start` to open it from elsewhere.
+    var showsLogger = false
 
     /// Replaced in tests.
     @ObservationIgnored var request: (_ method: String, _ path: String, _ body: JSONValue?) async throws -> JSONValue = {
@@ -46,8 +54,27 @@ final class WorkoutStore {
 
     // MARK: Loading
 
+    /// Opens the log of the account that is signed in. Safe to call more than once.
+    func activate() async {
+        guard restore() else { return }
+        await refresh()
+    }
+    /// Only reads what is on this device, so a button on the lock screen works right after the app was started for it.
+    @discardableResult
+    func restore() -> Bool {
+        guard let uid = AuthStore.shared.account?.uid else { return false }
+        isSignedIn = { AuthStore.shared.account?.uid == $0 }
+        load(uid: uid)
+        return true
+    }
+
     /// Reads what is on this device at once, then sends the queue and asks the server for news.
     func open(uid: String, folder: URL? = nil) async {
+        load(uid: uid, folder: folder)
+        await refresh()
+    }
+
+    private func load(uid: String, folder: URL? = nil) {
         if uid != self.uid {
             retry?.cancel()
             self.uid = uid
@@ -55,15 +82,17 @@ final class WorkoutStore {
             self.disk = disk
             data = disk.loadData()
             queue = disk.loadQueue()
+            archive = disk.loadArchive()
+            archivedAt = .distantPast
             loadError = nil
             finished = nil
-            sync = queue.isEmpty ? .done : .waiting
+            // `refresh` tries to send at once. "No connection" only shows after that failed.
+            sync = queue.isEmpty ? .done : .sending
             if folder == nil {
                 WorkoutDisk.removeOthers(keeping: uid.fileNameSafe)
                 watchConnection()
             }
         }
-        await refresh()
     }
 
     func refresh() async {
@@ -76,6 +105,7 @@ final class WorkoutStore {
             merge(answer, mayChangeQueue: requested == queueChanges)
             loadError = nil
             isOffline = false
+            await loadArchive()
         } catch {
             let error = APIError.from(error)
             guard account == uid, error.code != "cancelled" else { return }
@@ -164,9 +194,84 @@ final class WorkoutStore {
         for session in history { if let entry = session.exercises.first(where: { $0.exerciseID == exerciseID && $0.sets.contains(where: \.completed) }) { return (session, entry) } }
         return nil
     }
-    func suggestedKg(for exerciseID: String) -> Double? {
-        guard let data, let (session, entry) = previousSession(with: exerciseID) else { return nil }
-        return WorkoutMath.suggestedKg(entry, phase: session.phase, loads: data.loads(for: entry.loadType))
+
+    // MARK: Coach
+
+    private struct ResultStamp: Equatable { var loadedAt: Date?; var unsent: [String]; var archive: Int; var finished: String? }
+
+    /// Everything that is known, newest first. The workout that was just finished counts, also while it is being sent.
+    var fullHistory: [WorkoutSession] {
+        var known = history, ids = Set(known.map(\.id))
+        if let finished, ids.insert(finished.id).inserted { known.insert(finished, at: 0) }
+        return known + archive.filter { !ids.contains($0.id) }
+    }
+    /// All workouts with this exercise, oldest first.
+    func results(for exerciseID: String) -> [WorkoutResult] {
+        let stamp = ResultStamp(loadedAt: data?.loadedAt, unsent: unsentWorkouts.map(\.id), archive: archive.count, finished: finished?.id)
+        if results?.stamp != stamp { results = (stamp, [:]) }
+        if let known = results?.values[exerciseID] { return known }
+        let found = WorkoutCoach.results(fullHistory, exerciseID: exerciseID)
+        results?.values[exerciseID] = found
+        return found
+    }
+
+    /// "3 × 8–12", with the range that counts.
+    func target(_ entry: WorkoutEntry) -> String {
+        guard entry.tracking != .duration else { return entry.target }
+        let range = rules.range(entry)
+        return "\(entry.targetSets) × \(range.lowerBound)–\(range.upperBound)"
+    }
+    /// Exercises of the last six weeks that ask for something else than one more rep.
+    var standouts: [(id: String, name: String, tip: WorkoutTip)] {
+        let since = Format.dayKey(Date.now.addingTimeInterval(-42 * 86_400))
+        var seen = Set<String>(), found: [(id: String, name: String, tip: WorkoutTip)] = []
+        for session in fullHistory where session.date >= since {
+            for entry in session.exercises where seen.insert(entry.exerciseID).inserted {
+                if let tip = tip(for: entry.exerciseID), tip.step == .addWeight || tip.step == .lessWeight || tip.isStuck { found.append((entry.exerciseID, data?.exercise(entry.exerciseID)?.name ?? entry.name, tip)) }
+            }
+        }
+        return found.filter { $0.tip.isStuck || $0.tip.step == .lessWeight } + found.filter { !$0.tip.isStuck && $0.tip.step == .addWeight }
+    }
+
+    func tip(for item: WorkoutPlanItem) -> WorkoutTip? {
+        guard let exercise = data?.exercise(item.exerciseID) else { return nil }
+        return tip(for: item.exerciseID, sets: item.sets, range: rules.range(exercise.tracking, min: item.repMin, max: item.repMax), loadType: exercise.loadType.isEmpty ? item.loadType : exercise.loadType)
+    }
+    func tip(for entry: WorkoutEntry) -> WorkoutTip? {
+        tip(for: entry.exerciseID, sets: max(1, entry.sets.count { $0.kind != .warmup && $0.kind != .drop }), range: rules.range(entry), loadType: entry.loadType)
+    }
+    /// Without a plan at hand: the same number of sets as last time.
+    func tip(for exerciseID: String) -> WorkoutTip? {
+        guard let last = results(for: exerciseID).last else { return nil }
+        return tip(for: exerciseID, sets: max(last.targetSets, 1), range: rules.range(last.tracking, min: last.planned.lowerBound, max: last.planned.upperBound), loadType: data?.exercise(exerciseID)?.loadType ?? "")
+    }
+    /// What comes after the workout that is still open.
+    func tip(after entry: WorkoutEntry, in session: WorkoutSession) -> WorkoutTip? {
+        var session = session
+        if session.date.isEmpty { session.date = Format.dayKey(.now) }
+        guard let result = WorkoutResult(entry, in: session), let data else { return nil }
+        return WorkoutCoach.tip(comparable(entry.exerciseID, rules.range(entry)) + [result], sets: max(entry.targetSets, 1), loads: data.loads(for: entry.loadType), range: rules.range(entry), rules: rules)
+    }
+    private func tip(for exerciseID: String, sets: Int, range: ClosedRange<Int>, loadType: String) -> WorkoutTip? {
+        guard let data else { return nil }
+        return WorkoutCoach.tip(comparable(exerciseID, range), sets: sets, loads: data.loads(for: loadType), range: range, rules: rules)
+    }
+    /// With the ranges of the routines, a heavy and a light day of one exercise are two separate lines.
+    private func comparable(_ exerciseID: String, _ range: ClosedRange<Int>) -> [WorkoutResult] {
+        let all = results(for: exerciseID)
+        guard rules.followsRoutine else { return all }
+        let same = all.filter { $0.planned == range }
+        return same.isEmpty ? all : same
+    }
+
+    /// Gets older workouts, at most once an hour.
+    func loadArchive() async {
+        guard data != nil, Date.now.timeIntervalSince(archivedAt) > 3600 else { return }
+        let account = uid
+        guard let sessions = try? await loadHistory(), account == uid else { return }
+        archivedAt = .now
+        archive = sessions
+        disk?.save(archive: sessions)
     }
 
     // MARK: The workout in progress

@@ -248,7 +248,7 @@ struct PackView: View {
                         Button("Move to folder", systemImage: "folder") { sheet = .move }
                         if !pack.cards.isEmpty { Button("Daily card goal", systemImage: "target") { sheet = .goal } }
                         if pack.summary.kind != .voiceNote {
-                            if store.plannedIDs.contains(pack.id) { Button("Open study plan", systemImage: "calendar") { router.show(.plan) } }
+                            if store.plannedIDs.contains(pack.id) { Button("Open study plan", systemImage: "calendar") { router.show(.study, .plan) } }
                             else { Button("Add to study plan", systemImage: "calendar.badge.plus") { router.open(.planGoal(nil, packIDs: [pack.id])) } }
                         }
                     }
@@ -287,20 +287,12 @@ struct PackView: View {
                 BarButton(player.isPlaying ? "Pause" : "Play", icon: player.isPlaying ? "pause.fill" : "play.fill") { player.toggle() }
             }
             Spacer(minLength: 8)
-            if StudyPanel.isAvailable(.learn, pack) {
-                Menu {
-                    if let due = model.stats?.due, due > 0 { Button(due == 1 ? "Review 1 due card" : "Review \(due) due cards", systemImage: "clock.arrow.circlepath") { study(.flashcards, due: true) } }
-                    ForEach([StudyRequest.Mode.learn, .flashcards, .test, .write, .match].filter { StudyPanel.isAvailable($0, pack) }, id: \.self) { mode in
-                        Button(StudyPanel.label(mode), systemImage: StudyPanel.icon(mode)) { study(mode) }
-                    }
-                } label: {
-                    Label("Study", systemImage: "graduationcap.fill").font(.headline).foregroundStyle(.white).padding(.horizontal, 20).frame(minHeight: 46).background(Color.brandFill, in: .capsule)
-                }
-            } else if pack.summary.kind == .interview {
+            // Studying starts with the panel at the top.
+            if pack.summary.kind == .interview {
                 NavigationLink(value: Route.interviewCoding(packID: pack.id)) {
                     Label("Code interview", systemImage: "highlighter").font(.headline).foregroundStyle(.white).padding(.horizontal, 20).frame(minHeight: 46).background(Color.brandFill, in: .capsule)
                 }
-            } else {
+            } else if !StudyPanel.isAvailable(.learn, pack) {
                 Button { editorStart = .cards } label: { Label("Add flashcards", systemImage: "plus").font(.headline).frame(minHeight: 46).padding(.horizontal, 8) }
             }
         }

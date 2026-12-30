@@ -9,7 +9,7 @@ struct FocusBar: View {
         FocusClock { now in
             if let run = store.run {
                 HStack(spacing: 12) {
-                    Button { router.open(.focus) } label: {
+                    Button { router.openFocus() } label: {
                         HStack(spacing: 10) {
                             FocusRing(progress: run.mode == .pomodoro ? run.progress(at: now) : run.elapsed(at: now).truncatingRemainder(dividingBy: 60) / 60, tint: run.phase.isBreak ? Tone.success.ink : .brand, width: 4).frame(width: 24, height: 24)
                             Text(verbatim: run.phase.isBreak ? FocusText.phase(run.phase) : FocusText.name(store.label)).font(.subheadline.weight(.medium)).lineLimit(1)

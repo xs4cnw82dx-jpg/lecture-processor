@@ -98,7 +98,7 @@ struct PlanGoalView: View {
                         Toasts.shared.show(model.goal == nil ? loc("Your study plan is ready") : loc("Goal and schedule updated"))
                         // It may have been opened from another tab.
                         router.pop()
-                        router.show(.plan)
+                        router.show(.study, .plan)
                     }
                     .buttonStyle(.primary)
                 } else {
@@ -135,7 +135,7 @@ private struct PlanPacksStep: View {
     var body: some View {
         if store.packs.isEmpty {
             EmptyState("No study packs yet", message: "Make a pack with notes, flashcards or questions first.", icon: "books.vertical") {
-                Button("Upload a lecture") { router.show(.create, .create(.lectureNotes)) }.buttonStyle(.borderedProminent).tint(.brandFill).controlSize(.large)
+                Button("Upload a lecture") { router.show(.study, .create(.lectureNotes)) }.buttonStyle(.borderedProminent).tint(.brandFill).controlSize(.large)
             }
         } else {
             List {

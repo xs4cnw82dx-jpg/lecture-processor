@@ -194,10 +194,10 @@ nonisolated struct WorkoutRecord: Codable, Hashable, Identifiable {
         case "duration": loc("Longest set")
         case "heaviest_weight": loc("Heaviest weight")
         case "most_reps": loc("Most reps")
-        case "estimated_1rm": loc("Estimated one-rep max")
+        case "estimated_1rm": loc("Estimated 1RM")
         case "set_volume": loc("Most volume in a set")
         case "session_volume": loc("Most volume in a workout")
-        default: loc("Record")
+        default: loc("Personal record")
         }
     }
     var result: String {

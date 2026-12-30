@@ -1,0 +1,376 @@
+import MapKit
+import SwiftUI
+
+/// Everything about one task or appointment.
+struct PlannerEditor: View {
+    /// Without a save action the changes go back to the caller, for items that are not saved yet.
+    var onChange: ((PlannerDraft) -> Void)?
+    var onRemove: (() -> Void)?
+    @State private var draft: PlannerDraft
+    @State private var panel: Panel?
+    @State private var asksSeries = false
+    @State private var asksDelete = false
+    @State private var error: APIError?
+    @FocusState private var focusesTitle: Bool
+    @Environment(\.dismiss) private var dismiss
+    @Environment(Router.self) private var router
+    private var store: PlannerStore { .shared }
+    private let first: PlannerDraft
+    private enum Panel: Identifiable { case date, place; var id: Self { self } }
+
+    init(_ draft: PlannerDraft, onChange: ((PlannerDraft) -> Void)? = nil, onRemove: (() -> Void)? = nil) {
+        first = draft
+        _draft = State(initialValue: draft)
+        self.onChange = onChange
+        self.onRemove = onRemove
+    }
+
+    private var isLocked: Bool { draft.original.map { !$0.list.isWritable } ?? false }
+    private var list: PlannerList? {
+        let all = draft.kind == .task ? store.lists : store.calendars
+        return all.first { $0.id == draft.listID } ?? draft.listName.flatMap { name in all.first { $0.name.caseInsensitiveCompare(name) == .orderedSame } } ?? (draft.kind == .task ? store.defaultList : store.defaultCalendar)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if isLocked { Banner("This calendar is read-only. Change this appointment where it was made.", tone: .neutral, icon: "lock.fill") }
+                    header
+                    moments
+                    sorting
+                    actions
+                }
+                .padding(16)
+                .frame(maxWidth: Metrics.readableWidth)
+                .frame(maxWidth: .infinity)
+                .disabled(isLocked)
+            }
+            .background(Color.canvas)
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle(draft.kind == .task ? "Task" : "Appointment")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).tint(.ink) }
+                if !isLocked { ToolbarItem(placement: .confirmationAction) { Button("Save", systemImage: "checkmark") { finish() }.labelStyle(.iconOnly).tint(.brandFill).disabled(draft.title.trimmed.isEmpty) } }
+            }
+            .sheet(item: $panel) { panel in
+                switch panel {
+                case .date: PlannerDateSheet(draft: $draft)
+                case .place: PlannerPlaceSheet(place: $draft.place)
+                }
+            }
+            .errorAlert($error)
+            .alert("Change a repeating appointment", isPresented: $asksSeries) {
+                Button("Only this one") { save(wholeSeries: false) }
+                Button("This and all later ones") { save(wholeSeries: true) }
+                Button("Cancel", role: .cancel) {}
+            }
+            .alert(draft.kind == .task ? "Delete this task?" : "Delete this appointment?", isPresented: $asksDelete) {
+                if let original = draft.original {
+                    if original.kind == .event, original.isRepeating {
+                        Button("Only this one", role: .destructive) { dismiss(); PlannerActions.delete(original) }
+                        Button("This and all later ones", role: .destructive) { dismiss(); PlannerActions.delete(original, wholeSeries: true) }
+                    } else { Button("Delete", role: .destructive) { dismiss(); PlannerActions.delete(original) } }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { if draft.original?.kind == .task, draft.original?.isRepeating == true { Text("The task and all its repeats are deleted.") } }
+        }
+        .interactiveDismissDisabled(draft != first)
+        .presentationDragIndicator(.visible)
+    }
+
+    private var moments: some View {
+        VStack(spacing: 0) {
+            row("Date", "calendar", value: PlannerText.when(draft.start, draft.end, hasTime: draft.hasTime), color: draft.start.map { PlannerText.color($0, hasTime: draft.hasTime) } ?? .muted) { panel = .date }
+            if let rule = draft.repeats { divider; value("Repeat", "repeat", rule.name) } else if draft.original?.hasOtherRepeat == true { divider; value("Repeat", "repeat", loc("Set in Calendar")) }
+            divider
+            row("Place", "mappin.and.ellipse", value: draft.place?.name ?? loc("None"), color: draft.place == nil ? .muted : .inkSoft) { panel = .place }
+            if draft.start != nil { divider; alertRow }
+        }
+        .card(padding: 0)
+    }
+    private var sorting: some View {
+        VStack(spacing: 0) {
+            if draft.kind == .task { priorityRow; divider }
+            listRow
+        }
+        .card(padding: 0)
+    }
+    @ViewBuilder private var actions: some View {
+        if let original = draft.original, original.kind == .task, onChange == nil {
+            Button("Focus on this", systemImage: "timer") { FocusStore.shared.focus(on: draft.title.trimmed); dismiss(); router.openFocus() }.buttonStyle(.secondary)
+        }
+        if draft.original != nil && !isLocked || onRemove != nil {
+            Button(draft.kind == .task ? "Delete task" : "Delete appointment", systemImage: "trash", role: .destructive) { if let onRemove { onRemove(); dismiss() } else { asksDelete = true } }
+                .font(.subheadline.weight(.medium)).foregroundStyle(Tone.danger.ink).frame(maxWidth: .infinity, minHeight: 44)
+        }
+        if let place = draft.place, place.latitude != nil, draft.original != nil {
+            Button("Directions", systemImage: "arrow.triangle.turn.up.right.diamond") { openMap(place) }.font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            TextField("Title", text: $draft.title, axis: .vertical).font(.title2.bold()).foregroundStyle(Color.ink).focused($focusesTitle)
+            TextField("Notes", text: $draft.notes, axis: .vertical).font(.body).foregroundStyle(Color.inkSoft).lineLimit(1...12)
+            Picker("Kind", selection: Binding(get: { draft.kind }, set: setKind)) {
+                Text("Task").tag(PlannerItem.Kind.task)
+                Text("Appointment").tag(PlannerItem.Kind.event)
+            }
+            .pickerStyle(.segmented)
+        }
+        .card()
+    }
+
+    private func setKind(_ kind: PlannerItem.Kind) {
+        guard kind != draft.kind else { return }
+        draft.kind = kind
+        draft.listID = nil
+        if kind == .event, draft.start == nil {
+            let hour = Calendar.current.dateInterval(of: .hour, for: .now)?.end ?? .now
+            draft.move(to: hour, hasTime: true)
+        }
+    }
+
+    private var divider: some View { Divider().padding(.leading, 52) }
+
+    private func label(_ title: LocalizedStringKey, _ icon: String) -> some View {
+        HStack(spacing: 14) { Image(systemName: icon).foregroundStyle(Color.muted).frame(width: 24); Text(title).foregroundStyle(Color.ink) }
+    }
+    private func value(_ title: LocalizedStringKey, _ icon: String, _ text: String) -> some View {
+        HStack { label(title, icon); Spacer(minLength: 12); Text(verbatim: text).foregroundStyle(Color.muted).multilineTextAlignment(.trailing) }.padding(.horizontal, 14).frame(minHeight: 52)
+    }
+    private func row(_ title: LocalizedStringKey, _ icon: String, value: String, color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                label(title, icon)
+                Spacer(minLength: 12)
+                Text(verbatim: value).foregroundStyle(color).multilineTextAlignment(.trailing).lineLimit(2)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted.opacity(0.6))
+            }
+            .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 52).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+    private func menu<Content: View>(_ title: LocalizedStringKey, _ icon: String, value: String, dot: Color? = nil, @ViewBuilder content: () -> Content) -> some View {
+        Menu(content: content) {
+            HStack(spacing: 8) {
+                label(title, icon)
+                Spacer(minLength: 12)
+                if let dot { Circle().fill(dot).frame(width: 10, height: 10) }
+                Text(verbatim: value).foregroundStyle(Color.inkSoft).lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Color.muted.opacity(0.7))
+            }
+            .padding(.horizontal, 14).frame(minHeight: 52).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var alertRow: some View {
+        let current = draft.alert ?? (draft.hasTime ? PlannerStore.usualAlert(draft.kind) : .none)
+        return menu("Alert", "bell", value: current.name) {
+            Picker("Alert", selection: Binding(get: { current }, set: { draft.alert = $0 })) {
+                ForEach(draft.hasTime ? PlannerAlert.allCases : [.none, .atTime, .day]) { Text(verbatim: draft.hasTime ? $0.name : $0 == .atTime ? loc("That day at 9:00") : $0 == .day ? loc("The day before at 9:00") : $0.name).tag($0) }
+            }
+        }
+    }
+    private var priorityRow: some View {
+        menu("Priority", draft.priority == .none ? "flag" : "flag.fill", value: draft.priority.name, dot: draft.priority == .none ? nil : draft.priority.color) {
+            Picker("Priority", selection: $draft.priority) { ForEach(PlannerPriority.allCases) { Label($0.name, systemImage: $0 == .none ? "flag" : "flag.fill").tag($0) } }
+        }
+    }
+    private var listRow: some View {
+        menu(draft.kind == .task ? "List" : "Calendar", draft.kind == .task ? "tray" : "calendar", value: list?.name ?? loc("Default"), dot: list?.color) {
+            Picker("List", selection: Binding(get: { list?.id ?? "" }, set: { draft.listID = $0; draft.listName = nil })) {
+                ForEach((draft.kind == .task ? store.lists : store.calendars).filter(\.isWritable)) { Text(verbatim: $0.name).tag($0.id) }
+            }
+        }
+    }
+
+    // MARK: Saving
+
+    private func finish() {
+        guard draft != first || draft.original == nil else { dismiss(); return }
+        if let onChange { onChange(draft); dismiss(); return }
+        if draft.original?.kind == .event, draft.original?.isRepeating == true, draft.kind == .event { asksSeries = true } else { save(wholeSeries: draft.original?.isRepeating == true) }
+    }
+    private func save(wholeSeries: Bool) {
+        do {
+            try store.save(draft, wholeSeries: wholeSeries)
+            dismiss()
+        } catch { self.error = .from(error) }
+    }
+
+    private func openMap(_ place: PlannerPlace) {
+        var parts = URLComponents(string: "https://maps.apple.com/")!
+        parts.queryItems = [URLQueryItem(name: "daddr", value: place.latitude.map { "\($0),\(place.longitude ?? 0)" } ?? place.name.replacingOccurrences(of: "\n", with: ", "))]
+        if let url = parts.url { UIApplication.shared.open(url) }
+    }
+}
+
+/// Day, time, length and repeat. The usual choices take one tap.
+struct PlannerDateSheet: View {
+    @Binding var draft: PlannerDraft
+    @State private var text = ""
+    @State private var copy: PlannerDraft
+    @Environment(\.dismiss) private var dismiss
+
+    init(draft: Binding<PlannerDraft>) {
+        _draft = draft
+        _copy = State(initialValue: draft.wrappedValue)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 14) {
+                    TextField("Type a date: Friday 3 pm", text: $text).padding(.horizontal, 14).frame(minHeight: 46).background(Color.surfaceSoft, in: .rect(cornerRadius: 12)).submitLabel(.done).onSubmit(finish)
+                        .onChange(of: text) { _, value in read(value) }
+                    VStack(spacing: 0) {
+                        let days = PlannerDay.shortcuts()
+                        ForEach(days, id: \.name) { day in
+                            choice(day.name, day.icon, day.color, detail: day.date.formatted(.dateTime.weekday(.abbreviated).locale(AppLanguage.current))) { copy.setDay(day.date); finish() }
+                            if day.name != days.last?.name || copy.kind == .task { Divider().padding(.leading, 52) }
+                        }
+                        if copy.kind == .task { choice(loc("No date"), "circle.slash", .muted, detail: "") { copy.move(to: nil, hasTime: false); finish() } }
+                    }
+                    .card(padding: 0)
+                    DatePicker("Date", selection: Binding(get: { copy.start ?? .now }, set: { copy.setDay($0) }), displayedComponents: .date).datePickerStyle(.graphical).tint(.brandFill).card(padding: 8)
+                    VStack(spacing: 0) {
+                        Toggle(isOn: Binding(get: { copy.hasTime }, set: setTime)) { Label("Time", systemImage: "clock") }.padding(.horizontal, 14).frame(minHeight: 52)
+                        if copy.hasTime, let start = copy.start {
+                            Divider().padding(.leading, 52)
+                            DatePicker("Starts", selection: Binding(get: { start }, set: { copy.move(to: $0, hasTime: true) }), displayedComponents: .hourAndMinute).padding(.horizontal, 14).frame(minHeight: 52)
+                            if copy.kind == .event {
+                                Divider().padding(.leading, 52)
+                                DatePicker("Ends", selection: Binding(get: { copy.end ?? start.addingTimeInterval(3600) }, set: { copy.end = $0 > start ? $0 : start.addingTimeInterval(900) }), in: start..., displayedComponents: [.date, .hourAndMinute]).padding(.horizontal, 14).frame(minHeight: 52)
+                            }
+                        }
+                        if copy.start != nil {
+                            Divider().padding(.leading, 52)
+                            Menu {
+                                Picker("Repeat", selection: $copy.repeats) {
+                                    Text("Never").tag(PlannerRepeat?.none)
+                                    ForEach(options, id: \.self) { Text(verbatim: $0.name).tag(PlannerRepeat?.some($0)) }
+                                }
+                            } label: {
+                                HStack { Label("Repeat", systemImage: "repeat").foregroundStyle(Color.ink); Spacer(); Text(verbatim: copy.repeats?.name ?? loc("Never")).foregroundStyle(Color.muted); Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(Color.muted) }
+                                    .padding(.horizontal, 14).frame(minHeight: 52).contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .card(padding: 0)
+                }
+                .padding(16)
+            }
+            .background(Color.canvas)
+            .scrollDismissesKeyboard(.immediately)
+            .navigationTitle("Date")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).tint(.ink) }
+                ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark", action: finish).labelStyle(.iconOnly).tint(.brandFill) }
+            }
+        }
+        .presentationDragIndicator(.visible)
+    }
+
+    private var options: [PlannerRepeat] {
+        var all: [PlannerRepeat] = [.init(frequency: .daily), .init(frequency: .weekdays), .init(frequency: .weekly), .init(frequency: .weekly, interval: 2), .init(frequency: .monthly), .init(frequency: .yearly)]
+        if let own = copy.repeats, !all.contains(own) { all.append(own) }
+        return all
+    }
+
+    private func choice(_ name: String, _ icon: String, _ color: Color, detail: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: icon).foregroundStyle(color).frame(width: 24)
+                Text(verbatim: name).foregroundStyle(Color.ink)
+                Spacer()
+                Text(verbatim: detail).foregroundStyle(Color.muted)
+            }
+            .padding(.horizontal, 14).frame(minHeight: 50).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func setTime(_ isOn: Bool) {
+        let day = copy.start ?? Calendar.current.startOfDay(for: .now)
+        // The next full hour today, nine in the morning on another day.
+        let hour = Calendar.current.isDateInToday(day) ? min(23, Calendar.current.component(.hour, from: .now) + 1) : 9
+        withAnimation(.snappy) { copy.move(to: isOn ? Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: day) : day, hasTime: isOn) }
+    }
+    private func read(_ value: String) {
+        let found = PlannerReader().draft(from: value)
+        guard let start = found.start else { return }
+        copy.move(to: start, hasTime: found.hasTime)
+        copy.end = found.end
+        if let rule = found.repeats { copy.repeats = rule }
+    }
+    private func finish() { draft = copy; dismiss() }
+}
+
+/// A place in your own words, or one that Apple Maps knows.
+struct PlannerPlaceSheet: View {
+    @Binding var place: PlannerPlace?
+    @State private var search = PlaceSearch()
+    @State private var text: String
+    @FocusState private var isFocused: Bool
+    @Environment(\.dismiss) private var dismiss
+
+    init(place: Binding<PlannerPlace?>) {
+        _place = place
+        _text = State(initialValue: place.wrappedValue?.name.components(separatedBy: "\n").first ?? "")
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Group {
+                    if !text.trimmed.isEmpty { Button { choose(PlannerPlace(name: text.trimmed)) } label: { Label { Text("Use “\(text.trimmed)”").foregroundStyle(Color.ink) } icon: { Image(systemName: "text.cursor") } } }
+                    if place != nil { Button("Remove place", systemImage: "xmark.circle", role: .destructive) { choose(nil) } }
+                    ForEach(search.results, id: \.self) { result in
+                        Button { Task { choose(await search.place(result)) } } label: {
+                            Label { VStack(alignment: .leading, spacing: 2) { Text(verbatim: result.title).foregroundStyle(Color.ink); if !result.subtitle.isEmpty { Text(verbatim: result.subtitle).font(.footnote).foregroundStyle(Color.muted) } } } icon: { Image(systemName: "mappin.circle.fill") }
+                        }
+                    }
+                }
+                .listRowBackground(Color.surface)
+            }
+            .appBackground()
+            .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Address, building or name")
+            .searchFocused($isFocused)
+            .onChange(of: text, initial: true) { _, value in search.query = value }
+            .onSubmit(of: .search) { if !text.trimmed.isEmpty { choose(PlannerPlace(name: text.trimmed)) } }
+            .navigationTitle("Place")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).tint(.ink) } }
+            .onAppear { isFocused = true }
+        }
+    }
+    private func choose(_ value: PlannerPlace?) { place = value; dismiss() }
+}
+
+@Observable
+final class PlaceSearch: NSObject, MKLocalSearchCompleterDelegate {
+    private(set) var results: [MKLocalSearchCompletion] = []
+    @ObservationIgnored private let completer = MKLocalSearchCompleter()
+    var query = "" { didSet { if query.trimmed.isEmpty { results = [] } else { completer.queryFragment = query } } }
+
+    override init() {
+        super.init()
+        completer.delegate = self
+        completer.resultTypes = [.address, .pointOfInterest]
+    }
+    nonisolated func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) { MainActor.assumeIsolated { results = Array(completer.results.prefix(12)) } }
+    nonisolated func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {}
+
+    func place(_ result: MKLocalSearchCompletion) async -> PlannerPlace {
+        let name = result.subtitle.isEmpty ? result.title : "\(result.title)\n\(result.subtitle)"
+        guard let item = try? await MKLocalSearch(request: MKLocalSearch.Request(completion: result)).start().mapItems.first else { return PlannerPlace(name: name) }
+        let point = item.placemark.coordinate
+        return PlannerPlace(name: name, latitude: point.latitude, longitude: point.longitude)
+    }
+}

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The last check before a workout is closed.
+/// The last check before a workout is saved.
 struct WorkoutFinishView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var minutes = 0
@@ -11,107 +11,90 @@ struct WorkoutFinishView: View {
         NavigationStack {
             Screen {
                 if let log = store.active {
-                    let done = WorkoutMath.completedSets(log.session), all = WorkoutMath.plannedSets(log.session)
+                    let warmups = store.settings.warmupsInStatistics
+                    let done = WorkoutMath.completedSets(log.session, warmups: warmups), all = WorkoutMath.plannedSets(log.session, warmups: warmups)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("\(done) of \(all) sets done").font(.title3.bold()).foregroundStyle(Color.ink)
-                        if done < all { Text("Sets without a check mark are not counted.").font(.subheadline).foregroundStyle(Color.muted) }
+                        Text("\(done) of \(all) sets done").font(.title2.bold()).foregroundStyle(Color.ink)
+                        if done < all { Text("Only sets with a check mark are saved as done.").font(.subheadline).foregroundStyle(Color.muted) }
                     }
                     VStack(spacing: 0) {
                         Stepper(value: Binding(get: { minutes }, set: { minutes = $0; changedDuration = true }), in: 0...2880, step: 1) {
-                            HStack { Text("Duration"); Spacer(); Text(verbatim: WorkoutFormat.hours(minutes * 60)).foregroundStyle(Color.muted).monospacedDigit() }
+                            HStack { Text("Duration").foregroundStyle(Color.ink); Spacer(); Text(verbatim: WorkoutFormat.hours(minutes * 60)).foregroundStyle(Color.muted).monospacedDigit() }
                         }
-                        .frame(minHeight: 44)
+                        .frame(minHeight: 52)
+                        Divider()
+                        TextField("Notes about this workout", text: Binding(get: { store.active?.session.notes ?? "" }, set: { text in store.edit { $0.notes = String(text.prefix(WorkoutLimits.notes)) } }), axis: .vertical)
+                            .lineLimit(2...6).padding(.vertical, 14)
                     }
-                    .card(padding: 12)
-                    TextField("Notes about this workout", text: Binding(get: { store.active?.session.notes ?? "" }, set: { text in store.edit { $0.notes = String(text.prefix(WorkoutLimits.notes)) } }), axis: .vertical)
-                        .lineLimit(2...6).card(padding: 14)
-                    Button("Finish workout", systemImage: "checkmark") {
+                    .padding(.horizontal, 16)
+                    .card(padding: 0)
+                    Button("Save workout", systemImage: "checkmark") {
                         store.finish(elapsed: changedDuration ? minutes * 60 : log.elapsed())
                         dismiss()
                     }
-                    .buttonStyle(.primary)
-                    Text("A finished workout can no longer be changed.").font(.footnote).foregroundStyle(Color.muted).frame(maxWidth: .infinity)
+                    .buttonStyle(WorkoutMainButtonStyle())
+                    Text("A saved workout can no longer be changed.").font(.footnote).foregroundStyle(Color.muted).frame(maxWidth: .infinity)
                 }
             }
             .navigationTitle("Finish workout")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Keep training") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Keep training", systemImage: "xmark") { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
         .onAppear { minutes = (store.active?.elapsed() ?? 0) / 60 }
     }
 }
 
-/// What the workout brought, right after finishing.
+/// What the workout brought, right after saving: the figures, the records and what changes next time.
 struct WorkoutSummaryView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shares = false
     private var store: WorkoutStore { .shared }
 
     var body: some View {
         if let session = store.finished {
-            Screen {
-                VStack(spacing: 8) {
-                    Image(systemName: "checkmark.circle.fill").font(.system(size: 52)).foregroundStyle(Tone.success.ink).symbolEffect(.bounce, value: store.finishedIsSent)
-                    Text("Workout complete").font(.title.bold()).foregroundStyle(Color.ink)
-                    Text(session.title).foregroundStyle(Color.muted)
+            Screen(spacing: 20) {
+                VStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: 56)).foregroundStyle(Tone.success.ink).symbolEffect(.bounce, value: reduceMotion ? false : store.finishedIsSent)
+                    Text("Workout saved").font(.title.bold()).foregroundStyle(Color.ink)
+                    Text(session.title).foregroundStyle(Color.muted).multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
+                .padding(.top, 12)
                 WorkoutSyncBanner()
                 WorkoutSessionTiles(session: session)
                 if store.settings.recordAlerts, !session.records.isEmpty { WorkoutRecordList(records: session.records) }
-                if session.hasLoggedSets { nextTime(session) }
+                nextTime(session)
             }
             .safeAreaInset(edge: .bottom) {
-                HStack(spacing: 12) {
-                    if store.finishedIsSent { WorkoutShareButton(kind: "workout", sourceID: session.id) { Label("Share", systemImage: "square.and.arrow.up") }.buttonStyle(.secondary) }
-                    Button("Done") { dismiss() }.buttonStyle(.primary)
-                }
-                .frame(maxWidth: Metrics.readableWidth)
-                .padding(16)
-                .background(.bar)
+                Button("Done") { dismiss() }.buttonStyle(WorkoutMainButtonStyle()).frame(maxWidth: Metrics.readableWidth).padding(.horizontal, 16).padding(.vertical, 10).frame(maxWidth: .infinity).background(.bar)
             }
-            .sensoryFeedback(.success, trigger: session.records.count)
+            .toolbar {
+                if store.finishedIsSent { ToolbarItem(placement: .topBarTrailing) { Button("Share workout", systemImage: "square.and.arrow.up") { shares = true } } }
+            }
+            .workoutShare($shares, kind: "workout", sourceID: session.id)
+            .sensoryFeedback(.success, trigger: session.records.count) { $1 > $0 }
         }
     }
 
-    private func nextTime(_ session: WorkoutSession) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionTitle("Next time")
-            VStack(alignment: .leading, spacing: 0) {
-                let entries = session.exercises.filter { $0.sets.contains(where: \.completed) }
-                ForEach(entries) { entry in
-                    WorkoutAdviceRow(entry: entry, phase: session.phase).padding(.vertical, 10)
-                    if entry.id != entries.last?.id { Divider() }
+    /// The next step for every exercise that was done; what changes comes first.
+    @ViewBuilder private func nextTime(_ session: WorkoutSession) -> some View {
+        let tips = session.exercises.compactMap { entry in store.tip(for: entry.exerciseID).flatMap { tip in entry.sets.contains(where: \.completed) ? (entry: entry, tip: tip) : nil } }
+        let sorted = tips.filter { $0.tip.step != .addReps || $0.tip.isStuck } + tips.filter { $0.tip.step == .addReps && !$0.tip.isStuck }
+        if !sorted.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionTitle("Next time")
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(sorted, id: \.entry.id) { entry, tip in
+                        WorkoutTipLine(name: entry.name, tip: tip).padding(.vertical, 12)
+                        if entry.id != sorted.last?.entry.id { Divider().padding(.leading, 34) }
+                    }
                 }
-            }
-            .padding(.horizontal, 14)
-            .card(padding: 0)
-        }
-    }
-}
-
-struct WorkoutAdviceRow: View {
-    var entry: WorkoutEntry
-    var phase: String
-    var body: some View {
-        let advice = WorkoutMath.advice(entry, phase: phase)
-        let loads = WorkoutStore.shared.data?.loads(for: entry.loadType) ?? []
-        let kg = WorkoutMath.suggestedKg(entry, phase: phase, loads: loads)
-        let isAtTop = advice == .moreWeight && kg != nil && kg == loads.last
-            && entry.sets.contains { $0.completed && $0.kind != .warmup && $0.kg == kg }
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: advice.icon).foregroundStyle(advice == .moreWeight ? Tone.success.ink : advice == .lessWeight ? Tone.warning.ink : Color.brand)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(entry.name).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
-                Text(isAtTop ? loc("Heaviest weight reached: slow the tempo or add reps") : advice.text).font(.footnote).foregroundStyle(Color.muted)
-            }
-            Spacer(minLength: 4)
-            if let kg {
-                Text(verbatim: WorkoutFormat.kg(kg)).font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Color.ink)
+                .padding(.horizontal, 16)
+                .card(padding: 0)
             }
         }
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -141,72 +124,69 @@ struct WorkoutSessionTiles: View {
     }
 }
 
-/// Records of one workout, together per exercise.
+/// Records of one workout, with one line for each exercise.
 struct WorkoutRecordList: View {
     var records: [WorkoutRecord]
     @State private var showsAll = false
-    private var groups: [(name: String, records: [WorkoutRecord])] {
-        var result: [(name: String, records: [WorkoutRecord])] = []
-        for record in records {
-            if let index = result.firstIndex(where: { $0.name == record.name }) { result[index].records.append(record) } else { result.append((record.name, [record])) }
+
+    private struct Line: Identifiable { var id: String; var name: String; var text: String }
+    private static let order = ["heaviest_weight", "duration", "estimated_1rm", "most_reps", "set_volume", "session_volume"]
+    /// The two most telling records of each exercise, in the order of the workout.
+    private var lines: [Line] {
+        var names: [String] = []
+        for record in records where !names.contains(record.name) { names.append(record.name) }
+        return names.map { name in
+            let best = records.filter { $0.name == name }.sorted { (Self.order.firstIndex(of: $0.type) ?? 9) < (Self.order.firstIndex(of: $1.type) ?? 9) }.prefix(2)
+            return Line(id: name, name: name, text: best.map { "\($0.title) \($0.type == "most_reps" ? "\(Int($0.value))" : $0.result)" }.joined(separator: "\n"))
         }
-        return result
     }
+
     var body: some View {
-        let shown = showsAll ? groups : Array(groups.prefix(4))
+        let lines = lines, shown = showsAll ? lines : Array(lines.prefix(4))
         VStack(alignment: .leading, spacing: 10) {
-            SectionTitle("Personal records") { Badge(verbatim: "\(records.count)", tone: .warning, icon: "trophy.fill") }
+            SectionTitle("New records")
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(shown, id: \.name) { group in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(group.name).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
-                        ForEach(group.records) { record in
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(record.title).foregroundStyle(Color.muted)
-                                Spacer(minLength: 8)
-                                Text(record.result).fontWeight(.medium).monospacedDigit().foregroundStyle(Color.ink)
-                            }
-                            .font(.footnote)
-                            .accessibilityElement(children: .combine)
+                ForEach(shown) { line in
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Image(systemName: "trophy.fill").font(.subheadline).foregroundStyle(Tone.warning.ink).accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(line.name).font(.body.weight(.medium)).foregroundStyle(Color.ink)
+                            Text(line.text).font(.footnote.monospacedDigit()).foregroundStyle(Color.muted)
                         }
+                        Spacer(minLength: 0)
                     }
                     .padding(.vertical, 12)
-                    if group.name != shown.last?.name || groups.count > 4 { Divider() }
+                    .accessibilityElement(children: .combine)
+                    if line.id != shown.last?.id || lines.count > 4 { Divider().padding(.leading, 30) }
                 }
-                if groups.count > 4 { Button(showsAll ? "Show less" : "Show all") { showsAll.toggle() }.font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44) }
+                if lines.count > 4 { Button(showsAll ? "Show less" : "Show all \(lines.count)") { showsAll.toggle() }.font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).frame(maxWidth: .infinity, minHeight: 48) }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
             .card(padding: 0)
         }
     }
 }
 
-/// Creates a public link after confirmation and opens the share sheet.
-struct WorkoutShareButton<Label: View>: View {
+/// Asks first, then creates a public link and opens the share sheet.
+private struct WorkoutShareModifier: ViewModifier {
+    @Binding var asks: Bool
     var kind: String
     var sourceID: String
-    @ViewBuilder var label: () -> Label
-    @State private var confirms = false
-    @State private var busy = false
     @State private var link: SharedFile?
     @State private var error: APIError?
-
-    var body: some View {
-        Button { confirms = true } label: { label().opacity(busy ? 0 : 1).overlay { if busy { ProgressView() } } }
-            .disabled(busy)
-            .alert(kind == "routine" ? "Share this routine?" : "Share this workout?", isPresented: $confirms) {
-                Button("Create share link") { create() }
+    func body(content: Content) -> some View {
+        content
+            .alert(kind == "routine" ? "Share this routine?" : "Share this workout?", isPresented: $asks) {
+                Button("Create share link") {
+                    Task { do { link = SharedFile(url: try await WorkoutStore.shared.share(kind: kind, sourceID: sourceID)) } catch { self.error = .from(error) } }
+                }
                 Button("Cancel", role: .cancel) {}
             } message: { Text("Anyone with the link can view this read-only copy until you revoke it. Your notes and body weight are not included.") }
             .sheet(item: $link) { ShareSheet(items: [$0.url]).presentationDetents([.medium, .large]) }
             .errorAlert($error)
     }
+}
 
-    private func create() {
-        busy = true
-        Task {
-            do { link = SharedFile(url: try await WorkoutStore.shared.share(kind: kind, sourceID: sourceID)) } catch { self.error = .from(error) }
-            busy = false
-        }
-    }
+extension View {
+    func workoutShare(_ asks: Binding<Bool>, kind: String, sourceID: String) -> some View { modifier(WorkoutShareModifier(asks: asks, kind: kind, sourceID: sourceID)) }
 }

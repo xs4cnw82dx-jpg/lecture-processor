@@ -83,7 +83,8 @@ final class StudySessionModel {
         let session = try await PlannedSession.open(sessionID)
         planned = session
         take([session.pack])
-        await store.refresh(session.pack.id)
+        // The introduction does not need the newest progress, so it does not wait for it.
+        Task { [store] in await store.refresh(session.pack.id) }
         if session.isStarted { mode = session.run.studyMode } else if !isAvailable(mode) { mode = .learn }
         phase = .intro
     }
@@ -99,11 +100,43 @@ final class StudySessionModel {
             ids = ids.filter { CardState.dueCount(store.states[$0] ?? [:], on: store.today) > 0 }
             guard !ids.isEmpty else { phase = .empty(.caughtUp); return }
         }
-        let loaded = try await SessionPackLoader.load(ids)
-        if !request.packIDs.isEmpty { for pack in loaded { await store.refresh(pack.id) } }
-        take(loaded)
         // Only cards have a due date that counts.
-        begin(isDueReview && mode == .test ? .flashcards : mode)
+        if isDueReview, mode == .test { mode = .flashcards }
+        let copies = ids.compactMap(SessionPackLoader.saved)
+        if copies.count == ids.count {
+            take(copies)
+            // Due cards need the progress of this device. Without it the server has to answer first.
+            if !isDueReview || !cardQueue().isEmpty {
+                begin(mode)
+                Task { [weak self] in await self?.update(ids) }
+                return
+            }
+        }
+        let chosen = ids
+        async let progress: Void = refresh(chosen)
+        let loaded = try await SessionPackLoader.load(chosen)
+        await progress
+        take(loaded)
+        begin(mode)
+    }
+
+    private func refresh(_ ids: [String]) async {
+        guard !request.packIDs.isEmpty else { return }
+        await withTaskGroup(of: Void.self) { group in for id in ids { group.addTask { await self.store.refresh(id) } } }
+    }
+
+    /// Looks for changes after the session started from the copy on this device.
+    private func update(_ ids: [String]) async {
+        let before = cardQueue()
+        async let progress: Void = refresh(ids)
+        let fresh = try? await SessionPackLoader.load(ids)
+        await progress
+        guard case .studying = phase, let fresh, !fresh.isEmpty else { return }
+        let isEdited = fresh.map(\.revision) != packs.map(\.revision)
+        if isEdited { take(fresh) }
+        // Cards are kept by their place in the pack, so an edited pack always starts again. Otherwise only an untouched session changes.
+        if isEdited || (summary.answered == 0 && !isFlipped && cardQueue() != before) { begin(mode) }
+        if isEdited, summary.answered > 0 { Toasts.shared.show(loc("This pack was changed on another device.")) }
     }
 
     private func take(_ packs: [SessionPack]) {

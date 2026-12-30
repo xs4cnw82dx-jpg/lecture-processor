@@ -4,11 +4,9 @@ struct WorkoutSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: WorkoutSettings
     @State private var handle: Double
-    @State private var optionalDay: Bool
     @State private var saved: [JSONValue]
+    @State private var rules = WorkoutStore.shared.rules
     @State private var confirmsClose = false
-    @State private var confirmsRestore = false
-    @State private var showsPlan = false
     @State private var notificationsRefused = false
     private var store: WorkoutStore { .shared }
 
@@ -16,11 +14,10 @@ struct WorkoutSettingsView: View {
         let profile = WorkoutStore.shared.data?.profile ?? WorkoutProfile(.null)
         _draft = State(initialValue: profile.settings)
         _handle = State(initialValue: profile.handleKg)
-        _optionalDay = State(initialValue: profile.optionalDay)
-        _saved = State(initialValue: [profile.settings.json, .number(profile.handleKg), .bool(profile.optionalDay)])
+        _saved = State(initialValue: [profile.settings.json, .number(profile.handleKg)])
     }
 
-    private var isChanged: Bool { saved != [draft.json, .number(handle), .bool(optionalDay)] }
+    private var isChanged: Bool { saved != [draft.json, .number(handle)] || rules != store.rules }
 
     var body: some View {
         NavigationStack {
@@ -37,6 +34,16 @@ struct WorkoutSettingsView: View {
                         Toggle(isOn: $draft.recordAlerts) { label("Show personal records", "After finishing a workout") }
                         Toggle(isOn: $draft.keepAwake) { label("Keep the screen on", "While a workout is open on screen") }
                     }
+                    Section {
+                        Toggle(isOn: $rules.followsRoutine.inverted) { label("Same reps for every exercise", "Otherwise the reps of the routine count") }
+                        if !rules.followsRoutine {
+                            Stepper(value: $rules.repMin, in: 1...30) { LabeledContent("Start at") { Text("\(rules.repMin) reps").monospacedDigit() } }
+                                .onChange(of: rules.repMin) { _, value in rules.repMax = max(rules.repMax, value) }
+                            Stepper(value: $rules.repMax, in: rules.repMin...50) { LabeledContent("More weight at") { Text("\(rules.repMax) reps").monospacedDigit() } }
+                        }
+                        Toggle(isOn: $rules.extends) { label("More reps before a big step", "When you would drop below the minimum with your next weight") }
+                        Toggle(isOn: $rules.fillsIn) { label("Fill in the goal", "Otherwise the result of last time is filled in") }
+                    } header: { Text("Getting stronger") } footer: { Text("Reps go up first. When every set reaches the top, the weight goes up.") }
                     Section {
                         Picker("Default rest", selection: $draft.defaultRest) { ForEach(WorkoutRestOptions.including(draft.defaultRest), id: \.self) { Text(WorkoutFormat.rest($0)).tag($0) } }
                         Toggle(isOn: $draft.restNotifications) { label("Notification after rest", "Also when the phone is locked") }
@@ -61,19 +68,12 @@ struct WorkoutSettingsView: View {
                         .onDelete { if draft.warmupSteps.count > $0.count { draft.warmupSteps.remove(atOffsets: $0) } }
                         if draft.warmupSteps.count < 6 { Button("Add step", systemImage: "plus") { draft.warmupSteps.append(WorkoutWarmupStep(percent: min((draft.warmupSteps.last?.percent ?? 30) + 10, 100), reps: 3)) } }
                     } header: { Text("Warm-up sets") } footer: { Text("Percentage of the first working weight, and reps. Weights are rounded down to your equipment.") }
-                    Section("Equipment and plan") {
-                        WorkoutNumberRow(title: "Dumbbell handle (kg)", value: $handle, range: 0...10)
-                        Toggle(isOn: $optionalDay) { label("Optional fourth workout", "Arms, shoulders and weak points") }
-                        NavigationLink("Start tests") { WorkoutStartTestsScreen() }
-                        Button("Manage 10-week plan") { showsPlan = true }
-                        Button("Restore original training plan", role: .destructive) { confirmsRestore = true }
-                    }
-                    Section("Privacy") { NavigationLink { WorkoutSharesView() } label: { LabeledContent("Shared links") { Text(verbatim: "\(store.data?.shares.count { !$0.revoked } ?? 0)") } } }
+                    Section("Equipment") { WorkoutNumberRow(title: "Dumbbell handle (kg)", value: $handle, range: 0...10) }
                 }
                 .listRowBackground(Color.surface)
             }
             .appBackground()
-            .navigationTitle("Workout settings")
+            .navigationTitle("Logging and rest timer")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(isChanged ? "Cancel" : "Close") { if isChanged { confirmsClose = true } else { dismiss() } } }
@@ -88,22 +88,16 @@ struct WorkoutSettingsView: View {
                 }
             }
             .alert("Leave without saving?", isPresented: $confirmsClose) { Button("Discard changes", role: .destructive) { dismiss() }; Button("Cancel", role: .cancel) {} }
-            .alert("Restore the original plan?", isPresented: $confirmsRestore) {
-                Button("Restore future workouts", role: .destructive) {
-                    Task { do { let count = try await store.restoreOriginalPlan(); Toasts.shared.show(loc("Original plan restored for \(count) workouts")) } catch { Toasts.shared.show(error) } }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: { Text("Your changes to the original routines and to future workouts are replaced. Open and completed workouts stay as they are.") }
-            .sheet(isPresented: $showsPlan) { WorkoutPlanView() }
         }
         .interactiveDismissDisabled(isChanged)
         .overlay { ToastOverlay() }
     }
 
     private func save() async throws {
-        try await store.saveProfile(["handle_weight_kg": .number(handle), "optional_day_enabled": .bool(optionalDay), "settings": draft.json])
-        saved = [draft.json, .number(handle), .bool(optionalDay)]
-        Toasts.shared.show(loc("Workout settings saved"))
+        store.rules = rules
+        if saved != [draft.json, .number(handle)] { try await store.saveProfile(["handle_weight_kg": .number(handle), "settings": draft.json]) }
+        saved = [draft.json, .number(handle)]
+        Toasts.shared.show(loc("Settings saved"))
         dismiss()
     }
 
@@ -151,4 +145,8 @@ struct WorkoutSharesView: View {
         let found = share.kind == "routine" ? store.data?.routines.first { $0.id == share.sourceID }?.name : store.history.first { $0.id == share.sourceID }?.title
         return found ?? (share.kind == "routine" ? loc("Routine") : loc("Workout"))
     }
+}
+
+private extension Binding where Value == Bool {
+    var inverted: Binding<Bool> { Binding(get: { !wrappedValue }, set: { wrappedValue = !$0 }) }
 }

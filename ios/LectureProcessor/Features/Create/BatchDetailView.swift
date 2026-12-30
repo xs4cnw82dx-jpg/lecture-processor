@@ -94,7 +94,7 @@ struct BatchDetailView: View {
                 Button("Download everything (ZIP)", systemImage: "square.and.arrow.down") { exporter.run { try await APIClient.shared.download(batch.apiPath + "/download.zip") } }
                     .buttonStyle(.primary).disabled(exporter.isBusy)
             }
-            if let folderID { Button("Open in library", systemImage: "folder.fill") { router.show(.library, .folder(folderID)) }.buttonStyle(.secondary) }
+            if let folderID { Button("Open in library", systemImage: "folder.fill") { router.show(.study, .folder(folderID)) }.buttonStyle(.secondary) }
             if needsAttention { retry(batch) }
             if batch.canDownload, BatchMode(rawValue: batch.mode)?.needsAudio == true {
                 Text("The ZIP has the results, not the original audio.").font(.footnote).foregroundStyle(Color.muted)

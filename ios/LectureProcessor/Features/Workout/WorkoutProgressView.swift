@@ -1,197 +1,189 @@
 import Charts
 import SwiftUI
 
+/// Totals, sets per week and the best results per exercise.
 struct WorkoutProgressView: View {
     private var store: WorkoutStore { .shared }
-    @State private var trend = ""
-    @State private var muscleWeek = 0
-    @State private var logsWeight = false
-    @State private var selectedWeek: String?
-    @State private var showsAllRecords = false
+    @State private var selectedWeek: Int?
+    @State private var showsAllExercises = false
+    @State private var showsAllStandouts = false
 
     var body: some View {
         if let statistics = store.data?.statistics {
-            Screen(spacing: 18) {
-                if !store.unsentWorkouts.isEmpty { Banner("Totals include your last workout as soon as it has been sent.", icon: "icloud.slash") }
-                tiles(statistics)
-                weekly(statistics)
-                muscles(statistics)
-                exerciseTrend(statistics)
-                weight
-                records(statistics)
-                history
+            Group {
+                if statistics.completedWorkouts == 0 { EmptyState("No results yet", message: "Your progress appears here after your first workout.", icon: "chart.line.uptrend.xyaxis") } else {
+                    Screen(spacing: 24) {
+                        if !store.unsentWorkouts.isEmpty { Banner("Totals include your last workout as soon as it has been sent.", icon: "icloud.slash") }
+                        WorkoutFacts(facts: [
+                            ("Workouts", "\(statistics.completedWorkouts)"),
+                            ("Volume", statistics.volumeKg >= 10_000 ? "\(WorkoutFormat.number(statistics.volumeKg / 1000)) t" : WorkoutFormat.kg(statistics.volumeKg, digits: 0)),
+                            ("Time", WorkoutFormat.hours(statistics.seconds)),
+                        ])
+                        standouts
+                        if store.data?.activeCycle != nil { plan(statistics) } else { workoutsPerWeek }
+                        exercises(statistics)
+                    }
+                }
             }
+            .background(Color.canvas)
             .refreshable { await store.refresh() }
-            .sheet(isPresented: $logsWeight) { WorkoutWeightView() }
+            .navigationTitle("Progress")
+            .navigationBarTitleDisplayMode(.inline)
         }
     }
 
-    private func tiles(_ statistics: WorkoutStatistics) -> some View {
-        Grid(horizontalSpacing: 10, verticalSpacing: 10) {
-            GridRow {
-                StatTile(title: "Adherence", value: "\(WorkoutFormat.number(statistics.adherence, digits: 0))%", icon: "target")
-                StatTile(title: "Workouts (\(statistics.optionalCompleted) optional)", value: "\(statistics.completedWorkouts)", icon: "figure.strengthtraining.traditional")
-            }
-            GridRow {
-                StatTile(title: "Total volume", value: statistics.volumeKg >= 10_000 ? "\(WorkoutFormat.number(statistics.volumeKg / 1000)) t" : WorkoutFormat.kg(statistics.volumeKg, digits: 0), icon: "scalemass")
-                StatTile(title: "Training time", value: WorkoutFormat.hours(statistics.seconds), icon: "clock")
+    // MARK: What stands out
+
+    @ViewBuilder private var standouts: some View {
+        let all = store.standouts, shown = showsAllStandouts ? all : Array(all.prefix(4))
+        if !all.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionTitle("What stands out")
+                VStack(spacing: 0) {
+                    ForEach(shown, id: \.id) { item in
+                        NavigationLink { WorkoutExerciseHistoryView(exerciseID: item.id) } label: { HStack { WorkoutTipLine(name: item.name, tip: item.tip); WorkoutChevron() }.padding(.horizontal, 16).padding(.vertical, 12).contentShape(.rect) }.buttonStyle(.plain)
+                        if item.id != shown.last?.id || all.count > 4 { Divider().padding(.leading, 50) }
+                    }
+                    if all.count > 4 { Button(showsAllStandouts ? "Show less" : "Show all \(all.count)") { showsAllStandouts.toggle() }.font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).frame(maxWidth: .infinity, minHeight: 48) }
+                }
+                .card(padding: 0)
             }
         }
     }
 
-    // MARK: Weekly sets
+    // MARK: Weeks of the plan
 
-    private struct WeekBar: Identifiable {
+    private struct Bar: Identifiable {
         var id: String
-        var week: Int
+        var number: Int
         var target: Int
         var done: Int
     }
 
-    private func weekly(_ statistics: WorkoutStatistics) -> some View {
-        let bars = (1...10).compactMap { week -> WeekBar? in
-            guard let item = statistics.weekly["\(week)"] else { return nil }
-            return WeekBar(id: loc("W\(week)"), week: week, target: item.target, done: item.done)
-        }
-        return section("Weekly sets", isEmpty: bars.isEmpty, empty: "Complete a workout to see weekly progress.") {
-            HStack(spacing: 14) {
-                legend("Done", .brand)
-                legend("Planned", .line)
-                Spacer()
-                if let bar = bars.first(where: { $0.id == selectedWeek }) { Text("Week \(bar.week): \(bar.done) of \(bar.target)").font(.footnote.weight(.medium).monospacedDigit()).foregroundStyle(Color.ink) }
-            }
-            Chart(bars) { bar in
-                BarMark(x: .value("Week", bar.id), y: .value("Planned", bar.target), width: .fixed(14), stacking: .unstacked).foregroundStyle(Color.line).cornerRadius(4)
-                BarMark(x: .value("Week", bar.id), y: .value("Done", bar.done), width: .fixed(14), stacking: .unstacked).foregroundStyle(Color.brand).cornerRadius(4)
-                    .accessibilityLabel(Text("Week \(bar.week)"))
-                    .accessibilityValue(Text("\(bar.done) of \(bar.target) sets"))
-            }
-            .chartXSelection(value: $selectedWeek)
-            .chartYAxis { AxisMarks(values: .automatic(desiredCount: 4)) { AxisGridLine().foregroundStyle(Color.line); AxisValueLabel().foregroundStyle(Color.muted) } }
-            .chartXAxis { AxisMarks { AxisValueLabel().foregroundStyle(Color.muted) } }
-            .frame(height: 180)
-        }
-    }
-
-    private func legend(_ title: LocalizedStringKey, _ color: Color) -> some View {
-        HStack(spacing: 5) { RoundedRectangle(cornerRadius: 3).fill(color).frame(width: 10, height: 10); Text(title).font(.caption).foregroundStyle(Color.muted) }
-    }
-
-    // MARK: Muscle groups
-
-    private func muscles(_ statistics: WorkoutStatistics) -> some View {
-        let week = muscleWeek > 0 ? muscleWeek : max(store.week, 1)
-        let done = statistics.weekly["\(week)"]?.muscles ?? [:]
-        return section("Muscle groups", isEmpty: statistics.muscleTargets.isEmpty, empty: "No targets in this plan.") {
-            HStack {
-                Text("Sets per week").font(.caption).foregroundStyle(Color.muted)
-                Spacer()
-                Picker("Week", selection: Binding(get: { week }, set: { muscleWeek = $0 })) { ForEach(1...10, id: \.self) { Text("Week \($0)").tag($0) } }.pickerStyle(.menu).font(.subheadline)
-            }
-            ForEach(statistics.muscleTargets, id: \.muscle) { target in
-                let planned = target.weeklySets.indices.contains(week - 1) ? target.weeklySets[week - 1] : 0
-                let count = done[target.muscle] ?? 0
-                VStack(spacing: 5) {
-                    HStack {
-                        Text(verbatim: target.muscle).foregroundStyle(Color.ink)
-                        Spacer()
-                        Text(verbatim: "\(count)/\(planned)").foregroundStyle(count >= planned && planned > 0 ? Tone.success.ink : Color.muted).monospacedDigit()
+    private func plan(_ statistics: WorkoutStatistics) -> some View {
+        let bars = (1...10).compactMap { week in statistics.weekly["\(week)"].map { Bar(id: "\(week)", number: week, target: $0.target, done: $0.done) } }
+        let week = selectedWeek ?? max(store.week, 1)
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionTitle("Sets per week")
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 2) {
+                    if let bar = bars.first(where: { $0.number == week }) {
+                        Text("\(bar.done) of \(bar.target)").font(.title2.bold().monospacedDigit()).foregroundStyle(Color.ink)
+                        Text("Sets in week \(week)").font(.subheadline).foregroundStyle(Color.muted)
                     }
-                    .font(.subheadline)
-                    ProgressView(value: Double(min(count, max(planned, 1))), total: Double(max(planned, 1))).tint(.brand)
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(target.muscle): \(count) of \(planned) sets")
-            }
-        }
-    }
-
-    // MARK: Trends
-
-    private func exerciseTrend(_ statistics: WorkoutStatistics) -> some View {
-        let names = statistics.history.filter { !$0.value.isEmpty }.map { (id: $0.key, name: $0.value.last?.name ?? $0.key, count: $0.value.count) }.sorted { ($1.count, $0.name) < ($0.count, $1.name) }
-        let selected = names.contains { $0.id == trend } ? trend : names.first?.id ?? ""
-        let points = (statistics.history[selected] ?? []).map { WorkoutTrendPoint(date: $0.date, value: $0.oneRepMax > 0 ? $0.oneRepMax : $0.bestKg) }
-        return section("Exercise trend", isEmpty: names.isEmpty, empty: "Complete repeated exercises to see a trend.") {
-            Picker("Exercise", selection: Binding(get: { selected }, set: { trend = $0 })) { ForEach(names, id: \.id) { Text(verbatim: $0.name).tag($0.id) } }
-                .pickerStyle(.menu).labelsHidden().padding(.leading, -12)
-            WorkoutTrendChart(points: points, label: loc("Estimated one-rep max"))
-        }
-    }
-
-    private var weight: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionTitle("Body weight") { Button("Log weight", systemImage: "plus") { logsWeight = true }.frame(minHeight: 44) }
-            Group {
-                if let weights = store.data?.weights, !weights.isEmpty {
-                    WorkoutTrendChart(points: weights.map { WorkoutTrendPoint(date: $0.date, value: $0.kg) }, label: loc("Body weight"))
-                } else { Text("No entries yet.").font(.subheadline).foregroundStyle(Color.muted) }
+                .accessibilityElement(children: .combine)
+                chart(bars, selected: week)
+                let done = statistics.weekly["\(week)"]?.muscles ?? [:]
+                VStack(spacing: 12) {
+                    ForEach(statistics.muscleTargets, id: \.muscle) { target in
+                        muscle(target.muscle, done[target.muscle] ?? 0, target.weeklySets.indices.contains(week - 1) ? target.weeklySets[week - 1] : 0)
+                    }
+                }
+                Text("You did \(WorkoutFormat.number(statistics.adherence, digits: 0))% of the planned workouts so far.").font(.footnote).foregroundStyle(Color.muted)
             }
             .card()
         }
     }
 
-    // MARK: Records and history
+    private func chart(_ bars: [Bar], selected: Int) -> some View {
+        Chart(bars) { bar in
+            BarMark(x: .value("Week", bar.id), y: .value("Planned", max(bar.target, bar.done)), width: .ratio(0.62), stacking: .unstacked).foregroundStyle(Color.surfaceSoft).cornerRadius(6)
+            BarMark(x: .value("Week", bar.id), y: .value("Done", bar.done), width: .ratio(0.62), stacking: .unstacked).foregroundStyle(bar.number == selected ? Color.brand : Color.brand.opacity(0.4)).cornerRadius(6)
+                .accessibilityLabel(Text("Week \(bar.number)"))
+                .accessibilityValue(Text("\(bar.done) of \(bar.target) sets"))
+        }
+        .chartYAxis(.hidden)
+        .chartXAxis { AxisMarks { mark in AxisValueLabel().font(.caption.weight(mark.as(String.self) == "\(selected)" ? .bold : .regular)).foregroundStyle(mark.as(String.self) == "\(selected)" ? Color.brand : Color.muted) } }
+        .chartXSelection(value: Binding(get: { nil }, set: { (value: String?) in if let value, let week = Int(value) { selectedWeek = week } }))
+        .sensoryFeedback(.selection, trigger: selectedWeek)
+        .frame(height: 130)
+    }
 
-    @ViewBuilder private func records(_ statistics: WorkoutStatistics) -> some View {
-        let best = statistics.records.sorted { ($1.value.oneRepMax, $0.value.name) < ($0.value.oneRepMax, $1.value.name) }
-        VStack(alignment: .leading, spacing: 10) {
-            SectionTitle("Personal records") { if best.count > 8 { Button(showsAllRecords ? "Show less" : "Show all") { showsAllRecords.toggle() }.frame(minHeight: 44) } }
-            if best.isEmpty { Text("Your records appear after completed workouts.").font(.subheadline).foregroundStyle(Color.muted).card() } else {
-                VStack(spacing: 0) {
-                    ForEach(showsAllRecords ? best : Array(best.prefix(8)), id: \.key) { id, item in
-                        NavigationLink { WorkoutExerciseHistoryView(exerciseID: id) } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(item.name).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
-                                    Text("\(WorkoutFormat.kg(item.heaviestKg)) · \(item.mostReps) reps").font(.footnote.monospacedDigit()).foregroundStyle(Color.muted)
-                                }
-                                Spacer(minLength: 8)
-                                VStack(alignment: .trailing, spacing: 2) {
-                                    Text(verbatim: item.oneRepMax > 0 ? WorkoutFormat.kg(item.oneRepMax) : "–").font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Color.ink)
-                                    Text("Est. 1RM").font(.caption2).foregroundStyle(Color.muted)
-                                }
-                            }
-                            .multilineTextAlignment(.leading)
-                            .padding(.horizontal, 14).padding(.vertical, 10).contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        Divider().padding(.leading, 14)
-                    }
-                    Text("One-rep max estimated with the Epley formula.").font(.caption).foregroundStyle(Color.muted).padding(12)
+    private func muscle(_ name: String, _ done: Int, _ planned: Int) -> some View {
+        HStack(spacing: 12) {
+            Text(verbatim: name).foregroundStyle(Color.inkSoft).lineLimit(1).minimumScaleFactor(0.8).frame(width: 118, alignment: .leading)
+            GeometryReader { proxy in
+                Capsule().fill(Color.surfaceSoft).overlay(alignment: .leading) {
+                    Capsule().fill(done >= planned && planned > 0 ? Tone.success.ink : Color.brand).frame(width: done > 0 ? max(8, proxy.size.width * min(1, Double(done) / Double(max(planned, 1)))) : 0)
                 }
-                .card(padding: 0)
             }
+            .frame(height: 8)
+            Text(verbatim: "\(done)/\(planned)").foregroundStyle(Color.muted).monospacedDigit().frame(minWidth: 44, alignment: .trailing)
+        }
+        .font(.subheadline)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(name): \(done) of \(planned) sets")
+    }
+
+    // MARK: Without a plan
+
+    /// The last eight weeks, from the workouts on this device.
+    static func perWeek(_ history: [WorkoutSession], until date: Date = .now) -> [(monday: Date, count: Int)] {
+        var calendar = Calendar(identifier: .iso8601)
+        calendar.timeZone = .current
+        guard let current = calendar.dateInterval(of: .weekOfYear, for: date)?.start else { return [] }
+        return (0..<8).reversed().compactMap { calendar.date(byAdding: .weekOfYear, value: -$0, to: current) }.map { monday in
+            (monday, history.count { session in Format.day(String(session.date.prefix(10))).flatMap { calendar.dateInterval(of: .weekOfYear, for: $0)?.start } == monday })
         }
     }
 
-    private var history: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionTitle("History") { if !store.history.isEmpty { NavigationLink("Show all") { WorkoutHistoryView() }.frame(minHeight: 44) } }
-            if store.history.isEmpty { Text("Completed workouts stay here, also after you start a new plan.").font(.subheadline).foregroundStyle(Color.muted).card() } else {
-                VStack(spacing: 0) {
-                    ForEach(store.history.prefix(5)) { session in
-                        NavigationLink { WorkoutSessionView(session: session) } label: {
-                            HStack { WorkoutSessionRow(session: session); Spacer(); Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted) }
-                                .padding(.horizontal, 14).padding(.vertical, 8).contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        if session.id != store.history.prefix(5).last?.id { Divider().padding(.leading, 14) }
-                    }
-                }
-                .card(padding: 0)
+    private var workoutsPerWeek: some View {
+        let weeks = Self.perWeek(store.history)
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionTitle("Workouts per week")
+            Chart(weeks, id: \.monday) { week in
+                BarMark(x: .value("Week", week.monday, unit: .weekOfYear), y: .value("Workouts", week.count), width: .ratio(0.62)).foregroundStyle(week.monday == weeks.last?.monday ? Color.brand : Color.brand.opacity(0.4)).cornerRadius(6)
             }
-        }
-    }
-
-    private func section<Content: View>(_ title: LocalizedStringKey, isEmpty: Bool, empty: LocalizedStringKey, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title)
-            VStack(alignment: .leading, spacing: 12) {
-                if isEmpty { Text(empty).font(.subheadline).foregroundStyle(Color.muted) } else { content() }
-            }
+            .chartYScale(domain: 0...max(4, weeks.map(\.count).max() ?? 0))
+            .chartYAxis { AxisMarks(values: .automatic(desiredCount: 3)) { AxisGridLine().foregroundStyle(Color.line); AxisValueLabel().foregroundStyle(Color.muted) } }
+            .chartXAxis { AxisMarks(values: .stride(by: .weekOfYear, count: 2)) { AxisValueLabel(format: .dateTime.day().month(.abbreviated).locale(AppLanguage.current)).foregroundStyle(Color.muted) } }
+            .frame(height: 150)
             .card()
         }
+    }
+
+    // MARK: Exercises
+
+    private func exercises(_ statistics: WorkoutStatistics) -> some View {
+        // What you train most comes first.
+        let best = statistics.records.sorted { (statistics.history[$1.key]?.count ?? 0, $0.value.name) < (statistics.history[$0.key]?.count ?? 0, $1.value.name) }
+        let shown = showsAllExercises ? best : Array(best.prefix(8))
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionTitle("Exercises")
+            VStack(spacing: 0) {
+                ForEach(shown, id: \.key) { id, item in
+                    NavigationLink { WorkoutExerciseHistoryView(exerciseID: id) } label: { exercise(item, statistics.history[id] ?? []) }.buttonStyle(.plain)
+                    if id != shown.last?.key || best.count > 8 { Divider().padding(.leading, 16) }
+                }
+                if best.count > 8 { Button(showsAllExercises ? "Show less" : "Show all \(best.count)") { showsAllExercises.toggle() }.font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).frame(maxWidth: .infinity, minHeight: 48) }
+            }
+            .card(padding: 0)
+        }
+    }
+
+    private func exercise(_ item: WorkoutStatistics.Best, _ points: [WorkoutStatistics.Point]) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.name).font(.body.weight(.medium)).foregroundStyle(Color.ink)
+                Text(item.heaviestKg > 0 ? loc("Best \(WorkoutFormat.kg(item.heaviestKg)), \(item.mostReps) reps") : item.seconds > 0 ? Format.duration(Double(item.seconds)) : loc("\(item.mostReps) reps")).font(.footnote.monospacedDigit()).foregroundStyle(Color.muted)
+            }
+            Spacer(minLength: 0)
+            let change = Self.change(points)
+            if abs(change) >= 1 {
+                Text(verbatim: "\(change > 0 ? "+" : "−")\(WorkoutFormat.number(abs(change), digits: 0))%").font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(change > 0 ? Tone.success.ink : Color.muted)
+                    .accessibilityLabel("Estimated strength changed by \(WorkoutFormat.number(change, digits: 0))%")
+            }
+            WorkoutChevron()
+        }
+        .multilineTextAlignment(.leading)
+        .padding(.horizontal, 16).padding(.vertical, 11).contentShape(.rect)
+    }
+
+    /// Change of the estimated one-rep max since the first time, in percent.
+    static func change(_ points: [WorkoutStatistics.Point]) -> Double {
+        guard points.count > 1, let first = points.first?.oneRepMax, let last = points.last?.oneRepMax, first > 0 else { return 0 }
+        return (last - first) / first * 100
     }
 }
 
@@ -247,32 +239,5 @@ struct WorkoutTrendChart: View {
         .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) { AxisGridLine().foregroundStyle(Color.line); AxisValueLabel(format: .dateTime.day().month(.abbreviated).locale(AppLanguage.current)).foregroundStyle(Color.muted) } }
         .frame(height: 160)
         .accessibilityLabel(label)
-    }
-}
-
-/// Logs body weight. Works without a connection.
-struct WorkoutWeightView: View {
-    @Environment(\.dismiss) private var dismiss
-    @State private var date = Date.now
-    @State private var kg = WorkoutStore.shared.data?.profile.bodyweightKg ?? 70
-
-    var body: some View {
-        NavigationStack {
-            Screen {
-                WorkoutStepper(title: "kg", value: WorkoutFormat.number(kg), decimal: true) { up in kg = min(max(((kg + (up ? 0.1 : -0.1)) * 10).rounded() / 10, 20), 400) } onType: { kg = $0 }
-                DatePicker("Date", selection: $date, in: ...Date.now, displayedComponents: .date).frame(minHeight: 44).card(padding: 12)
-                Button("Save weight") {
-                    WorkoutStore.shared.logWeight(kg, on: Format.dayKey(date))
-                    Toasts.shared.show(loc("Weight saved"))
-                    dismiss()
-                }
-                .buttonStyle(.primary)
-                .disabled(!(20...400).contains(kg))
-            }
-            .navigationTitle("Body weight")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
-        }
-        .presentationDetents([.medium])
     }
 }

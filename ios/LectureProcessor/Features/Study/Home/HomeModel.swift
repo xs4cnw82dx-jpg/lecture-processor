@@ -4,6 +4,9 @@ import Observation
 /// The dashboard: progress, due cards, upcoming sessions and recent packs. Shows the last known version while it loads.
 @Observable
 final class HomeModel {
+    /// Today and Study show the same numbers.
+    static let shared = HomeModel()
+
     struct DuePack: Identifiable, Hashable {
         var id: String, title: String, count: Int, fronts: [String]
     }
@@ -71,6 +74,9 @@ final class HomeModel {
         show()
         let copy = stored
         store.cache.write("home") { copy }
+        // What is due or planned is studied next.
+        let next = (self.sessions?.prefix(2).map(\.packID) ?? []) + (self.due?.map(\.id) ?? []) + (self.packs?.prefix(2).map(\.id) ?? [])
+        Task { await SessionPackLoader.prepare(next.filter { !$0.isEmpty }) }
     }
 
     private func fetch(_ path: String, _ query: [String: String?] = [:]) async -> Result<JSONValue, APIError> {

@@ -47,21 +47,6 @@ nonisolated enum WorkoutMath {
         }
     }
 
-    static func advice(_ entry: WorkoutEntry, phase: String) -> WorkoutAdvice {
-        let done = entry.sets.filter { $0.completed && $0.kind != .warmup }
-        guard let last = done.isEmpty ? nil : done[min(done.count, max(1, entry.targetSets)) - 1] else { return .open }
-        let fewest = done.map(\.reps).min() ?? 0
-        if phase == "Semi-deload" { return .deload }
-        if done.count < max(1, entry.targetSets) { return .setsMissing }
-        if fewest >= max(entry.repMax, entry.repMin) { return last.rpe >= entry.lastRPE - 0.5 && last.rpe <= 10 ? .moreWeight : .moreEffort }
-        return fewest < entry.repMin ? .lessWeight : .moreReps
-    }
-    /// The weight for next time, or nil without completed sets.
-    static func suggestedKg(_ entry: WorkoutEntry, phase: String, loads: [Double]) -> Double? {
-        guard entry.usesWeight, let best = entry.sets.filter({ $0.completed && $0.kind != .warmup }).map(\.kg).max() else { return nil }
-        return advice(entry, phase: phase) == .moreWeight ? nextLoad(best, in: loads) ?? best : best
-    }
-
     /// Last completed sets per exercise. Workouts come newest first.
     static func previousValues(_ sessions: [WorkoutSession], routineID: String, day: String, scope: String) -> [String: [WorkoutPastSet]] {
         var source = sessions
@@ -82,33 +67,7 @@ nonisolated enum WorkoutMath {
         let days = Calendar(identifier: .gregorian).dateComponents([.day], from: monday, to: date).day ?? 0
         return min(max(Int((Double(days) / 7).rounded(.down)) + 1, 1), 10)
     }
-    static func phase(week: Int) -> String { week <= 4 ? loc("Build") : week == 5 ? loc("Semi-deload") : loc("Novelty") }
-}
-
-/// What to do next time. The server sends these as Dutch sentences.
-nonisolated enum WorkoutAdvice: Hashable {
-    case open, setsMissing, deload, moreWeight, moreEffort, lessWeight, moreReps
-    var text: String {
-        switch self {
-        case .open: loc("Still to complete")
-        case .setsMissing: loc("Sets missing")
-        case .deload: loc("Deload: technique and recovery")
-        case .moreWeight: loc("Increase the weight next time")
-        case .moreEffort: loc("Increase effort, tempo or weight")
-        case .lessWeight: loc("Too heavy: lower the weight or aim for the minimum reps")
-        case .moreReps: loc("Same weight: add reps")
-        }
-    }
-    var icon: String {
-        switch self {
-        case .open, .setsMissing: "circle.dashed"
-        case .deload: "leaf.fill"
-        case .moreWeight: "arrow.up.circle.fill"
-        case .moreEffort: "flame.fill"
-        case .lessWeight: "arrow.down.circle.fill"
-        case .moreReps: "plus.circle.fill"
-        }
-    }
+    static func phase(week: Int) -> String { week <= 4 ? loc("Building up") : week == 5 ? loc("Deload") : loc("Variation") }
 }
 
 nonisolated enum WorkoutFormat {

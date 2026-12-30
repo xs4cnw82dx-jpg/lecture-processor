@@ -30,12 +30,17 @@ struct RootView: View {
                 VoiceNoteStore.shared.activate()
                 SpokenMomentStore.shared.activate()
                 FocusStore.shared.activate()
+                RunStore.shared.activate()
                 return
             }
             SpokenMomentStore.shared.activate()
             VoiceNoteStore.shared.activate()
             FocusStore.shared.activate()
+            RunStore.shared.activate()
+            WorkoutStore.shared.restore()
             await session.refresh()
+            // Today, Planning and the lock screen show the training too, also before that tab was opened.
+            if session.isAdmin { await WorkoutStore.shared.activate() }
             await jobs.resume()
         }
     }
@@ -47,6 +52,7 @@ struct MainTabs: View {
     @Environment(AppSession.self) private var session
     @State private var askedLater = false
     @State private var moments = SpokenMomentStore.shared
+    @State private var planner = PlannerSheets.shared
 
     private var showsFocusBar: Bool { FocusStore.shared.run != nil && !router.isShowingFocus }
 
@@ -61,15 +67,25 @@ struct MainTabs: View {
     var body: some View {
         @Bindable var router = router
         TabView(selection: $router.tab) {
-            Tab("Home", systemImage: "house.fill", value: AppTab.home) { stack(.home) { HomeView() } }
-            Tab("Library", systemImage: "books.vertical.fill", value: AppTab.library) { stack(.library) { LibraryView(folderID: nil) } }
-            Tab("Create", systemImage: "plus.circle.fill", value: AppTab.create) { stack(.create) { CreateHubView() } }
+            Tab("Today", systemImage: "\(Calendar.current.component(.day, from: .now)).calendar", value: AppTab.today) { stack(.today) { TodayView() } }
+            Tab("Planning", systemImage: "calendar", value: AppTab.upcoming) { stack(.upcoming) { UpcomingView() } }
+            Tab("Study", systemImage: "graduationcap.fill", value: AppTab.study) { stack(.study) { StudyHubView() } }
                 .badge(jobs.active.count)
-            Tab("Plan", systemImage: "calendar", value: AppTab.plan) { stack(.plan) { PlanView() } }
-            Tab("More", systemImage: "ellipsis.circle.fill", value: AppTab.more) { stack(.more) { MoreView() } }
+            // The training log belongs to the owner of the website.
+            if session.isAdmin { Tab("Training", systemImage: "dumbbell.fill", value: AppTab.training) { stack(.training) { WorkoutView() } } }
+            Tab("More", systemImage: "square.grid.2x2.fill", value: AppTab.more) { stack(.more) { MoreView() } }
         }
         .focusBar(isShown: showsFocusBar)
+        .sheet(item: $planner.sheet) { sheet in
+            switch sheet {
+            case .add(let draft): QuickAddView(draft)
+            case .edit(let item): PlannerEditor(PlannerDraft(item))
+            case .voice: VoiceAddView()
+            }
+        }
         .sheet(item: $moments.prompt) { SpokenMomentSheet(prompt: $0) }
+        .fullScreenCover(isPresented: $router.isShowingFocus) { FocusView() }
+        .sheet(isPresented: $router.isShowingAssistant) { AssistantView() }
         .sheet(isPresented: .constant(asksLanguage)) { WelcomeView { askedLater = true } }
     }
 
@@ -93,6 +109,9 @@ enum PreviewLaunch {
         if defaults.bool(forKey: "LPAutoSignIn"), !auth.isSignedIn {
             try? await auth.signIn(email: "student@example.edu", password: "preview-only")
         }
+        #if targetEnvironment(simulator)
+        if defaults.bool(forKey: "LPPlannerSample") { await PlannerStore.shared.fillSample() }
+        #endif
         guard let value = defaults.string(forKey: "LPRoute"), !value.isEmpty else { return }
         // Wait for the reset that follows a sign-in.
         try? await Task.sleep(for: .milliseconds(400))
@@ -100,28 +119,39 @@ enum PreviewLaunch {
         let id = parts.count > 1 ? parts[1] : ""
         func number<T: RawRepresentable>(_ type: T.Type) -> T? where T.RawValue == String { T(rawValue: id) }
         switch parts[0] {
-        case "tab": router.show(AppTab(rawValue: id) ?? .home)
-        case "folder": router.show(.library, .folder(id))
-        case "pack": router.show(.library, .pack(id))
-        case "edit": router.show(.library, .editPack(id.isEmpty ? nil : id))
-        case "coding": router.show(.library, .interviewCoding(packID: id))
-        case "shared": router.show(.library, .sharedStudy(token: id))
-        case "study": router.show(.library, .study(StudyRequest(packIDs: id.isEmpty ? [] : [id], mode: StudyRequest.Mode(rawValue: parts.last ?? "") ?? .flashcards)))
-        case "goal": router.show(.plan, .planGoal(id.isEmpty ? nil : id))
-        case "progress": router.show(.plan, .progress)
-        case "focus": router.show(.home, .focus)
-        case "create": router.show(.create, .create(number(CreateMode.self) ?? .lectureNotes))
-        case "job": router.show(.create, .job(id))
-        case "batch": router.show(.create, .batch(number(BatchMode.self) ?? .lectureNotes, instant: parts.last == "instant"))
-        case "batches": router.show(.create, .batchList)
-        case "batchdetail": router.show(.create, .batchDetail(id, instant: parts.last == "instant"))
-        case "tools": router.show(.more, .tools)
-        case "voicenotes": router.show(.create, .voiceNotes)
-        case "voicenote": router.show(.create, .voiceNote(id))
+        case "tab": router.show(AppTab(rawValue: id) ?? .today)
+        case "add": router.show(.today); PlannerSheets.shared.add()
+        case "moments":
+            // What was said in a voice note, as if it was just transcribed.
+            let said = defaults.string(forKey: "LPSaid") ?? "Morgen om acht uur afspraak in het Amsterdam UMC."
+            router.show(.more, .voiceNotes)
+            // The store starts empty right after signing in.
+            Task { try? await Task.sleep(for: .seconds(1)); SpokenMomentStore.shared.prompt = .init(noteID: "sample", noteTitle: "Afspraken", moments: SpokenDateReader(reference: .now).moments(in: said)) }
+        case "assistant": router.show(.today); router.isShowingAssistant = true
+        case "voice": router.show(.today); PlannerSheets.shared.sheet = .voice
+        case "library": router.show(.study, .library)
+        case "plan": router.show(.study, .plan)
+        case "new": router.show(.study, .createHub)
+        case "folder": router.show(.study, .folder(id))
+        case "pack": router.show(.study, .pack(id))
+        case "edit": router.show(.study, .editPack(id.isEmpty ? nil : id))
+        case "coding": router.show(.study, .interviewCoding(packID: id))
+        case "shared": router.show(.study, .sharedStudy(token: id))
+        case "study": router.show(.study, .study(StudyRequest(packIDs: id.isEmpty ? [] : [id], mode: StudyRequest.Mode(rawValue: parts.last ?? "") ?? .flashcards)))
+        case "goal": router.show(.study, .planGoal(id.isEmpty ? nil : id))
+        case "progress": router.show(.study, .progress)
+        case "focus": router.openFocus()
+        case "create": router.show(.study, .create(number(CreateMode.self) ?? .lectureNotes))
+        case "job": router.show(.study, .job(id))
+        case "batch": router.show(.study, .batch(number(BatchMode.self) ?? .lectureNotes, instant: parts.last == "instant"))
+        case "batches": router.show(.study, .batchList)
+        case "batchdetail": router.show(.study, .batchDetail(id, instant: parts.last == "instant"))
+        case "voicenotes": router.show(.more, .voiceNotes)
+        case "voicenote": router.show(.more, .voiceNote(id))
         case "reader": router.show(.more, .reader(number(ReaderSource.self) ?? .document))
         case "transcriber": router.show(.more, .transcriber)
         case "downloader": router.show(.more, .lectureDownloader)
-        case "workout": router.show(.more, .workout)
+        case "workout": router.show(.training)
         case "credits": router.show(.more, .credits)
         case "purchases": router.show(.more, .purchaseHistory)
         case "settings": router.show(.more, .settings)

@@ -67,6 +67,8 @@ final class WorkoutRestTimer {
 
     private func run() {
         save()
+        // Started from the lock screen: the app is already inactive, so nothing else plans it.
+        if UIApplication.shared.applicationState != .active { planNotification() }
         countdown?.cancel()
         countdown = Task {
             for second in [3.0, 2, 1] where remaining() > second {
@@ -144,8 +146,11 @@ final class WorkoutRestTimer {
         if active {
             cancelNotification()
             if let endsAt, endsAt <= .now { stop() }
-            return
-        }
+        } else { planNotification() }
+    }
+
+    private func planNotification() {
+        cancelNotification()
         let left = remaining()
         guard left > 1, WorkoutStore.shared.settings.restNotifications else { return }
         let content = UNMutableNotificationContent()

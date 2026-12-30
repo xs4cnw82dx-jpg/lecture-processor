@@ -16,7 +16,7 @@ struct JobResultView: View {
         Group {
             if job == nil, error?.status == 404 {
                 EmptyState("This job is no longer available", message: "Finished results are in your library.", icon: "tray") {
-                    Button("Open library") { router.show(.library) }.buttonStyle(.primary).frame(maxWidth: 240)
+                    Button("Open library") { router.show(.study, .library) }.buttonStyle(.primary).frame(maxWidth: 240)
                 }
             } else {
                 LoadState(value: job, error: error, retry: load) { job in
@@ -72,7 +72,7 @@ struct JobResultView: View {
     private func retry(_ job: RuntimeJob) {
         guard let mode = CreateMode(rawValue: job.mode), center.restore(job: jobID, mode: mode) else { return }
         jobs.dismiss(jobID)
-        router.show(.create, .create(mode))
+        router.show(.study, .create(mode))
     }
 }
 
@@ -150,7 +150,7 @@ private struct JobFailure: View {
                 Text("Your files and settings were kept on this phone.").font(.subheadline).foregroundStyle(Color.muted)
                 Button("Try again", action: retry).buttonStyle(.primary)
             } else if let mode = CreateMode(rawValue: job.mode) {
-                Button("Start again") { router.show(.create, .create(mode)) }.buttonStyle(.primary)
+                Button("Start again") { router.show(.study, .create(mode)) }.buttonStyle(.primary)
             }
         }
     }

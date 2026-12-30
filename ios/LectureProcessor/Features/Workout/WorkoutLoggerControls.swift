@@ -1,178 +1,152 @@
 import SwiftUI
 
-/// The controls for the selected set. What it shows is what gets logged.
-struct WorkoutSetPanel: View {
+/// The controls for the set in hand. What they show is what one tap logs.
+struct WorkoutSetControls: View {
+    var logger: WorkoutLogger
     var entry: WorkoutEntry
     var index: Int
-    var settings: WorkoutSettings
-    var loads: [Double]
-    var suggestedKg: Double?
-    var onChange: ((inout WorkoutEntry) -> Void) -> Void
-    var onComplete: (_ reps: Int) -> Void
-    @State private var stopwatch: Date?
-
-    private var set: WorkoutSet { entry.sets[index] }
-    private var past: WorkoutPastSet? { entry.past(for: index) }
+    private var store: WorkoutStore { .shared }
     private static let rpeSteps: [Double] = [6, 7, 7.5, 8, 8.5, 9, 9.5, 10]
 
-    /// The reps of the set, or the most likely number when none was entered: last time's, the previous set's, or the minimum.
-    static func reps(_ entry: WorkoutEntry, _ index: Int) -> Int {
-        let set = entry.sets[index]
-        if set.reps > 0 || entry.tracking == .duration { return set.reps }
-        if let past = entry.past(for: index), past.reps > 0 { return past.reps }
-        if let last = entry.sets[..<index].last(where: { $0.completed && $0.kind == set.kind && $0.reps > 0 }) { return last.reps }
-        return max(entry.repMin, 1)
-    }
+    private var set: WorkoutSet { logger.filled(entry, index) }
+    private var ref: WorkoutSetRef { WorkoutSetRef(entry: entry.id, set: entry.sets[index].id) }
+    private var isTimed: Bool { logger.stopwatch?.ref == ref }
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             header
-            if past != nil || suggestion != nil { hints }
             if entry.tracking == .duration { duration } else {
-                HStack(spacing: 12) {
-                    if entry.usesWeight {
-                        WorkoutStepper(title: entry.pairMultiplier == 2 ? "kg per hand" : entry.tracking == .assistedBodyweight ? "kg assistance" : "kg", value: WorkoutFormat.number(set.kg, digits: 2), decimal: true) { up in
-                            setWeight(WorkoutMath.step(set.kg, up: up, loads: loads))
-                        } onType: { setWeight(min(max($0, 0), 500)) }
-                    }
-                    let reps = Self.reps(entry, index)
-                    WorkoutStepper(title: "reps", value: "\(reps)", isSuggestion: set.reps == 0) { up in
-                        change { $0.reps = min(max(reps + (up ? 1 : -1), 1), 1000) }
-                    } onType: { value in change { $0.reps = min(max(Int(value), 0), 1000) } }
-                }
-                if settings.rpe, set.kind != .warmup { effort }
+                if entry.usesWeight { weight }
+                WorkoutStepper(value: "\(set.reps)", caption: repsCaption, name: "reps") { up in
+                    logger.setReps(set.reps + (up ? 1 : -1), ref)
+                } onType: { logger.setReps(Int($0), ref) }
             }
-            Button(set.completed ? "Save set" : "Complete set", systemImage: "checkmark") {
-                if let stopwatch { change { $0.seconds = Int(Date.now.timeIntervalSince(stopwatch)) } }
-                stopwatch = nil
-                onComplete(Self.reps(entry, index))
-            }
-            .buttonStyle(.primary)
         }
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(entry.name).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(1)
-                Text("Set \(index + 1) of \(entry.sets.count)").font(.caption).foregroundStyle(Color.muted)
-            }
-            Spacer(minLength: 4)
-            Menu {
-                Picker("Set type", selection: Binding(get: { set.kind }, set: { kind in change { $0.kind = kind } })) {
-                    ForEach(WorkoutSetKind.allCases) { Text($0.name).tag($0) }
-                }
-            } label: { chip(Text(set.kind.name), icon: "chevron.up.chevron.down") }
-            .accessibilityLabel("Set type, \(set.kind.name)")
-            Menu {
-                Picker("Rest after a set", selection: Binding(get: { entry.restSeconds }, set: { seconds in onChange { $0.restSeconds = seconds } })) {
-                    ForEach(WorkoutRestOptions.including(entry.restSeconds), id: \.self) { Text(WorkoutFormat.rest($0)).tag($0) }
-                }
-                if !entry.restRange.isEmpty { Text("Recommended: \(entry.restRange)") }
-            } label: { chip(Text(WorkoutFormat.rest(entry.restSeconds)), icon: "timer") }
-            .accessibilityLabel("Rest after a set, \(WorkoutFormat.rest(entry.restSeconds))")
-        }
-    }
-
-    private func chip(_ text: Text, icon: String) -> some View {
-        HStack(spacing: 4) { Image(systemName: icon).imageScale(.small); text }
-            .font(.footnote.weight(.medium)).foregroundStyle(Color.inkSoft).lineLimit(1)
-            .padding(.horizontal, 10).frame(minHeight: 36).background(Color.surfaceSoft, in: .capsule).padding(.vertical, 4).contentShape(.rect)
-    }
-
-    /// The progression rule says to use more weight than last time.
-    private var suggestion: Double? {
-        guard let suggestedKg, set.kind == .normal, !set.completed, let past, suggestedKg > past.kg + 0.001, abs(set.kg - suggestedKg) > 0.001 else { return nil }
-        return suggestedKg
-    }
-
-    private var hints: some View {
-        HStack(spacing: 8) {
-            if let past {
-                Button {
-                    change { $0.reps = past.reps }
-                    if entry.usesWeight { setWeight(past.kg) }
-                } label: {
-                    hint(Text("Last time \(WorkoutFormat.result(kg: past.kg, reps: past.reps, rpe: past.rpe, tracking: entry.tracking, showRPE: settings.rpe))"), icon: "clock.arrow.circlepath", tone: .neutral)
-                }
-                .accessibilityHint("Copies these values")
-            }
-            if let suggestion {
-                Button { setWeight(suggestion) } label: { hint(Text("Try \(WorkoutFormat.kg(suggestion))"), icon: "arrow.up", tone: .success) }
-            }
+        HStack(spacing: 6) {
+            Text(WorkoutFlow.title(entry, index)).font(.headline).foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
+            if set.kind == .drop || set.kind == .failure { Badge(verbatim: set.kind.name, tone: .danger) }
             Spacer(minLength: 0)
+            WorkoutUndoButton(logger: logger)
+            if store.settings.rpe, set.kind != .warmup, entry.tracking != .duration { rpe }
+            options
         }
-        .buttonStyle(.plain)
+        .frame(minHeight: 44)
     }
 
-    private func hint(_ text: Text, icon: String, tone: Tone) -> some View {
-        HStack(spacing: 5) { Image(systemName: icon).imageScale(.small); text.lineLimit(1).minimumScaleFactor(0.8) }
-            .font(.footnote.monospacedDigit()).foregroundStyle(tone == .neutral ? Color.inkSoft : tone.ink)
-            .padding(.horizontal, 10).frame(minHeight: 34).background(tone.soft, in: .capsule).padding(.vertical, 5).contentShape(.rect).padding(.vertical, -5)
-    }
-
-    private var effort: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            let target = index == entry.sets.count - 1 ? entry.lastRPE : entry.earlyRPE
-            HStack {
-                Text("Effort (RPE)")
-                Spacer()
-                Text("target \(WorkoutFormat.number(target))")
+    private var rpe: some View {
+        Menu {
+            Picker("Effort (RPE)", selection: Binding(get: { set.rpe }, set: { logger.setRPE($0, ref) })) {
+                ForEach(Self.rpeSteps.reversed(), id: \.self) { Text(verbatim: "RPE \(WorkoutFormat.number($0))").tag($0) }
             }
-            .font(.caption).foregroundStyle(Color.muted)
-            HStack(spacing: 4) {
-                ForEach(Self.rpeSteps, id: \.self) { value in
-                    let isOn = abs(set.rpe - value) < 0.01
-                    Button { change { $0.rpe = value } } label: {
-                        Text(verbatim: WorkoutFormat.number(value))
-                            .font(.subheadline.weight(isOn ? .bold : .medium).monospacedDigit())
-                            .lineLimit(1).minimumScaleFactor(0.6)
-                            .foregroundStyle(isOn ? Color.white : Color.inkSoft)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(isOn ? Color.brandFill : Color.surfaceSoft, in: .rect(cornerRadius: 10))
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("RPE \(WorkoutFormat.number(value))")
-                    .accessibilityAddTraits(isOn ? .isSelected : [])
+        } label: { WorkoutChip { Text(verbatim: set.rpe > 0 ? "RPE \(WorkoutFormat.number(set.rpe))" : "RPE –") } }
+        .accessibilityLabel("Effort (RPE)")
+        .accessibilityValue(set.rpe > 0 ? WorkoutFormat.number(set.rpe) : loc("None"))
+    }
+
+    private var options: some View {
+        Menu {
+            Picker(selection: Binding(get: { set.kind }, set: { logger.setKind($0, ref) })) {
+                ForEach(WorkoutSetKind.allCases) { Text($0.name).tag($0) }
+            } label: { Label("Set type", systemImage: "tag"); Text(set.kind.name) }
+            .pickerStyle(.menu)
+            Picker(selection: Binding(get: { entry.restSeconds }, set: { logger.setRest($0, entry.id) })) {
+                ForEach(WorkoutRestOptions.including(entry.restSeconds), id: \.self) { Text(WorkoutFormat.rest($0)).tag($0) }
+            } label: { Label("Rest after a set", systemImage: "timer"); Text(WorkoutFormat.rest(entry.restSeconds)) }
+            .pickerStyle(.menu)
+            Section { Button("Remove set", systemImage: "trash", role: .destructive) { logger.removeSet(ref) } }
+        } label: { Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(Color.inkSoft).frame(width: 40, height: 44).contentShape(.rect) }
+        .accessibilityLabel("Options for this set")
+    }
+
+    private var weight: some View {
+        WorkoutStepper(value: WorkoutFormat.number(set.kg, digits: 2), caption: weightCaption, name: "kg", decimal: true) { up in logger.stepKg(up: up, ref) } onType: { logger.setKg($0, ref) }
+    }
+    private var goal: WorkoutTip.Goal? { self.set.kind == .normal && !entry.sets[index].completed ? logger.goal(entry, index) : nil }
+    private var repsCaption: Text {
+        let range = store.rules.range(entry)
+        guard let goal, abs(goal.kg - set.kg) < 0.001 else { return Text("reps · target \(range.lowerBound)–\(range.upperBound)") }
+        return Text("reps · \(Text("goal \(goal.reps)").foregroundStyle(set.reps >= goal.reps ? Tone.success.ink : Color.muted).fontWeight(.semibold))")
+    }
+    private var weightCaption: Text {
+        let unit = entry.pairMultiplier == 2 ? Text("kg per hand") : entry.tracking == .assistedBodyweight ? Text("kg assistance") : entry.tracking == .weightedBodyweight ? Text("kg extra") : Text("kg")
+        guard let suggestion else { return unit }
+        return Text("\(unit) · \(Text("try \(WorkoutFormat.number(suggestion))").foregroundStyle(Tone.success.ink).fontWeight(.semibold))")
+    }
+    /// The coach suggests another weight than the one that is filled in.
+    private var suggestion: Double? { goal.flatMap { abs($0.kg - set.kg) > 0.001 ? $0.kg : nil } }
+
+    @ViewBuilder private var duration: some View {
+        if isTimed, let start = logger.stopwatch?.start {
+            VStack(spacing: 4) {
+                TimelineView(.periodic(from: start, by: 1)) { context in
+                    Text(verbatim: Format.duration(context.date.timeIntervalSince(start))).font(.system(size: 60, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(Color.ink)
                 }
+                Button("Cancel stopwatch") { logger.cancelStopwatch() }.font(.subheadline).foregroundStyle(Color.muted).frame(minHeight: 44)
             }
-            .sensoryFeedback(.selection, trigger: set.rpe)
+            .frame(maxWidth: .infinity)
+        } else {
+            WorkoutStepper(value: "\(set.seconds)", caption: Text("seconds"), name: "seconds") { up in logger.setSeconds(set.seconds + (up ? 5 : -5), ref) } onType: { logger.setSeconds(Int($0), ref) }
+            if set.seconds > 0, !set.completed { Button("Start stopwatch", systemImage: "stopwatch") { logger.startStopwatch(ref) }.buttonStyle(.secondary) }
         }
     }
+}
 
-    private var duration: some View {
-        VStack(spacing: 10) {
-            if let stopwatch {
-                TimelineView(.periodic(from: stopwatch, by: 1)) { context in
-                    Text(verbatim: Format.duration(context.date.timeIntervalSince(stopwatch))).font(.system(.largeTitle, design: .rounded).weight(.bold).monospacedDigit()).foregroundStyle(Color.ink)
-                }
-                Button("Stop", systemImage: "stop.fill") {
-                    change { $0.seconds = Int(Date.now.timeIntervalSince(stopwatch)) }
-                    self.stopwatch = nil
-                }
-                .buttonStyle(.secondary)
-            } else {
-                WorkoutStepper(title: "seconds", value: "\(set.seconds)") { up in change { $0.seconds = min(max($0.seconds + (up ? 5 : -5), 0), 86_400) } }
-                    onType: { value in change { $0.seconds = min(max(Int(value), 0), 86_400) } }
-                Button("Start stopwatch", systemImage: "stopwatch") { stopwatch = .now }.buttonStyle(.secondary)
-            }
+/// The button that logs the set in hand.
+struct WorkoutSetButton: View {
+    var logger: WorkoutLogger
+    var entry: WorkoutEntry
+    var index: Int
+    var body: some View {
+        let ref = WorkoutSetRef(entry: entry.id, set: entry.sets[index].id)
+        if entry.sets[index].completed {
+            // Corrections are saved while typing, so this only goes back to the set that was in hand.
+            Button("Done", systemImage: "checkmark") { logger.deselect() }.buttonStyle(WorkoutMainButtonStyle(isQuiet: true))
+        } else if entry.tracking == .duration, logger.stopwatch?.ref != ref, logger.filled(entry, index).seconds == 0 {
+            Button("Start stopwatch", systemImage: "stopwatch") { logger.startStopwatch(ref) }.buttonStyle(WorkoutMainButtonStyle())
+        } else {
+            Button("Set done", systemImage: "checkmark") { logger.completeSelected() }.buttonStyle(WorkoutMainButtonStyle(isQuiet: WorkoutRestTimer.shared.isRunning))
         }
     }
+}
 
-    private func change(_ change: (inout WorkoutSet) -> Void) { onChange { if $0.sets.indices.contains(index) { change(&$0.sets[index]) } } }
+/// Large enough to hit without looking. Quiet while the rest timer is the main thing on screen.
+struct WorkoutMainButtonStyle: ButtonStyle {
+    var isQuiet = false
+    @Environment(\.isEnabled) private var isEnabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.title3.weight(.semibold))
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .foregroundStyle(isQuiet ? Color.brand : .white)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 60)
+            .background(isQuiet ? Color.brandSoft : .brandFill, in: .rect(cornerRadius: 18))
+            .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.45)
+            .contentShape(.rect)
+    }
+}
 
-    /// Later sets that still had the same weight follow along.
-    private func setWeight(_ kg: Double) {
-        let old = set
-        onChange { entry in
-            guard entry.sets.indices.contains(index) else { return }
-            entry.sets[index].kg = kg
-            guard !old.completed else { return }
-            for later in entry.sets.indices where later > index && !entry.sets[later].completed && entry.sets[later].kind == old.kind && abs(entry.sets[later].kg - old.kg) < 0.001 {
-                entry.sets[later].kg = kg
-            }
+struct WorkoutUndoButton: View {
+    var logger: WorkoutLogger
+    var body: some View {
+        if logger.canUndo {
+            Button { logger.undo() } label: { WorkoutChip { Label("Undo set", systemImage: "arrow.uturn.backward").labelStyle(.titleAndIcon) } }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Undo the last set")
         }
+    }
+}
+
+struct WorkoutChip<Content: View>: View {
+    @ViewBuilder var content: () -> Content
+    var body: some View {
+        content()
+            .font(.subheadline.weight(.medium).monospacedDigit()).foregroundStyle(Color.inkSoft).lineLimit(1)
+            .padding(.horizontal, 12).frame(minHeight: 34).background(Color.surfaceSoft, in: .capsule)
+            .padding(.vertical, 5).contentShape(.rect)
     }
 }
 
@@ -181,92 +155,107 @@ enum WorkoutRestOptions {
     static func including(_ value: Int) -> [Int] { values.contains(value) ? values : (values + [value]).sorted() }
 }
 
-/// A number with large − and + buttons. Tapping the number opens the keyboard.
+/// A number between two large buttons. Tapping the number opens the keyboard.
 struct WorkoutStepper: View {
-    var title: LocalizedStringKey
     var value: String
-    var isSuggestion = false
+    var caption: Text
+    /// For VoiceOver.
+    var name: LocalizedStringKey
     var decimal = false
     var onStep: (_ up: Bool) -> Void
     var onType: (Double) -> Void
-    @State private var text = ""
+    @State private var text: String
     @FocusState private var focused: Bool
 
-    init(title: LocalizedStringKey, value: String, isSuggestion: Bool = false, decimal: Bool = false, onStep: @escaping (_ up: Bool) -> Void, onType: @escaping (Double) -> Void) {
-        self.title = title; self.value = value; self.isSuggestion = isSuggestion; self.decimal = decimal; self.onStep = onStep; self.onType = onType
+    init(value: String, caption: Text, name: LocalizedStringKey, decimal: Bool = false, onStep: @escaping (_ up: Bool) -> Void, onType: @escaping (Double) -> Void) {
+        self.value = value; self.caption = caption; self.name = name; self.decimal = decimal; self.onStep = onStep; self.onType = onType
+        _text = State(initialValue: value)
     }
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 8) {
             button("minus", up: false)
-            VStack(spacing: 0) {
-                TextField("", text: $text, prompt: Text(verbatim: value))
-                    .font(.system(.title, design: .rounded).weight(.bold).monospacedDigit())
-                    .foregroundStyle(isSuggestion ? Color.muted : Color.ink)
+            VStack(spacing: -2) {
+                TextField(name, text: $text, prompt: Text(verbatim: value).foregroundStyle(Color.muted))
+                    .font(.system(size: 38, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(Color.ink)
                     .multilineTextAlignment(.center)
                     .keyboardType(decimal ? .decimalPad : .numberPad)
                     .minimumScaleFactor(0.5)
                     .focused($focused)
-                Text(title).font(.caption2).foregroundStyle(Color.muted).lineLimit(1).minimumScaleFactor(0.8)
+                caption.font(.footnote.monospacedDigit()).foregroundStyle(Color.muted).lineLimit(1).minimumScaleFactor(0.75)
             }
+            .frame(maxWidth: .infinity)
             .contentShape(.rect)
             .onTapGesture { focused = true }
-            button("plus", up: true)
+            if focused {
+                Button { focused = false } label: { key("checkmark").foregroundStyle(.white).background(Color.brandFill, in: .rect(cornerRadius: 18)) }.buttonStyle(WorkoutPressStyle()).accessibilityLabel("Close the keyboard")
+            } else { button("plus", up: true) }
         }
-        .frame(maxWidth: .infinity, minHeight: 60)
-        .background(Color.surfaceSoft, in: .rect(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(focused ? Color.brand : .clear, lineWidth: 2))
+        .frame(minHeight: 60)
         .sensoryFeedback(.selection, trigger: value)
-        .onAppear { text = value }
         .onChange(of: value) { if !focused { text = value } }
         // An empty field with the old value as a hint, so typing replaces it.
         .onChange(of: focused) { _, focused in text = focused ? "" : value }
         .onChange(of: text) { _, text in if focused, let number = WorkoutFormat.parse(text) { onType(number) } }
         .accessibilityElement(children: .contain)
-        .toolbar { if focused { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { focused = false }.fontWeight(.semibold) } } }
     }
 
+    private func key(_ icon: String) -> some View { Image(systemName: icon).font(.title2.weight(.bold)).frame(width: 88, height: 60).contentShape(.rect) }
     private func button(_ icon: String, up: Bool) -> some View {
-        Button { onStep(up) } label: {
-            Image(systemName: icon).font(.title3.weight(.bold)).foregroundStyle(Color.brand).frame(width: 50, height: 60).contentShape(.rect)
-        }
-        .buttonStyle(.plain)
+        Button { focused = false; onStep(up) } label: { key(icon).foregroundStyle(Color.ink).background(Color.surfaceSoft, in: .rect(cornerRadius: 18)) }
+        .buttonStyle(WorkoutPressStyle())
         .buttonRepeatBehavior(.enabled)
-        .accessibilityLabel(up ? Text("More, \(Text(title))") : Text("Less, \(Text(title))"))
+        .accessibilityLabel(up ? Text("More, \(Text(name))") : Text("Less, \(Text(name))"))
         .accessibilityValue(value)
     }
 }
 
-/// The running rest with its remaining time.
-struct WorkoutRestBar: View {
+struct WorkoutPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label.opacity(configuration.isPressed ? 0.6 : 1) }
+}
+
+/// The running rest: readable from the bench, and always in the same place above the controls.
+struct WorkoutRestBlock: View {
     private var rest: WorkoutRestTimer { .shared }
     var body: some View {
         if rest.isRunning {
-            TimelineView(.periodic(from: .now, by: 0.25)) { context in
+            TimelineView(.periodic(from: .now, by: 0.2)) { context in
                 let left = rest.remaining(at: context.date)
-                VStack(spacing: 8) {
-                    HStack(spacing: 8) {
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text("Rest").font(.caption.weight(.medium)).foregroundStyle(Color.muted)
-                            Text(verbatim: Format.duration(left.rounded(.up))).font(.system(.title, design: .rounded).weight(.bold).monospacedDigit()).foregroundStyle(left <= 10 ? Tone.warning.ink : Color.ink)
-                        }
-                        .accessibilityElement(children: .combine)
-                        Spacer(minLength: 0)
-                        button("−15") { rest.adjust(-15) }.accessibilityLabel("15 seconds less rest")
-                        button("+15") { rest.adjust(15) }.accessibilityLabel("15 seconds more rest")
-                        button("Skip") { rest.stop() }
+                let isEnding = left <= 10
+                HStack(spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(verbatim: Format.duration(left.rounded(.up))).font(.system(size: 50, weight: .bold, design: .rounded).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6)
+                        Text("rest").font(.subheadline.weight(.semibold)).opacity(0.85)
                     }
-                    ProgressView(value: min(left, rest.total), total: max(rest.total, 1)).tint(left <= 10 ? Tone.warning.ink : .brand).accessibilityHidden(true)
+                    .accessibilityElement(children: .combine)
+                    Spacer(minLength: 0)
+                    button(Text(verbatim: "−15")) { rest.adjust(-15) }.accessibilityLabel("15 seconds less rest")
+                    button(Text(verbatim: "+15")) { rest.adjust(15) }.accessibilityLabel("15 seconds more rest")
+                    button(Text(Image(systemName: "forward.end.fill"))) { rest.stop() }.accessibilityLabel("Skip the rest")
                 }
+                .foregroundStyle(.white)
+                .padding(.leading, 16).padding(.trailing, 9)
+                .frame(maxWidth: .infinity, minHeight: 70)
+                .background {
+                    // Drains to the left while the rest runs.
+                    GeometryReader { proxy in
+                        ZStack(alignment: .leading) {
+                            isEnding ? Color(light: 0x7A3B08, dark: 0x5C3010) : Color(light: 0x18397F, dark: 0x26365F)
+                            (isEnding ? Color(light: 0xB4560C, dark: 0xA3520F) : .brandFill).frame(width: proxy.size.width * min(1, left / max(rest.total, 1)))
+                        }
+                    }
+                }
+                .clipShape(.rect(cornerRadius: 20))
             }
-            .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
-    private func button(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+    private func button(_ title: Text, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Color.brand).lineLimit(1).padding(.horizontal, 12).frame(minWidth: 52, minHeight: 44).background(Color.brandSoft, in: .rect(cornerRadius: 12)).contentShape(.rect)
+            title.font(.subheadline.weight(.semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 6)
+                .frame(minWidth: 52, minHeight: 52).background(.white.opacity(0.18), in: .rect(cornerRadius: 16)).contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(WorkoutPressStyle())
     }
 }
 
@@ -339,7 +328,7 @@ struct WorkoutLoadGuide: View {
                 }
                 Text("Dumbbell weights are per hand. Volume counts both hands for exercises with two dumbbells. Weighted pull-ups and chin-ups can include your body weight.").font(.footnote).foregroundStyle(Color.muted)
             }
-            .navigationTitle("Load guide")
+            .navigationTitle("Available weights")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }

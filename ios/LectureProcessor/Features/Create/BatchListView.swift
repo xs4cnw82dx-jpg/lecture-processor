@@ -98,7 +98,7 @@ struct BatchListView: View {
                         .swipeActions { if batch.isDone { archiveButton(batch).tint(batch.archived ? .brand : .gray) } }
                         .contextMenu {
                             if batch.canDownload { Button("Download ZIP", systemImage: "square.and.arrow.down") { exporter.run { try await APIClient.shared.download(batch.apiPath + "/download.zip") } } }
-                            if let folder = batch.payload.folder_id.stringOrNil, batch.completed > 0 { Button("Open in library", systemImage: "folder") { router.show(.library, .folder(folder)) } }
+                            if let folder = batch.payload.folder_id.stringOrNil, batch.completed > 0 { Button("Open in library", systemImage: "folder") { router.show(.study, .folder(folder)) } }
                             if batch.isDone { archiveButton(batch) }
                         }
                 }

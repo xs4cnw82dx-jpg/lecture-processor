@@ -44,6 +44,9 @@ final class PackModel {
             savedAt = nil
             error = nil
             await LibraryCache.save(answer, "pack-\(packID)", account: account)
+            // Studying this pack can then start at once.
+            StudyProgressStore.shared.activate()
+            SessionPackLoader.keep(answer, in: StudyProgressStore.shared.cache)
             await loadStats()
         } catch {
             let error = APIError.from(error)

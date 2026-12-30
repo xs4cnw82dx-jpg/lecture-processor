@@ -20,8 +20,6 @@ struct CreateHubView: View {
                               price: price(mode.creditAction), draft: draftName(center.form(mode)))
                         Divider().padding(.leading, 68)
                     }
-                    entry(.voiceNotes, icon: "mic.fill", tone: .warning, title: loc("Voice notes"), detail: loc("Spoken thoughts as text"), price: price("voice_note"))
-                    Divider().padding(.leading, 68)
                     entry(.editPack(nil), icon: "square.and.pencil", tone: .neutral, title: loc("Your own study pack"), detail: loc("Write notes, flashcards and questions yourself"), price: loc("No credits"))
                 }
                 .card(padding: 0)
@@ -48,7 +46,8 @@ struct CreateHubView: View {
         #if DEBUG
         .modifier(CreateDemoScroll())
         #endif
-        .navigationTitle("Create")
+        .navigationTitle("New study material")
+        .navigationBarTitleDisplayMode(.inline)
         .refreshable { await reload() }
         .task { await status.load(); await center.settle(jobs: jobs, batches: status.items ?? []) }
         .onChange(of: jobs.finishedCount) { Task { await center.settle(jobs: jobs, batches: status.items ?? []) } }

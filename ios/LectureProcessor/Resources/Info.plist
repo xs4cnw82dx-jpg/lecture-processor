@@ -19,6 +19,8 @@
 	<string>$(GOOGLE_IOS_CLIENT_ID)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
 	<key>UIFileSharingEnabled</key>
@@ -28,14 +30,16 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
-	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
-	<string>Add a date from a voice note to your calendar, after you confirm it.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Show your appointments next to your tasks, and add or change them when you ask for it.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
-	<string>Add a date from a voice note to Reminders, after you confirm it.</string>
+	<string>Your tasks are kept in Reminders. The app shows, adds and completes them.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Turn what you say into tasks and appointments.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Take a photo of notes or slides to use in the app.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Record lectures, interviews and voice notes.</string>
+	<string>Record lectures, interviews and voice notes, and add tasks by voice.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Save images and videos you create or download.</string>
 	<key>UIApplicationSceneManifest</key>

@@ -456,6 +456,12 @@ nonisolated struct SpokenDateReader {
         }.joined(separator: " ")
     }
 
+    /// A sentence without a date, as a title: "ik moet nog melk kopen" becomes "Melk kopen".
+    func plainTitle(_ text: String) -> String {
+        let source = text as NSString, tokens = sentences(source).flatMap { $0 }
+        return tokens.isEmpty ? text.trimmingCharacters(in: .whitespacesAndNewlines) : title(tokens, without: [], source)
+    }
+
     /// The sentence without the time and without "I have to" or "herinner me eraan dat ik".
     private func title(_ tokens: [Token], without spans: [(Int, Int)], _ text: NSString) -> String {
         var pieces: [String] = [], cursor = tokens[0].range.location
@@ -468,8 +474,8 @@ nonisolated struct SpokenDateReader {
         if let last = tokens.last?.range { take(to: last.location + last.length) }
         var words = pieces.joined(separator: " ").components(separatedBy: .whitespacesAndNewlines).filter { !$0.trimmingCharacters(in: .punctuationCharacters).isEmpty }
         let fillers = ["herinner me eraan dat ik", "herinner me eraan om", "herinner me eraan", "herinner mij eraan", "vergeet niet om", "vergeet niet", "niet vergeten om", "niet vergeten", "denk eraan om", "denk eraan", "onthoud dat ik", "onthoud dat",
-                       "ik moet nog", "ik moet", "we moeten", "ik wil", "ik heb", "we hebben", "ik ga", "heb ik", "hebben we", "moet ik", "moeten we", "moet", "is er", "er is", "ga ik", "gaan we", "remind me to", "remind me that", "remember to", "remember that", "don't forget to", "do not forget to",
-                       "i have to", "i need to", "i must", "i have", "we have to", "we have", "i will", "there is", "there's", "let's", "oké", "oke", "okay", "ok", "dus", "en", "dan", "and", "so", "then", "op", "on", "de", "het", "the", "te", "a", "an", "een", "to", "om", "daarna"]
+                       "ik moet ook nog", "ik moet ook", "ik moet nog", "ik moet", "we moeten", "ik wil", "ik heb", "we hebben", "ik ga", "heb ik", "hebben we", "moet ik", "moeten we", "moet", "is er", "er is", "ga ik", "gaan we", "remind me to", "remind me that", "remember to", "remember that", "don't forget to", "do not forget to",
+                       "i also need to", "i also have to", "i have to", "i need to", "i must", "i have", "we have to", "we have", "i will", "there is", "there's", "let's", "oké", "oke", "okay", "ok", "ehm", "eh", "uhm", "uh", "um", "ja", "nou", "nou ja", "well", "dus", "dat", "en", "dan", "and", "so", "then", "op", "on", "de", "het", "the", "te", "a", "an", "een", "to", "om", "daarna"]
         var isChanged = true
         while isChanged {
             isChanged = false
@@ -480,7 +486,7 @@ nonisolated struct SpokenDateReader {
             }
         }
         // What stands before a removed time at the end: "bellen op", "meet on".
-        while let last = words.last?.lowercased().trimmingCharacters(in: .punctuationCharacters), ["op", "om", "on", "at", "in", "de", "the", "of", "van", "voor", "is", "are", "zijn", "en", "and", "er"].contains(last), words.count > 1 { words.removeLast() }
+        while let last = words.last?.lowercased().trimmingCharacters(in: .punctuationCharacters), ["op", "om", "on", "at", "in", "de", "the", "of", "van", "voor", "is", "are", "zijn", "en", "and", "er", "dan", "then", "ook"].contains(last), words.count > 1 { words.removeLast() }
         let title = words.joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: " ,.:;-–"))
         guard title.count > 2 else { return "" }
         let short = title.count > 90 ? String(title.prefix(90)).split(separator: " ").dropLast().joined(separator: " ") + "…" : title

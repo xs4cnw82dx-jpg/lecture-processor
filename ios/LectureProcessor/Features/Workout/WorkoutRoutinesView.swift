@@ -1,7 +1,7 @@
 import SwiftUI
 
+/// Every routine: start, open, edit, make a new one.
 struct WorkoutRoutinesView: View {
-    var openLogger: () -> Void
     @State private var search = ""
     @State private var editing: WorkoutRoutine?
     @State private var archiving: WorkoutRoutine?
@@ -15,25 +15,22 @@ struct WorkoutRoutinesView: View {
 
     var body: some View {
         List {
-            Group {
-                Section {
-                    NavigationLink { WorkoutExerciseLibrary() } label: {
-                        Label { VStack(alignment: .leading, spacing: 2) { Text("Exercise library"); Text("\(store.exercises.count) available, \(store.exercises.count { !$0.seeded }) your own").font(.footnote).foregroundStyle(Color.muted) } } icon: { Image(systemName: "dumbbell").foregroundStyle(Color.brand) }
+            ForEach([0, 1, 2], id: \.self) { block in
+                let items = routines.filter { $0.block == block }
+                if !items.isEmpty {
+                    Section(block == 1 ? "10-week plan, weeks 1–5" : block == 2 ? "10-week plan, weeks 6–10" : "Own routines") {
+                        ForEach(items, content: row)
                     }
-                    Button("New routine", systemImage: "plus") { editing = WorkoutRoutine(["id": ""]) }
-                }
-                ForEach([0, 1, 2], id: \.self) { block in
-                    let items = routines.filter { $0.block == block }
-                    if !items.isEmpty {
-                        Section(block == 1 ? "Weeks 1–5" : block == 2 ? "Weeks 6–10" : "Own routines") { ForEach(items, content: row) }
-                    }
+                    .listRowBackground(Color.surface)
                 }
             }
-            .listRowBackground(Color.surface)
         }
         .appBackground()
-        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search routines")
+        .searchable(text: $search, prompt: "Search routines")
         .overlay { if routines.isEmpty, !search.isEmpty { ContentUnavailableView.search(text: search) } }
+        .navigationTitle("Routines")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("New routine", systemImage: "plus") { editing = WorkoutRoutine(["id": ""]) } } }
         .refreshable { await store.refresh() }
         .sheet(item: $editing) { WorkoutRoutineEditor(routine: $0) }
         .alert("Archive this routine?", isPresented: Binding(get: { archiving != nil }, set: { if !$0 { archiving = nil } }), presenting: archiving) { routine in
@@ -43,21 +40,22 @@ struct WorkoutRoutinesView: View {
     }
 
     private func row(_ routine: WorkoutRoutine) -> some View {
-        NavigationLink { WorkoutRoutineView(routineID: routine.id, openLogger: openLogger) } label: {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(routine.name).font(.body.weight(.medium)).foregroundStyle(Color.ink)
-                Text(routine.exercises.map(store.name).joined(separator: ", ")).font(.footnote).foregroundStyle(Color.muted).lineLimit(2)
+        HStack(spacing: 12) {
+            NavigationLink { WorkoutRoutineView(routineID: routine.id) } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(routine.name).font(.body.weight(.medium)).foregroundStyle(Color.ink)
+                    Text(WorkoutRoutineRow.detail(routine)).font(.footnote).foregroundStyle(Color.muted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 4)
             }
-            .padding(.vertical, 2)
+            .navigationLinkIndicatorVisibility(.hidden)
+            WorkoutPlayButton(name: routine.name) { store.start(routine) }
         }
+        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 10))
         .swipeActions(edge: .trailing) {
             if !routine.seeded { Button("Archive", systemImage: "archivebox") { archiving = routine }.tint(.red) }
-            Button("Edit", systemImage: "pencil") { editing = routine }.tint(.brand)
-        }
-        .contextMenu {
-            Button("Edit", systemImage: "pencil") { editing = routine }
-            Button("Duplicate", systemImage: "plus.square.on.square") { run { try await store.duplicate(routine); Toasts.shared.show(loc("Routine duplicated")) } }
-            if !routine.seeded { Button("Archive", systemImage: "archivebox", role: .destructive) { archiving = routine } }
+            Button("Edit", systemImage: "pencil") { editing = routine }.tint(.brandFill)
         }
     }
 
@@ -66,10 +64,10 @@ struct WorkoutRoutinesView: View {
 
 struct WorkoutRoutineView: View {
     var routineID: String
-    var openLogger: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var editing: WorkoutRoutine?
     @State private var confirmsArchive = false
+    @State private var shares = false
     private var store: WorkoutStore { .shared }
 
     var body: some View {
@@ -81,20 +79,21 @@ struct WorkoutRoutineView: View {
                 }
                 WorkoutPlanList(items: routine.exercises)
             }
-            .safeAreaInset(edge: .bottom) { WorkoutStartButton(title: "Start routine", start: { store.start(routine) }, openLogger: openLogger, isOpen: store.active?.session.routineID == routine.id) }
+            .safeAreaInset(edge: .bottom) { WorkoutStartBar { store.start(routine) } }
             .navigationTitle("Routine")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    WorkoutShareButton(kind: "routine", sourceID: routine.id) { Label("Share routine", systemImage: "square.and.arrow.up") }
-                    Menu("Options", systemImage: "ellipsis.circle") {
-                        Button("Edit", systemImage: "pencil") { editing = routine }
+                    Button("Edit") { editing = routine }
+                    Menu("Options", systemImage: "ellipsis") {
+                        Button("Share routine", systemImage: "square.and.arrow.up") { shares = true }
                         Button("Duplicate", systemImage: "plus.square.on.square") { run { try await store.duplicate(routine); Toasts.shared.show(loc("Routine duplicated")) } }
                         if !routine.seeded { Button("Archive", systemImage: "archivebox", role: .destructive) { confirmsArchive = true } }
                     }
                 }
             }
             .sheet(item: $editing) { WorkoutRoutineEditor(routine: $0) }
+            .workoutShare($shares, kind: "routine", sourceID: routine.id)
             .alert("Archive this routine?", isPresented: $confirmsArchive) {
                 Button("Archive routine", role: .destructive) { run { try await store.archive(routine); dismiss() } }
                 Button("Cancel", role: .cancel) {}

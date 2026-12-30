@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		A10000000000000000000072 /* ManagementWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A10000000000000000000061 /* ManagementWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		A10000000000000000000050 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -14,12 +18,34 @@
 			remoteGlobalIDString = A10000000000000000000010;
 			remoteInfo = LectureProcessor;
 		};
+		A10000000000000000000073 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A10000000000000000000060;
+			remoteInfo = ManagementWidgets;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A10000000000000000000071 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A10000000000000000000072 /* ManagementWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		A10000000000000000000011 /* LectureProcessor.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LectureProcessor.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000021 /* LectureProcessorTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LectureProcessorTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000030 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
+		A10000000000000000000061 /* ManagementWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ManagementWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -29,6 +55,13 @@
 				Resources/Info.plist,
 			);
 			target = A10000000000000000000010 /* LectureProcessor */;
+		};
+		A10000000000000000000069 /* Exceptions for "ManagementWidgets" folder in "ManagementWidgets" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = A10000000000000000000060 /* ManagementWidgets */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -44,6 +77,19 @@
 		A10000000000000000000022 /* LectureProcessorTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = LectureProcessorTests;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000062 /* ManagementWidgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A10000000000000000000069 /* Exceptions for "ManagementWidgets" folder in "ManagementWidgets" target */,
+			);
+			path = ManagementWidgets;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000070 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -63,6 +109,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A10000000000000000000064 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -71,6 +124,8 @@
 			children = (
 				A10000000000000000000030 /* Config.xcconfig */,
 				A10000000000000000000012 /* LectureProcessor */,
+				A10000000000000000000070 /* Shared */,
+				A10000000000000000000062 /* ManagementWidgets */,
 				A10000000000000000000022 /* LectureProcessorTests */,
 				A10000000000000000000003 /* Products */,
 			);
@@ -81,6 +136,7 @@
 			children = (
 				A10000000000000000000011 /* LectureProcessor.app */,
 				A10000000000000000000021 /* LectureProcessorTests.xctest */,
+				A10000000000000000000061 /* ManagementWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -95,13 +151,16 @@
 				A10000000000000000000013 /* Sources */,
 				A10000000000000000000014 /* Frameworks */,
 				A10000000000000000000015 /* Resources */,
+				A10000000000000000000071 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				A10000000000000000000074 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				A10000000000000000000012 /* LectureProcessor */,
+				A10000000000000000000070 /* Shared */,
 			);
 			name = LectureProcessor;
 			productName = LectureProcessor;
@@ -129,6 +188,27 @@
 			productReference = A10000000000000000000021 /* LectureProcessorTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		A10000000000000000000060 /* ManagementWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000066 /* Build configuration list for PBXNativeTarget "ManagementWidgets" */;
+			buildPhases = (
+				A10000000000000000000063 /* Sources */,
+				A10000000000000000000064 /* Frameworks */,
+				A10000000000000000000065 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A10000000000000000000062 /* ManagementWidgets */,
+				A10000000000000000000070 /* Shared */,
+			);
+			name = ManagementWidgets;
+			productName = ManagementWidgets;
+			productReference = A10000000000000000000061 /* ManagementWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -145,6 +225,9 @@
 					A10000000000000000000020 = {
 						CreatedOnToolsVersion = 27.0;
 						TestTargetID = A10000000000000000000010;
+					};
+					A10000000000000000000060 = {
+						CreatedOnToolsVersion = 27.0;
 					};
 				};
 			};
@@ -165,6 +248,7 @@
 			targets = (
 				A10000000000000000000010 /* LectureProcessor */,
 				A10000000000000000000020 /* LectureProcessorTests */,
+				A10000000000000000000060 /* ManagementWidgets */,
 			);
 		};
 /* End PBXProject section */
@@ -178,6 +262,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		A10000000000000000000025 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000065 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -201,6 +292,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A10000000000000000000063 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -208,6 +306,11 @@
 			isa = PBXTargetDependency;
 			target = A10000000000000000000010 /* LectureProcessor */;
 			targetProxy = A10000000000000000000050 /* PBXContainerItemProxy */;
+		};
+		A10000000000000000000074 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A10000000000000000000060 /* ManagementWidgets */;
+			targetProxy = A10000000000000000000073 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -332,6 +435,54 @@
 			};
 			name = Release;
 		};
+		A10000000000000000000067 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ManagementWidgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_IDENTIFIER).widgets";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A10000000000000000000068 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ManagementWidgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_IDENTIFIER).widgets";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -358,6 +509,15 @@
 			buildConfigurations = (
 				A10000000000000000000027 /* Debug */,
 				A10000000000000000000028 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A10000000000000000000066 /* Build configuration list for PBXNativeTarget "ManagementWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000067 /* Debug */,
+				A10000000000000000000068 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

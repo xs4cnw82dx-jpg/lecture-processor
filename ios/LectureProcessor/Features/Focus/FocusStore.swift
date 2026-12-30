@@ -19,6 +19,8 @@ final class FocusStore {
         var cycle = FocusCycle()
         var mode = FocusMode.pomodoro
         var labelID = FocusLabel.general.id
+        /// The task that is being worked on.
+        var subject: String?
     }
 
     private var saved = Saved()
@@ -43,6 +45,9 @@ final class FocusStore {
     }
     var labels: [FocusLabel] { [.general] + saved.labels.filter { !$0.isArchived } }
     var label: FocusLabel { label(saved.labelID) }
+    var subject: String { saved.subject ?? "" }
+    /// Uses the timer for one task. Its name is kept with the time.
+    func focus(on subject: String) { saved.subject = subject.isEmpty ? nil : subject; save() }
     func label(_ id: String) -> FocusLabel { saved.labels.first { $0.id == id } ?? .general }
 
     // MARK: Account
@@ -136,7 +141,7 @@ final class FocusStore {
     }
 
     private func add(_ run: FocusRun, seconds: Double, end: Date, isComplete: Bool) {
-        saved.records.append(FocusRecord(start: run.startedAt, end: end, seconds: seconds, source: run.mode == .stopwatch ? .stopwatch : .pomodoro, labelID: saved.labelID, isComplete: isComplete))
+        saved.records.append(FocusRecord(start: run.startedAt, end: end, seconds: seconds, source: run.mode == .stopwatch ? .stopwatch : .pomodoro, labelID: saved.labelID, note: saved.subject ?? "", isComplete: isComplete))
     }
 
     private func changed() {

@@ -1,100 +1,74 @@
 import SwiftUI
 
-/// Asks whether the moments in a voice note belong in Reminders or Calendar. Nothing is added before the user confirms.
+/// Asks whether the moments in a voice note become tasks or appointments. Nothing is added before the user confirms.
 struct SpokenMomentSheet: View {
-    fileprivate struct Draft: Identifiable {
+    private struct Entry: Identifiable {
         var moment: SpokenMoment
+        var draft: PlannerDraft
         var isOn = true
         var isAdded = false
-        var title: String
-        var start: Date
-        var hasTime: Bool
-        var length: Double?
-        var isWeekly: Bool
         var id: String { moment.id }
     }
-
     var prompt: SpokenMomentStore.Prompt
-    @AppStorage("momentDestination") private var destination = AppleCalendar.Destination.reminders
-    @AppStorage("momentAlert") private var alert = AppleCalendar.Alert.atTime.rawValue
-    @State private var drafts: [Draft]
+    @State private var entries: [Entry]
+    @State private var editing: PlannerDraft?
     @State private var problem: APIError?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
     init(prompt: SpokenMomentStore.Prompt) {
         self.prompt = prompt
-        _drafts = State(initialValue: prompt.moments.map { moment in
-            Draft(moment: moment, title: moment.title, start: moment.start, hasTime: moment.hasTime, length: moment.end.map { $0.timeIntervalSince(moment.start) }, isWeekly: moment.isWeekly)
-        })
+        _entries = State(initialValue: prompt.moments.map { Entry(moment: $0, draft: PlannerReader().draft(for: $0)) })
     }
-
-    private var chosen: [Draft] { drafts.filter { $0.isOn && !$0.isAdded && !$0.title.trimmed.isEmpty } }
+    private var chosen: [Entry] { entries.filter { $0.isOn && !$0.isAdded && !$0.draft.title.trimmed.isEmpty } }
 
     var body: some View {
         NavigationStack {
-            Form {
-                Group {
-                    Section {
-                        Picker("Add to", selection: $destination) { ForEach(AppleCalendar.Destination.allCases) { Text(verbatim: $0.name).tag($0) } }.pickerStyle(.segmented)
-                    } footer: { Text(destination == .reminders ? "Goes to your default list in Reminders." : "Goes to your default calendar. The app cannot see your other events.") }
-                    ForEach($drafts) { $draft in
-                        Section {
-                            HStack(spacing: 12) {
-                                if draft.isAdded { Image(systemName: "checkmark.circle.fill").font(.title2).foregroundStyle(Tone.success.ink).accessibilityLabel("Added") } else if drafts.count > 1 {
-                                    Button { draft.isOn.toggle() } label: { Image(systemName: draft.isOn ? "checkmark.circle.fill" : "circle").font(.title2).foregroundStyle(draft.isOn ? Color.brand : .muted).frame(minWidth: 32, minHeight: 44) }
-                                        .buttonStyle(.plain).accessibilityLabel(draft.isOn ? "Added too" : "Left out").accessibilityAddTraits(draft.isOn ? .isSelected : [])
-                                }
-                                TextField("Title", text: $draft.title, axis: .vertical).font(.headline)
-                            }
-                            if draft.isOn, !draft.isAdded {
-                                DatePicker("When", selection: $draft.start, displayedComponents: draft.hasTime ? [.date, .hourAndMinute] : .date)
-                                Toggle("With a time", isOn: Binding(get: { draft.hasTime }, set: { setTime($0, $draft) }))
-                                Toggle("Every week", isOn: $draft.isWeekly)
-                            }
-                        } footer: { Text("Heard: “\(draft.moment.phrase)”") }
+            Screen(spacing: 12) {
+                Text("Tap one to change it.").font(.subheadline).foregroundStyle(Color.muted)
+                ForEach(entries) { entry in
+                    HStack(spacing: 10) {
+                        Button { editing = entry.draft } label: { VoiceCard(draft: entry.draft) }.buttonStyle(.plain).disabled(entry.isAdded).opacity(entry.isOn || entry.isAdded ? 1 : 0.45)
+                        Button { if let index = entries.firstIndex(where: { $0.id == entry.id }) { withAnimation(.snappy) { entries[index].isOn.toggle() } } } label: {
+                            Image(systemName: entry.isOn || entry.isAdded ? "checkmark.circle.fill" : "circle").font(.title2).foregroundStyle(entry.isAdded ? Tone.success.ink : entry.isOn ? Color.brand : .muted).frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(.plain).disabled(entry.isAdded)
+                        .accessibilityLabel(entry.isAdded ? "Added" : entry.isOn ? "Added too" : "Left out")
                     }
-                    Section { Picker("Alert", selection: $alert) { ForEach(AppleCalendar.Alert.allCases) { Text(verbatim: $0.name).tag($0.rawValue) } } }
                 }
-                .listRowBackground(Color.surface)
             }
-            .appBackground()
-            .navigationTitle(drafts.count == 1 ? "Add this moment?" : "Add these moments?")
+            .navigationTitle(entries.count == 1 ? "Add this moment?" : "Add these moments?")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Not now") { dismiss() } } }
             .safeAreaInset(edge: .bottom) {
-                AsyncButton(action: add) { Text(destination == .reminders ? "Add to Reminders" : "Add to Calendar") }
+                AsyncButton(action: add) { Text(chosen.count == 1 ? "Add 1 item" : "Add \(chosen.count) items") }
                     .buttonStyle(.primary).disabled(chosen.isEmpty).padding(.horizontal, 16).padding(.vertical, 10).background(.bar)
+            }
+            .sheet(item: $editing) { draft in
+                PlannerEditor(draft, onChange: { value in if let index = entries.firstIndex(where: { $0.draft.id == value.id }) { entries[index].draft = value } })
             }
             .alert("Access is needed", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } }), presenting: problem) { _ in
                 Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
                 Button("Cancel", role: .cancel) {}
             } message: { Text(verbatim: $0.message) }
         }
-        .presentationDetents([.large])
-    }
-
-    private func setTime(_ isOn: Bool, _ draft: Binding<Draft>) {
-        draft.wrappedValue.hasTime = isOn
-        // A day without a time starts at midnight, which nobody means.
-        if isOn, Calendar.current.component(.hour, from: draft.wrappedValue.start) == 0 {
-            draft.wrappedValue.start = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: draft.wrappedValue.start) ?? draft.wrappedValue.start
-        }
     }
 
     private func add() async throws {
-        let items = chosen
+        let store = PlannerStore.shared, items = chosen
+        if store.needsAccess { await store.requestAccess() }
         do {
-            for draft in items {
-                try await AppleCalendar.add(.init(title: draft.title.trimmed, start: draft.hasTime ? draft.start : Calendar.current.startOfDay(for: draft.start), end: draft.length.map { draft.start.addingTimeInterval($0) }, hasTime: draft.hasTime,
-                                                  isWeekly: draft.isWeekly, alert: .init(rawValue: alert) ?? .atTime, notes: loc("From the voice note “\(prompt.noteTitle)”"), url: URL(string: "lectureprocessor://voicenote/\(prompt.noteID.pathEscaped)")), to: destination)
-                SpokenMomentStore.shared.set(destination == .reminders ? .reminders : .calendar, draft.id, in: prompt.noteID)
+            for entry in items {
+                var draft = entry.draft
+                if draft.notes.isEmpty { draft.notes = loc("From the voice note “\(prompt.noteTitle)”") }
+                try store.save(draft)
+                SpokenMomentStore.shared.set(draft.kind == .task ? .reminders : .calendar, entry.id, in: prompt.noteID)
                 // When a later one fails, the first is not added twice.
-                if let index = drafts.firstIndex(where: { $0.id == draft.id }) { drafts[index].isAdded = true }
+                if let index = entries.firstIndex(where: { $0.id == entry.id }) { entries[index].isAdded = true }
             }
         } catch let error as APIError where error.code == "access" { problem = error; return }
         dismiss()
-        Toasts.shared.show(destination == .reminders ? loc("Added to Reminders") : loc("Added to Calendar"))
+        Toasts.shared.show(items.count == 1 ? loc("Added") : loc("\(items.count) items added"))
     }
 }
 
@@ -124,7 +98,7 @@ struct SpokenMomentCard: View {
                     }
                 }
                 if entries.contains(where: { $0.status == .open }) {
-                    Button("Add to Reminders or Calendar", systemImage: "plus") { store.ask(about: note.id, title: note.title) }.buttonStyle(.secondary)
+                    Button("Add to tasks or calendar", systemImage: "plus") { store.ask(about: note.id, title: note.title) }.buttonStyle(.secondary)
                 }
             }
             .card()

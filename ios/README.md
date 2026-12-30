@@ -1,12 +1,35 @@
-# Lecture Processor for iPhone and iPad
+# Management for iPhone and iPad
 
-A native SwiftUI app for [Lecture Processor](https://lectureprocessor.com). It uses the same accounts and data as the website. The backend needs no changes for it.
+A native SwiftUI app for tasks, appointments, studying and training. For studying it uses the accounts and data of [Lecture Processor](https://lectureprocessor.com).
 
-The app covers the website except the physio workspace, the xPED course studio, Book Studio and the Video Overlay Builder. Those stay on the website.
+| Tab | Contents |
+| --- | --- |
+| Today | What is late, the day in order, and today's study and training |
+| Planning | Every day ahead as a list or a timeline, with a week and a month to jump with |
+| Study | What to study now, study packs, new study material and the study plan |
+| Training | The training log, for the administrator of the website |
+| More | Voice notes, focus timer, tools and account |
 
-One part exists only in the app: a focus timer with Pomodoro, stopwatch and time tracking. Its history stays on the device and can be exported as CSV.
+**Tasks and appointments** are kept in Apple Reminders and Apple Calendar, not in this app. They are therefore also on other devices with the same Apple ID and stay when the app is deleted. The app asks for access the first time.
 
-Voice notes are read for dates and times, in Dutch and English. When you mention one, the app asks whether to add it to Apple Reminders or Calendar. Nothing is added without your confirmation.
+**Adding by voice:** say everything at once and it becomes separate tasks and appointments with a date, place, priority, list and repeat. The phone turns speech into text and reads it straight away, also without a connection. When the website offers `POST /api/planner/extract`, that route improves the result; it understands corrections and loose sentences better.
+
+**The assistant** (the sparkles on Today) works with Claude or ChatGPT, in two ways:
+
+- *In the app, with your own API key.* It looks up what it needs (planning, free time, study packs, focus time, voice notes, training), makes a proposal, and changes something only after you approve it. The key is stored in the keychain of the iPhone and requests go straight to the provider. The provider bills use per token.
+- *With the Claude or ChatGPT app.* Hold a job, or tap it when there is no key. The app copies the job with your planning; paste the answer back to see the same proposal.
+
+**Getting stronger:** for each exercise the app works out a goal from all workouts. Reps go up first (8 to 12, adjustable), and when every set reaches the top the weight goes up. It only suggests weights you own. When the next weight is a big step it asks for more reps first, and when progress stops it looks at your real rest times and effort for the reason. The page of an exercise has graphs of reps, weight, estimated strength, volume and rest.
+
+**Running:** add a run from screenshots of Huawei Health or Strava. Claude or ChatGPT reads them, the app checks that the numbers are possible, and you approve before anything is saved. Set a race with a date and goal time, and the assistant plans runs around your strength training. Useful screenshots: *Segments* and *Details* in Huawei Health, and once *Heart Rate Zones* in Strava for your maximum heart rate. Runs are stored on the iPhone only, so they are lost when the app is deleted without a backup of the phone.
+
+**ChatGPT Dots** can connect to Apple Reminders on the iPhone. The tasks of this app are kept there, so a Dot sees and changes the same list.
+
+**Lock screen:** the focus timer and an open workout are shown as a Live Activity, with buttons to pause, complete a set or change the rest.
+
+**The focus timer** (Pomodoro and stopwatch) exists only in the app. Its history stays on the device and can be exported as CSV. Dates in voice notes are recognised too, and are added only after you confirm them.
+
+The physio workspace, the xPED course studio, Book Studio and the Video Overlay Builder stay on the website.
 
 ## Install on your own iPhone with a free Apple ID
 
@@ -18,7 +41,7 @@ You need this Mac with Xcode, a cable, and an iPhone or iPad with iOS 18 or late
 2. Go to **Xcode › Settings › Apple Accounts**, click **+** and sign in with your Apple ID.
 3. Connect the iPhone with a cable, unlock it and tap **Trust**.
 4. In the left sidebar select the blue **LectureProcessor** project, then the target **LectureProcessor**, then the tab **Signing & Capabilities**.
-5. Turn on **Automatically manage signing** and choose your name with **(Personal Team)** under **Team**.
+5. Turn on **Automatically manage signing** and choose your name with **(Personal Team)** under **Team**. Do the same for the target **ManagementWidgets**. To keep your team out of the project file, put `DEVELOPMENT_TEAM = <team id>` in `ios/Local.xcconfig` instead; git ignores that file and both targets read it.
 6. If Xcode says the bundle identifier is not available, change `APP_BUNDLE_IDENTIFIER` in `Config.xcconfig` to something of your own, for example `com.yourname.lectures`.
 
 **On the iPhone**
@@ -36,7 +59,7 @@ Apple lets a free account sign an app for seven days. After that the app does no
 
 After the first time it also works without a cable when the Mac and the iPhone are on the same Wi-Fi network.
 
-Limits of a free account: three apps of your own at the same time on one iPhone, and no push notifications. The app uses local notifications instead: it tells you that processing is finished when it is open or was used recently.
+Limits of a free account: three apps of your own at the same time on one iPhone, ten app identifiers a week (this app uses two), and no push notifications. The app uses local notifications instead: it tells you that processing is finished when it is open or was used recently.
 
 ## Signing in
 
@@ -57,12 +80,14 @@ The Google button works through an iOS app registered in the Firebase project, w
 | `LectureProcessor/App` | App entry, tabs and routes |
 | `LectureProcessor/Core` | API client, sign-in, design, audio, Markdown, files, job tracking |
 | `LectureProcessor/Features` | One folder per part of the app |
+| `Shared` | What the app and the lock screen both use |
+| `ManagementWidgets` | The Live Activities on the lock screen and in the Dynamic Island |
 | `LectureProcessorTests` | Unit tests |
 | `Tools` | Offline preview server, checks and screenshots |
 
 There are no third-party packages. New files in `LectureProcessor` become part of the app by themselves.
 
-`Tools/preview_server.py` runs the real Flask routes with in-memory data, a fake sign-in and scripted AI output. No request can reach a real account:
+`Tools/preview_server.py` runs the real Flask routes with in-memory data, a fake sign-in and scripted AI output. It also stands in for the Claude and OpenAI APIs, and refuses requests the real ones would refuse. No request can reach a real account or cost money:
 
 ```sh
 .venv/bin/python ios/Tools/preview_server.py --port 5199

@@ -119,6 +119,10 @@ nonisolated struct WorkoutDisk {
     func loadData() -> WorkoutData? { (try? Data(contentsOf: dataURL)).flatMap { try? JSONDecoder().decode(WorkoutData.self, from: $0) } }
     func save(_ data: WorkoutData) { try? JSONEncoder().encode(data).write(to: dataURL, options: .atomic) }
 
+    private var archiveURL: URL { folder.appending(path: "archive.json") }
+    func loadArchive() -> [WorkoutSession] { (try? Data(contentsOf: archiveURL)).flatMap { try? JSONDecoder().decode([WorkoutSession].self, from: $0) } ?? [] }
+    func save(archive: [WorkoutSession]) { try? JSONEncoder().encode(archive).write(to: archiveURL, options: .atomic) }
+
     func loadQueue() -> WorkoutQueue {
         guard let data = try? Data(contentsOf: queueURL) else { return WorkoutQueue() }
         if let queue = try? JSONDecoder().decode(WorkoutQueue.self, from: data) { return queue }

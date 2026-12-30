@@ -52,6 +52,17 @@ nonisolated struct SessionQuestion: Identifiable, Hashable, Sendable {
 }
 
 enum SessionPackLoader {
+    /// The last copy on this device, to start without waiting.
+    static func saved(_ id: String) -> SessionPack? {
+        let store = StudyProgressStore.shared
+        store.activate()
+        return store.cache.read("pack-" + id, as: JSONValue.self).map(SessionPack.init)
+    }
+    /// Fetches packs that are likely to be studied next.
+    static func prepare(_ ids: [String]) async {
+        for id in ids.prefix(8) where saved(id) == nil { _ = try? await load(id) }
+    }
+
     /// Loads a pack, or its last copy on this device without a connection.
     static func load(_ id: String) async throws -> SessionPack {
         let store = StudyProgressStore.shared

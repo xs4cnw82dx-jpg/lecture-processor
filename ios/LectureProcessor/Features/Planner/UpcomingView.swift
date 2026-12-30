@@ -1,0 +1,207 @@
+import SwiftUI
+
+/// The days ahead: a week or month to jump with, and below it a list by day or a timeline.
+struct UpcomingView: View {
+    enum Layout: String { case agenda, timeline }
+    @State private var store = PlannerStore.shared
+    @State private var day = Calendar.current.startOfDay(for: .now)
+    @State private var showsMonth = false
+    @State private var showsSettings = false
+    /// Set while the list moves because a day was tapped, so the list does not answer back.
+    @State private var top: Date?
+    @AppStorage("plannerLayout") private var layout = Layout.agenda
+    @Environment(Router.self) private var router
+    @Environment(AppSession.self) private var session
+    private let first = Calendar.current.startOfDay(for: .now)
+    private let calendar = Calendar.current
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            if store.hasAnyAccess {
+                switch layout {
+                case .agenda: agenda
+                case .timeline: PlannerTimeline(day: $day)
+                }
+            } else {
+                ScrollView { PlannerAccessCard().padding(16) }
+            }
+        }
+        .background(Color.canvas)
+        .navigationTitle("Planning")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) { if !calendar.isDateInToday(day) { Button("Today") { go(first) }.fontWeight(.semibold).tint(.ink) } }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(layout == .agenda ? "Show timeline" : "Show list", systemImage: layout == .agenda ? "calendar.day.timeline.left" : "list.bullet") { withAnimation(.smooth(duration: 0.25)) { layout = layout == .agenda ? .timeline : .agenda; showsMonth = false } }.tint(.ink)
+            }
+            ToolbarItem(placement: .topBarTrailing) { Menu("More", systemImage: "ellipsis") { Button("Calendars and lists", systemImage: "slider.horizontal.3") { showsSettings = true } }.tint(.ink) }
+        }
+        .overlay(alignment: .bottomTrailing) { if store.hasAnyAccess { PlannerAddButtons(day: day) } }
+        .sheet(isPresented: $showsSettings) { PlannerSettingsView() }
+        .task { show(day); await store.load(); await PlanStore.shared.load() }
+        .onChange(of: day) { _, value in show(value) }
+        .sensoryFeedback(.selection, trigger: day)
+    }
+
+    private func show(_ day: Date) { store.show(DateInterval(start: calendar.date(byAdding: .day, value: -21, to: day) ?? day, end: calendar.date(byAdding: .day, value: 45, to: day) ?? day)) }
+    private func go(_ date: Date) {
+        withAnimation(.smooth(duration: 0.35)) { day = date; top = date }
+    }
+
+    // MARK: Week and month
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button { withAnimation(.smooth(duration: 0.3)) { showsMonth.toggle() } } label: {
+                HStack(spacing: 6) {
+                    Text(verbatim: day.formatted(.dateTime.month(.wide).year().locale(AppLanguage.current)).capitalizedFirst).font(.headline).contentTransition(.numericText())
+                    Image(systemName: "chevron.right").font(.footnote.weight(.bold)).rotationEffect(.degrees(showsMonth ? 90 : 0))
+                }
+                .foregroundStyle(showsMonth ? Color.brand : .ink).frame(minHeight: 44).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 18)
+            .accessibilityHint(showsMonth ? "Shows one week" : "Shows the whole month")
+            PlannerCalendarStrip(day: day, isMonth: showsMonth) { go($0) }
+        }
+        .padding(.bottom, 8)
+        .background(Color.canvas)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.line).frame(height: 0.5) }
+        .contentShape(.rect)
+        .gesture(DragGesture(minimumDistance: 18).onEnded { value in
+            guard abs(value.translation.height) > abs(value.translation.width) else { return }
+            withAnimation(.smooth(duration: 0.3)) { showsMonth = value.translation.height > 0 }
+        })
+    }
+
+    // MARK: List
+
+    /// Late tasks are on Today; here the past stays out of sight unless a past day is chosen.
+    private var days: [Date] {
+        let start = min(first, top ?? first, day)
+        return (0..<120).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+    }
+
+    private var agenda: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: []) {
+                ForEach(days, id: \.self) { date in PlannerDaySection(day: date, isAdmin: session.isAdmin).id(date) }
+            }
+            .scrollTargetLayout()
+            .padding(.bottom, 110)
+        }
+        .scrollPosition(id: $top, anchor: .top)
+        .onChange(of: top) { _, value in if let value, value != day { day = value } }
+        .refreshable { await store.load() }
+    }
+}
+
+/// One day in the list, with a button to add something to it.
+struct PlannerDaySection: View {
+    var day: Date
+    var isAdmin: Bool
+    @Environment(Router.self) private var router
+    private var store: PlannerStore { .shared }
+
+    var body: some View {
+        let items = store.items(on: day), key = Format.dayKey(day)
+        let sessions = PlanStore.shared.sessions(on: key).filter { $0.status == .planned && !$0.packID.isEmpty }, training = isAdmin ? WorkoutStore.shared.occurrences.filter { $0.date == key && $0.status == .planned } : []
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text(verbatim: title).font(.subheadline.weight(.semibold)).foregroundStyle(Calendar.current.isDateInToday(day) ? Color.brand : .inkSoft).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Add to this day", systemImage: "plus") { PlannerSheets.shared.add(on: day) }.labelStyle(.iconOnly).foregroundStyle(Color.muted).frame(width: 48, height: 44).contentShape(.rect).buttonStyle(.plain)
+            }
+            .padding(.leading, 18).padding(.trailing, 6)
+            ForEach(items) { item in
+                PlannerRow(item: item).padding(.leading, 8).padding(.trailing, 16).padding(.vertical, 9)
+                if item.id != items.last?.id || !sessions.isEmpty || !training.isEmpty { Divider().padding(.leading, 54) }
+            }
+            ForEach(sessions) { item in
+                PlannerExtraRow(icon: "graduationcap.fill", tone: .brand, title: item.title, detail: "\(item.time) · \(StudyText.work(item))") { router.show(.study, .study(StudyRequest(packIDs: [item.packID], mode: .learn, sessionID: item.id))) }.padding(.leading, 8).padding(.trailing, 16).padding(.vertical, 8)
+            }
+            ForEach(training) { item in
+                PlannerExtraRow(icon: "figure.strengthtraining.traditional", tone: .success, title: item.focus.isEmpty ? item.name : item.focus, detail: loc("\(item.exercises.count) exercises")) { router.show(.training) }.padding(.leading, 8).padding(.trailing, 16).padding(.vertical, 8)
+            }
+            Rectangle().fill(Color.line).frame(height: 0.5).padding(.top, items.isEmpty && sessions.isEmpty && training.isEmpty ? 2 : 6)
+        }
+    }
+
+    private var title: String {
+        let calendar = Calendar.current, date = day.formatted(.dateTime.day().month(.abbreviated).locale(AppLanguage.current)), weekday = day.formatted(.dateTime.weekday(.wide).locale(AppLanguage.current)).capitalizedFirst
+        if calendar.isDateInToday(day) { return "\(date) · \(loc("Today")) · \(weekday)" }
+        if calendar.isDateInTomorrow(day) { return "\(date) · \(loc("Tomorrow")) · \(weekday)" }
+        return "\(date) · \(weekday)"
+    }
+}
+
+/// Seven days, or a month, that can be swiped. Dots show where something is planned.
+struct PlannerCalendarStrip: View {
+    var day: Date
+    var isMonth: Bool
+    var choose: (Date) -> Void
+    @State private var page: Int?
+    private let calendar: Calendar = { var calendar = Calendar.current; calendar.firstWeekday = 2; return calendar }()
+    private var store: PlannerStore { .shared }
+
+    private var origin: Date { isMonth ? calendar.dateInterval(of: .month, for: .now)!.start : calendar.dateInterval(of: .weekOfYear, for: .now)!.start }
+    private func start(_ page: Int) -> Date { calendar.date(byAdding: isMonth ? .month : .weekOfYear, value: page, to: origin) ?? origin }
+    private func page(of date: Date) -> Int {
+        let to = isMonth ? calendar.dateInterval(of: .month, for: date)!.start : calendar.dateInterval(of: .weekOfYear, for: date)!.start
+        return calendar.dateComponents([isMonth ? .month : .weekOfYear], from: origin, to: to).value(for: isMonth ? .month : .weekOfYear) ?? 0
+    }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 0) {
+                ForEach(0..<7, id: \.self) { index in
+                    Text(verbatim: calendar.date(byAdding: .day, value: index, to: calendar.dateInterval(of: .weekOfYear, for: .now)!.start)!.formatted(.dateTime.weekday(.narrow).locale(AppLanguage.current))).font(.caption.weight(.semibold)).foregroundStyle(Color.muted).frame(maxWidth: .infinity)
+                }
+            }
+            .padding(.horizontal, 10)
+            .accessibilityHidden(true)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 0) {
+                    ForEach(isMonth ? -24...60 : -104...260, id: \.self) { number in
+                        grid(start(number)).padding(.horizontal, 10).containerRelativeFrame(.horizontal)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: $page)
+            .frame(height: isMonth ? 46 * 6 : 48)
+            .id(isMonth)
+        }
+        .onAppear { page = page(of: day) }
+        .onChange(of: isMonth) { page = page(of: day) }
+        .onChange(of: day) { _, value in let next = page(of: value); if next != page { withAnimation(.smooth(duration: 0.3)) { page = next } } }
+    }
+
+    private func grid(_ start: Date) -> some View {
+        let from = isMonth ? calendar.dateInterval(of: .weekOfYear, for: start)!.start : start
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 0) {
+            ForEach(0..<(isMonth ? 42 : 7), id: \.self) { index in cell(calendar.date(byAdding: .day, value: index, to: from) ?? from, month: isMonth ? start : nil) }
+        }
+    }
+
+    private func cell(_ date: Date, month: Date?) -> some View {
+        let isChosen = calendar.isDate(date, inSameDayAs: day), isToday = calendar.isDateInToday(date), isOutside = month.map { !calendar.isDate(date, equalTo: $0, toGranularity: .month) } ?? false
+        let items = store.items(on: date)
+        return Button { choose(calendar.startOfDay(for: date)) } label: {
+            VStack(spacing: 3) {
+                Text(verbatim: "\(calendar.component(.day, from: date))").font(.body.weight(isToday || isChosen ? .bold : .regular).monospacedDigit())
+                    .foregroundStyle(isChosen ? .white : isToday ? Color.brand : isOutside || date < calendar.startOfDay(for: .now) ? Color.muted.opacity(isOutside ? 0.5 : 1) : .ink)
+                    .frame(width: 36, height: 36).background { if isChosen { Circle().fill(Color.brandFill) } }
+                HStack(spacing: 3) { ForEach(Array(items.prefix(3).enumerated()), id: \.offset) { Circle().fill($0.element.kind == .task && $0.element.priority != .none ? $0.element.priority.color : $0.element.list.color).frame(width: 4.5, height: 4.5) } }.frame(height: 5).opacity(isOutside ? 0.4 : 1)
+            }
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(AppLanguage.current))))
+        .accessibilityValue(items.isEmpty ? Text(verbatim: "") : items.count == 1 ? Text("1 item") : Text("\(items.count) items"))
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
+    }
+}

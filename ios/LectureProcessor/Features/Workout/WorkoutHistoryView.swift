@@ -1,4 +1,3 @@
-import Charts
 import SwiftUI
 
 /// Completed workouts, newest first.
@@ -50,15 +49,17 @@ struct WorkoutSessionRow: View {
     var session: WorkoutSession
     var isUnsent = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack {
+        HStack(spacing: 14) {
+            WorkoutDateTile(day: session.date)
+            VStack(alignment: .leading, spacing: 2) {
                 Text(session.title).font(.body.weight(.medium)).foregroundStyle(Color.ink)
-                if isUnsent { Image(systemName: "icloud.slash").font(.footnote).foregroundStyle(Tone.warning.ink).accessibilityLabel("Not sent yet") }
+                Text([loc("\(WorkoutMath.completedSets(session)) sets"), WorkoutFormat.kg(WorkoutMath.volume(session), digits: 0), WorkoutFormat.hours(session.elapsedSeconds)].joined(separator: " · "))
+                    .font(.footnote.monospacedDigit()).foregroundStyle(Color.muted)
             }
-            Text([WorkoutFormat.date(session.date), WorkoutFormat.hours(session.elapsedSeconds), WorkoutFormat.kg(WorkoutMath.volume(session), digits: 0)].joined(separator: " · "))
-                .font(.footnote.monospacedDigit()).foregroundStyle(Color.muted)
+            Spacer(minLength: 0)
+            if isUnsent { Image(systemName: "icloud.slash").font(.footnote).foregroundStyle(Tone.warning.ink).accessibilityLabel("Not sent yet") }
+            if !session.records.isEmpty { Image(systemName: "trophy.fill").font(.footnote).foregroundStyle(Tone.warning.ink).accessibilityLabel("New records") }
         }
-        .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
     }
 }
@@ -66,6 +67,7 @@ struct WorkoutSessionRow: View {
 /// The results of one completed workout.
 struct WorkoutSessionView: View {
     var session: WorkoutSession
+    @State private var shares = false
     private var store: WorkoutStore { .shared }
 
     var body: some View {
@@ -82,9 +84,10 @@ struct WorkoutSessionView: View {
         }
         .navigationTitle(WorkoutFormat.date(session.date))
         .navigationBarTitleDisplayMode(.inline)
+        .workoutShare($shares, kind: "workout", sourceID: session.id)
         .toolbar {
             if !store.unsentWorkouts.contains(where: { $0.id == session.id }) {
-                ToolbarItem(placement: .topBarTrailing) { WorkoutShareButton(kind: "workout", sourceID: session.id) { Label("Share workout", systemImage: "square.and.arrow.up") } }
+                ToolbarItem(placement: .topBarTrailing) { Button("Share workout", systemImage: "square.and.arrow.up") { shares = true } }
             }
         }
     }
@@ -95,7 +98,7 @@ struct WorkoutSessionView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(entry.name).font(.headline).foregroundStyle(Color.ink)
-                        Text([entry.muscle, entry.target].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(Color.muted)
+                        Text([entry.muscle, store.target(entry)].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(Color.muted)
                     }
                     Spacer()
                     Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted)
@@ -106,10 +109,6 @@ struct WorkoutSessionView: View {
             .buttonStyle(.plain)
             WorkoutSetTable(sets: entry.sets.filter(\.completed), tracking: entry.tracking)
             if !entry.notes.isEmpty { Label(entry.notes, systemImage: "note.text").font(.footnote).foregroundStyle(Color.inkSoft) }
-            if entry.sets.contains(where: \.completed) {
-                let advice = WorkoutMath.advice(entry, phase: session.phase)
-                Label(advice.text, systemImage: advice.icon).font(.footnote).foregroundStyle(Color.muted)
-            }
         }
         .card()
     }
@@ -119,6 +118,7 @@ struct WorkoutSetTable: View {
     var sets: [WorkoutSet]
     var tracking: WorkoutTracking
     var body: some View {
+        let rests = WorkoutCoach.rests(sets)
         if sets.isEmpty { Text("No sets done").font(.subheadline).foregroundStyle(Color.muted) }
         VStack(alignment: .leading, spacing: 6) {
             ForEach(Array(sets.enumerated()), id: \.element.id) { index, set in
@@ -127,6 +127,7 @@ struct WorkoutSetTable: View {
                     Text(WorkoutFormat.result(kg: set.kg, reps: set.reps, rpe: set.rpe, seconds: set.seconds, tracking: tracking, showRPE: true)).foregroundStyle(Color.ink)
                     Spacer(minLength: 0)
                     if set.kind != .normal { Text(set.kind.name).font(.footnote).foregroundStyle(Color.muted) }
+                    if let rest = rests[index] { Label(WorkoutFormat.rest(rest), systemImage: "timer").labelStyle(WorkoutRestLabelStyle()).font(.footnote).foregroundStyle(Color.muted).accessibilityLabel("Rest before this set: \(WorkoutFormat.rest(rest))") }
                 }
                 .font(.subheadline.monospacedDigit())
             }
@@ -135,55 +136,8 @@ struct WorkoutSetTable: View {
 }
 
 /// One exercise over time: trend, best results and past sets.
-struct WorkoutExerciseHistoryView: View {
-    var exerciseID: String
-    private var store: WorkoutStore { .shared }
 
-    private var sessions: [(session: WorkoutSession, entry: WorkoutEntry)] {
-        store.history.compactMap { session in
-            session.exercises.first { $0.exerciseID == exerciseID && $0.sets.contains(where: \.completed) }.map { (session, $0) }
-        }
-    }
-
-    var body: some View {
-        let exercise = store.data?.exercise(exerciseID)
-        let points = store.data?.statistics.history[exerciseID] ?? []
-        Screen {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(exercise?.name ?? sessions.first?.entry.name ?? "").font(.title2.bold()).foregroundStyle(Color.ink)
-                if let exercise { Text([exercise.muscle, exercise.equipment].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Color.muted) }
-            }
-            if let best = store.data?.statistics.records[exerciseID] {
-                if exercise?.tracking == .duration { WorkoutFacts(facts: [("Longest set", Format.duration(Double(best.seconds)))]) } else {
-                    WorkoutFacts(facts: [("Heaviest", WorkoutFormat.kg(best.heaviestKg)), ("Most reps", "\(best.mostReps)"), ("Est. 1RM", WorkoutFormat.kg(best.oneRepMax))])
-                }
-            }
-            if exercise?.tracking != .duration, points.count > 1 {
-                VStack(alignment: .leading, spacing: 10) {
-                    SectionTitle("Estimated one-rep max")
-                    WorkoutTrendChart(points: points.map { .init(date: $0.date, value: $0.oneRepMax > 0 ? $0.oneRepMax : $0.bestKg) }, label: loc("Estimated one-rep max")).card()
-                }
-            }
-            if let exercise, !exercise.technique.isEmpty || !exercise.cues.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Technique").font(.headline).foregroundStyle(Color.ink)
-                    if !exercise.technique.isEmpty { Text(exercise.technique).fontWeight(.medium) }
-                    if !exercise.cues.isEmpty { Text(exercise.cues) }
-                }
-                .foregroundStyle(Color.inkSoft)
-                .card()
-            }
-            if sessions.isEmpty { EmptyState("No results yet", message: "Sets you complete for this exercise appear here.", icon: "clock") } else { SectionTitle("Previous results") }
-            ForEach(sessions, id: \.session.id) { session, entry in
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack { Text(WorkoutFormat.date(session.date)).font(.headline).foregroundStyle(Color.ink); Spacer(); Text(verbatim: WorkoutFormat.kg(WorkoutMath.volume(entry, bodyweight: session.bodyweightKg), digits: 0)).font(.footnote).foregroundStyle(Color.muted) }
-                    WorkoutSetTable(sets: entry.sets.filter(\.completed), tracking: entry.tracking)
-                    if !entry.notes.isEmpty { Label(entry.notes, systemImage: "note.text").font(.footnote).foregroundStyle(Color.inkSoft) }
-                }
-                .card()
-            }
-        }
-        .navigationTitle("Exercise")
-        .navigationBarTitleDisplayMode(.inline)
-    }
+/// The timer sign close to the time.
+struct WorkoutRestLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View { HStack(spacing: 3) { configuration.icon.imageScale(.small); configuration.title } }
 }

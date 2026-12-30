@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds the app and takes screenshots of screens on the preview server.
-#   LP_DEVICE=<simulator id> ios/Tools/shoot.sh out/dir "tab/home" "pack/<id>?dark" ...
+#   LP_DEVICE=<simulator id> ios/Tools/shoot.sh out/dir "tab/today" "pack/<id>?dark" ...
 # Routes are in PreviewLaunch (App/RootView.swift). Env: LP_PORT server port (5199),
 # LP_WAIT seconds before each shot (7), LP_WORK build folder, LP_SKIP_BUILD=1.
 set -euo pipefail

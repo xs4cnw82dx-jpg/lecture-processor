@@ -3,6 +3,7 @@ import SwiftUI
 /// Every screen that other screens can open. Values are ids only: each screen loads its own data.
 enum Route: Hashable {
     // Library
+    case library
     case folder(String)
     case pack(String)
     case editPack(String?)
@@ -12,22 +13,21 @@ enum Route: Hashable {
     case study(StudyRequest)
     /// A goal to change, or nil for a new one that starts with these packs.
     case planGoal(String?, packIDs: [String] = [])
+    case plan
     case progress
-    case focus
     // Create
+    case createHub
     case create(CreateMode)
     case job(String)
     case batch(BatchMode, instant: Bool)
     case batchList
     case batchDetail(String, instant: Bool)
     // Tools
-    case tools
     case voiceNotes
     case voiceNote(String)
     case reader(ReaderSource)
     case transcriber
     case lectureDownloader
-    case workout
     case sharedWorkout(token: String)
     // Account
     case credits
@@ -62,24 +62,40 @@ enum BatchMode: String, Hashable, CaseIterable, Identifiable {
 enum ReaderSource: String, Hashable, CaseIterable { case document, image, url }
 enum InfoPage: String, Hashable { case privacy, terms, faq, features }
 
-enum AppTab: String, Hashable { case home, library, create, plan, more }
+/// One place for everything: the day, what is ahead, studying, training, and the rest.
+enum AppTab: String, Hashable { case today, upcoming, study, training, more }
 
 /// Navigation state: the selected tab and a path per tab.
 @Observable
 final class Router {
-    var tab: AppTab = .home
+    var tab: AppTab = .today
     var paths: [AppTab: [Route]] = [:]
 
     /// Pushes a screen in the current tab.
     func open(_ route: Route) { paths[tab, default: []].append(route) }
-    var isShowingFocus: Bool { paths[tab]?.last == .focus }
+    /// The focus timer lies over the tabs, and stays available as a bar while it runs.
+    var isShowingFocus = false
+    var isShowingAssistant = false
+    func openFocus() {
+        // Another sheet has to leave first.
+        PlannerSheets.shared.sheet = nil
+        isShowingFocus = true
+    }
     /// Shows a tab from its start, or with one screen on top.
     func show(_ tab: AppTab, _ route: Route? = nil) {
         paths[tab] = route.map { [$0] } ?? []
         self.tab = tab
     }
+    /// Notifications name what they are about. Older ones still use the names of earlier tabs.
+    func show(notification name: String) {
+        switch name {
+        case "plan": show(.study, .plan)
+        case "library", "create", "home": show(.study)
+        default: show(AppTab(rawValue: name) ?? .today)
+        }
+    }
     func pop() { _ = paths[tab]?.popLast() }
-    func reset() { paths = [:]; tab = .home }
+    func reset() { paths = [:]; tab = .today; (isShowingFocus, isShowingAssistant) = (false, false) }
 
     func binding(_ tab: AppTab) -> Binding<[Route]> {
         Binding(get: { self.paths[tab] ?? [] }, set: { self.paths[tab] = $0 })
@@ -92,17 +108,20 @@ final class Router {
         if url.scheme == "lectureprocessor", let host = url.host() { parts.insert(host, at: 0) } else if url.host() != AppConfig.baseURL.host(), url.host() != AppConfig.productionURL.host() { return false }
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         switch parts.first {
-        case "shared" where parts.count > 1: show(.library, .sharedStudy(token: parts[1]))
-        case "workout-shares" where parts.count > 1: show(.more, .sharedWorkout(token: parts[1]))
+        case "shared" where parts.count > 1: show(.study, .sharedStudy(token: parts[1]))
+        case "workout-shares" where parts.count > 1: show(.training, .sharedWorkout(token: parts[1]))
         case "study":
-            if let pack = query.first(where: { ["pack_id", "pack"].contains($0.name) })?.value { show(.library, .pack(pack)) } else { show(.library) }
-        case "pack" where parts.count > 1: show(.library, .pack(parts[1]))
-        case "plan", "calendar", "stats": show(.plan)
+            if let pack = query.first(where: { ["pack_id", "pack"].contains($0.name) })?.value { show(.study, .pack(pack)) } else { show(.study, .library) }
+        case "pack" where parts.count > 1: show(.study, .pack(parts[1]))
+        case "plan", "calendar", "stats": show(.study, .plan)
         case "buy_credits": show(.more, .credits)
-        case "dashboard": show(.home)
-        case "focus" where url.scheme == "lectureprocessor": show(.home, .focus)
-        case "voice-notes": show(.create, .voiceNotes)
-        case "voicenote" where parts.count > 1: show(.create, .voiceNote(parts[1]))
+        case "dashboard": show(.today)
+        case "training" where url.scheme == "lectureprocessor": show(.training); if WorkoutStore.shared.active != nil { WorkoutStore.shared.showsLogger = true }
+        case "assistant" where url.scheme == "lectureprocessor": show(.today); isShowingAssistant = true
+        case "voice-add" where url.scheme == "lectureprocessor": show(.today); PlannerSheets.shared.sheet = .voice
+        case "focus" where url.scheme == "lectureprocessor": openFocus()
+        case "voice-notes": show(.more, .voiceNotes)
+        case "voicenote" where parts.count > 1: show(.more, .voiceNote(parts[1]))
         default: return false
         }
         return true
@@ -113,6 +132,9 @@ struct RouteView: View {
     var route: Route
     var body: some View {
         switch route {
+        case .library: LibraryView(folderID: nil)
+        case .plan: PlanView()
+        case .createHub: CreateHubView()
         case .folder(let id): LibraryView(folderID: id)
         case .pack(let id): PackView(packID: id)
         case .editPack(let id): PackEditorView(packID: id)
@@ -121,19 +143,16 @@ struct RouteView: View {
         case .study(let request): StudySessionView(request: request)
         case .planGoal(let id, let packs): PlanGoalView(goalID: id, packIDs: packs)
         case .progress: ProgressDashboardView()
-        case .focus: FocusView()
         case .create(let mode): CreateView(mode: mode)
         case .job(let id): JobResultView(jobID: id)
         case .batch(let mode, let instant): BatchBuilderView(mode: mode, instant: instant)
         case .batchList: BatchListView()
         case .batchDetail(let id, let instant): BatchDetailView(batchID: id, instant: instant)
-        case .tools: ToolsView()
         case .voiceNotes: VoiceNotesView()
         case .voiceNote(let id): VoiceNoteView(packID: id)
         case .reader(let source): ReaderToolView(source: source)
         case .transcriber: TranscriberView()
         case .lectureDownloader: LectureDownloaderView()
-        case .workout: WorkoutView()
         case .sharedWorkout(let token): SharedWorkoutView(token: token)
         case .credits: CreditsView()
         case .purchaseHistory: PurchaseHistoryView()

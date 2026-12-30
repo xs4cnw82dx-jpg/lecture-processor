@@ -1,0 +1,226 @@
+import Foundation
+import SwiftUI
+
+/// How urgent a task is, with the colours of its flag and circle.
+nonisolated enum PlannerPriority: Int, Codable, CaseIterable, Identifiable, Hashable, Sendable {
+    case high = 1, medium, low, none
+    var id: Int { rawValue }
+    var name: String {
+        switch self {
+        case .high: loc("Priority 1")
+        case .medium: loc("Priority 2")
+        case .low: loc("Priority 3")
+        case .none: loc("No priority")
+        }
+    }
+    var color: Color {
+        switch self {
+        case .high: Color(light: 0xD1453B, dark: 0xFF7066)
+        case .medium: Color(light: 0xB86A00, dark: 0xFF9A14)
+        case .low: Color(light: 0x246FE0, dark: 0x6EA0FF)
+        case .none: .muted
+        }
+    }
+    /// Reminders knows 1 to 4 as high, 5 as medium and 6 to 9 as low.
+    init(reminder value: Int) { self = value == 0 ? .none : value < 5 ? .high : value == 5 ? .medium : .low }
+    var reminderValue: Int { [.high: 1, .medium: 5, .low: 9, .none: 0][self] ?? 0 }
+}
+
+nonisolated struct PlannerRepeat: Codable, Hashable, Sendable {
+    enum Frequency: String, Codable, CaseIterable, Identifiable, Sendable { case daily, weekdays, weekly, monthly, yearly; var id: Self { self } }
+    var frequency: Frequency
+    var interval = 1
+
+    var name: String {
+        switch frequency {
+        case .daily: interval == 1 ? loc("Every day") : loc("Every \(interval) days")
+        case .weekdays: loc("Every weekday")
+        case .weekly: interval == 1 ? loc("Every week") : loc("Every \(interval) weeks")
+        case .monthly: interval == 1 ? loc("Every month") : loc("Every \(interval) months")
+        case .yearly: interval == 1 ? loc("Every year") : loc("Every \(interval) years")
+        }
+    }
+}
+
+nonisolated struct PlannerPlace: Codable, Hashable, Sendable {
+    var name: String
+    var latitude: Double?
+    var longitude: Double?
+}
+
+/// Minutes before the start.
+nonisolated enum PlannerAlert: Int, Codable, CaseIterable, Identifiable, Sendable {
+    case none = -1, atTime = 0, five = 5, quarter = 15, half = 30, hour = 60, day = 1440
+    var id: Int { rawValue }
+    var name: String {
+        switch self {
+        case .none: loc("None")
+        case .atTime: loc("At the time")
+        case .five: loc("5 minutes before")
+        case .quarter: loc("15 minutes before")
+        case .half: loc("30 minutes before")
+        case .hour: loc("1 hour before")
+        case .day: loc("1 day before")
+        }
+    }
+}
+
+/// A list in Reminders or a calendar in Calendar.
+nonisolated struct PlannerList: Identifiable, Hashable, Sendable {
+    var id: String
+    var name: String
+    var account: String
+    var hex: UInt32
+    var isWritable: Bool
+    var color: Color { Color(light: hex, dark: hex) }
+}
+
+/// A task from Reminders or an appointment from Calendar.
+nonisolated struct PlannerItem: Identifiable, Hashable, Sendable {
+    enum Kind: String, Codable, Sendable { case task, event }
+    /// Unique for every occurrence of a repeating appointment.
+    var id: String
+    /// The identifier that EventKit uses.
+    var sourceID: String
+    var kind: Kind
+    var title: String
+    var notes = ""
+    var start: Date?
+    var end: Date?
+    var hasTime = false
+    var isDone = false
+    var doneAt: Date?
+    var priority = PlannerPriority.none
+    var list: PlannerList
+    var place = ""
+    var latitude: Double?
+    var longitude: Double?
+    var repeats: PlannerRepeat?
+    /// Repeats in a way that this app cannot show, such as "the first Monday". It is kept as it is.
+    var hasOtherRepeat = false
+    var alert = PlannerAlert.none
+
+    var isRepeating: Bool { repeats != nil || hasOtherRepeat }
+    var isAllDay: Bool { start != nil && !hasTime }
+
+    func isOverdue(at now: Date, calendar: Calendar = .current) -> Bool {
+        guard kind == .task, !isDone, let start else { return false }
+        return hasTime ? start < now && !calendar.isDate(start, inSameDayAs: now) : start < calendar.startOfDay(for: now)
+    }
+    func isOn(_ day: Date, calendar: Calendar = .current) -> Bool {
+        guard let start else { return false }
+        let from = calendar.startOfDay(for: day), to = calendar.date(byAdding: .day, value: 1, to: from) ?? from
+        guard kind == .event, let end, end > start else { return start >= from && start < to }
+        return start < to && end > from
+    }
+    /// All-day items first, then by time; tasks without a time close the day.
+    static func order(_ a: PlannerItem, _ b: PlannerItem) -> Bool {
+        func rank(_ item: PlannerItem) -> Int { item.hasTime ? 1 : item.kind == .event ? 0 : 2 }
+        if rank(a) != rank(b) { return rank(a) < rank(b) }
+        if a.hasTime, let first = a.start, let second = b.start, first != second { return first < second }
+        if a.priority != b.priority { return a.priority.rawValue < b.priority.rawValue }
+        return a.title.localizedStandardCompare(b.title) == .orderedAscending
+    }
+}
+
+/// Something to add or change, before it is saved.
+nonisolated struct PlannerDraft: Identifiable, Hashable, Sendable {
+    var id = UUID()
+    var kind = PlannerItem.Kind.task
+    var title = ""
+    var notes = ""
+    /// The day, with the time when `hasTime` is set.
+    var start: Date?
+    var end: Date?
+    var hasTime = false
+    var place: PlannerPlace?
+    var priority = PlannerPriority.none
+    /// A list for tasks, a calendar for appointments. Nil takes the chosen default.
+    var listID: String?
+    /// A list that was named in words, until it is matched.
+    var listName: String?
+    var repeats: PlannerRepeat?
+    var alert: PlannerAlert?
+    /// What was said or typed.
+    var source = ""
+    /// The item that is being changed.
+    var original: PlannerItem?
+
+    init(kind: PlannerItem.Kind = .task, title: String = "", start: Date? = nil, hasTime: Bool = false) {
+        self.kind = kind
+        self.title = title
+        self.start = start
+        self.hasTime = hasTime
+    }
+    init(_ item: PlannerItem) {
+        kind = item.kind
+        title = item.title
+        notes = item.notes
+        start = item.start
+        end = item.end
+        hasTime = item.hasTime
+        place = item.place.isEmpty ? nil : PlannerPlace(name: item.place, latitude: item.latitude, longitude: item.longitude)
+        priority = item.priority
+        listID = item.list.id
+        repeats = item.repeats
+        alert = item.alert
+        original = item
+    }
+
+    /// Minutes, for an appointment with a time.
+    var minutes: Int {
+        get { hasTime ? end.flatMap { end in start.map { max(5, Int(end.timeIntervalSince($0) / 60)) } } ?? 60 : 0 }
+        set { if let start { end = start.addingTimeInterval(Double(newValue) * 60) } }
+    }
+    /// Keeps the length when the start moves.
+    mutating func move(to date: Date?, hasTime: Bool) {
+        let length = self.hasTime && hasTime ? end.flatMap { end in start.map { end.timeIntervalSince($0) } } : nil
+        start = date.map { hasTime ? $0 : Calendar.current.startOfDay(for: $0) }
+        self.hasTime = hasTime && date != nil
+        end = length.flatMap { length in start?.addingTimeInterval(length) }
+        if date == nil { repeats = nil; if kind == .event { kind = .task } }
+    }
+    mutating func setDay(_ day: Date) {
+        let calendar = Calendar.current
+        guard hasTime, let start else { return move(to: day, hasTime: false) }
+        let clock = calendar.dateComponents([.hour, .minute], from: start)
+        move(to: calendar.date(bySettingHour: clock.hour ?? 9, minute: clock.minute ?? 0, second: 0, of: day), hasTime: true)
+    }
+}
+
+/// Dates as people say them.
+nonisolated enum PlannerText {
+    static func day(_ date: Date, now: Date = .now) -> String {
+        let calendar = Calendar.current
+        if calendar.isDate(date, inSameDayAs: now) { return loc("Today") }
+        let distance = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day ?? 0
+        if distance == 1 { return loc("Tomorrow") }
+        if distance == -1 { return loc("Yesterday") }
+        if (2...6).contains(distance) { return date.formatted(.dateTime.weekday(.wide).locale(AppLanguage.current)).capitalizedFirst }
+        let isThisYear = calendar.isDate(date, equalTo: now, toGranularity: .year)
+        return isThisYear ? date.formatted(.dateTime.day().month(.abbreviated).locale(AppLanguage.current)) : date.formatted(.dateTime.day().month(.abbreviated).year().locale(AppLanguage.current))
+    }
+    static func time(_ date: Date) -> String { date.formatted(.dateTime.hour(.twoDigits(amPM: .abbreviated)).minute(.twoDigits).locale(AppLanguage.current)) }
+    static func times(_ start: Date, _ end: Date?) -> String { end.map { $0 > start ? "\(time(start))–\(time($0))" : time(start) } ?? time(start) }
+    static func when(_ start: Date?, _ end: Date?, hasTime: Bool, now: Date = .now) -> String {
+        guard let start else { return loc("No date") }
+        return hasTime ? "\(day(start, now: now)) \(times(start, end))" : day(start, now: now)
+    }
+    static func minutes(_ minutes: Int) -> String { minutes < 60 ? loc("\(minutes) min") : minutes % 60 == 0 ? loc("\(minutes / 60) h") : loc("\(minutes / 60) h \(minutes % 60) min") }
+    /// Late is red, today green, tomorrow orange, this week violet.
+    static func color(_ date: Date, hasTime: Bool, now: Date = .now) -> Color {
+        let calendar = Calendar.current
+        let distance = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day ?? 0
+        return switch distance {
+        case ..<0: Color(light: 0xD1453B, dark: 0xFF7066)
+        case 0: Color(light: 0x05752A, dark: 0x5BC97A)
+        case 1: Color(light: 0xAD5C00, dark: 0xFF9A14)
+        case 2...6: Color(light: 0x692EC2, dark: 0xB99BFF)
+        default: .muted
+        }
+    }
+}
+
+nonisolated extension String {
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
+}

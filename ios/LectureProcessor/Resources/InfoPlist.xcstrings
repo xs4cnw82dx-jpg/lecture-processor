@@ -30,23 +30,6 @@
         }
       }
     },
-    "NSCalendarsWriteOnlyAccessUsageDescription" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add a date from a voice note to your calendar, after you confirm it."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zet een datum uit een spraaknotitie in je agenda, nadat jij die bevestigt."
-          }
-        }
-      }
-    },
     "NSCameraUsageDescription" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -70,13 +53,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Record lectures, interviews and voice notes."
+            "value" : "Record lectures, interviews and voice notes, and add tasks by voice."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Neem colleges, interviews en spraaknotities op."
+            "value" : "Colleges, interviews en spraaknotities opnemen, en taken toevoegen met je stem."
           }
         }
       }
@@ -104,13 +87,47 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add a date from a voice note to Reminders, after you confirm it."
+            "value" : "Your tasks are kept in Reminders. The app shows, adds and completes them."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zet een datum uit een spraaknotitie in Herinneringen, nadat jij die bevestigt."
+            "value" : "Je taken staan in Herinneringen. De app toont ze, voegt ze toe en vinkt ze af."
+          }
+        }
+      }
+    },
+    "NSCalendarsFullAccessUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show your appointments next to your tasks, and add or change them when you ask for it."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je afspraken naast je taken tonen, en ze toevoegen of wijzigen als je daarom vraagt."
+          }
+        }
+      }
+    },
+    "NSSpeechRecognitionUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn what you say into tasks and appointments."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wat je zegt omzetten in taken en afspraken."
           }
         }
       }

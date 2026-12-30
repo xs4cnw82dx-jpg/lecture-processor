@@ -85,10 +85,20 @@ struct RouterTests {
     @Test func opensSharedLinksOnly() {
         let router = Router()
         #expect(router.open(URL(string: "https://lectureprocessor.com/shared/abc")!))
-        #expect(router.tab == .library && router.paths[.library] == [.sharedStudy(token: "abc")])
+        #expect(router.tab == .study && router.paths[.study] == [.sharedStudy(token: "abc")])
         #expect(router.open(URL(string: "lectureprocessor://pack/p1")!))
-        #expect(router.paths[.library] == [.pack("p1")])
+        #expect(router.paths[.study] == [.pack("p1")])
         #expect(!router.open(URL(string: "https://example.com/shared/abc")!))
+    }
+
+    @Test func notificationsOpenTheirScreen() {
+        let router = Router()
+        router.show(notification: "plan")
+        #expect(router.tab == .study && router.paths[.study] == [.plan])
+        router.show(notification: "more")
+        #expect(router.tab == .more)
+        router.show(notification: "unknown")
+        #expect(router.tab == .today)
     }
 
     @Test func checkoutSessionID() {

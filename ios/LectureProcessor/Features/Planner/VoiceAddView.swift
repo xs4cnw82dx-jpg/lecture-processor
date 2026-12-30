@@ -1,0 +1,285 @@
+import SwiftUI
+
+/// Say everything at once. Tasks and appointments appear as cards while you talk.
+struct VoiceAddView: View {
+    @State private var listener = SpeechListener()
+    @State private var cards: [PlannerDraft] = []
+    /// Cards that were changed by hand stay as they are.
+    @State private var changed: [UUID: PlannerDraft] = [:]
+    @State private var removed: Set<String> = []
+    @State private var editing: PlannerDraft?
+    @State private var improvedFor = ""
+    @State private var isImproving = false
+    @State private var error: APIError?
+    @State private var confirmsClose = false
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var store: PlannerStore { .shared }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                round("Close", "xmark") { if cards.isEmpty { dismiss() } else { confirmsClose = true } }
+                Spacer()
+                Menu { Picker("Language", selection: Binding(get: { listener.isDutch }, set: { value in Task { await listener.setDutch(value) } })) { Text(verbatim: "Nederlands").tag(true); Text(verbatim: "English").tag(false) } } label: {
+                    Text(verbatim: listener.isDutch ? "NL" : "EN").font(.subheadline.weight(.bold)).foregroundStyle(Color.ink).frame(width: 48, height: 48).background(glass, in: .circle)
+                }
+                .accessibilityLabel("Language")
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 18)
+            if cards.isEmpty { Spacer(); hint; Spacer() } else { list }
+            status.padding(.top, 10)
+            controls
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { VoiceBackground(isListening: listener.state == .listening && !reduceMotion) }
+        .presentationDragIndicator(.hidden)
+        .interactiveDismissDisabled(!cards.isEmpty)
+        .task {
+            listener.names = store.lists.map(\.name)
+            await listener.start()
+        }
+        .onDisappear { listener.stop() }
+        .onChange(of: listener.text) { _, text in read(text) }
+        .onChange(of: listener.pauses) { Task { await improve() } }
+        .sensoryFeedback(.impact(weight: .light), trigger: cards.count)
+        .sheet(item: $editing) { draft in
+            PlannerEditor(draft, onChange: { change($0) }, onRemove: { remove(draft) })
+        }
+        .errorAlert($error)
+        .alert("Close without adding?", isPresented: $confirmsClose) {
+            Button("Close", role: .destructive) { dismiss() }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("What you said is not kept.") }
+    }
+
+    private var glass: Color { Color(light: 0xFFFFFF, dark: 0x3D3F48).opacity(0.85) }
+
+    // MARK: Cards
+
+    private var list: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 12) {
+                    ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
+                        Button { listener.pause(); editing = card } label: { VoiceCard(draft: card) }
+                            .buttonStyle(.plain)
+                            // Slightly loose, like notes on a table, until they are added.
+                            .rotationEffect(.degrees(reduceMotion ? 0 : [-0.9, 0.7, -0.4, 0.9][index % 4]))
+                            .transition(.scale(scale: 0.9).combined(with: .opacity).combined(with: .move(edge: .bottom)))
+                            .contextMenu { Button("Remove", systemImage: "trash", role: .destructive) { withAnimation(.snappy) { remove(card) } } }
+                            .id(card.id)
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 22)
+                .animation(.spring(duration: 0.4, bounce: 0.25), value: cards)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .onChange(of: cards.count) { if let last = cards.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } } }
+        }
+    }
+
+    private var hint: some View {
+        VStack(spacing: 10) {
+            if let problem = listener.error {
+                Text(verbatim: problem.message).font(.headline).foregroundStyle(Color.ink).multilineTextAlignment(.center)
+                Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }.buttonStyle(.borderedProminent).tint(.brandFill)
+            } else {
+                Text("For example").font(.subheadline.weight(.medium)).foregroundStyle(Color.muted)
+                VoiceExample()
+            }
+        }
+        .padding(.horizontal, 32)
+    }
+
+    private var status: some View {
+        VStack(spacing: 4) {
+            Text(listener.state == .listening ? "Listening…" : listener.state == .paused ? "Paused" : listener.state == .starting ? "One moment…" : "Not listening").font(.headline).foregroundStyle(Color.ink)
+            Group {
+                if listener.text.isEmpty { Text("Say everything you want to get done.") } else { Text(verbatim: recent) }
+            }
+            .font(.subheadline).foregroundStyle(Color.muted).lineLimit(2, reservesSpace: true).multilineTextAlignment(.center).padding(.horizontal, 28)
+        }
+    }
+
+    /// The last words, cut at a space.
+    private var recent: String {
+        let text = listener.text
+        guard text.count > 84 else { return text }
+        return "…" + (text.suffix(84).firstIndex(of: " ").map { String(text.suffix(84)[$0...]) } ?? String(text.suffix(84)))
+    }
+
+    private var controls: some View {
+        HStack(spacing: 16) {
+            round(listener.state == .listening ? "Pause" : "Continue", listener.state == .listening ? "pause.fill" : "mic.fill", size: 60) { if listener.state == .listening { listener.pause() } else { Task { await listener.start() } } }
+            VoiceLevels(levels: listener.levels).frame(height: 44)
+            Button(action: finish) {
+                Group { if isFinishing { ProgressView().tint(.white) } else { Image(systemName: "checkmark").font(.title2.weight(.bold)) } }
+                    .foregroundStyle(.white).frame(width: 66, height: 66).background(Color.brandFill.opacity(cards.isEmpty ? 0.45 : 1), in: .circle)
+            }
+            .buttonStyle(PressButtonStyle()).disabled(cards.isEmpty || isFinishing).accessibilityLabel("Add everything")
+        }
+        .padding(.horizontal, 26).padding(.top, 14).padding(.bottom, 18)
+    }
+
+    private func round(_ title: LocalizedStringKey, _ icon: String, size: CGFloat = 48, action: @escaping () -> Void) -> some View {
+        Button(title, systemImage: icon, action: action).labelStyle(.iconOnly).font(size > 50 ? .title2 : .headline).foregroundStyle(Color.ink).frame(width: size, height: size).background(glass, in: .circle).buttonStyle(PressButtonStyle())
+    }
+
+    // MARK: Reading
+
+    /// Every new word is read on the phone at once.
+    private func read(_ text: String) {
+        guard text != improvedFor else { return }
+        show(PlannerReader(lists: store.lists.map(\.name)).drafts(in: text))
+    }
+
+    private func show(_ found: [PlannerDraft]) {
+        var next: [PlannerDraft] = [], used: Set<String> = []
+        for (index, var draft) in found.enumerated() where !removed.contains(draft.source) && !removed.contains(draft.title.lowercased()) {
+            // The place in the text is the identity of a card, so it does not jump while it grows.
+            if !used.insert(draft.source).inserted { draft.source += " \(index)" }
+            if cards.indices.contains(next.count) { draft.id = cards[next.count].id }
+            next.append(changed[draft.id] ?? draft)
+        }
+        cards = next
+    }
+
+    /// The server understands loose sentences and corrections better. Its answer replaces the cards, unless more was said meanwhile.
+    private func improve() async {
+        let text = listener.text
+        guard !text.isEmpty, text != improvedFor, !isImproving else { return }
+        isImproving = true
+        defer { isImproving = false }
+        guard let better = await PlannerExtractor.items(in: text, lists: store.lists.map(\.name)), text == listener.text else { return }
+        improvedFor = text
+        show(better)
+    }
+
+    private func change(_ draft: PlannerDraft) {
+        guard let index = cards.firstIndex(where: { $0.id == draft.id }) else { return }
+        changed[draft.id] = draft
+        cards[index] = draft
+    }
+    private func remove(_ draft: PlannerDraft) {
+        removed.formUnion([draft.source, draft.title.lowercased()])
+        cards.removeAll { $0.id == draft.id }
+    }
+
+    // MARK: Adding
+
+    @State private var isFinishing = false
+    private func finish() {
+        listener.pause()
+        isFinishing = true
+        Task {
+            // The last words may not have been improved yet. Waiting longer than this is not worth it.
+            let deadline = Date.now.addingTimeInterval(4)
+            if improvedFor != listener.text, !isImproving { Task { await improve() } }
+            while (isImproving || improvedFor.isEmpty), improvedFor != listener.text, Date.now < deadline {
+                try? await Task.sleep(for: .milliseconds(100))
+                if !isImproving { break }
+            }
+            save()
+            isFinishing = false
+        }
+    }
+    private func save() {
+        let all = cards
+        var saved: [String] = []
+        do {
+            for card in all where !card.title.trimmed.isEmpty {
+                saved.append(try store.save(card))
+                // When a later one fails, the first is not added twice.
+                remove(card)
+            }
+        } catch { self.error = .from(error); return }
+        listener.stop()
+        dismiss()
+        Toasts.shared.show(saved.count == 1 ? loc("Added") : loc("\(saved.count) items added"))
+    }
+}
+
+/// A recognised task or appointment.
+struct VoiceCard: View {
+    var draft: PlannerDraft
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Group {
+                if draft.kind == .task { Circle().strokeBorder(draft.priority.color, lineWidth: 2.2).background(draft.priority == .none ? .clear : draft.priority.color.opacity(0.16), in: .circle) } else {
+                    RoundedRectangle(cornerRadius: 7).fill(Color.brandSoft).overlay { Image(systemName: "calendar").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.brand) }
+                }
+            }
+            .frame(width: 24, height: 24)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(verbatim: draft.title).font(.body.weight(.medium)).foregroundStyle(Color.ink).multilineTextAlignment(.leading)
+                FlowLayout(spacing: 10) {
+                    if let start = draft.start { PlannerDetail(text: PlannerText.when(start, draft.end, hasTime: draft.hasTime), icon: "calendar", color: PlannerText.color(start, hasTime: draft.hasTime)) }
+                    if let rule = draft.repeats { PlannerDetail(text: rule.name, icon: "repeat") }
+                    if let place = draft.place { PlannerDetail(text: place.name.components(separatedBy: "\n")[0], icon: "mappin.and.ellipse") }
+                    if draft.priority != .none { PlannerDetail(text: "P\(draft.priority.rawValue)", icon: "flag.fill", color: draft.priority.color) }
+                    if let name = draft.listName { PlannerDetail(text: name, icon: "tray") }
+                }
+                .font(.footnote)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .background(Color(light: 0xFFFFFF, dark: 0x2A2B30), in: .rect(cornerRadius: 22))
+        .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Opens it to change")
+    }
+}
+
+private struct VoiceExample: View {
+    @State private var index = 0
+    private let examples: [LocalizedStringKey] = ["“Tomorrow at half past three, meeting with Sanne at the Coffee Company”", "“Finish the report on Friday, that’s urgent”", "“Every Monday, take out the rubbish”", "“Buy milk, and call grandma tonight”"]
+    var body: some View {
+        Text(examples[index]).font(.title2.weight(.semibold)).foregroundStyle(Color.brand).multilineTextAlignment(.center).id(index).transition(.opacity)
+            .frame(minHeight: 110)
+            .task {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(4))
+                    withAnimation(.easeInOut(duration: 0.6)) { index = (index + 1) % examples.count }
+                }
+            }
+    }
+}
+
+/// The sound level as a row of small bars, newest on the right.
+struct VoiceLevels: View {
+    var levels: [Double]
+    var body: some View {
+        Canvas { context, size in
+            let count = 26, step = size.width / CGFloat(count)
+            for index in 0..<count {
+                let position = levels.count - count + index, level = levels.indices.contains(position) ? levels[position] : 0
+                let height = max(4, size.height * level), rect = CGRect(x: CGFloat(index) * step + step / 2 - 2, y: (size.height - height) / 2, width: 4, height: height)
+                context.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(.brand.opacity(0.35 + 0.65 * Double(index) / Double(count))))
+            }
+        }
+        .animation(.linear(duration: 0.08), value: levels)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A slow glow that shows the app is listening.
+struct VoiceBackground: View {
+    var isListening: Bool
+    @State private var isWide = false
+    var body: some View {
+        ZStack {
+            Color(light: 0xEEF2FE, dark: 0x17181C)
+            RadialGradient(colors: [Color(light: 0xB9CBFF, dark: 0x2C4691), .clear], center: .init(x: isWide ? 0.75 : 0.95, y: isWide ? 0.95 : 0.8), startRadius: 10, endRadius: isWide ? 560 : 420)
+            RadialGradient(colors: [Color(light: 0xD9CCFF, dark: 0x352C63), .clear], center: .init(x: isWide ? 0.1 : 0.25, y: 0.75), startRadius: 10, endRadius: isWide ? 380 : 300).opacity(0.8)
+        }
+        .ignoresSafeArea()
+        .animation(isListening ? .easeInOut(duration: 4).repeatForever(autoreverses: true) : .easeOut(duration: 0.6), value: isWide)
+        .onAppear { isWide = isListening }
+        .onChange(of: isListening) { _, value in isWide = value }
+    }
+}

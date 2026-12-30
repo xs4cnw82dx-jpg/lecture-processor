@@ -1,15 +1,15 @@
 import SwiftUI
 
-struct HomeView: View {
-    @State private var model = HomeModel()
+/// Everything for studying: what to do now, your packs, making new ones, and the study plan.
+struct StudyHubView: View {
+    @State private var model = HomeModel.shared
     @State private var showsGoal = false
     @Environment(Router.self) private var router
     @Environment(JobCenter.self) private var jobs
-    @Environment(AppSession.self) private var session
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        Screen(spacing: 22) {
+        Screen(spacing: 24) {
             if let error = model.error {
                 Banner(verbatim: error.isOffline ? loc("You are offline. This is your last saved overview.") : error.message, tone: .warning, icon: error.isOffline ? "wifi.slash" : "exclamationmark.triangle.fill") {
                     AsyncButton("Try again") { await model.load() }.frame(minHeight: 32)
@@ -18,31 +18,34 @@ struct HomeView: View {
             if !jobs.jobs.isEmpty { HomeJobs() }
             HomeNextStep(model: model)
             stats
-            HomeQuickActions()
             if let due = model.due, !due.isEmpty { dueCards(due) }
-            upcoming
-            recent
-        }
-        .navigationTitle("Home")
-        .toolbar {
-            if session.loaded, session.usesUnifiedCredits {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { router.open(.credits) } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "circle.hexagongrid.fill")
-                            Text(verbatim: "\(session.credits)").monospacedDigit()
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 4)
-                    }
-                    .accessibilityLabel(Text("\(session.credits) credits"))
-                }
+            packs
+            VStack(spacing: 0) {
+                link("New study material", loc("From a lecture, slides, an interview or your own notes"), "plus", .brand) { router.open(.createHub) }
+                Divider().padding(.leading, 66)
+                link("Study plan", model.nextSession.map { "\(PlanText.day($0.date, today: StudyProgressStore.shared.today)) \($0.time) · \($0.title)" } ?? loc("Divides your cards over the time until your exam"), "calendar", .success) { router.open(.plan) }
             }
+            .card(padding: 0)
         }
+        .navigationTitle("Study")
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("New study material", systemImage: "plus") { router.open(.createHub) }.tint(.ink) } }
         .refreshable { await model.load() }
         .task(id: jobs.finishedCount) { await model.load() }
         .onChange(of: scenePhase) { old, phase in if phase == .active, old == .background { Task { await model.load() } } }
         .sheet(isPresented: $showsGoal) { DailyGoalSheet() }
+    }
+
+    private func link(_ title: LocalizedStringKey, _ detail: String, _ icon: String, _ tone: Tone, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                IconTile(icon: icon, tone: tone)
+                VStack(alignment: .leading, spacing: 2) { Text(title).font(.body.weight(.medium)).foregroundStyle(Color.ink); Text(verbatim: detail).font(.footnote).foregroundStyle(Color.muted).lineLimit(1) }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted.opacity(0.6))
+            }
+            .padding(14).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 
     private var stats: some View {
@@ -82,35 +85,12 @@ struct HomeView: View {
         }
     }
 
-    @ViewBuilder private var upcoming: some View {
+    @ViewBuilder private var packs: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionTitle("Upcoming sessions") { Button("View schedule") { router.show(.plan) } }
-            if let sessions = model.sessions {
-                if sessions.isEmpty {
-                    HomeHint(text: "No sessions are planned. A plan divides your cards over the time until your exam.", action: "Make a study plan") { router.open(.planGoal(nil)) }
-                } else {
-                    VStack(spacing: 0) {
-                        ForEach(Array(sessions.prefix(4).enumerated()), id: \.element.id) { index, session in
-                            if index > 0 { Divider().padding(.leading, 14) }
-                            NavigationLink(value: Route.study(StudyRequest(packIDs: [session.packID], mode: .learn, sessionID: session.id))) {
-                                HomeRow(title: session.title, detail: "\(PlanText.day(session.date, today: StudyProgressStore.shared.today)) · \(session.time) · \(StudyText.work(session))", icon: "calendar", tone: .brand) {}
-                            }
-                            .disabled(session.packID.isEmpty)
-                        }
-                    }
-                    .card(padding: 0)
-                    .buttonStyle(.plain)
-                }
-            } else { HomeSkeleton(isLoading: model.error == nil) }
-        }
-    }
-
-    @ViewBuilder private var recent: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionTitle("Recent study packs") { Button("Library") { router.show(.library) } }
+            SectionTitle("Your packs") { Button("All packs and folders") { router.open(.library) } }
             if let packs = model.packs {
                 if packs.isEmpty {
-                    HomeHint(text: "Study packs that you make from lectures, slides or your own notes appear here.", action: "New study pack") { router.show(.library, .editPack(nil)) }
+                    HomeHint(text: "Study packs that you make from lectures, slides or your own notes appear here.", action: "New study material") { router.open(.createHub) }
                 } else {
                     VStack(spacing: 0) {
                         ForEach(Array(packs.prefix(5).enumerated()), id: \.element.id) { index, pack in
@@ -149,30 +129,25 @@ private struct HomeNextStep: View {
             }
         } else if model.packs?.isEmpty == true {
             hero(loc("Start here"), loc("Upload your first lecture"), loc("Turn a recording or slides into notes, flashcards and a practice test."), "Upload a lecture") {
-                router.show(.create, .create(.lectureNotes))
+                router.open(.create(.lectureNotes))
             }
         } else if model.packs != nil {
-            hero(loc("Study plan"), loc("Plan your next session"), loc("Choose what to study and when you have time."), "Open the plan") { router.show(.plan) }
+            hero(loc("Study plan"), loc("Plan your next session"), loc("Choose what to study and when you have time."), "Open the plan") { router.open(.plan) }
         } else {
             RoundedRectangle(cornerRadius: 22).fill(Color.brandSoft).frame(height: 168).opacity(model.error == nil ? 1 : 0.5).accessibilityHidden(true)
         }
     }
 
     private func hero(_ moment: String, _ title: String, _ detail: String, _ button: LocalizedStringKey, action: @escaping () -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: title).font(.title2.bold()).lineLimit(3)
-                Text(verbatim: "\(moment) · \(detail)").font(.subheadline).opacity(0.9)
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(verbatim: moment).font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand)
+                Text(verbatim: title).font(.title2.bold()).foregroundStyle(Color.ink).lineLimit(3)
+                Text(verbatim: detail).font(.subheadline).foregroundStyle(Color.muted)
             }
-            Button(action: action) {
-                Text(button).font(.headline).foregroundStyle(Color(light: 0x2558D9, dark: 0x17233C)).frame(maxWidth: .infinity, minHeight: 48).background(.white, in: .rect(cornerRadius: 13))
-            }
-            .buttonStyle(.plain)
+            Button(action: action) { Label(button, systemImage: "play.fill") }.buttonStyle(.primary)
         }
-        .foregroundStyle(.white)
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(LinearGradient(colors: [Color(light: 0x2558D9, dark: 0x3159B8), Color(light: 0x4A3FC4, dark: 0x3F3793)], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 22))
+        .card(padding: 18)
     }
 }
 
@@ -212,36 +187,6 @@ private struct HomeJobs: View {
     private func detail(_ job: RuntimeJob) -> String {
         if job.isActive { return job.stepDescription.isEmpty ? loc("Waiting to start") : job.stepDescription }
         return job.isComplete ? loc("Ready to study") : job.error.isEmpty ? loc("Processing failed") : job.error
-    }
-}
-
-private struct HomeQuickActions: View {
-    @Environment(Router.self) private var router
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
-                action("Focus", "timer", .danger) { router.open(.focus) }
-                action("Lecture", "waveform.badge.plus", .brand) { router.show(.create, .create(.lectureNotes)) }
-                action("Slides", "doc.richtext", .violet) { router.show(.create, .create(.slidesOnly)) }
-                action("Interview", "person.2.wave.2", .success) { router.show(.create, .create(.interview)) }
-                action("Voice note", "mic", .warning) { router.show(.create, .voiceNotes) }
-                action("New pack", "square.and.pencil", .brand) { router.show(.library, .editPack(nil)) }
-                action("Tools", "wrench.and.screwdriver", .neutral) { router.show(.more, .tools) }
-            }
-            .padding(.horizontal, 16)
-        }
-        .padding(.horizontal, -16)
-    }
-    private func action(_ title: LocalizedStringKey, _ icon: String, _ tone: Tone, perform: @escaping () -> Void) -> some View {
-        Button(action: perform) {
-            VStack(spacing: 8) {
-                IconTile(icon: icon, tone: tone, size: 44)
-                Text(title).font(.caption.weight(.medium)).foregroundStyle(Color.inkSoft).lineLimit(1)
-            }
-            .frame(minWidth: 72)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
     }
 }
 

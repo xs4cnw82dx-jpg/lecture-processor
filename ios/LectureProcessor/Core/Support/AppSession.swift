@@ -40,12 +40,15 @@ final class AppSession {
     /// The last profile, so the app still knows the account without a connection.
     private static let cacheKey = "profileCache"
 
+    /// Reads the last profile. Called before the first screen, because the tabs depend on it.
+    func restore() {
+        guard !loaded, let data = UserDefaults.standard.data(forKey: Self.cacheKey), let saved = try? JSONDecoder().decode(JSONValue.self, from: data), saved.uid.string == AuthStore.shared.account?.uid else { return }
+        apply(saved)
+        loaded = true
+    }
+
     func refresh() async {
-        if !loaded, let data = UserDefaults.standard.data(forKey: Self.cacheKey), let saved = try? JSONDecoder().decode(JSONValue.self, from: data),
-           saved.uid.string == AuthStore.shared.account?.uid {
-            apply(saved)
-            loaded = true
-        }
+        restore()
         do {
             let user = try await APIClient.shared.json("GET", "/api/auth/user")
             guard user.uid.string == AuthStore.shared.account?.uid else { return }

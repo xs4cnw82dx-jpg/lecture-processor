@@ -116,7 +116,7 @@ struct PlanView: View {
         if value == "editor" { sheet = .editor(next, store.today) }
         if value == "log", let next { sheet = .log(next) }
         if value == "calendars" { sheet = .calendars }
-        if value == "session", let next, router.paths[.plan, default: []].isEmpty { router.open(.study(StudyRequest(packIDs: [next.packID], mode: .learn, sessionID: next.id))) }
+        if value == "session", let next, router.paths[.study, default: []].count < 2 { router.open(.study(StudyRequest(packIDs: [next.packID], mode: .learn, sessionID: next.id))) }
         #endif
     }
 }
