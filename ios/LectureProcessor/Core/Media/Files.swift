@@ -59,7 +59,7 @@ struct FilePickerRow: View {
         .buttonStyle(.plain)
         .overlay(alignment: .trailing) {
             if file != nil {
-                Button("Remove file", systemImage: "xmark.circle.fill") { file = nil }.labelStyle(.iconOnly).font(.title3).foregroundStyle(Color.muted).frame(width: 44, height: 44)
+                Button("Remove file", systemImage: "xmark.circle.fill") { file = nil }.labelStyle(.iconOnly).font(.title3).foregroundStyle(Color.muted).buttonStyle(AreaButtonStyle(width: 44, height: 44))
             }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: types) { result in

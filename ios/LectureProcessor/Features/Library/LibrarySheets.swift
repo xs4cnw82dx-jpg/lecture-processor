@@ -238,11 +238,11 @@ struct FolderPicker: View {
         NavigationStack {
             List {
                 Section {
+                    Button("New folder", systemImage: "folder.badge.plus") { creates = true }.listRowBackground(Color.surface)
                     row(moving == nil ? loc("No folder") : loc("Top level"), icon: "tray.fill", id: "", depth: 0)
                     if moving != nil { row(loc("Interviews"), icon: LibraryMode.interview.icon, id: "__interviews__", depth: 0) }
                 }
-                Section { ForEach(rows) { row($0.folder.name, icon: "folder.fill", id: $0.folder.id, depth: query.isEmpty ? $0.depth : 0, detail: $0.folder.details.joined(separator: " · ")) } }
-                Section { Button("New folder", systemImage: "folder.badge.plus") { creates = true }.listRowBackground(Color.surface) }
+                Section { ForEach(rows) { item in row(item.folder.name, icon: "folder.fill", id: item.folder.id, depth: query.isEmpty ? item.depth : 0, detail: detail(item.folder)) } }
             }
             .appBackground()
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search folders")
@@ -254,6 +254,12 @@ struct FolderPicker: View {
         }
         .errorAlert($failure)
         .task { await store.start() }
+    }
+
+    /// While searching the levels are gone, so the path tells which "Week 1" it is.
+    private func detail(_ folder: LibraryFolder) -> String {
+        let parents = store.ancestors(of: folder)
+        return query.trimmed.isEmpty ? folder.details(outside: parents).joined(separator: " · ") : parents.map(\.name).joined(separator: " › ")
     }
 
     private func row(_ name: String, icon: String, id: String, depth: Int, detail: String = "") -> some View {
@@ -315,7 +321,7 @@ struct FolderForm: View {
     var body: some View {
         NavigationStack {
             SurfaceForm {
-                Section { TextField("Folder name", text: $name).focused($focused).limited($name, to: LibraryLimits.title) }
+                Section { TextField("Folder name", text: $name).focused($focused).submitLabel(.done).limited($name, to: LibraryLimits.title) }
                 Section("Details") {
                     NamedField("Course", text: $course)
                     NamedField("Subject", text: $subject)

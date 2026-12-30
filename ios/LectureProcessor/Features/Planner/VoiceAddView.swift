@@ -7,15 +7,24 @@ struct VoiceAddView: View {
     /// Cards that were changed by hand stay as they are.
     @State private var changed: [UUID: PlannerDraft] = [:]
     @State private var removed: Set<String> = []
+    /// Cards that belong with the one above.
+    @State private var joined: Set<String> = []
     @State private var editing: PlannerDraft?
     @State private var improvedFor = ""
     @State private var isImproving = false
     @State private var error: APIError?
     @State private var confirmsClose = false
+    /// Words of a test.
+    @State private var heard = ""
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var store: PlannerStore { .shared }
+    private var reader: PlannerReader {
+        var reader = store.reader
+        reader.joined = joined
+        return reader
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -38,7 +47,11 @@ struct VoiceAddView: View {
         .presentationDragIndicator(.hidden)
         .interactiveDismissDisabled(!cards.isEmpty)
         .task {
-            listener.names = store.lists.map(\.name)
+            listener.names = (store.lists + store.calendars).filter(\.isWritable).map(\.name)
+            #if DEBUG
+            // Words for a test, as if they were just said.
+            if AppConfig.usesPreviewServer, let said = UserDefaults.standard.string(forKey: "LPSaid") { try? await Task.sleep(for: .seconds(1)); heard = said; show(reader.drafts(in: said)); return }
+            #endif
             await listener.start()
         }
         .onDisappear { listener.stop() }
@@ -55,6 +68,7 @@ struct VoiceAddView: View {
         } message: { Text("What you said is not kept.") }
     }
 
+    private var isRunning: Bool { [.listening, .starting].contains(listener.state) }
     private var glass: Color { Color(light: 0xFFFFFF, dark: 0x3D3F48).opacity(0.85) }
 
     // MARK: Cards
@@ -64,12 +78,15 @@ struct VoiceAddView: View {
             ScrollView {
                 LazyVStack(spacing: 12) {
                     ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
-                        Button { listener.pause(); editing = card } label: { VoiceCard(draft: card) }
-                            .buttonStyle(.plain)
+                        VoiceCard(draft: card, onSwitch: { change(card.switched()) }) { listener.pause(); editing = card }
                             // Slightly loose, like notes on a table, until they are added.
                             .rotationEffect(.degrees(reduceMotion ? 0 : [-0.9, 0.7, -0.4, 0.9][index % 4]))
+                            .overlay(alignment: .top) { if index > 0 { link(card, index) } }
                             .transition(.scale(scale: 0.9).combined(with: .opacity).combined(with: .move(edge: .bottom)))
-                            .contextMenu { Button("Remove", systemImage: "trash", role: .destructive) { withAnimation(.snappy) { remove(card) } } }
+                            .contextMenu {
+                                if index > 0 { Button("Join with the one above", systemImage: "link") { withAnimation(.snappy) { join(card, index) } } }
+                                Button("Remove", systemImage: "trash", role: .destructive) { withAnimation(.snappy) { remove(card) } }
+                            }
                             .id(card.id)
                     }
                 }
@@ -80,6 +97,16 @@ struct VoiceAddView: View {
             .scrollBounceBehavior(.basedOnSize)
             .onChange(of: cards.count) { if let last = cards.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } } }
         }
+    }
+
+    /// On the edge between two cards, for when a pause was taken for something new.
+    private func link(_ card: PlannerDraft, _ index: Int) -> some View {
+        Button { withAnimation(.snappy) { join(card, index) } } label: {
+            Image(systemName: "link").font(.caption.weight(.bold)).foregroundStyle(Color.inkSoft).frame(width: 30, height: 30).background(glass, in: .circle).overlay(Circle().strokeBorder(Color.line)).frame(width: 60, height: 44).contentShape(.rect)
+        }
+        .buttonStyle(PressButtonStyle())
+        .offset(y: -28)
+        .accessibilityLabel("Join with the one above")
     }
 
     private var hint: some View {
@@ -99,7 +126,7 @@ struct VoiceAddView: View {
         VStack(spacing: 4) {
             Text(listener.state == .listening ? "Listening…" : listener.state == .paused ? "Paused" : listener.state == .starting ? "One moment…" : "Not listening").font(.headline).foregroundStyle(Color.ink)
             Group {
-                if listener.text.isEmpty { Text("Say everything you want to get done.") } else { Text(verbatim: recent) }
+                if let problem = listener.error, !cards.isEmpty { Text(verbatim: problem.message) } else if listener.text.isEmpty { Text("Say everything you want to get done.") } else { Text(verbatim: recent) }
             }
             .font(.subheadline).foregroundStyle(Color.muted).lineLimit(2, reservesSpace: true).multilineTextAlignment(.center).padding(.horizontal, 28)
         }
@@ -114,7 +141,8 @@ struct VoiceAddView: View {
 
     private var controls: some View {
         HStack(spacing: 16) {
-            round(listener.state == .listening ? "Pause" : "Continue", listener.state == .listening ? "pause.fill" : "mic.fill", size: 60) { if listener.state == .listening { listener.pause() } else { Task { await listener.start() } } }
+            round(isRunning ? "Pause" : "Continue", isRunning ? "pause.fill" : "mic.fill", size: 60) { if isRunning { listener.pause() } else { Task { await listener.start() } } }
+                .sensoryFeedback(.impact, trigger: isRunning)
             VoiceLevels(levels: listener.levels).frame(height: 44)
             Button(action: finish) {
                 Group { if isFinishing { ProgressView().tint(.white) } else { Image(systemName: "checkmark").font(.title2.weight(.bold)) } }
@@ -126,7 +154,8 @@ struct VoiceAddView: View {
     }
 
     private func round(_ title: LocalizedStringKey, _ icon: String, size: CGFloat = 48, action: @escaping () -> Void) -> some View {
-        Button(title, systemImage: icon, action: action).labelStyle(.iconOnly).font(size > 50 ? .title2 : .headline).foregroundStyle(Color.ink).frame(width: size, height: size).background(glass, in: .circle).buttonStyle(PressButtonStyle())
+        // The circle is part of the label. Outside it, only the small icon would react.
+        Button(action: action) { Image(systemName: icon).font(size > 50 ? .title2 : .headline).foregroundStyle(Color.ink).contentTransition(.symbolEffect(.replace)).frame(width: size, height: size).background(glass, in: .circle).contentShape(.circle) }.buttonStyle(PressButtonStyle()).accessibilityLabel(title)
     }
 
     // MARK: Reading
@@ -134,7 +163,7 @@ struct VoiceAddView: View {
     /// Every new word is read on the phone at once.
     private func read(_ text: String) {
         guard text != improvedFor else { return }
-        show(PlannerReader(lists: store.lists.map(\.name)).drafts(in: text))
+        show(reader.drafts(in: text))
     }
 
     private func show(_ found: [PlannerDraft]) {
@@ -154,15 +183,28 @@ struct VoiceAddView: View {
         guard !text.isEmpty, text != improvedFor, !isImproving else { return }
         isImproving = true
         defer { isImproving = false }
-        guard let better = await PlannerExtractor.items(in: text, lists: store.lists.map(\.name)), text == listener.text else { return }
+        let reader = reader
+        guard let better = await PlannerExtractor.items(in: reader.whole(text), lists: store.lists.map(\.name), calendars: reader.calendars), text == listener.text, reader.joined == joined else { return }
         improvedFor = text
-        show(better)
+        show(PlannerReader.keepAlerts(of: reader.drafts(in: text), in: better))
     }
 
     private func change(_ draft: PlannerDraft) {
         guard let index = cards.firstIndex(where: { $0.id == draft.id }) else { return }
         changed[draft.id] = draft
         cards[index] = draft
+    }
+    /// Two cards that are about one thing. What is still said later is read in the same way.
+    private func join(_ card: PlannerDraft, _ index: Int) {
+        let text = listener.text.isEmpty ? heard : listener.text, known = reader.drafts(in: text)
+        joined.insert(known.count == cards.count ? known[index].source : card.source)
+        let next = reader.drafts(in: text)
+        guard next.count < known.count else { return }
+        cards.remove(at: index)
+        for id in [card.id, cards[index - 1].id] { changed[id] = nil }
+        improvedFor = ""
+        show(next)
+        Task { await improve() }
     }
     private func remove(_ draft: PlannerDraft) {
         removed.formUnion([draft.source, draft.title.lowercased()])
@@ -188,56 +230,66 @@ struct VoiceAddView: View {
         }
     }
     private func save() {
-        let all = cards
+        let all = cards, batch = UUID()
         var saved: [String] = []
         do {
             for card in all where !card.title.trimmed.isEmpty {
-                saved.append(try store.save(card))
+                saved.append(try store.save(card, from: .voice, batch: batch))
                 // When a later one fails, the first is not added twice.
                 remove(card)
             }
         } catch { self.error = .from(error); return }
         listener.stop()
         dismiss()
-        Toasts.shared.show(saved.count == 1 ? loc("Added") : loc("\(saved.count) items added"))
+        Toasts.shared.show(saved.count == 1 ? loc("Added") : loc("\(saved.count) items added"), action: ("View", { PlannerSheets.shared.sheet = .recent }))
     }
 }
 
-/// A recognised task or appointment.
+/// A recognised task or appointment, with where it will go. The sign on the left switches between the two.
 struct VoiceCard: View {
     var draft: PlannerDraft
+    var onSwitch: (() -> Void)?
+    var action: () -> Void = {}
+
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Group {
-                if draft.kind == .task { Circle().strokeBorder(draft.priority.color, lineWidth: 2.2).background(draft.priority == .none ? .clear : draft.priority.color.opacity(0.16), in: .circle) } else {
-                    RoundedRectangle(cornerRadius: 7).fill(Color.brandSoft).overlay { Image(systemName: "calendar").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.brand) }
+        HStack(alignment: .top, spacing: 0) {
+            Button { onSwitch?() } label: {
+                Group {
+                    if draft.kind == .task { Circle().strokeBorder(draft.priority.color, lineWidth: 2.2).background(draft.priority == .none ? .clear : draft.priority.color.opacity(0.16), in: .circle) } else {
+                        RoundedRectangle(cornerRadius: 7).fill(Color.brandSoft).overlay { Image(systemName: "calendar").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.brand) }
+                    }
                 }
+                .frame(width: 24, height: 24).padding(.leading, 16).padding(.trailing, 12).padding(.vertical, 16).contentShape(.rect)
             }
-            .frame(width: 24, height: 24)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: draft.title).font(.body.weight(.medium)).foregroundStyle(Color.ink).multilineTextAlignment(.leading)
-                FlowLayout(spacing: 10) {
-                    if let start = draft.start { PlannerDetail(text: PlannerText.when(start, draft.end, hasTime: draft.hasTime), icon: "calendar", color: PlannerText.color(start, hasTime: draft.hasTime)) }
-                    if let rule = draft.repeats { PlannerDetail(text: rule.name, icon: "repeat") }
-                    if let place = draft.place { PlannerDetail(text: place.name.components(separatedBy: "\n")[0], icon: "mappin.and.ellipse") }
-                    if draft.priority != .none { PlannerDetail(text: "P\(draft.priority.rawValue)", icon: "flag.fill", color: draft.priority.color) }
-                    if let name = draft.listName { PlannerDetail(text: name, icon: "tray") }
+            .buttonStyle(.plain).disabled(onSwitch == nil)
+            .accessibilityLabel(draft.kind == .task ? "Task. Make it an appointment" : "Appointment. Make it a task")
+            Button(action: action) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(verbatim: draft.title).font(.body.weight(.medium)).foregroundStyle(Color.ink).multilineTextAlignment(.leading)
+                    FlowLayout(spacing: 10) {
+                        if let start = draft.start { PlannerDetail(text: PlannerText.when(start, draft.end, hasTime: draft.hasTime), icon: "clock", color: PlannerText.color(start, hasTime: draft.hasTime)) }
+                        if let rule = draft.repeats { PlannerDetail(text: rule.name, icon: "repeat") }
+                        if let alerts = draft.alerts { PlannerDetail(text: alerts.isEmpty ? loc("No notification") : PlannerAlert.names(alerts), icon: alerts.isEmpty ? "bell.slash" : "bell") }
+                        if let place = draft.place { PlannerDetail(text: place.name.components(separatedBy: "\n")[0], icon: "mappin.and.ellipse") }
+                        if draft.priority != .none { PlannerDetail(text: "P\(draft.priority.rawValue)", icon: "flag.fill", color: draft.priority.color) }
+                        if let target = PlannerStore.shared.target(of: draft) { PlannerDetail(text: target.name, icon: draft.kind == .task ? "tray" : "calendar") }
+                    }
+                    .font(.footnote)
                 }
-                .font(.footnote)
+                .padding(.vertical, 16).padding(.trailing, 16)
+                .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
             }
-            Spacer(minLength: 0)
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens it to change")
         }
-        .padding(16)
         .background(Color(light: 0xFFFFFF, dark: 0x2A2B30), in: .rect(cornerRadius: 22))
         .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
-        .accessibilityElement(children: .combine)
-        .accessibilityHint("Opens it to change")
     }
 }
 
 private struct VoiceExample: View {
     @State private var index = 0
-    private let examples: [LocalizedStringKey] = ["“Tomorrow at half past three, meeting with Sanne at the Coffee Company”", "“Finish the report on Friday, that’s urgent”", "“Every Monday, take out the rubbish”", "“Buy milk, and call grandma tonight”"]
+    private let examples: [LocalizedStringKey] = ["“Tomorrow at half past three, meeting with Sanne at the Coffee Company”", "“Finish the report on Friday, that’s urgent”", "“Every Monday, take out the rubbish”", "“Buy milk, and call grandma tonight”", "“Gym on Friday from nine till eleven, put that in my personal calendar”", "“Dentist on Tuesday at three, remind me a day and an hour before”"]
     var body: some View {
         Text(examples[index]).font(.title2.weight(.semibold)).foregroundStyle(Color.brand).multilineTextAlignment(.center).id(index).transition(.opacity)
             .frame(minHeight: 110)

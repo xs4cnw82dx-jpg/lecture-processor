@@ -30,7 +30,7 @@ struct FocusView: View {
                         .frame(width: side, height: side)
                         .opacity(shown == .dial ? 1 : 0)
                         .scaleEffect(shown == .dial ? 1 : 0.92)
-                        .offset(x: (isWide && !isDark ? -geometry.size.width * 0.22 : 0) + (shown == .dial ? drag : 0), y: isDark || isWide ? 0 : -34)
+                        .offset(x: (isWide && !isDark ? -geometry.size.width * 0.22 : 0) + (shown == .dial ? drag : 0), y: isDark || isWide ? 0 : -14)
                     if isDark { faces(now, geometry.size) }
                     chrome(now, isWide: isWide, size: geometry.size, side: side).opacity(isDark ? 0 : 1).allowsHitTesting(!isDark)
                 }
@@ -49,6 +49,12 @@ struct FocusView: View {
         .sensoryFeedback(.success, trigger: store.finishedCount)
         .sensoryFeedback(.impact(weight: .light), trigger: isDark)
         .onAppear { store.activate(); open() }
+        .task {
+            // The calendar moves on while this screen is open.
+            await PlannerStore.shared.load()
+            while !Task.isCancelled { withAnimation { store.followCalendar(PlannerStore.shared.items(on: .now)) }; try? await Task.sleep(for: .seconds(20)) }
+        }
+        .onChange(of: store.settings.focusMinutes) { store.dropLinkTime() }
         .onDisappear { ScreenAwake.set("focus-full", false) }
         .onChange(of: isDark) { _, value in ScreenAwake.set("focus-full", value) }
         .onChange(of: scenePhase) { _, phase in if phase == .active { store.settle() } }
@@ -103,7 +109,7 @@ struct FocusView: View {
     @ViewBuilder private func chrome(_ now: Date, isWide: Bool, size: CGSize, side: CGFloat) -> some View {
         VStack(spacing: 0) {
             HStack {
-                Button("Close", systemImage: "chevron.down") { dismiss() }.labelStyle(.iconOnly).font(.headline).frame(width: 46, height: 46).background(Color.surfaceSoft, in: .circle)
+                Button("Close", systemImage: "chevron.down") { dismiss() }.labelStyle(.iconOnly).font(.headline).buttonStyle(AreaButtonStyle(width: 46, height: 46)).background(Color.surfaceSoft, in: .circle)
                 Spacer()
                 Picker("Timer", selection: $store.mode) {
                     Text("Pomodoro").tag(FocusMode.pomodoro)
@@ -124,7 +130,8 @@ struct FocusView: View {
                 HStack { Spacer(); VStack(spacing: 20) { labelButton; controls(now); today(now) }.frame(width: size.width * 0.4) }.frame(maxHeight: .infinity).padding(.trailing, 24)
             } else {
                 Spacer(minLength: 0)
-                labelButton
+                // A fixed height, so the dial stays in place with and without a second line.
+                labelButton.frame(height: 84, alignment: .bottom)
                 Color.clear.frame(height: side + 36).allowsHitTesting(false)
                 controls(now)
                 Spacer(minLength: 0)
@@ -137,16 +144,22 @@ struct FocusView: View {
         VStack(spacing: 2) {
             Button { panel = .label } label: {
                 HStack(spacing: 8) {
-                    if store.label.id != FocusLabel.general.id { Circle().fill(FocusPalette.color(store.label)).frame(width: 9, height: 9) }
-                    Text(verbatim: FocusText.name(store.label))
+                    if store.link != nil { Image(systemName: "calendar").font(.subheadline).foregroundStyle(Color.brand) } else if store.label.id != FocusLabel.general.id { Circle().fill(FocusPalette.color(store.label)).frame(width: 9, height: 9) }
+                    Text(verbatim: store.subject.isEmpty ? FocusText.name(store.label) : store.subject).lineLimit(1)
                     Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted)
                 }
-                .font(.title3).foregroundStyle(Color.ink).frame(minWidth: 120, minHeight: 44).contentShape(.rect)
+                .font(.title3).foregroundStyle(Color.ink).padding(.horizontal, 24).frame(minWidth: 120, minHeight: 44).contentShape(.rect)
             }
             .accessibilityHint("Changes what you spend this time on")
             if !store.subject.isEmpty {
-                Button { store.focus(on: "") } label: { HStack(spacing: 6) { Text(verbatim: store.subject).lineLimit(1); Image(systemName: "xmark.circle.fill").imageScale(.small) }.font(.subheadline).foregroundStyle(Color.muted).padding(.horizontal, 24).frame(minHeight: 32).contentShape(.rect) }
-                    .accessibilityLabel(Text("Stop linking to \(store.subject)"))
+                Button { withAnimation { store.focus(on: "") } } label: {
+                    HStack(spacing: 6) {
+                        if let end = store.link?.end { Text("ends at \(PlannerText.time(end))") } else { Text(verbatim: FocusText.name(store.label)) }
+                        Image(systemName: "xmark.circle.fill").imageScale(.small)
+                    }
+                    .font(.subheadline).foregroundStyle(Color.muted).padding(.horizontal, 24).frame(minHeight: 36).contentShape(.rect)
+                }
+                .accessibilityLabel(Text("Stop linking to \(store.subject)"))
             }
         }
         .buttonStyle(.plain)
@@ -160,7 +173,7 @@ struct FocusView: View {
                 Text(verbatim: text).font(.system(size: 68).monospacedDigit()).foregroundStyle(isDark ? Color(white: 0.85) : .ink).lineLimit(1).minimumScaleFactor(0.5)
                     .contentTransition(.numericText(countsDown: store.mode == .pomodoro)).animation(.snappy(duration: 0.3), value: text)
                 if let status { Text(verbatim: status).font(.subheadline).foregroundStyle(Color.muted) }
-                if run == nil, store.mode == .pomodoro, !isDark { Button("Change duration") { panel = .duration }.font(.subheadline.weight(.medium)).frame(minHeight: 36) }
+                if run == nil, store.mode == .pomodoro, !isDark { Button("Change duration") { panel = .duration }.font(.subheadline.weight(.medium)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 36)) }
             }
             .padding(44)
         }
@@ -185,7 +198,7 @@ struct FocusView: View {
         } else {
             VStack(spacing: 10) {
                 pill(store.nextPhase.isBreak ? "Start break" : "Start", isMain: true) { store.start() }
-                if store.nextPhase.isBreak { Button("Skip break") { store.skipBreak() }.font(.subheadline.weight(.medium)).frame(minHeight: 44) }
+                if store.nextPhase.isBreak { Button("Skip break") { store.skipBreak() }.font(.subheadline.weight(.medium)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44)) }
             }
         }
     }
@@ -223,7 +236,7 @@ struct FocusView: View {
 
     // MARK: Values
 
-    private var idleSeconds: Double { store.mode == .stopwatch ? 0 : store.settings.seconds(store.nextPhase) }
+    private var idleSeconds: Double { store.nextSeconds() }
     private func time(_ now: Date) -> String { FocusText.clock(store.run?.display(at: now) ?? idleSeconds, hours: store.mode == .stopwatch) }
     private var status: String? {
         if store.run?.isPaused == true { return loc("Paused") }

@@ -61,7 +61,9 @@ nonisolated struct WorkoutLog: Codable, Identifiable {
     /// Whether the open session that the server returned for our start request is this workout.
     func matches(_ server: WorkoutSession) -> Bool {
         guard let start, !server.hasLoggedSets else { return false }
-        return start.occurrence_id.string == server.occurrenceID && start.routine_id.string == server.routineID
+        // A planned workout of an own plan also has the routine it came from.
+        if let occurrence = start.occurrence_id.stringOrNil { return occurrence == server.occurrenceID }
+        return server.occurrenceID.isEmpty && start.routine_id.string == server.routineID
     }
 
     /// Identifies the content of an update after the server's own clean-up of texts.
@@ -84,8 +86,8 @@ nonisolated struct WorkoutLog: Codable, Identifiable {
     }
 
     /// A start request for contents that no longer belong to a planned workout or routine.
-    static func separateStart(_ session: WorkoutSession) -> JSONValue {
-        ["routine": ["id": "", "name": .string(session.title), "exercises": [], "week": JSONValue(session.week), "phase": .string(session.phase),
+    static func separateStart(_ session: WorkoutSession, exercises: [WorkoutPlanItem] = []) -> JSONValue {
+        ["routine": ["id": "", "name": .string(session.title), "exercises": .array(exercises.map(\.json)), "week": JSONValue(session.week), "phase": .string(session.phase),
                      "day": .string(session.day), "date": .string(session.date), "optional": .bool(session.optional), "cycle_id": .string(session.cycleID)]]
     }
 }
@@ -94,6 +96,12 @@ nonisolated struct WorkoutLog: Codable, Identifiable {
 nonisolated struct WorkoutPendingWeight: Codable, Hashable {
     var date: String
     var kg: Double
+}
+
+/// A deleted workout. It is hidden here at once; the website deletes it when it can.
+nonisolated struct WorkoutDeletion: Codable, Hashable {
+    var session: WorkoutSession
+    var isSent = false
 }
 
 /// The queue on disk.
@@ -123,6 +131,10 @@ nonisolated struct WorkoutDisk {
     func loadArchive() -> [WorkoutSession] { (try? Data(contentsOf: archiveURL)).flatMap { try? JSONDecoder().decode([WorkoutSession].self, from: $0) } ?? [] }
     func save(archive: [WorkoutSession]) { try? JSONEncoder().encode(archive).write(to: archiveURL, options: .atomic) }
 
+    private var deletionsURL: URL { folder.appending(path: "deleted.json") }
+    func loadDeletions() -> [WorkoutDeletion] { (try? Data(contentsOf: deletionsURL)).flatMap { try? JSONDecoder().decode([WorkoutDeletion].self, from: $0) } ?? [] }
+    func save(deletions: [WorkoutDeletion]) { try? JSONEncoder().encode(deletions).write(to: deletionsURL, options: .atomic) }
+
     func loadQueue() -> WorkoutQueue {
         guard let data = try? Data(contentsOf: queueURL) else { return WorkoutQueue() }
         if let queue = try? JSONDecoder().decode(WorkoutQueue.self, from: data) { return queue }
@@ -132,10 +144,11 @@ nonisolated struct WorkoutDisk {
     }
     func save(_ queue: WorkoutQueue) throws { try JSONEncoder().encode(queue).write(to: queueURL, options: .atomic) }
 
-    /// Removes data of other accounts, except workouts that were never sent.
+    /// Removes data of other accounts, except workouts and deletions that were never sent.
     static func removeOthers(keeping name: String) {
         for folder in (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [] where folder.lastPathComponent != name {
-            if WorkoutDisk(folder: folder).loadQueue().isEmpty { try? FileManager.default.removeItem(at: folder) }
+            let disk = WorkoutDisk(folder: folder)
+            if disk.loadQueue().isEmpty, disk.loadDeletions().allSatisfy(\.isSent) { try? FileManager.default.removeItem(at: folder) }
         }
     }
 }

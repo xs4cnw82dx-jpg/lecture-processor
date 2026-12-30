@@ -79,6 +79,37 @@ struct StudyRulesTests {
     }
 }
 
+@Suite("Due cards")
+struct DuePackTests {
+    private let today = "2026-12-29"
+    private func state(_ value: JSONValue) -> CardState { CardState(value) }
+    private let server = [DuePack(id: "a", title: "A", cards: [.init(id: "fc_0", front: "One"), .init(id: "fc_3", front: "Four")], isPlanned: true), DuePack(id: "b", title: "B", cards: [.init(id: "fc_1", front: "Two")])]
+
+    @Test func withoutChangesTheServerCounts() {
+        #expect(DuePack.merged(server, local: [:], on: today) { _ in nil } == server)
+    }
+    @Test func whatWasStudiedHereCountsAtOnce() {
+        let local = ["a": ["fc_0": state(["seen": 1, "next_review_date": "2026-12-31"]), "fc_3": state(["seen": 1, "next_review_date": "2026-12-29"]), "fc_4": state(["flip_count": 1])]]
+        let result = DuePack.merged(server, local: local, on: today) { $0 == "a" ? ("A", 5) : nil }
+        #expect(result.map(\.id) == ["a", "b"] && result[0].isPlanned)
+        #expect(result[0].cards == [.init(id: "fc_3", front: "Four"), .init(id: "fc_4")])
+        #expect(result[0].count == CardState.dueCount(local["a"]!, on: today))
+    }
+    @Test func packsComeAndGo() {
+        let local = ["b": ["fc_1": state(["seen": 2, "next_review_date": "2027-01-04"])], "c": ["fc_2": state(["write_count": 1]), "q_1": state(["seen": 1]), "fc_7": state(["seen": 1]), "fc_1": state(["level": "familiar"])]]
+        let result = DuePack.merged(server, local: local, on: today) { $0 == "c" ? ("C", 5) : nil }
+        // Questions, cards that are no longer in the pack and cards that were never studied do not count.
+        #expect(result.map(\.id) == ["a", "c"] && result[1] == DuePack(id: "c", title: "C", cards: [.init(id: "fc_2")]))
+    }
+    @Test func aPackPageCountsTheSame() {
+        let states = ["fc_0": state(["flip_count": 1]), "fc_1": state(["seen": 3, "interval_days": 20, "level": "mastered", "next_review_date": "2027-01-10"]), "fc_2": state(["seen": 1, "interval_days": 2, "level": "familiar", "next_review_date": "2026-12-28"]), "fc_8": state(["seen": 1])]
+        let stats = LibraryCardStats(states: states, total: 5, today: today)
+        #expect((stats.due, stats.mastered, stats.familiar, stats.fresh) == (2, 1, 2, 2))
+        #expect(stats.levels == ["familiar", "mastered", "familiar", "new", "new"])
+        #expect(DuePack.merged([], local: ["p": states], on: today) { _ in ("P", 5) }.first?.count == stats.due)
+    }
+}
+
 @Suite("Study ledger")
 struct StudyLedgerTests {
     private let today = "2026-12-29"

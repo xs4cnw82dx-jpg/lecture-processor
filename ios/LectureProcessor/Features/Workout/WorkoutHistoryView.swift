@@ -4,12 +4,14 @@ import SwiftUI
 struct WorkoutHistoryView: View {
     @State private var loaded: [WorkoutSession]?
     @State private var search = ""
+    @State private var deleting: WorkoutSession?
     private var store: WorkoutStore { .shared }
 
     private var sessions: [WorkoutSession] {
         let known = store.history
         let ids = Set(known.map(\.id))
-        let all = known + (loaded ?? []).filter { !ids.contains($0.id) }
+        // `loaded` can still have one that was deleted a moment ago.
+        let deleted = Set(store.deletions.map(\.session.id)), all = known + (loaded ?? []).filter { !ids.contains($0.id) && !deleted.contains($0.id) }
         return search.isEmpty ? all : all.filter { ([$0.title] + $0.exercises.map(\.name)).joined(separator: " ").localizedStandardContains(search) }
     }
     private var months: [(key: String, sessions: [WorkoutSession])] {
@@ -23,6 +25,8 @@ struct WorkoutHistoryView: View {
                     Section(WorkoutFormat.date(month.key + "-01", .dateTime.month(.wide).year())) {
                         ForEach(month.sessions) { session in
                             NavigationLink { WorkoutSessionView(session: session) } label: { WorkoutSessionRow(session: session, isUnsent: store.unsentWorkouts.contains { $0.id == session.id }) }
+                                .swipeActions { Button("Delete", systemImage: "trash") { deleting = session }.tint(.red) }
+                                .contextMenu { Button("Delete", systemImage: "trash", role: .destructive) { deleting = session } }
                         }
                     }
                 }
@@ -40,6 +44,7 @@ struct WorkoutHistoryView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
         .refreshable { await load() }
+        .workoutDeleteSession($deleting)
     }
 
     private func load() async { if let sessions = try? await store.loadHistory() { loaded = sessions } }
@@ -68,6 +73,8 @@ struct WorkoutSessionRow: View {
 struct WorkoutSessionView: View {
     var session: WorkoutSession
     @State private var shares = false
+    @State private var deleting: WorkoutSession?
+    @Environment(\.dismiss) private var dismiss
     private var store: WorkoutStore { .shared }
 
     var body: some View {
@@ -85,9 +92,13 @@ struct WorkoutSessionView: View {
         .navigationTitle(WorkoutFormat.date(session.date))
         .navigationBarTitleDisplayMode(.inline)
         .workoutShare($shares, kind: "workout", sourceID: session.id)
+        .workoutDeleteSession($deleting) { dismiss() }
         .toolbar {
-            if !store.unsentWorkouts.contains(where: { $0.id == session.id }) {
-                ToolbarItem(placement: .topBarTrailing) { Button("Share workout", systemImage: "square.and.arrow.up") { shares = true } }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu("Options", systemImage: "ellipsis") {
+                    if !store.unsentWorkouts.contains(where: { $0.id == session.id }) { Button("Share workout", systemImage: "square.and.arrow.up") { shares = true } }
+                    Button("Delete workout", systemImage: "trash", role: .destructive) { deleting = session }
+                }
             }
         }
     }
@@ -134,8 +145,6 @@ struct WorkoutSetTable: View {
         }
     }
 }
-
-/// One exercise over time: trend, best results and past sets.
 
 /// The timer sign close to the time.
 struct WorkoutRestLabelStyle: LabelStyle {

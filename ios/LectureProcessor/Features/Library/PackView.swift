@@ -11,7 +11,11 @@ struct PackView: View {
     @State private var pane: Pane?
     @State private var sheet: Sheet?
     @State private var editorStart: PackEditorStart?
+    @State private var writing: Writing?
+    @State private var conflict: PackConflict?
     @State private var marker: NotesMarker?
+    @State private var picker = NotesPicker()
+    @State private var visible = VisibleNotes()
     @State private var lastColor = NotesHighlightColor.yellow
     @State private var target: NotesTarget?
     @State private var search = NotesSearch()
@@ -43,6 +47,7 @@ struct PackView: View {
                         Color.clear.frame(height: 0).id("content")
                         Section { content(pack) } header: { paneBar(pack) }
                     }
+                    .scrollTargetLayout()
                     .frame(maxWidth: Metrics.readableWidth)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 24)
@@ -51,6 +56,7 @@ struct PackView: View {
             }
             .background(Color.canvas)
             .scrollDismissesKeyboard(.interactively)
+            .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { visible.ids = $0 }
             .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 44 } action: { _, scrolled in withAnimation(.easeInOut(duration: 0.15)) { showsTitle = scrolled } }
             .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > headerHeight } action: { _, past in isPastHeader = past }
             .onChange(of: target) { _, target in if let target { scroll(to: target, proxy) } }
@@ -64,13 +70,17 @@ struct PackView: View {
         .toolbar(.hidden, for: .tabBar)
         .refreshable { await model.load() }
         .task(id: packID) {
-            if model.packID != packID { model = PackModel(packID: packID); pane = nil; marker = nil; search = NotesSearch() }
+            if model.packID != packID { model = PackModel(packID: packID); pane = nil; marker = nil; picker.clear(); search = NotesSearch() }
             await model.load()
             await store.start()
             applyDebugState()
         }
-        .onDisappear { marker = nil; Task { await model.sendHighlights() } }
+        .onDisappear { marker = nil; picker.clear(); Task { await model.sendHighlights() } }
         .sheet(item: $sheet, content: sheetContent)
+        .sheet(item: $writing) { writing in
+            WritingSheet(draft: writing.draft, cursor: writing.cursor) { Task { await model.finishWriting(writing.draft); conflict = model.notesDraft?.conflict } }
+        }
+        .sheet(item: $conflict) { found in PackConflictSheet(conflict: found, packID: packID) { fields in Task { await model.resolve(found, keepingMine: fields); conflict = model.notesDraft?.conflict } } }
         .sheet(item: $editorStart, onDismiss: reload) { start in NavigationStack { PackEditorView(packID: packID, start: start) } }
         .alert("Delete “\(model.pack?.summary.displayTitle ?? "")”?", isPresented: $confirmsDelete) {
             Button("Delete pack", role: .destructive, action: delete)
@@ -94,7 +104,7 @@ struct PackView: View {
                 FlowLayout(spacing: 6) {
                     Badge(verbatim: pack.summary.kind.label, tone: pack.summary.kind.tone, icon: pack.summary.kind.icon)
                     if !pack.summary.folderID.isEmpty {
-                        Button { router.open(.folder(pack.summary.folderID)) } label: { Badge(verbatim: pack.summary.folderName, icon: "folder.fill") }.buttonStyle(.plain)
+                        Button { router.goUp(to: .folder(pack.summary.folderID)) } label: { Badge(verbatim: pack.summary.folderName, icon: "folder.fill").padding(.vertical, 6).contentShape(.rect) }.buttonStyle(.plain).padding(.vertical, -6)
                     }
                     if store.plannedIDs.contains(pack.id) { Badge("In study plan", tone: .success, icon: "calendar") }
                     if let goal = pack.summary.dailyGoal { Badge(goal == 1 ? "1 card a day" : "\(goal) cards a day", icon: "target") }
@@ -102,14 +112,16 @@ struct PackView: View {
                 }
             }
             .padding(.top, 4)
-            if let savedAt = model.savedAt, model.error != nil {
-                Banner("This is the copy from \(Format.dateTime(savedAt.timeIntervalSince1970)). Changes need a connection.", tone: .warning, icon: "wifi.slash")
+            if let savedAt = model.savedAt, let error = model.error {
+                Banner("\(error.isOffline ? loc("You are offline.") : error.message) This is the copy from \(Format.dateTime(savedAt.timeIntervalSince1970)).", tone: .warning, icon: "wifi.slash")
             }
             if pack.summary.kind == .interview { InterviewCodingCard(packID: pack.id) }
             if pack.summary.kind == .voiceNote {
                 NavigationLink(value: Route.voiceNote(pack.id)) { Label("Open in Voice notes", systemImage: "mic.fill") }.buttonStyle(.secondary(.success))
             }
-            if !pack.cards.isEmpty || !pack.questions.isEmpty { StudyPanel(pack: pack, stats: model.stats) }
+            if !pack.cards.isEmpty || !pack.questions.isEmpty { StudyPanel(pack: pack, stats: model.stats) { editorStart = $0 == .test ? .questions : .cards } } else if ![.interview, .voiceNote].contains(pack.summary.kind) {
+                Button { editorStart = .cards } label: { Label("Add flashcards", systemImage: "plus") }.buttonStyle(.secondary)
+            }
             if pack.hasAudio {
                 VStack(alignment: .leading, spacing: 4) {
                     AudioPlayerBar(id: pack.id, title: pack.summary.displayTitle) { try await model.audioURL() }
@@ -124,7 +136,7 @@ struct PackView: View {
 
     private func panes(_ pack: LibraryPackDetail) -> [(pane: Pane, label: LocalizedStringKey)] {
         var panes: [(Pane, LocalizedStringKey)] = []
-        if !pack.notes.trimmed.isEmpty || (pack.cards.isEmpty && pack.questions.isEmpty) { panes.append((.notes, "Notes")) }
+        panes.append((.notes, "Notes"))
         if !pack.cards.isEmpty { panes.append((.cards, "Flashcards \(pack.cards.count)")) }
         if !pack.questions.isEmpty { panes.append((.questions, "Questions \(pack.questions.count)")) }
         if !pack.interviewSummary.isEmpty { panes.append((.summary, "Summary")) }
@@ -135,7 +147,8 @@ struct PackView: View {
     }
     private func current(_ pack: LibraryPackDetail) -> Pane {
         let available = panes(pack).map(\.pane)
-        return pane.flatMap { available.contains($0) ? $0 : nil } ?? available.first ?? .notes
+        // Without notes, the page opens with what there is.
+        return pane.flatMap { available.contains($0) ? $0 : nil } ?? available.first { $0 != .notes || !pack.notes.trimmed.isEmpty } ?? .notes
     }
 
     private func paneBar(_ pack: LibraryPackDetail) -> some View {
@@ -169,6 +182,7 @@ struct PackView: View {
 
     private func select(_ next: Pane) {
         withAnimation(reduceMotion ? nil : .snappy) { pane = next; marker = nil }
+        picker.clear()
         endSearch()
     }
 
@@ -177,13 +191,21 @@ struct PackView: View {
     @ViewBuilder private func content(_ pack: LibraryPackDetail) -> some View {
         switch current(pack) {
         case .notes:
+            notesNotice
             if model.document.isEmpty {
-                EmptyState("No notes yet", message: "Write notes yourself, or create a pack from a lecture.", icon: "text.book.closed") {
-                    Button("Write notes") { editorStart = .notes }.buttonStyle(.borderedProminent)
+                EmptyState("No notes yet", message: "What you write here stays with this pack.", icon: "text.book.closed") {
+                    Button("Write notes") { write(pack, from: 0) }.buttonStyle(.borderedProminent).controlSize(.large)
                 }
             } else {
                 if let notice = model.highlightNotice { Banner(verbatim: notice, tone: .warning, icon: "highlighter") }
-                NotesParts(document: model.document, marks: marks, paint: { model.paint($0, $1) }, region: { model.region(at: $0) }, audio: audio(pack))
+                NotesParts(document: model.document, marks: marks, picker: picker, paint: { model.paint($0, $1) }, region: { model.region(at: $0) }, audio: audio(pack))
+                // Below short notes there is only empty space: tapping it goes on writing, as in a notebook.
+                if isShort(pack), marker == nil {
+                    Button { write(pack, from: pack.notes.count) } label: {
+                        Text("Continue writing").foregroundStyle(Color.muted).frame(maxWidth: .infinity, minHeight: 160, alignment: .topLeading).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         case .summary: NotesTextPane(text: pack.interviewSummary)
         case .sections: NotesTextPane(text: pack.interviewSections)
@@ -205,6 +227,35 @@ struct PackView: View {
             }
         case .slides: sourcePane(.slides)
         }
+    }
+
+    @ViewBuilder private var notesNotice: some View {
+        switch model.notesState {
+        case .waiting:
+            Banner("Your notes are saved on this device and are sent when you are online.", tone: .warning, icon: "wifi.slash") { AsyncButton("Try again") { await model.sendNotes() }.buttonStyle(.roomy).frame(minHeight: 32) }
+        case .failed(let message):
+            Banner("Your notes are saved on this device, but not on the server. \(message)", tone: .danger, icon: "exclamationmark.triangle.fill") { AsyncButton("Try again") { await model.sendNotes() }.buttonStyle(.roomy).frame(minHeight: 32) }
+        case .clash:
+            Banner("These notes were also changed somewhere else. Your version is saved on this device.", tone: .warning, icon: "arrow.triangle.branch") { Button("Choose a version") { conflict = model.notesDraft?.conflict }.buttonStyle(.roomy).frame(minHeight: 32) }
+        case .saved, .saving: EmptyView()
+        }
+    }
+
+    private func isShort(_ pack: LibraryPackDetail) -> Bool { pack.notes.count < 1200 }
+
+    /// Opens the notes for writing, at the place that is on screen.
+    private func write(_ pack: LibraryPackDetail, from start: Int? = nil) {
+        withAnimation(.snappy) { marker = nil }
+        picker.clear()
+        guard let draft = model.startWriting() else { return }
+        // A draft that was kept can differ from what is on screen.
+        writing = Writing(draft: draft, cursor: start.map { $0 > 0 ? draft.content.notes.count : 0 } ?? place(pack) ?? (isShort(pack) ? draft.content.notes.count : 0))
+    }
+    private func place(_ pack: LibraryPackDetail) -> Int? {
+        guard isPastHeader else { return nil }
+        // The first part is often half behind the bar at the top.
+        let parts = visible.ids.compactMap { $0.hasPrefix("notes-") ? Int($0.dropFirst(6)) : nil }.sorted()
+        return (parts.count > 2 ? parts[1] : parts.first).flatMap { model.document.place(of: $0, in: pack.notes) }
     }
 
     private func level(_ index: Int) -> String { model.stats.flatMap { $0.levels.indices.contains(index) ? $0.levels[index] : nil } ?? "" }
@@ -237,9 +288,9 @@ struct PackView: View {
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
             if let pack = model.pack {
-                Button("Edit", systemImage: "square.and.pencil") { editorStart = .details }
                 Menu("More", systemImage: "ellipsis.circle") {
                     Section {
+                        Button("Edit pack", systemImage: "square.and.pencil") { editorStart = .details }
                         Button("Share", systemImage: "person.crop.circle.badge.plus") { sheet = .share }
                         Button("Export", systemImage: "square.and.arrow.up") { sheet = .export }
                     }
@@ -247,6 +298,7 @@ struct PackView: View {
                         Button("Rename", systemImage: "pencil") { sheet = .rename }
                         Button("Move to folder", systemImage: "folder") { sheet = .move }
                         if !pack.cards.isEmpty { Button("Daily card goal", systemImage: "target") { sheet = .goal } }
+                        else if pack.summary.kind == .voiceNote { Button("Add flashcards", systemImage: "rectangle.on.rectangle.angled") { editorStart = .cards } }
                         if pack.summary.kind != .voiceNote {
                             if store.plannedIDs.contains(pack.id) { Button("Open study plan", systemImage: "calendar") { router.show(.study, .plan) } }
                             else { Button("Add to study plan", systemImage: "calendar.badge.plus") { router.open(.planGoal(nil, packIDs: [pack.id])) } }
@@ -259,61 +311,52 @@ struct PackView: View {
     }
 
     @ViewBuilder private func bottomBar(_ pack: LibraryPackDetail) -> some View {
-        Group {
-            if search.isActive { searchBar } else if marker != nil { markerBar } else { mainBar(pack) }
-        }
-        .dynamicTypeSize(...DynamicTypeSize.xLarge)
-        .frame(maxWidth: Metrics.readableWidth)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity)
-        .background(.bar)
-        .overlay(alignment: .top) { Divider() }
+        let isReading = current(pack) == .notes
+        if search.isActive { bar { searchBar } } else if isReading, let pick = picker.pick { bar { pickBar(pick) } } else if marker != nil { bar { markerBar } }
+        else if isReading ? !model.document.isEmpty || player.sourceID == pack.id : [.cards, .questions].contains(current(pack)) || player.sourceID == pack.id { bar { mainBar(pack) } }
+    }
+    private func bar(@ViewBuilder _ content: () -> some View) -> some View {
+        content()
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .frame(maxWidth: Metrics.readableWidth)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
+            .background(.bar)
+            .overlay(alignment: .top) { Divider() }
     }
 
     private func mainBar(_ pack: LibraryPackDetail) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 2) {
             switch current(pack) {
             case .notes where !model.document.isEmpty:
                 if model.document.headings.count > 1 { BarButton("Contents", icon: "list.bullet.indent") { sheet = .outline } }
                 BarButton("Search in notes", icon: "magnifyingglass") { search.isActive = true; searching = true }
                 BarButton("Mark text", icon: "highlighter") { withAnimation(.snappy) { marker = .color(lastColor) } }
+                if !model.undoStack.isEmpty { BarButton("Undo", icon: "arrow.uturn.backward") { withAnimation(.snappy) { model.undo() } } }
             case .cards, .questions:
                 BarButton(hidesAnswers ? "Show answers" : "Hide answers", icon: hidesAnswers ? "eye" : "eye.slash") { withAnimation(.snappy) { hidesAnswers.toggle() } }
-                BarButton("Edit", icon: "square.and.pencil") { editorStart = current(pack) == .cards ? .cards : .questions }
             default: EmptyView()
             }
             if player.sourceID == pack.id {
                 BarButton(player.isPlaying ? "Pause" : "Play", icon: player.isPlaying ? "pause.fill" : "play.fill") { player.toggle() }
             }
-            Spacer(minLength: 8)
-            // Studying starts with the panel at the top.
-            if pack.summary.kind == .interview {
-                NavigationLink(value: Route.interviewCoding(packID: pack.id)) {
-                    Label("Code interview", systemImage: "highlighter").font(.headline).foregroundStyle(.white).padding(.horizontal, 20).frame(minHeight: 46).background(Color.brandFill, in: .capsule)
-                }
-            } else if !StudyPanel.isAvailable(.learn, pack) {
-                Button { editorStart = .cards } label: { Label("Add flashcards", systemImage: "plus").font(.headline).frame(minHeight: 46).padding(.horizontal, 8) }
+            Spacer(minLength: 6)
+            // Studying and coding start with the panels at the top.
+            switch current(pack) {
+            case .notes where !model.document.isEmpty: BarAction("Edit notes", short: "Edit") { write(pack) }
+            case .cards: BarAction("Edit cards", short: "Edit") { editorStart = .cards }
+            case .questions: BarAction("Edit questions", short: "Edit") { editorStart = .questions }
+            default: EmptyView()
             }
         }
     }
 
-    private func study(_ mode: StudyRequest.Mode, due: Bool = false) { router.open(.study(StudyRequest(packIDs: [packID], mode: mode, dueOnly: due))) }
-
     private var markerBar: some View {
-        VStack(spacing: 8) {
-            Text(marker == .eraser ? "Tap or select highlighted text to clear it" : "Select text to highlight it").font(.footnote).foregroundStyle(Color.muted)
+        VStack(spacing: 6) {
+            Text(marker == .eraser ? "Tap a highlight or drag over it to clear it" : "Drag over text or tap a word to highlight it").font(.footnote).foregroundStyle(Color.muted)
             HStack(spacing: 2) {
-                ForEach(NotesHighlightColor.allCases, id: \.self) { color in
-                    Button { marker = .color(color); lastColor = color } label: {
-                        Circle().fill(color.color).frame(width: 28, height: 28)
-                            .overlay(Circle().strokeBorder(marker == .color(color) ? Color.brand : .line, lineWidth: marker == .color(color) ? 3 : 1).padding(-4))
-                            .frame(width: 42, height: 44).contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(color.label)
-                    .accessibilityAddTraits(marker == .color(color) ? .isSelected : [])
-                }
+                swatches(marker?.color) { marker = .color($0); lastColor = $0 }
                 BarButton("Eraser", icon: marker == .eraser ? "eraser.fill" : "eraser") { marker = .eraser }
                 Spacer(minLength: 0)
                 BarButton("Undo", icon: "arrow.uturn.backward") { model.undo() }.disabled(model.undoStack.isEmpty)
@@ -322,8 +365,41 @@ struct PackView: View {
                     Button("Clear all highlights", systemImage: "trash", role: .destructive) { confirmsClear = true }.disabled(model.highlights.isEmpty)
                 } label: { Image(systemName: "ellipsis").font(.title3).frame(width: 40, height: 44).contentShape(.rect) }
                 .accessibilityLabel("More")
-                Button("Done") { withAnimation(.snappy) { marker = nil } }.font(.headline).frame(minHeight: 44).padding(.leading, 4)
+                Button { withAnimation(.snappy) { marker = nil } } label: { Text("Done").font(.headline).padding(.leading, 4).frame(minHeight: 44).contentShape(.rect) }
             }
+        }
+    }
+
+    /// Colours for the selected text, or for the highlight that was tapped.
+    private func pickBar(_ pick: NotesPick) -> some View {
+        let color = pick.region.flatMap { NotesHighlights.color(model.highlights, in: $0) }
+        return VStack(spacing: 6) {
+            Text(pick.region == nil ? "Choose a colour to highlight the selected words" : "Choose a colour. Drag the handles first to change the size.").font(.footnote).foregroundStyle(Color.muted)
+            HStack(spacing: 2) {
+                swatches(color) { apply(pick, $0); lastColor = $0 }
+                if pick.region != nil || model.highlights.contains(where: { $0.end > pick.range.lowerBound && $0.start < pick.range.upperBound }) {
+                    BarButton("Remove highlight", icon: "eraser") { apply(pick, nil) }
+                }
+                Spacer(minLength: 0)
+                Button { picker.clear() } label: { Text("Cancel").font(.headline).padding(.leading, 4).frame(minHeight: 44).contentShape(.rect) }
+            }
+        }
+    }
+    private func apply(_ pick: NotesPick, _ color: NotesHighlightColor?) {
+        withAnimation(.snappy) { model.mark(pick, color) }
+        picker.clear()
+    }
+
+    private func swatches(_ selected: NotesHighlightColor?, choose: @escaping (NotesHighlightColor) -> Void) -> some View {
+        ForEach(NotesHighlightColor.allCases, id: \.self) { color in
+            Button { choose(color) } label: {
+                Circle().fill(color.color).frame(width: 28, height: 28)
+                    .overlay(Circle().strokeBorder(selected == color ? Color.brand : .line, lineWidth: selected == color ? 3 : 1).padding(-4))
+                    .frame(width: 44, height: 44).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(color.label)
+            .accessibilityAddTraits(selected == color ? .isSelected : [])
         }
     }
 
@@ -344,7 +420,7 @@ struct PackView: View {
             .background(Color.surfaceSoft, in: .capsule)
             BarButton("Previous result", icon: "chevron.up") { step(-1) }.disabled(search.matches.isEmpty)
             BarButton("Next result", icon: "chevron.down") { step(1) }.disabled(search.matches.isEmpty)
-            Button("Done", action: endSearch).font(.headline).frame(minHeight: 44)
+            Button(action: endSearch) { Text("Done").font(.headline).frame(minHeight: 44).contentShape(.rect) }
         }
     }
 
@@ -415,6 +491,28 @@ struct PackView: View {
     }
 }
 
+/// The parts of the notes on screen. A plain object, so scrolling does not redraw the page.
+private final class VisibleNotes { var ids: [String] = [] }
+
+private struct Writing: Identifiable {
+    var id = UUID()
+    var draft: PackDraft
+    var cursor: Int
+}
+
+/// The editor for the notes of the page. Closing it keeps what was written, in every way it can be closed.
+private struct WritingSheet: View {
+    @Bindable var draft: PackDraft
+    var cursor: Int
+    var onClose: () -> Void
+    @Environment(\.scenePhase) private var scenePhase
+    var body: some View {
+        NotesEditor(text: $draft.content.notes, cursor: cursor)
+            .onChange(of: scenePhase) { _, phase in if phase != .active { draft.keepNow() } }
+            .onDisappear(perform: onClose)
+    }
+}
+
 private struct NotesSearch {
     var isActive = false
     var query = ""
@@ -431,6 +529,25 @@ struct BarButton: View {
     init(_ title: LocalizedStringKey, icon: String, action: @escaping () -> Void) { self.title = title; self.icon = icon; self.action = action }
     var body: some View {
         Button(action: action) { Label(title, systemImage: icon).labelStyle(.iconOnly).font(.title3).frame(width: 46, height: 46).contentShape(.rect) }
+    }
+}
+
+/// The main action of the bar at the bottom, with a shorter name when there is little room.
+struct BarAction: View {
+    var title: LocalizedStringKey
+    var short: LocalizedStringKey
+    var action: () -> Void
+    init(_ title: LocalizedStringKey, short: LocalizedStringKey, action: @escaping () -> Void) { self.title = title; self.short = short; self.action = action }
+    var body: some View {
+        Button(action: action) {
+            ViewThatFits(in: .horizontal) { label(title); label(short) }
+                .foregroundStyle(Color.brand).frame(minHeight: 46).background(Color.brandSoft, in: .capsule).contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+    }
+    private func label(_ text: LocalizedStringKey) -> some View {
+        HStack(spacing: 7) { Image(systemName: "square.and.pencil"); Text(text).lineLimit(1) }.font(.headline).padding(.horizontal, 18).fixedSize()
     }
 }
 

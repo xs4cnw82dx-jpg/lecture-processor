@@ -16,12 +16,12 @@ struct RunAddSheet: View {
                 VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("With screenshots").font(.title3.bold()).foregroundStyle(Color.ink)
-                        Text(assistant.hasKey ? "\(assistant.provider.name) reads them and compares the run with your earlier training. You check it before it is saved." : "Copy the assignment, add your screenshots in the Claude or ChatGPT app and paste the answer in the assistant.").font(.subheadline).foregroundStyle(Color.muted)
+                        Text(assistant.hasKey ? "\(assistant.provider.name) reads them and compares the run with your earlier training. You check it before it is saved." : "\(assistant.provider.name) reads them. You check the numbers before they are saved.").font(.subheadline).foregroundStyle(Color.muted)
                     }
                     if assistant.hasKey {
                         PhotosPicker(selection: $items, maxSelectionCount: 8, matching: .images) { Group { if isLoading { ProgressView().tint(.white) } else { Label("Choose screenshots", systemImage: "photo.on.rectangle") } }.frame(maxWidth: .infinity) }.buttonStyle(.primary).disabled(isLoading)
                     } else {
-                        ForEach(AssistantProvider.allCases) { provider in Button("Copy and open \(provider.name)", systemImage: "arrow.up.forward.app") { copy(provider) }.buttonStyle(.secondary) }
+                        Button("Read with \(assistant.provider.name)", systemImage: "arrow.up.forward.app") { AssistantDesk.shared.start(.runs, router: router) { dismiss() } }.buttonStyle(.primary)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -63,14 +63,6 @@ struct RunAddSheet: View {
         assistant.reset()
         assistant.send(AssistantJob.runs.prompt, files: files, title: AssistantJob.runs.title)
         await openAssistant()
-    }
-    private func copy(_ provider: AssistantProvider) {
-        Task {
-            UIPasteboard.general.string = await AssistantHandoff.text(AssistantJob.runs.prompt, with: AssistantJob.runs.handoff)
-            await openAssistant()
-            Toasts.shared.show(loc("Copied. Paste it there with your screenshots, and bring the answer back here."))
-            _ = await UIApplication.shared.open(provider.app)
-        }
     }
     /// The assistant is a sheet of the main screen, so this one has to be gone first.
     private func openAssistant() async {
@@ -160,8 +152,7 @@ struct RunRaceEditor: View {
     @State var draft: RunRaceDraft
     @State private var km = ""
     @State private var goal = ""
-    @State private var assistant = AssistantModel.shared
-    @Environment(Router.self) private var router
+    @State private var showsPlan = false
     @Environment(\.dismiss) private var dismiss
 
     init(draft: RunRaceDraft) { _draft = State(initialValue: draft) }
@@ -183,7 +174,7 @@ struct RunRaceEditor: View {
                     Section("Notes") { TextField("Course, hills, plans", text: $draft.race.notes, axis: .vertical).lineLimit(2...6) }
                     if !draft.isNew {
                         Section {
-                            if assistant.hasKey { Button("Make a training schedule", systemImage: "sparkles") { schedule() } }
+                            Button("Make a running plan", systemImage: "calendar.badge.plus") { if isValid { save() }; showsPlan = true }
                             Button("Delete race", systemImage: "trash", role: .destructive) { RunStore.shared.delete(draft.race); dismiss() }.foregroundStyle(Tone.danger.ink)
                         }
                     }
@@ -191,6 +182,7 @@ struct RunRaceEditor: View {
                 .listRowBackground(Color.surface)
             }
             .appBackground()
+            .sheet(isPresented: $showsPlan) { RunPlanSetup(race: draft.race) }
             .navigationTitle(draft.isNew ? "New race" : "Race")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -209,13 +201,5 @@ struct RunRaceEditor: View {
         draft.race.km = distance
         draft.race.goalSeconds = RunForm.seconds(goal) > 0 ? RunForm.seconds(goal) : nil
         RunStore.shared.save(draft.race)
-    }
-    private func schedule() {
-        if isValid { save() }
-        let race = draft.race
-        dismiss()
-        assistant.reset()
-        assistant.send(loc("Make a training schedule for this race: ") + "\(race.name) (race_id \(race.id)), \(Format.dayKey(race.date)), \(RunFormat.km(race.km)).", title: loc("Training schedule for \(race.name)"))
-        Task { try? await Task.sleep(for: .milliseconds(600)); router.isShowingAssistant = true }
     }
 }

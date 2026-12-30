@@ -7,6 +7,7 @@ struct WorkoutProgressView: View {
     @State private var selectedWeek: Int?
     @State private var showsAllExercises = false
     @State private var showsAllStandouts = false
+    @State private var weekPosition = ScrollPosition()
 
     var body: some View {
         if let statistics = store.data?.statistics {
@@ -20,7 +21,7 @@ struct WorkoutProgressView: View {
                             ("Time", WorkoutFormat.hours(statistics.seconds)),
                         ])
                         standouts
-                        if store.data?.activeCycle != nil { plan(statistics) } else { workoutsPerWeek }
+                        if let cycle = store.cycle { plan(statistics, cycle) } else { workoutsPerWeek }
                         exercises(statistics)
                     }
                 }
@@ -44,7 +45,7 @@ struct WorkoutProgressView: View {
                         NavigationLink { WorkoutExerciseHistoryView(exerciseID: item.id) } label: { HStack { WorkoutTipLine(name: item.name, tip: item.tip); WorkoutChevron() }.padding(.horizontal, 16).padding(.vertical, 12).contentShape(.rect) }.buttonStyle(.plain)
                         if item.id != shown.last?.id || all.count > 4 { Divider().padding(.leading, 50) }
                     }
-                    if all.count > 4 { Button(showsAllStandouts ? "Show less" : "Show all \(all.count)") { showsAllStandouts.toggle() }.font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).frame(maxWidth: .infinity, minHeight: 48) }
+                    if all.count > 4 { WorkoutShowAllButton(showsAll: $showsAllStandouts, count: all.count) }
                 }
                 .card(padding: 0)
             }
@@ -60,9 +61,9 @@ struct WorkoutProgressView: View {
         var done: Int
     }
 
-    private func plan(_ statistics: WorkoutStatistics) -> some View {
-        let bars = (1...10).compactMap { week in statistics.weekly["\(week)"].map { Bar(id: "\(week)", number: week, target: $0.target, done: $0.done) } }
-        let week = selectedWeek ?? max(store.week, 1)
+    private func plan(_ statistics: WorkoutStatistics, _ cycle: WorkoutCycle) -> some View {
+        let bars = (1...cycle.weekCount).compactMap { week in statistics.weekly["\(week)"].map { Bar(id: "\(week)", number: week, target: $0.target, done: $0.done) } }
+        let week = min(selectedWeek ?? max(store.week, 1), cycle.weekCount)
         return VStack(alignment: .leading, spacing: 10) {
             SectionTitle("Sets per week")
             VStack(alignment: .leading, spacing: 16) {
@@ -73,14 +74,18 @@ struct WorkoutProgressView: View {
                     }
                 }
                 .accessibilityElement(children: .combine)
-                chart(bars, selected: week)
+                if bars.count > 12 {
+                    // About ten weeks fit; the current one is in view.
+                    ScrollView(.horizontal) { chart(bars, selected: week).frame(width: CGFloat(bars.count) * 32) }.scrollIndicators(.hidden).scrollPosition($weekPosition)
+                        .onAppear { weekPosition = ScrollPosition(x: max(0, CGFloat(store.week) * 32 - 200)) }
+                } else { chart(bars, selected: week) }
                 let done = statistics.weekly["\(week)"]?.muscles ?? [:]
                 VStack(spacing: 12) {
                     ForEach(statistics.muscleTargets, id: \.muscle) { target in
                         muscle(target.muscle, done[target.muscle] ?? 0, target.weeklySets.indices.contains(week - 1) ? target.weeklySets[week - 1] : 0)
                     }
                 }
-                Text("You did \(WorkoutFormat.number(statistics.adherence, digits: 0))% of the planned workouts so far.").font(.footnote).foregroundStyle(Color.muted)
+                if cycle.phase() != .upcoming { Text("You did \(WorkoutFormat.number(statistics.adherence, digits: 0))% of the planned workouts so far.").font(.footnote).foregroundStyle(Color.muted) }
             }
             .card()
         }
@@ -95,7 +100,8 @@ struct WorkoutProgressView: View {
         }
         .chartYAxis(.hidden)
         .chartXAxis { AxisMarks { mark in AxisValueLabel().font(.caption.weight(mark.as(String.self) == "\(selected)" ? .bold : .regular)).foregroundStyle(mark.as(String.self) == "\(selected)" ? Color.brand : Color.muted) } }
-        .chartXSelection(value: Binding(get: { nil }, set: { (value: String?) in if let value, let week = Int(value) { selectedWeek = week } }))
+        // A tap, because a drag scrolls through a long plan.
+        .chartGesture { proxy in SpatialTapGesture().onEnded { if let value = proxy.value(atX: $0.location.x, as: String.self), let week = Int(value) { selectedWeek = week } } }
         .sensoryFeedback(.selection, trigger: selectedWeek)
         .frame(height: 130)
     }
@@ -156,7 +162,7 @@ struct WorkoutProgressView: View {
                     NavigationLink { WorkoutExerciseHistoryView(exerciseID: id) } label: { exercise(item, statistics.history[id] ?? []) }.buttonStyle(.plain)
                     if id != shown.last?.key || best.count > 8 { Divider().padding(.leading, 16) }
                 }
-                if best.count > 8 { Button(showsAllExercises ? "Show less" : "Show all \(best.count)") { showsAllExercises.toggle() }.font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).frame(maxWidth: .infinity, minHeight: 48) }
+                if best.count > 8 { WorkoutShowAllButton(showsAll: $showsAllExercises, count: best.count) }
             }
             .card(padding: 0)
         }

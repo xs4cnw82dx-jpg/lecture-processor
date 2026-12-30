@@ -6,13 +6,14 @@ struct NotesParts: View {
     /// Keeps the ids of two documents apart when one replaces the other in the same stack.
     var name = "notes"
     var marks = NotesMarks(editable: false)
+    var picker: NotesPicker?
     var paint: (Range<Int>, NotesHighlightColor?) -> Void = { _, _ in }
     var region: (Int) -> Range<Int>? = { _ in nil }
     var audio: NotesAudio?
 
     var body: some View {
         ForEach(document.parts) { part in
-            NotesPartView(part: part, marks: marks.within(part.webRange), paint: paint, region: region, audio: audio)
+            NotesPartView(part: part, marks: marks.within(part.webRange), picker: picker, paint: paint, region: region, audio: audio)
                 .id(NotesParts.anchor(part.id, in: name))
         }
     }
@@ -39,6 +40,7 @@ extension NotesDocument.Part {
 private struct NotesPartView: View {
     var part: NotesDocument.Part
     var marks: NotesMarks
+    var picker: NotesPicker?
     var paint: (Range<Int>, NotesHighlightColor?) -> Void
     var region: (Int) -> Range<Int>?
     var audio: NotesAudio?
@@ -55,8 +57,11 @@ private struct NotesPartView: View {
             content
             if startsSection, let audioSection, let audio {
                 let playing = audio.active() == audioSection && audio.isPlaying()
-                Button(playing ? "Pause this section" : "Play this section", systemImage: playing ? "pause.circle.fill" : "play.circle.fill") { audio.toggle(audioSection) }
-                    .labelStyle(.iconOnly).font(.title2).frame(width: 44, height: 44).padding(.vertical, -6).buttonStyle(.borderless)
+                Button { audio.toggle(audioSection) } label: {
+                    Label(playing ? "Pause this section" : "Play this section", systemImage: playing ? "pause.circle.fill" : "play.circle.fill")
+                        .labelStyle(.iconOnly).font(.title2).frame(width: 44, height: 44).contentShape(.rect)
+                }
+                .buttonStyle(.borderless).padding(.vertical, -6)
             }
         }
         .overlay(alignment: .leading) {
@@ -81,7 +86,7 @@ private struct NotesPartView: View {
         case .table: NotesTable(rows: part.blocks[0].rows, marks: marks, paint: paint)
         }
     }
-    private var text: some View { NotesTextView(blocks: part.blocks, marks: marks, paint: paint, region: region) }
+    private var text: some View { NotesTextView(blocks: part.blocks, marks: marks, picker: picker, paint: paint, region: region) }
 }
 
 /// A table fills the width when it fits and scrolls sideways when it does not. A long press highlights a cell.
@@ -160,7 +165,8 @@ private struct CellHighlight: ViewModifier {
                         Button("Remove highlight", systemImage: "eraser", role: .destructive) { paint(range, nil) }
                     }
                 }
-                .modifier(TapToMark(marker: marks.marker) { paint(range, $0.color) })
+                // Tapping a cell again with the same colour clears it.
+                .modifier(TapToMark(marker: marks.marker) { paint(range, NotesHighlights.color(marks.highlights, in: range) == $0.color ? nil : $0.color) })
         } else { content }
     }
 }

@@ -77,9 +77,9 @@ struct QuickAddView: View {
                 }
                 Spacer()
                 Button("Add by voice", systemImage: "waveform") { dismiss(); Task { try? await Task.sleep(for: .milliseconds(450)); PlannerSheets.shared.sheet = .voice } }
-                    .labelStyle(.iconOnly).font(.headline).foregroundStyle(Color.brand).frame(width: 46, height: 46).background(Color.brandSoft, in: .circle).buttonStyle(PressButtonStyle())
+                    .labelStyle(.iconOnly).font(.headline).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 46, height: 46)).background(Color.brandSoft, in: .circle)
                 Button("Add", systemImage: "arrow.up", action: add)
-                    .labelStyle(.iconOnly).font(.headline.weight(.bold)).foregroundStyle(.white).frame(width: 46, height: 46).background(Color.brandFill.opacity(draft.title.trimmed.isEmpty ? 0.4 : 1), in: .circle).buttonStyle(PressButtonStyle())
+                    .labelStyle(.iconOnly).font(.headline.weight(.bold)).foregroundStyle(.white).buttonStyle(AreaButtonStyle(width: 46, height: 46)).background(Color.brandFill.opacity(draft.title.trimmed.isEmpty ? 0.4 : 1), in: .circle)
                     .disabled(draft.title.trimmed.isEmpty)
             }
         }
@@ -108,7 +108,7 @@ struct QuickAddView: View {
     private func chip(_ text: String, _ icon: String, color: Color?, clear: (() -> Void)?, action: @escaping () -> Void) -> some View {
         HStack(spacing: 0) {
             Button(action: action) { chipText(text, icon, color).padding(.leading, 12).padding(.trailing, clear == nil ? 12 : 4) }
-            if let clear { Button("Remove", systemImage: "xmark", action: clear).labelStyle(.iconOnly).font(.caption2.weight(.bold)).foregroundStyle(Color.muted).frame(width: 30, height: 38).contentShape(.rect) }
+            if let clear { IconButton("Remove", "xmark", width: 32, height: 38, action: clear).font(.caption2.weight(.bold)).foregroundStyle(Color.muted) }
         }
         .buttonStyle(.plain)
         .overlay(Capsule().strokeBorder(Color.line))
@@ -127,7 +127,7 @@ struct QuickAddView: View {
 
     /// Takes over what the text says, except for what was chosen by hand.
     private func read(_ value: String) {
-        let found = PlannerReader(lists: store.lists.map(\.name)).draft(from: value)
+        let found = store.reader.single(from: value)
         var next = draft
         next.title = found.title
         next.source = value
@@ -136,15 +136,16 @@ struct QuickAddView: View {
         }
         if !fixed.contains(.place) { next.place = found.place }
         if !fixed.contains(.priority) { next.priority = found.priority }
+        next.alerts = found.alerts
         if !fixed.contains(.list) { next.listName = found.listName }
-        if !fixed.contains(.kind) { next.kind = PlannerReader.kind(next) }
+        if !fixed.contains(.kind) { next.kind = found.kind == .event ? .event : PlannerReader.kind(next) }
         draft = next
     }
 
     private func add() {
         guard !draft.title.trimmed.isEmpty else { return }
         do {
-            try store.save(draft)
+            try store.save(draft, from: .typed)
             added += 1
             Toasts.shared.show(draft.start == nil ? loc("Added") : loc("Added for \(PlannerText.when(draft.start, nil, hasTime: draft.hasTime).lowercasedFirst)"))
             // Stay open: the next one is often right behind it.

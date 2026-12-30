@@ -24,6 +24,10 @@ final class StudyProgressStore {
     private(set) var timezone = ""
     private(set) var hasUnsyncedChanges = false
 
+    /// Counts up with every change of card progress on this device, and which change was the last of each pack.
+    @ObservationIgnored private(set) var clock = 0
+    private(set) var changes: [String: Int] = [:]
+
     @ObservationIgnored private(set) var uid = ""
     @ObservationIgnored private(set) var files = StudyFiles(uid: "none", keep: true)
     @ObservationIgnored private(set) var cache = StudyFiles(uid: "none", keep: false)
@@ -80,6 +84,7 @@ final class StudyProgressStore {
         running = nil
         commits = [:]
         ledger = StudyLedger()
+        changes = [:]
         uid = account
         files = StudyFiles(uid: account.isEmpty ? "none" : account, keep: true)
         cache = StudyFiles(uid: account.isEmpty ? "none" : account, keep: false)
@@ -92,6 +97,8 @@ final class StudyProgressStore {
         // The app was closed during these sessions.
         for id in activities.keys { activities[id]?.end() }
         activities = activities.filter { $0.value.isWorthSaving }
+        // Answers that were never sent count in what is due, also after a restart without a connection.
+        for packID in dirty.keys where packID != Self.summaryMarker { prepare(packID); touch(packID) }
         updateUnsynced()
         // Also sends what an earlier run of the app could not.
         if account.isEmpty { StudyReminders.cancelAll() } else { scheduleSync(after: 1) }
@@ -188,6 +195,7 @@ final class StudyProgressStore {
     private func finish(_ answers: [StudyLedger.Held]) {
         for answer in answers {
             mark(answer.packID)
+            touch(answer.packID)
             mark(Self.summaryMarker)
             commits.removeValue(forKey: answer.number)?()
         }
@@ -226,7 +234,12 @@ final class StudyProgressStore {
     }
     private func save(_ packID: String) {
         guard !uid.isEmpty, let states = states[packID] else { return }
+        touch(packID)
         files.write("cards-" + packID) { CardState.json(states) }
+    }
+    private func touch(_ packID: String) {
+        clock += 1
+        changes[packID] = clock
     }
     private func saveSummary() {
         guard !uid.isEmpty else { return }
@@ -334,9 +347,16 @@ final class StudyProgressStore {
         if activity.isEnded { activities[activity.id] = nil } else { activities[activity.id]?.sentRevision = activity.revision }
     }
 
+    /// The progress of packs that changed here after a moment, by pack.
+    func states(changedAfter moment: Int) -> [String: [String: CardState]] {
+        let held = Set(ledger.held.map(\.packID))
+        return ledger.states.filter { (changes[$0.key] ?? 0) > moment || held.contains($0.key) }
+    }
+
     /// Removes the local progress of a pack that no longer exists.
     func forget(_ packID: String) {
         ledger.forget(packID)
+        changes[packID] = nil
         dirty[packID] = nil
         files.remove("cards-" + packID)
         cache.remove("pack-" + packID)

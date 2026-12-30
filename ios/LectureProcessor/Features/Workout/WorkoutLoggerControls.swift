@@ -84,7 +84,7 @@ struct WorkoutSetControls: View {
                 TimelineView(.periodic(from: start, by: 1)) { context in
                     Text(verbatim: Format.duration(context.date.timeIntervalSince(start))).font(.system(size: 60, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(Color.ink)
                 }
-                Button("Cancel stopwatch") { logger.cancelStopwatch() }.font(.subheadline).foregroundStyle(Color.muted).frame(minHeight: 44)
+                Button { logger.cancelStopwatch() } label: { Text("Cancel stopwatch").font(.subheadline).foregroundStyle(Color.muted).padding(.horizontal, 16).frame(minHeight: 44).contentShape(.rect) }.buttonStyle(WorkoutPressStyle())
             }
             .frame(maxWidth: .infinity)
         } else {
@@ -115,15 +115,16 @@ struct WorkoutSetButton: View {
 /// Large enough to hit without looking. Quiet while the rest timer is the main thing on screen.
 struct WorkoutMainButtonStyle: ButtonStyle {
     var isQuiet = false
+    var tone = Tone.brand
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.title3.weight(.semibold))
             .lineLimit(1).minimumScaleFactor(0.7)
-            .foregroundStyle(isQuiet ? Color.brand : .white)
+            .foregroundStyle(isQuiet ? tone.ink : .white)
             .padding(.horizontal, 12)
             .frame(maxWidth: .infinity, minHeight: 60)
-            .background(isQuiet ? Color.brandSoft : .brandFill, in: .rect(cornerRadius: 18))
+            .background(isQuiet ? tone.soft : tone == .danger ? Color(light: 0xB42318, dark: 0xC2414D) : .brandFill, in: .rect(cornerRadius: 18))
             .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.45)
             .contentShape(.rect)
     }
@@ -211,6 +212,11 @@ struct WorkoutStepper: View {
     }
 }
 
+extension View {
+    /// Inside the label of a button, so the whole area reacts and not only the text.
+    func workoutHitArea() -> some View { frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
+}
+
 struct WorkoutPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { configuration.label.opacity(configuration.isPressed ? 0.6 : 1) }
 }
@@ -267,16 +273,16 @@ struct WorkoutRestAlertPrompt: View {
         if !asked, !store.settings.restNotifications, WorkoutRestTimer.shared.isRunning {
             Banner("Get a notification when your rest is over while the phone is locked.", icon: "bell.fill") {
                 HStack(spacing: 20) {
-                    AsyncButton("Turn on") {
+                    AsyncButton {
                         guard await WorkoutRestTimer.allowNotifications() else { asked = true; return }
                         var settings = store.settings
                         settings.restNotifications = true
                         try await store.saveProfile(["settings": settings.json])
                         asked = true
-                    }
-                    Button("Not now") { asked = true }
+                    } label: { Text("Turn on").workoutHitArea() }
+                    Button { asked = true } label: { Text("Not now").workoutHitArea() }
                 }
-                .frame(minHeight: 32)
+                .padding(.vertical, -6)
             }
         }
     }

@@ -12,7 +12,7 @@ struct StudyHubView: View {
         Screen(spacing: 24) {
             if let error = model.error {
                 Banner(verbatim: error.isOffline ? loc("You are offline. This is your last saved overview.") : error.message, tone: .warning, icon: error.isOffline ? "wifi.slash" : "exclamationmark.triangle.fill") {
-                    AsyncButton("Try again") { await model.load() }.frame(minHeight: 32)
+                    AsyncButton("Try again") { await model.load() }.buttonStyle(.roomy).frame(minHeight: 32)
                 }
             }
             if !jobs.jobs.isEmpty { HomeJobs() }
@@ -21,8 +21,6 @@ struct StudyHubView: View {
             if let due = model.due, !due.isEmpty { dueCards(due) }
             packs
             VStack(spacing: 0) {
-                link("New study material", loc("From a lecture, slides, an interview or your own notes"), "plus", .brand) { router.open(.createHub) }
-                Divider().padding(.leading, 66)
                 link("Study plan", model.nextSession.map { "\(PlanText.day($0.date, today: StudyProgressStore.shared.today)) \($0.time) · \($0.title)" } ?? loc("Divides your cards over the time until your exam"), "calendar", .success) { router.open(.plan) }
             }
             .card(padding: 0)
@@ -52,7 +50,7 @@ struct StudyHubView: View {
         HStack(alignment: .top, spacing: 10) {
             Button { router.open(.progress) } label: { HomeStat(title: "Streak", value: "\(model.streak)", unit: model.streak == 1 ? "day" : "days", icon: "flame.fill", tone: .warning) }
             Button { router.open(.study(model.dueReview)) } label: {
-                HomeStat(title: "Due in your plan", value: "\(model.dueCount)", unit: model.dueCount == 1 ? "card" : "cards", icon: "tray.full.fill", tone: .violet)
+                HomeStat(title: "Due today", value: model.due == nil ? "–" : "\(model.dueCount)", unit: model.dueCount == 1 ? "card" : "cards", icon: "tray.full.fill", tone: .violet)
             }
             .allowsHitTesting(model.dueCount > 0)
             Button { showsGoal = true } label: {
@@ -68,13 +66,14 @@ struct StudyHubView: View {
     private func dueCards(_ due: [HomeModel.DuePack]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionTitle("Cards to review") {
-                if due.count > 1 { Button("Review all") { router.open(.study(model.dueReview)) } }
+                // Without a session today, the review of all cards is the button at the top.
+                if due.count > 1, model.sessionToday != nil { Button("Review all") { router.open(.study(model.dueReview)) }.buttonStyle(.roomy) }
             }
             VStack(spacing: 0) {
                 ForEach(Array(due.prefix(5).enumerated()), id: \.element.id) { index, pack in
                     if index > 0 { Divider().padding(.leading, 14) }
                     NavigationLink(value: Route.study(StudyRequest(packIDs: [pack.id], mode: .flashcards, dueOnly: true))) {
-                        HomeRow(title: pack.title, detail: pack.fronts.joined(separator: " · "), icon: "rectangle.on.rectangle.angled", tone: .violet) {
+                        HomeRow(title: pack.title, detail: pack.isPlanned ? loc("In study plan") : pack.cards.prefix(3).map(\.front).filter { !$0.isEmpty }.joined(separator: " · "), icon: "rectangle.on.rectangle.angled", tone: .violet) {
                             Badge(verbatim: StudyText.cards(pack.count), tone: .violet)
                         }
                     }
@@ -87,7 +86,7 @@ struct StudyHubView: View {
 
     @ViewBuilder private var packs: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionTitle("Your packs") { Button("All packs and folders") { router.open(.library) } }
+            SectionTitle("Your packs") { Button("All packs and folders") { router.open(.library) }.buttonStyle(.roomy) }
             if let packs = model.packs {
                 if packs.isEmpty {
                     HomeHint(text: "Study packs that you make from lectures, slides or your own notes appear here.", action: "New study material") { router.open(.createHub) }
@@ -114,13 +113,14 @@ private struct HomeNextStep: View {
     @Environment(Router.self) private var router
 
     var body: some View {
-        if let next = model.nextSession, !next.packID.isEmpty {
+        // What is due today goes before a session on a later day.
+        if let next = model.sessionToday ?? (model.dueCount == 0 ? model.nextSession : nil), !next.packID.isEmpty {
             let isToday = next.date == StudyProgressStore.shared.today
             hero(isToday ? loc("Today at \(next.time)") : "\(StudyDay.label(next.date, .dateTime.weekday(.wide).day().month())) · \(next.time)", next.title, StudyText.work(next), next.hasRun ? "Continue session" : "Start session") {
                 router.open(.study(StudyRequest(packIDs: [next.packID], mode: .learn, sessionID: next.id)))
             }
         } else if model.dueCount > 0 {
-            hero(loc("Due today"), loc("Review \(StudyText.cards(model.dueCount))"), loc("Short reviews on time keep them in memory."), "Start reviewing") {
+            hero(loc("Due today"), loc("Review \(StudyText.cards(model.dueCount))"), model.due?.prefix(3).map(\.title).joined(separator: " · ") ?? "", "Start reviewing") {
                 router.open(.study(model.dueReview))
             }
         } else if let pack = model.planPack ?? model.packs?.first(where: { $0.cards > 0 }) {
@@ -175,7 +175,11 @@ private struct HomeJobs: View {
                             .padding(.vertical, 12)
                             .contentShape(.rect)
                         }
-                        if !job.isActive { Button("Dismiss", systemImage: "xmark") { withAnimation { jobs.dismiss(job.id) } }.labelStyle(.iconOnly).font(.footnote.weight(.bold)).foregroundStyle(Color.muted).frame(width: 44, height: 44) }
+                        if !job.isActive {
+                            Button { withAnimation { jobs.dismiss(job.id) } } label: {
+                                Label("Dismiss", systemImage: "xmark").labelStyle(.iconOnly).font(.footnote.weight(.bold)).foregroundStyle(Color.muted).frame(width: 44, height: 44).contentShape(.rect)
+                            }
+                        }
                     }
                     .padding(.leading, 14)
                 }
@@ -228,8 +232,8 @@ struct HomeRow<Trailing: View>: View {
         HStack(spacing: 12) {
             IconTile(icon: icon, tone: tone)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(1)
-                Text(verbatim: detail).font(.footnote).foregroundStyle(Color.muted).lineLimit(1)
+                Text(verbatim: title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(2).multilineTextAlignment(.leading)
+                if !detail.isEmpty { Text(verbatim: detail).font(.footnote).foregroundStyle(Color.muted).lineLimit(1) }
             }
             Spacer(minLength: 0)
             trailing()
@@ -248,7 +252,7 @@ private struct HomeHint: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(text).font(.subheadline).foregroundStyle(Color.muted)
-            Button(action, action: perform).font(.subheadline.weight(.semibold)).frame(minHeight: 32)
+            Button(action, action: perform).font(.subheadline.weight(.semibold)).buttonStyle(.roomy).frame(minHeight: 32)
         }
         .card()
     }

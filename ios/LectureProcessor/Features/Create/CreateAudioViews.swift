@@ -66,7 +66,7 @@ struct CreateAudioPicker: View {
                     ProgressView().frame(width: 40, height: 40)
                     Text(verbatim: activity).font(.subheadline)
                     Spacer(minLength: 0)
-                    Button("Stop") { slot.stop() }.font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                    Button("Stop") { slot.stop() }.font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44))
                 }
             } else if let audio = slot.audio {
                 chosen(audio)
@@ -199,7 +199,7 @@ struct CreateFileRow<Trailing: View>: View {
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
-            trailing().labelStyle(.iconOnly).font(.title3).foregroundStyle(Color.muted).frame(minWidth: 44, minHeight: 44)
+            trailing().labelStyle(.iconOnly).font(.title3).foregroundStyle(Color.muted).menuStyle(.button).buttonStyle(AreaButtonStyle(width: 44, height: 44))
         }
     }
 }
@@ -231,7 +231,7 @@ struct CreateLinkSheet: View {
                         }
                         .labelStyle(.titleAndIcon)
                         Spacer()
-                        if !slot.address.isEmpty { Button("Clear") { slot.address = "" }.frame(minHeight: 44) }
+                        if !slot.address.isEmpty { Button("Clear") { slot.address = "" }.foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44)) }
                     }
                     if let problem = slot.problem { Banner(verbatim: problem, tone: .danger, icon: "exclamationmark.triangle.fill") }
                     Button("Import audio", action: start).buttonStyle(.primary).disabled(slot.address.trimmed.isEmpty)
@@ -333,7 +333,7 @@ struct CreateRecordingsSheet: View {
                 player.load(item.url, id: "recording-\(item.id)", title: item.id)
                 player.toggle()
             }
-            .labelStyle(.iconOnly).font(.title).foregroundStyle(Color.brand).frame(width: 44, height: 44)
+            .labelStyle(.iconOnly).font(.title).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44))
             Button { onPick(item.url); dismiss() } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {

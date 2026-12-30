@@ -29,6 +29,8 @@ enum Route: Hashable {
     case transcriber
     case lectureDownloader
     case sharedWorkout(token: String)
+    case runs
+    case runPlan
     // Account
     case credits
     case purchaseHistory
@@ -154,6 +156,8 @@ struct RouteView: View {
         case .transcriber: TranscriberView()
         case .lectureDownloader: LectureDownloaderView()
         case .sharedWorkout(let token): SharedWorkoutView(token: token)
+        case .runs: RunsView()
+        case .runPlan: RunPlanView()
         case .credits: CreditsView()
         case .purchaseHistory: PurchaseHistoryView()
         case .settings: SettingsView()

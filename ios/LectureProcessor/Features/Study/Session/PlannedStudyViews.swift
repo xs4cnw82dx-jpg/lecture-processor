@@ -118,7 +118,7 @@ struct PlannedBar: View {
             if planned.status == .slotComplete {
                 Banner("Your planned time is over. Finish the session, or continue studying.", tone: .success, icon: "flag.checkered")
             } else if case .conflict(let message) = planned.status {
-                Banner(verbatim: message, tone: .warning, icon: "arrow.triangle.2.circlepath") { AsyncButton("Open the current version") { await onReload() }.frame(minHeight: 32) }
+                Banner(verbatim: message, tone: .warning, icon: "arrow.triangle.2.circlepath") { AsyncButton("Open the current version") { await onReload() }.buttonStyle(.roomy).frame(minHeight: 32) }
             } else if case .problem(let message) = planned.status {
                 Banner(verbatim: message, tone: .danger, icon: "exclamationmark.triangle.fill")
             }

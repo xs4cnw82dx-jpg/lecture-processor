@@ -13,11 +13,11 @@ final class AssistantTools {
         set { names = newValue; refs = Dictionary(newValue.map { ($1, $0) }, uniquingKeysWith: { a, _ in a }) }
     }
 
-    static let changing: Set<String> = ["propose_changes", "propose_study_pack", "propose_routine", "propose_runs", "propose_race"]
+    static let changing: Set<String> = ["propose_changes", "propose_study_pack", "propose_routine", "propose_runs", "propose_race", "propose_run_plan"]
 
     static func all(training: Bool) -> [AssistantTool] {
         let list = (try? JSONDecoder().decode(JSONValue.self, from: Data(definitions.utf8)))?.array ?? []
-        return list.filter { training || !["get_training", "propose_routine", "get_running", "propose_runs", "propose_race"].contains($0.name.string) }.map { AssistantTool(name: $0.name.string, description: $0.description.string, parameters: $0.parameters) }
+        return list.filter { training || !["get_training", "propose_routine", "get_running", "propose_runs", "propose_race", "propose_run_plan"].contains($0.name.string) }.map { AssistantTool(name: $0.name.string, description: $0.description.string, parameters: $0.parameters) }
     }
 
     private static let definitions = #"""
@@ -62,7 +62,7 @@ final class AssistantTools {
            "notes": {"type": "string"},
            "repeat": {"type": ["string", "null"], "description": "daily, weekdays, weekly, monthly, yearly or null"},
            "repeat_interval": {"type": "integer"},
-           "alert_minutes_before": {"type": "integer", "description": "0 at the time, -1 for no alert"}
+           "alert_minutes_before": {"type": "array", "items": {"type": "integer"}, "description": "One number for each notification, such as [1440, 60]. 0 is at the time, an empty list gives none"}
          }, "required": ["action"], "additionalProperties": false}}
        }, "required": ["summary", "changes"], "additionalProperties": false}},
       {"name": "propose_study_pack",
@@ -82,7 +82,7 @@ final class AssistantTools {
          "exercises": {"type": "array", "items": {"type": "object", "properties": {"exercise_id": {"type": "string"}, "sets": {"type": "integer"}, "rep_min": {"type": "integer"}, "rep_max": {"type": "integer"}, "start_kg": {"type": "number"}, "rest_seconds": {"type": "integer"}}, "required": ["exercise_id", "sets", "rep_min", "rep_max"], "additionalProperties": false}}
        }, "required": ["exercises"], "additionalProperties": false}},
       {"name": "get_running",
-       "description": "The user's runs with pace, heart rate and splits, the distance per week, upcoming races with their goal, the maximum heart rate, and what the app calculates from them: load compared with the weeks before, share of easy running, heart rate drift and an estimated race time.",
+       "description": "The user's runs with pace, heart rate and splits, the distance per week, upcoming races with their goal, the running plan that is still to come, the maximum heart rate, and what the app calculates from them: load compared with the weeks before, share of easy running, heart rate drift and an estimated race time.",
        "parameters": {"type": "object", "properties": {"weeks": {"type": "integer", "description": "How many weeks back, 12 if left out"}}, "required": [], "additionalProperties": false}},
       {"name": "propose_runs",
        "description": "Shows the user runs to save, for example read from screenshots of Huawei Health or Strava. Several screenshots of one run make one run. Copy numbers exactly as shown and leave out what cannot be read. A run the app already has is completed instead of added twice.",
@@ -100,11 +100,20 @@ final class AssistantTools {
          "user_max_heart_rate": {"type": "integer", "description": "The maximum heart rate of the user, only when a screenshot or the user states it as such. Not the highest value of a run."}
        }, "required": ["summary", "runs"], "additionalProperties": false}},
       {"name": "propose_race",
-       "description": "Shows the user a race to train for, with its date, distance and goal time. Put the training runs themselves in the planning with propose_changes.",
+       "description": "Shows the user a race to train for, with its date, distance and goal time. Put the training runs themselves in the running plan with propose_run_plan.",
        "parameters": {"type": "object", "properties": {
          "race_id": {"type": "string", "description": "From get_running, to change a race"}, "summary": {"type": "string"}, "name": {"type": "string"}, "date": {"type": "string", "description": "YYYY-MM-DD"},
          "distance_km": {"type": "number"}, "goal_seconds": {"type": ["integer", "null"], "description": "Null when finishing is the goal"}, "notes": {"type": "string"}
-       }, "required": ["name", "date", "distance_km"], "additionalProperties": false}}
+       }, "required": ["name", "date", "distance_km"], "additionalProperties": false}},
+      {"name": "propose_run_plan",
+       "description": "Shows the user a running plan. It replaces all runs of the plan that are still to come, so give the complete list from today up to the race, also the runs that stay as they are. The app puts them in the calendar when the user wants that; do not add them with propose_changes.",
+       "parameters": {"type": "object", "properties": {
+         "summary": {"type": "string", "description": "One short sentence in the user's language"},
+         "runs": {"type": "array", "items": {"type": "object", "properties": {
+           "date": {"type": "string", "description": "YYYY-MM-DD"}, "kind": {"type": "string", "enum": ["easy", "long", "tempo", "interval", "race", "other"]}, "distance_km": {"type": "number", "description": "Complete distance, with warming up"},
+           "what_to_do": {"type": "string", "description": "Short, in the user's language"}, "pace_from": {"type": "string", "description": "Fast end, minutes:seconds per kilometre"}, "pace_to": {"type": "string", "description": "Slow end, left out for one pace"}
+         }, "required": ["date", "kind", "distance_km"], "additionalProperties": false}}
+       }, "required": ["summary", "runs"], "additionalProperties": false}}
     ]
     """#
 

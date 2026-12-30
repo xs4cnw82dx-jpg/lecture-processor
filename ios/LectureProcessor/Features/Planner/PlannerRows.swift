@@ -4,12 +4,14 @@ import SwiftUI
 @Observable
 final class PlannerSheets {
     enum Sheet: Identifiable {
-        case add(PlannerDraft), edit(PlannerItem), voice
+        case add(PlannerDraft), edit(PlannerItem), voice, recent, undated
         var id: String {
             switch self {
             case .add(let draft): draft.id.uuidString
             case .edit(let item): item.id
             case .voice: "voice"
+            case .recent: "recent"
+            case .undated: "undated"
             }
         }
     }
@@ -210,9 +212,9 @@ struct PlannerAddButtons: View {
     var body: some View {
         HStack(spacing: 12) {
             Button("Add by voice", systemImage: "waveform") { PlannerSheets.shared.sheet = .voice }
-                .frame(width: 56, height: 56).background(Color(light: 0xFFFFFF, dark: 0x3A3A3D), in: .circle).foregroundStyle(Color.brand)
+                .buttonStyle(AreaButtonStyle(width: 56, height: 56)).background(Color(light: 0xFFFFFF, dark: 0x3A3A3D), in: .circle).foregroundStyle(Color.brand)
             Button("Add task", systemImage: "plus") { PlannerSheets.shared.add(on: day) }
-                .frame(width: 60, height: 60).background(Color.brandFill, in: .circle).foregroundStyle(.white)
+                .buttonStyle(AreaButtonStyle(width: 60, height: 60)).background(Color.brandFill, in: .circle).foregroundStyle(.white)
         }
         .labelStyle(.iconOnly)
         .font(.title2.weight(.semibold))

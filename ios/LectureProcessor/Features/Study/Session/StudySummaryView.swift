@@ -122,7 +122,7 @@ struct StudySummaryView: View {
             if !summary.missed.isEmpty { Button("Repeat \(summary.missed.count) missed") { model.repeatMissed() }.buttonStyle(.primary) }
             HStack(spacing: 10) {
                 if model.mode != .notes, !model.isDueReview { Button("Study again") { model.begin(model.mode, fresh: true) }.buttonStyle(.secondary) }
-                if summary.missed.isEmpty { Button("Done", action: close).buttonStyle(.primary) } else { Button("Done", action: close).buttonStyle(.secondary(.neutral)) }
+                if summary.missed.isEmpty { Button("Done", action: close).buttonStyle(.primary) } else { Button("Done", action: close).buttonStyle(.secondary) }
             }
         }
     }

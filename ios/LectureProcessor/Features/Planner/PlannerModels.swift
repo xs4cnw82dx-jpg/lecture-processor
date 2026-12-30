@@ -49,19 +49,35 @@ nonisolated struct PlannerPlace: Codable, Hashable, Sendable {
 }
 
 /// Minutes before the start.
-nonisolated enum PlannerAlert: Int, Codable, CaseIterable, Identifiable, Sendable {
-    case none = -1, atTime = 0, five = 5, quarter = 15, half = 30, hour = 60, day = 1440
+nonisolated struct PlannerAlert: RawRepresentable, Codable, Hashable, CaseIterable, Identifiable, Sendable {
+    /// Minutes before the start. -1 is no notification, which only the settings use.
+    var rawValue: Int
+    init(rawValue: Int) { self.rawValue = rawValue }
+    static let none = Self(rawValue: -1), atTime = Self(rawValue: 0), five = Self(rawValue: 5), quarter = Self(rawValue: 15), half = Self(rawValue: 30), hour = Self(rawValue: 60), day = Self(rawValue: 1440)
+    /// What can be chosen. Another number can be said.
+    static let allCases = [none, atTime, five, Self(rawValue: 10), quarter, half, hour, Self(rawValue: 120), day, Self(rawValue: 2880), Self(rawValue: 10_080)]
     var id: Int { rawValue }
-    var name: String {
-        switch self {
-        case .none: loc("None")
-        case .atTime: loc("At the time")
-        case .five: loc("5 minutes before")
-        case .quarter: loc("15 minutes before")
-        case .half: loc("30 minutes before")
-        case .hour: loc("1 hour before")
-        case .day: loc("1 day before")
+
+    private var amount: String {
+        switch rawValue {
+        case 60: loc("1 hour")
+        case 1440: loc("1 day")
+        case 10_080: loc("1 week")
+        case let value where value > 0 && value % 10_080 == 0: loc("\(value / 10_080) weeks")
+        case let value where value > 0 && value % 1440 == 0: loc("\(value / 1440) days")
+        case let value where value > 0 && value % 60 == 0: loc("\(value / 60) hours")
+        default: loc("\(rawValue) min")
         }
+    }
+    var name: String { rawValue < 0 ? loc("None") : rawValue == 0 ? loc("At the time") : loc("\(amount) before") }
+
+    /// The earliest first, without doubles. More than five is never useful.
+    static func sorted(_ alerts: [PlannerAlert]) -> [PlannerAlert] { Array(Set(alerts.filter { $0.rawValue >= 0 }).sorted { $0.rawValue > $1.rawValue }.prefix(5)) }
+    /// "1 day, 1 hour before".
+    static func names(_ alerts: [PlannerAlert], isShort: Bool = false) -> String {
+        if isShort, alerts.count > 1 { return alerts.map { $0 == .atTime ? loc("At the time").lowercased() : $0.amount }.joined(separator: ", ") }
+        let early = alerts.filter { $0.rawValue > 0 }.map(\.amount).joined(separator: ", ")
+        return alerts.isEmpty ? loc("None") : early.isEmpty ? loc("At the time") : loc("\(early) before") + (alerts.contains(.atTime) ? ", " + loc("At the time").lowercased() : "")
     }
 }
 
@@ -98,7 +114,8 @@ nonisolated struct PlannerItem: Identifiable, Hashable, Sendable {
     var repeats: PlannerRepeat?
     /// Repeats in a way that this app cannot show, such as "the first Monday". It is kept as it is.
     var hasOtherRepeat = false
-    var alert = PlannerAlert.none
+    /// The earliest first.
+    var alerts: [PlannerAlert] = []
 
     var isRepeating: Bool { repeats != nil || hasOtherRepeat }
     var isAllDay: Bool { start != nil && !hasTime }
@@ -140,7 +157,8 @@ nonisolated struct PlannerDraft: Identifiable, Hashable, Sendable {
     /// A list that was named in words, until it is matched.
     var listName: String?
     var repeats: PlannerRepeat?
-    var alert: PlannerAlert?
+    /// Nil takes the usual notification from the settings, an empty list gives none.
+    var alerts: [PlannerAlert]?
     /// What was said or typed.
     var source = ""
     /// The item that is being changed.
@@ -163,8 +181,19 @@ nonisolated struct PlannerDraft: Identifiable, Hashable, Sendable {
         priority = item.priority
         listID = item.list.id
         repeats = item.repeats
-        alert = item.alert
+        alerts = item.alerts
         original = item
+    }
+
+    /// A task becomes an appointment and the other way around. What was named as list or calendar no longer fits.
+    func switched(now: Date = .now) -> PlannerDraft {
+        var draft = self
+        draft.kind = kind == .task ? .event : .task
+        (draft.listID, draft.listName) = (nil, nil)
+        // What was chosen or said stays. The usual one differs between the two.
+        if original != nil { draft.alerts = nil }
+        if draft.kind == .event, draft.start == nil { draft.start = Calendar.current.startOfDay(for: now) }
+        return draft
     }
 
     /// Minutes, for an appointment with a time.

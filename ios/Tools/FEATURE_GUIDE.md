@@ -4,13 +4,17 @@ The app is a native SwiftUI port of the Lecture Processor website. It uses the w
 
 `App/` has the entry point, tabs and routes. `Core/` is shared by all features. Each folder in `Features/` is one part of the app; its main screens are opened by `App/Route.swift`. All features share one module, so give top-level types a name that is specific to their feature.
 
-Every function has one place in the tabs. Before adding a second entrance, move the first one. `Features/Planner` holds tasks and calendar: `PlannerStore` is the only code that talks to EventKit, `PlannerReader` turns words into a `PlannerDraft`, and `PlannerSheets` opens the add, edit and voice screens from anywhere.
+Every function has one place in the tabs. Before adding a second entrance, move the first one. `Features/Planner` holds tasks and calendar: `PlannerStore` is the only code that talks to EventKit, `PlannerReader` turns words into a `PlannerDraft`, `PlannerPauses` decides whether something new begins after a pause (speech recognition puts a full stop at every pause, so never split on punctuation alone), `SpokenAlerts` takes out what was said about notifications, and `PlannerSheets` opens the add, edit and voice screens from anywhere.
 
-`Features/Assistant` talks to Claude (Messages API) and ChatGPT (Responses API) over HTTPS. `AssistantProvider` has the models and prices, `AssistantClient` the requests and the reading of the stream, `AssistantTools` what the model may look up or propose. A tool that changes something only makes a proposal; `AssistantChanges` carries it out after approval. The conversation is append-only: both APIs check that earlier turns come back unchanged.
+`Features/Assistant` works without an API key: `AssistantDesk` copies a job with `AssistantHandoff`, opens the Claude or ChatGPT app, and reads the pasted answer as a proposal. Start a job from any screen with `AssistantDesk.shared.start(_:router:)`, never with a button that needs a key.
+
+With a key it talks to Claude (Messages API) and ChatGPT (Responses API) over HTTPS. `AssistantProvider` has the models and prices, `AssistantClient` the requests and the reading of the stream, `AssistantTools` what the model may look up or propose. A tool that changes something only makes a proposal; `AssistantChanges` carries it out after approval. The conversation is append-only: both APIs check that earlier turns come back unchanged.
 
 `WorkoutCoach` decides on the next step of an exercise and has no state: it gets the results (`WorkoutResult`, oldest first), the weights and the rules (`WorkoutRules`), and returns a `WorkoutTip`. Every screen, the assistant and the values that a set starts with use the same tip through `WorkoutStore.tip(for:)`. Change a rule only there, and add a test to `WorkoutCoachTests`.
 
-`Features/Run` keeps runs and races in one file per account (`RunStore`). `RunCoach` calculates load, drift, easy share and race estimates, and `RunTools` is what the assistant reads and proposes; it refuses numbers that cannot be right.
+Cards that are due come from `HomeModel.shared.due` on every screen; do not fetch them separately. Do not combine `List(selection:)` with a `NavigationLink` outside edit mode: the link opens twice.
+
+`Features/Run` keeps runs and races in one file per account (`RunStore`). `RunPlanner` makes the running plan without AI and has no state; the plan is saved in `RunStore`, which also links runs to Apple Calendar and marks a planned run when one is logged on that day. `RunCoach` calculates load, drift, easy share and race estimates, and `RunTools` is what the assistant reads and proposes; it refuses numbers that cannot be right.
 
 `App/ActivityCenter` follows `FocusStore` and the open workout, and starts, updates and ends the Live Activities. The clocks there count by themselves. Buttons on the lock screen are `LiveActivityIntent`s in `Shared`, which run in the app. The widget gets translated texts, because it does not know the language of the app.
 

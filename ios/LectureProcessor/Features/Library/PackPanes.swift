@@ -119,6 +119,9 @@ struct SegmentRow: View {
 struct StudyPanel: View {
     var pack: LibraryPackDetail
     var stats: LibraryCardStats?
+    /// Opens the editor for a mode that needs more material. Nil for packs that cannot be edited.
+    var add: ((StudyRequest.Mode) -> Void)?
+    @State private var missing: StudyRequest.Mode?
     @Environment(Router.self) private var router
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -166,11 +169,16 @@ struct StudyPanel: View {
             }
         }
         .card()
+        .alert(missing == .match ? "Not enough cards" : "No practice questions", isPresented: Binding(get: { missing != nil }, set: { if !$0 { missing = nil } }), presenting: missing) { mode in
+            if let add { Button(mode == .match ? "Add flashcards" : "Add questions") { add(mode) } }
+            Button(add == nil ? "OK" : "Cancel", role: .cancel) {}
+        } message: { mode in Text(mode == .match ? "Match needs at least 6 cards." : "Add one, or import a CSV file.") }
     }
 
     private func tile(_ mode: StudyRequest.Mode) -> some View {
         let available = Self.isAvailable(mode, pack)
-        return Button { open(mode) } label: {
+        // A faded tile tells what is missing when it is tapped.
+        return Button { if available { open(mode) } else { missing = mode } } label: {
             VStack(spacing: 6) {
                 Image(systemName: Self.icon(mode)).font(.system(size: 18, weight: .semibold)).frame(height: 22)
                 Text(mode == .test ? "Test" : mode == .flashcards ? "Cards" : Self.label(mode)).font(.caption.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 2)
@@ -182,9 +190,8 @@ struct StudyPanel: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .disabled(!available)
         .accessibilityLabel(Self.label(mode))
-        .accessibilityHint(!available && mode == .match ? Text("Needs 6 or more cards") : Text(verbatim: ""))
+        .accessibilityHint(available ? Text(verbatim: "") : mode == .match ? Text("Needs 6 or more cards") : Text("No practice questions"))
     }
 
     private func progress(_ stats: LibraryCardStats) -> some View {

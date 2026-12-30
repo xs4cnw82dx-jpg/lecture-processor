@@ -225,6 +225,33 @@ nonisolated struct CardState: Hashable, Sendable {
     }
 }
 
+/// The cards that are due in one pack.
+nonisolated struct DuePack: Identifiable, Hashable, Sendable {
+    nonisolated struct Card: Hashable, Sendable { var id: String; var front = "" }
+    var id: String
+    var title: String
+    var cards: [Card]
+    /// Part of an active study plan. The website's dashboard counts only these packs, its library counts all packs.
+    var isPlanned = false
+    var count: Int { cards.count }
+
+    /// Puts what was studied on this device over the server's list, which is older. `packs` gives the title and the
+    /// number of cards of a pack; progress of cards that are no longer in the pack does not count, as on the server.
+    static func merged(_ server: [DuePack], local: [String: [String: CardState]], on today: String, packs: (String) -> (title: String, cards: Int)?) -> [DuePack] {
+        var known = Dictionary(server.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for (id, states) in local {
+            guard let pack = packs(id) ?? known[id].map({ ($0.title, Int.max) }) else { continue }
+            let fronts = Dictionary((known[id]?.cards ?? []).map { ($0.id, $0.front) }, uniquingKeysWith: { first, _ in first })
+            let numbers = states.compactMap { key, state in !state.counters.isEmpty && state.isDue(on: today) && key.hasPrefix("fc_") ? Int(key.dropFirst(3)) : nil }
+            let cards = numbers.filter { $0 < pack.cards }.sorted().map { Card(id: "fc_\($0)", front: fronts["fc_\($0)"] ?? "") }
+            known[id] = cards.isEmpty ? nil : DuePack(id: id, title: pack.title, cards: cards, isPlanned: known[id]?.isPlanned ?? false)
+        }
+        // The server's order: what is due longest first. New packs follow.
+        let order = Dictionary(server.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return known.values.sorted { (order[$0.id] ?? .max, $0.title, $0.id) < (order[$1.id] ?? .max, $1.title, $1.id) }
+    }
+}
+
 /// The study streak and the number of answers per day and device.
 nonisolated struct StreakData: Hashable, Sendable {
     var lastStudyDate = ""

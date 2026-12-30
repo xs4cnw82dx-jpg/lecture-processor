@@ -1,9 +1,8 @@
 import SwiftUI
 
-/// Everything that is not needed for training itself: the 10-week plan, exercises, body weight, sharing and settings.
+/// Everything that is not needed for training itself: the plan, exercises, body weight, sharing and settings.
 struct WorkoutManageView: View {
     private var store: WorkoutStore { .shared }
-    @State private var showsPlan = false
     @State private var showsSettings = false
     @State private var confirmsRestore = false
     @State private var savesOptionalDay = false
@@ -12,15 +11,14 @@ struct WorkoutManageView: View {
         let profile = store.data?.profile
         List {
             Group {
-                Section("10-week plan") {
-                    if let cycle = store.data?.activeCycle {
-                        row("Runs until", "calendar", WorkoutFormat.date(cycle.endDate))
+                Section("Plan and routines") {
+                    NavigationLink { WorkoutPlanView() } label: { row("Training plan", "calendar", store.cycle?.progress() ?? loc("None")) }
+                    if let cycle = store.cycle, cycle.plan == nil {
                         Toggle(isOn: Binding(get: { profile?.optionalDay ?? true }, set: setOptionalDay)) {
                             label("Optional fourth workout", "plus.circle")
                         }
                         .disabled(savesOptionalDay)
                     }
-                    Button { showsPlan = true } label: { row(store.data?.activeCycle == nil ? "Set up a plan" : "Start a new plan", "calendar.badge.plus", nil, opens: true) }
                     NavigationLink { WorkoutStartTestsView() } label: {
                         let done = profile?.startTests.count { $0.reps != nil } ?? 0
                         row("Start tests", "scalemass", done > 0 ? "\(done)" : "")
@@ -43,14 +41,13 @@ struct WorkoutManageView: View {
         .appBackground()
         .navigationTitle("Manage training")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $showsPlan) { WorkoutPlanView() }
         .sheet(isPresented: $showsSettings) { WorkoutSettingsView() }
         .alert("Restore the original routines?", isPresented: $confirmsRestore) {
             Button("Restore routines", role: .destructive) {
-                Task { do { let count = try await store.restoreOriginalPlan(); Toasts.shared.show(loc("Original plan restored for \(count) workouts")) } catch { Toasts.shared.show(error) } }
+                Task { do { let count = try await store.restoreOriginalPlan(); Toasts.shared.show(loc("Built-in routines are back. Planned workouts changed: \(count)")) } catch { Toasts.shared.show(error) } }
             }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("Your changes to the original routines and to future workouts are replaced. Open and completed workouts stay as they are.") }
+        } message: { Text("Deleted built-in routines come back, and your changes to them are lost. Planned workouts that use them change too.") }
     }
 
     private func label(_ title: LocalizedStringKey, _ icon: String) -> some View {
@@ -104,9 +101,7 @@ struct WorkoutBodyWeightView: View {
                 .card(padding: 0)
             }
         }
-        .safeAreaInset(edge: .bottom) {
-            Button("Add weight", systemImage: "plus") { logsWeight = true }.buttonStyle(WorkoutMainButtonStyle()).frame(maxWidth: Metrics.readableWidth).padding(.horizontal, 16).padding(.vertical, 10).frame(maxWidth: .infinity).background(.bar)
-        }
+        .safeAreaInset(edge: .bottom) { Button("Add weight", systemImage: "plus") { logsWeight = true }.buttonStyle(WorkoutMainButtonStyle()).workoutBottomBar() }
         .navigationTitle("Body weight")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $logsWeight) { WorkoutWeightView() }

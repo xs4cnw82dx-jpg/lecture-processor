@@ -120,12 +120,12 @@ struct WorkoutSharesView: View {
                         Text(name(share)).font(.body.weight(.medium)).foregroundStyle(Color.ink)
                         Text("\(share.kind == "routine" ? loc("Routine") : loc("Workout")) · \(WorkoutFormat.date(share.createdAt))").font(.footnote).foregroundStyle(Color.muted)
                         HStack(spacing: 20) {
-                            ShareLink(item: share.url) { Text("Share") }
-                            Button("Copy link") { UIPasteboard.general.url = share.url; Toasts.shared.show(loc("Link copied")) }
+                            ShareLink(item: share.url) { Text("Share").workoutHitArea() }
+                            Button { UIPasteboard.general.url = share.url; Toasts.shared.show(loc("Link copied")) } label: { Text("Copy link").workoutHitArea() }
                             Spacer()
-                            Button("Revoke", role: .destructive) { revoking = share }.foregroundStyle(Tone.danger.ink)
+                            Button(role: .destructive) { revoking = share } label: { Text("Revoke").workoutHitArea() }.foregroundStyle(Tone.danger.ink)
                         }
-                        .font(.subheadline.weight(.medium)).buttonStyle(.borderless).frame(minHeight: 40)
+                        .font(.subheadline.weight(.medium)).buttonStyle(.borderless)
                     }
                 }
             }

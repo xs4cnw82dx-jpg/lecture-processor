@@ -103,11 +103,10 @@ struct PlanCalendarView: View {
                         Text(verbatim: feed.lastAccessed > 0 ? loc("Last read \(Format.relative(feed.lastAccessed))") : loc("Not read by a calendar yet")).font(.footnote).foregroundStyle(Color.muted)
                     }
                     Spacer()
-                    Menu("Options", systemImage: "ellipsis") {
+                    Menu {
                         Button("Replace link", systemImage: "arrow.triangle.2.circlepath") { changing = feed }
                         Button("Disconnect", systemImage: "xmark.circle", role: .destructive) { disconnecting = feed }
-                    }
-                    .labelStyle(.iconOnly).frame(width: 44, height: 36)
+                    } label: { Label("Options", systemImage: "ellipsis").labelStyle(.iconOnly).frame(width: 44, height: 44).contentShape(.rect) }
                 }
             }
         }

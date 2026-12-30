@@ -30,10 +30,42 @@ extension AssistantTools {
         }
         var answer: JSONValue = ["runs": .array(runs.prefix(60).enumerated().map { run($0.offset, $0.element) }), "races": .array(store.races.map(race))]
         answer["weeks"] = .array(RunCoach.weeks(store.runs, count: min(weeks, 16)).map { ["monday": .string(Format.dayKey($0.monday)), "km": .number(($0.km * 10).rounded() / 10)] })
+        let today = Calendar.current.startOfDay(for: .now), coming = store.planned.filter { $0.day >= today }
+        if !coming.isEmpty { answer["running_plan"] = .array(coming.prefix(120).map(planned)) }
         if let maximum = store.maxHeartRate { answer["user_max_heart_rate"] = JSONValue(maximum) }
         if let load = RunCoach.load(store.runs) { answer["last_7_days_km"] = .number(load.recent.rounded()); answer["usual_week_km"] = .number(load.usual.rounded()) }
         if let easy = RunCoach.easyShare(store.runs, maxHeartRate: store.maxHeartRate) { answer["easy_time_percent_last_4_weeks"] = JSONValue(Int((easy * 100).rounded())) }
         return answer
+    }
+
+    private func planned(_ item: RunPlanItem) -> JSONValue {
+        var value: JSONValue = ["date": .string(Format.dayKey(item.day)), "kind": .string(item.kind.rawValue), "distance_km": .number(item.km), "done": .bool(item.runID != nil)]
+        if !item.detail.isEmpty { value["what_to_do"] = .string(item.detail) }
+        if !item.pace.isEmpty { value["pace"] = .string(item.pace) }
+        return value
+    }
+
+    /// Reads a complete running plan. It takes the place of all runs that are still to come.
+    func runPlan(_ input: JSONValue) throws -> AssistantChange {
+        let list = input.runs.array, today = Calendar.current.startOfDay(for: .now)
+        guard !list.isEmpty, list.count <= 200 else { throw APIError(message: "Give between 1 and 200 planned runs.") }
+        var problems: [String] = []
+        let items = list.enumerated().compactMap { index, value -> RunPlanItem? in
+            do {
+                guard let day = Format.day(value["date"].string) else { throw APIError(message: "date must be YYYY-MM-DD.") }
+                guard day >= today else { throw APIError(message: "date is in the past.") }
+                guard (0.5...200).contains(value.distance_km.double) else { throw APIError(message: "distance_km is not possible.") }
+                func pace(_ key: String) throws -> Int? {
+                    guard let text = value[key].stringOrNil else { return nil }
+                    let seconds = RunForm.seconds(text)
+                    guard (120...1200).contains(seconds) else { throw APIError(message: "\(key) must be minutes:seconds per kilometre, such as 5:40.") }
+                    return seconds
+                }
+                return RunPlanItem(day: Calendar.current.startOfDay(for: day), kind: RunKind(rawValue: value.kind.string) ?? .easy, km: value.distance_km.double, detail: String(value.what_to_do.string.trimmed.prefix(500)), paceFrom: try pace("pace_from"), paceTo: try pace("pace_to"))
+            } catch { problems.append("runs[\(index)]: \(APIError.from(error).message)"); return nil }
+        }
+        guard problems.isEmpty else { throw APIError(message: problems.joined(separator: "\n")) }
+        return .init(action: .runPlan(items.sorted { $0.day < $1.day }), remark: RunStore.shared.next() == nil ? nil : loc("Replaces the runs that are still to come"))
     }
 
     /// Reads runs and refuses numbers that cannot be right, so a misread screenshot does not end up in the statistics.
@@ -62,7 +94,7 @@ extension AssistantTools {
             guard parts.count >= 2, (0..<24).contains(parts[0]), (0..<60).contains(parts[1]), let exact = Calendar.current.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: day) else { throw APIError(message: "time \"\(time)\" is not HH:MM.") }
             date = exact
         }
-        guard date < Date.now.addingTimeInterval(86_400) else { throw APIError(message: "date is in the future. Put planned runs in the planning with propose_changes.") }
+        guard date < Date.now.addingTimeInterval(86_400) else { throw APIError(message: "date is in the future. Put planned runs in the running plan with propose_run_plan.") }
         let km = value.distance_km.double, seconds = value.duration_seconds.int
         guard (0.1...500).contains(km), seconds > 0, (120.0...1800).contains(Double(seconds) / km) else { throw APIError(message: "distance_km and duration_seconds give an impossible pace. Read them again; duration_seconds is the whole run in seconds.") }
         func number(_ key: String, _ range: ClosedRange<Int>) throws -> Int? {

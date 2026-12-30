@@ -1,72 +1,109 @@
 import SwiftUI
 
-/// Every routine: start, open, edit, make a new one.
+/// Every routine: start, open, edit, delete, make a new one.
 struct WorkoutRoutinesView: View {
     @State private var search = ""
     @State private var editing: WorkoutRoutine?
-    @State private var archiving: WorkoutRoutine?
+    @State private var deleting: WorkoutRoutine?
     private var store: WorkoutStore { .shared }
 
-    private var routines: [WorkoutRoutine] {
-        store.routines.filter { routine in
-            search.isEmpty || ([routine.name, routine.focus] + routine.exercises.map(store.name)).joined(separator: " ").localizedStandardContains(search)
-        }
-    }
-
     var body: some View {
+        let routines = store.routines.filter { $0.matches(search) }
         List {
-            ForEach([0, 1, 2], id: \.self) { block in
-                let items = routines.filter { $0.block == block }
-                if !items.isEmpty {
-                    Section(block == 1 ? "10-week plan, weeks 1–5" : block == 2 ? "10-week plan, weeks 6–10" : "Own routines") {
-                        ForEach(items, content: row)
-                    }
-                    .listRowBackground(Color.surface)
-                }
+            ForEach(WorkoutRoutineGroup.allCases) { group in
+                let items = routines.filter(group.contains)
+                if !items.isEmpty { Section(group.title) { ForEach(items, content: row) }.listRowBackground(Color.surface) }
             }
         }
         .appBackground()
         .searchable(text: $search, prompt: "Search routines")
-        .overlay { if routines.isEmpty, !search.isEmpty { ContentUnavailableView.search(text: search) } }
+        .overlay {
+            if routines.isEmpty {
+                if search.isEmpty { EmptyState("No routines", message: "Make one with your own exercises, sets and rest.", icon: "list.bullet.rectangle") { Button("New routine") { editing = WorkoutRoutine(["id": ""]) }.buttonStyle(.borderedProminent) } } else { ContentUnavailableView.search(text: search) }
+            }
+        }
         .navigationTitle("Routines")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("New routine", systemImage: "plus") { editing = WorkoutRoutine(["id": ""]) } } }
         .refreshable { await store.refresh() }
         .sheet(item: $editing) { WorkoutRoutineEditor(routine: $0) }
-        .alert("Archive this routine?", isPresented: Binding(get: { archiving != nil }, set: { if !$0 { archiving = nil } }), presenting: archiving) { routine in
-            Button("Archive routine", role: .destructive) { run { try await store.archive(routine); Toasts.shared.show(loc("Routine archived")) } }
-            Button("Cancel", role: .cancel) {}
-        } message: { Text("“\($0.name)” leaves your routines. Completed workouts are kept.") }
+        .workoutDeleteRoutine($deleting)
+        .workoutUndoBar()
     }
 
     private func row(_ routine: WorkoutRoutine) -> some View {
-        HStack(spacing: 12) {
+        let isActive = store.activeRoutineID == routine.id
+        return HStack(spacing: 12) {
             NavigationLink { WorkoutRoutineView(routineID: routine.id) } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(routine.name).font(.body.weight(.medium)).foregroundStyle(Color.ink)
-                    Text(WorkoutRoutineRow.detail(routine)).font(.footnote).foregroundStyle(Color.muted)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 4)
+                WorkoutRoutineTitle(routine: routine, active: isActive ? store.active : nil).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
             }
             .navigationLinkIndicatorVisibility(.hidden)
-            WorkoutPlayButton(name: routine.name) { store.start(routine) }
+            WorkoutPlayButton(name: routine.name, isActive: isActive) { store.start(routine) }
         }
         .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 10))
         .swipeActions(edge: .trailing) {
-            if !routine.seeded { Button("Archive", systemImage: "archivebox") { archiving = routine }.tint(.red) }
+            Button("Delete", systemImage: "trash") { deleting = routine }.tint(.red)
             Button("Edit", systemImage: "pencil") { editing = routine }.tint(.brandFill)
         }
+        .contextMenu {
+            Button("Edit", systemImage: "pencil") { editing = routine }
+            Button("Duplicate", systemImage: "plus.square.on.square") { Task { do { try await store.duplicate(routine); Toasts.shared.show(loc("Routine duplicated")) } catch { Toasts.shared.show(error) } } }
+            Button("Delete", systemImage: "trash", role: .destructive) { deleting = routine }
+        }
     }
+}
 
-    private func run(_ action: @escaping () async throws -> Void) { Task { do { try await action() } catch { Toasts.shared.show(error) } } }
+/// Own routines, and the ones that come with the built-in plan.
+enum WorkoutRoutineGroup: Int, CaseIterable, Identifiable {
+    case own, first, second
+    var id: Int { rawValue }
+    var title: LocalizedStringKey {
+        switch self {
+        case .own: "Own routines"
+        case .first: "Built in, weeks 1–5"
+        case .second: "Built in, weeks 6–10"
+        }
+    }
+    func contains(_ routine: WorkoutRoutine) -> Bool {
+        switch self {
+        case .own: !routine.seeded
+        case .first: routine.seeded && routine.block != 2
+        case .second: routine.seeded && routine.block == 2
+        }
+    }
+}
+
+extension WorkoutRoutine {
+    func matches(_ search: String) -> Bool {
+        if search.isEmpty { return true }
+        let words = [name, focus] + exercises.map { WorkoutStore.shared.name(of: $0) }
+        return words.joined(separator: " ").localizedStandardContains(search)
+    }
+    var setCount: Int { exercises.reduce(0) { $0 + $1.sets } }
+}
+
+/// The name of a routine with what it holds, or the running time when it is being done.
+struct WorkoutRoutineTitle: View {
+    var routine: WorkoutRoutine
+    var active: WorkoutLog?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(routine.name).font(.body.weight(.medium)).foregroundStyle(Color.ink)
+            if let active { WorkoutRunningLabel(log: active).font(.footnote) } else { Text(detail).font(.footnote).foregroundStyle(Color.muted) }
+        }
+        .multilineTextAlignment(.leading)
+    }
+    private var detail: String {
+        let last = WorkoutStore.shared.history.first { $0.sourceID == routine.id }
+        return [loc("\(routine.exercises.count) exercises"), last.map { loc("last time \(WorkoutFormat.date($0.date))") } ?? loc("\(routine.setCount) sets")].joined(separator: " · ")
+    }
 }
 
 struct WorkoutRoutineView: View {
     var routineID: String
     @Environment(\.dismiss) private var dismiss
     @State private var editing: WorkoutRoutine?
-    @State private var confirmsArchive = false
+    @State private var deleting: WorkoutRoutine?
     @State private var shares = false
     private var store: WorkoutStore { .shared }
 
@@ -75,11 +112,11 @@ struct WorkoutRoutineView: View {
             Screen {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(routine.name).font(.title2.bold()).foregroundStyle(Color.ink)
-                    Text("\(routine.exercises.count) exercises · \(routine.exercises.reduce(0) { $0 + $1.sets }) sets").font(.subheadline).foregroundStyle(Color.muted)
+                    Text("\(routine.exercises.count) exercises · \(routine.setCount) sets").font(.subheadline).foregroundStyle(Color.muted)
                 }
                 WorkoutPlanList(items: routine.exercises)
             }
-            .safeAreaInset(edge: .bottom) { WorkoutStartBar { store.start(routine) } }
+            .safeAreaInset(edge: .bottom) { WorkoutStartBar(isActive: store.activeRoutineID == routine.id) { store.start(routine) } }
             .navigationTitle("Routine")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -87,21 +124,53 @@ struct WorkoutRoutineView: View {
                     Button("Edit") { editing = routine }
                     Menu("Options", systemImage: "ellipsis") {
                         Button("Share routine", systemImage: "square.and.arrow.up") { shares = true }
-                        Button("Duplicate", systemImage: "plus.square.on.square") { run { try await store.duplicate(routine); Toasts.shared.show(loc("Routine duplicated")) } }
-                        if !routine.seeded { Button("Archive", systemImage: "archivebox", role: .destructive) { confirmsArchive = true } }
+                        Button("Duplicate", systemImage: "plus.square.on.square") { Task { do { try await store.duplicate(routine); Toasts.shared.show(loc("Routine duplicated")) } catch { Toasts.shared.show(error) } } }
+                        Button("Delete", systemImage: "trash", role: .destructive) { deleting = routine }
                     }
                 }
             }
             .sheet(item: $editing) { WorkoutRoutineEditor(routine: $0) }
             .workoutShare($shares, kind: "routine", sourceID: routine.id)
-            .alert("Archive this routine?", isPresented: $confirmsArchive) {
-                Button("Archive routine", role: .destructive) { run { try await store.archive(routine); dismiss() } }
-                Button("Cancel", role: .cancel) {}
-            } message: { Text("“\(routine.name)” leaves your routines. Completed workouts are kept.") }
+            .workoutDeleteRoutine($deleting) { dismiss() }
         }
     }
+}
 
-    private func run(_ action: @escaping () async throws -> Void) { Task { do { try await action() } catch { Toasts.shared.show(error) } } }
+/// Picks a routine for a day of a plan, or makes a new one for it.
+struct WorkoutRoutinePicker: View {
+    var onPick: (WorkoutRoutine) -> Void
+    @State private var search = ""
+    @State private var creates = false
+    @Environment(\.dismiss) private var dismiss
+    private var store: WorkoutStore { .shared }
+
+    var body: some View {
+        let routines = store.routines.filter { $0.matches(search) }
+        NavigationStack {
+            List {
+                Group {
+                    Section { Button("New routine", systemImage: "plus") { creates = true }.foregroundStyle(Color.brand).frame(minHeight: 32) }
+                    ForEach(WorkoutRoutineGroup.allCases) { group in
+                        let items = routines.filter(group.contains)
+                        if !items.isEmpty {
+                            Section(group.title) {
+                                ForEach(items) { routine in
+                                    Button { onPick(routine); dismiss() } label: { WorkoutRoutineTitle(routine: routine).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect) }.buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+                }
+                .listRowBackground(Color.surface)
+            }
+            .appBackground()
+            .searchable(text: $search, prompt: "Search routines")
+            .navigationTitle("Choose a routine")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .sheet(isPresented: $creates) { WorkoutRoutineEditor(routine: WorkoutRoutine(["id": ""])) { onPick($0); dismiss() } }
+        }
+    }
 }
 
 /// Creates or changes a routine. Changes also apply to the planned workouts that use it.
@@ -112,12 +181,17 @@ struct WorkoutRoutineEditor: View {
     @State private var editing: WorkoutPlanItem?
     @State private var confirmsClose = false
     @Environment(\.dismiss) private var dismiss
+    /// Gets a new routine after it was saved.
+    private var onCreate: ((WorkoutRoutine) -> Void)?
     private var store: WorkoutStore { .shared }
 
-    init(routine: WorkoutRoutine) {
+    init(routine: WorkoutRoutine, onCreate: ((WorkoutRoutine) -> Void)? = nil) {
         _draft = State(initialValue: routine)
         _original = State(initialValue: routine)
+        self.onCreate = onCreate
     }
+    /// How many planned workouts change with this routine.
+    private var planned: Int { (store.data?.occurrences ?? []).count { $0.status == .planned && $0.date >= Format.dayKey(.now) && $0.sourceID == original.id } }
 
     private var isNew: Bool { draft.id.isEmpty }
 
@@ -127,7 +201,7 @@ struct WorkoutRoutineEditor: View {
                 Group {
                     Section {
                         TextField("Name", text: $draft.name, prompt: Text("My routine")).onChange(of: draft.name) { _, name in if name.count > 100 { draft.name = String(name.prefix(100)) } }
-                    } footer: { if draft.block > 0, !draft.day.isEmpty { Text("Planned workouts for day \(draft.day) in weeks \(draft.block == 1 ? "1–5" : "6–10") change with this routine. Open and completed workouts stay as they are.") } }
+                    } footer: { if !isNew, planned > 0 { Text("Planned workouts that change with this routine: \(planned). Open and completed workouts stay as they are.") } }
                     Section {
                         ForEach(draft.exercises) { item in
                             Button { editing = item } label: { row(item) }.buttonStyle(.plain)
@@ -149,6 +223,7 @@ struct WorkoutRoutineEditor: View {
                         // The revision may have been renewed after a conflict.
                         if let current = store.data?.routines.first(where: { $0.id == draft.id }) { draft.revision = current.revision }
                         let changed = try await store.save(draft)
+                        if isNew, let onCreate, let saved = store.data?.routines.last { onCreate(saved) }
                         Toasts.shared.show(changed > 0 ? loc("Routine saved, \(changed) planned workouts updated") : loc("Routine saved"))
                         dismiss()
                     }

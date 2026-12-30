@@ -3,6 +3,7 @@ import SwiftUI
 /// The app's learn mode: choose the answer, recall it later, and repeat what went wrong.
 struct LearnView: View {
     var model: StudySessionModel
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     var body: some View {
         if let step = model.learn.current {
             VStack(spacing: 0) {
@@ -13,13 +14,24 @@ struct LearnView: View {
                         next
                     } else if let card = model.card(step.id) {
                         if step.task == .choose {
-                            ChoicePanel(prompt: card.front, options: model.choices, answer: card.back, chosen: model.choice) { model.choose($0) }
+                            ChoicePanel(prompt: card.front, options: model.choices, answer: card.back, chosen: model.choice, choose: choose)
                             next
                         } else { recall(card) }
                     }
                 }
                 .id(model.learn.index)
             }
+        }
+    }
+
+    /// A right choice needs no more reading, so the next step follows by itself. A mistake stays until "Continue".
+    private func choose(_ option: String) {
+        let place = model.learn.index
+        model.choose(option)
+        guard option == model.choiceAnswer, !voiceOver else { return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(800))
+            if model.mode == .learn, model.learn.index == place, model.choice == option { withAnimation(.snappy) { model.continueLearning() } }
         }
     }
 

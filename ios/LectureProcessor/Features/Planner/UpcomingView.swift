@@ -2,7 +2,13 @@ import SwiftUI
 
 /// The days ahead: a week or month to jump with, and below it a list by day or a timeline.
 struct UpcomingView: View {
-    enum Layout: String { case agenda, timeline }
+    /// The raw values are stored on the device.
+    enum Layout: String, CaseIterable, Identifiable {
+        case agenda, day, timeline, week
+        var id: String { rawValue }
+        var name: LocalizedStringKey { switch self { case .agenda: "List"; case .day: "Day"; case .timeline: "3 days"; case .week: "Week" } }
+        var icon: String { switch self { case .agenda: "list.bullet"; case .day: "calendar.day.timeline.left"; case .timeline: "rectangle.split.3x1"; case .week: "calendar" } }
+    }
     @State private var store = PlannerStore.shared
     @State private var day = Calendar.current.startOfDay(for: .now)
     @State private var showsMonth = false
@@ -21,7 +27,9 @@ struct UpcomingView: View {
             if store.hasAnyAccess {
                 switch layout {
                 case .agenda: agenda
-                case .timeline: PlannerTimeline(day: $day)
+                case .day: PlannerTimeline(day: $day, count: 1).id(layout)
+                case .timeline: PlannerTimeline(day: $day, count: 3, onOpen: open).id(layout)
+                case .week: PlannerTimeline(day: $day, count: 7, onOpen: open).id(layout)
                 }
             } else {
                 ScrollView { PlannerAccessCard().padding(16) }
@@ -33,9 +41,14 @@ struct UpcomingView: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) { if !calendar.isDateInToday(day) { Button("Today") { go(first) }.fontWeight(.semibold).tint(.ink) } }
             ToolbarItem(placement: .topBarTrailing) {
-                Button(layout == .agenda ? "Show timeline" : "Show list", systemImage: layout == .agenda ? "calendar.day.timeline.left" : "list.bullet") { withAnimation(.smooth(duration: 0.25)) { layout = layout == .agenda ? .timeline : .agenda; showsMonth = false } }.tint(.ink)
+                Menu { Picker("View", selection: Binding(get: { layout }, set: { value in withAnimation(.smooth(duration: 0.25)) { layout = value; showsMonth = false } })) { ForEach(Layout.allCases) { Label($0.name, systemImage: $0.icon).tag($0) } } } label: { Label("View", systemImage: layout.icon) }.tint(.ink)
             }
-            ToolbarItem(placement: .topBarTrailing) { Menu("More", systemImage: "ellipsis") { Button("Calendars and lists", systemImage: "slider.horizontal.3") { showsSettings = true } }.tint(.ink) }
+            ToolbarItem(placement: .topBarTrailing) { Menu("More", systemImage: "ellipsis") {
+                Button("Recently added", systemImage: "clock.arrow.circlepath") { PlannerSheets.shared.sheet = .recent }
+                Button { PlannerSheets.shared.sheet = .undated } label: { Label("Without a date", systemImage: "tray"); if !store.undated.isEmpty { Text("\(store.undated.count) tasks") } }
+                Divider()
+                Button("Calendars and lists", systemImage: "slider.horizontal.3") { showsSettings = true }
+            }.tint(.ink) }
         }
         .overlay(alignment: .bottomTrailing) { if store.hasAnyAccess { PlannerAddButtons(day: day) } }
         .sheet(isPresented: $showsSettings) { PlannerSettingsView() }
@@ -45,6 +58,7 @@ struct UpcomingView: View {
     }
 
     private func show(_ day: Date) { store.show(DateInterval(start: calendar.date(byAdding: .day, value: -21, to: day) ?? day, end: calendar.date(byAdding: .day, value: 45, to: day) ?? day)) }
+    private func open(_ date: Date) { withAnimation(.smooth(duration: 0.25)) { day = calendar.startOfDay(for: date); layout = .day } }
     private func go(_ date: Date) {
         withAnimation(.smooth(duration: 0.35)) { day = date; top = date }
     }
@@ -63,11 +77,13 @@ struct UpcomingView: View {
             .buttonStyle(.plain)
             .padding(.horizontal, 18)
             .accessibilityHint(showsMonth ? "Shows one week" : "Shows the whole month")
-            PlannerCalendarStrip(day: day, isMonth: showsMonth) { go($0) }
+            // A week has its own days on top.
+            if layout != .week || showsMonth { PlannerCalendarStrip(day: day, isMonth: showsMonth) { go($0) } }
         }
-        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.bottom, layout == .week && !showsMonth ? 0 : 8)
         .background(Color.canvas)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.line).frame(height: 0.5) }
+        .overlay(alignment: .bottom) { if layout != .week || showsMonth { Rectangle().fill(Color.line).frame(height: 0.5) } }
         .contentShape(.rect)
         .gesture(DragGesture(minimumDistance: 18).onEnded { value in
             guard abs(value.translation.height) > abs(value.translation.width) else { return }
@@ -85,6 +101,13 @@ struct UpcomingView: View {
 
     private var agenda: some View {
         ScrollView {
+            if !store.undated.isEmpty, day <= first {
+                Button { PlannerSheets.shared.sheet = .undated } label: {
+                    HStack(spacing: 10) { Image(systemName: "tray").foregroundStyle(Color.brand); Text(store.undated.count == 1 ? "1 task without a date" : "\(store.undated.count) tasks without a date").foregroundStyle(Color.ink); Spacer(); Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted) }
+                        .font(.subheadline.weight(.medium)).padding(.horizontal, 18).frame(minHeight: 48).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+            }
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: []) {
                 ForEach(days, id: \.self) { date in PlannerDaySection(day: date, isAdmin: session.isAdmin).id(date) }
             }
@@ -111,7 +134,7 @@ struct PlannerDaySection: View {
             HStack {
                 Text(verbatim: title).font(.subheadline.weight(.semibold)).foregroundStyle(Calendar.current.isDateInToday(day) ? Color.brand : .inkSoft).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("Add to this day", systemImage: "plus") { PlannerSheets.shared.add(on: day) }.labelStyle(.iconOnly).foregroundStyle(Color.muted).frame(width: 48, height: 44).contentShape(.rect).buttonStyle(.plain)
+                Button("Add to this day", systemImage: "plus") { PlannerSheets.shared.add(on: day) }.labelStyle(.iconOnly).foregroundStyle(Color.muted).buttonStyle(AreaButtonStyle(width: 48, height: 44)).buttonStyle(.plain)
             }
             .padding(.leading, 18).padding(.trailing, 6)
             ForEach(items) { item in
@@ -144,6 +167,12 @@ struct PlannerCalendarStrip: View {
     @State private var page: Int?
     private let calendar: Calendar = { var calendar = Calendar.current; calendar.firstWeekday = 2; return calendar }()
     private var store: PlannerStore { .shared }
+
+    /// The page is known before the first layout. Set afterwards, a busy phone can stop at another week.
+    init(day: Date, isMonth: Bool, choose: @escaping (Date) -> Void) {
+        (self.day, self.isMonth, self.choose) = (day, isMonth, choose)
+        _page = State(initialValue: page(of: day))
+    }
 
     private var origin: Date { isMonth ? calendar.dateInterval(of: .month, for: .now)!.start : calendar.dateInterval(of: .weekOfYear, for: .now)!.start }
     private func start(_ page: Int) -> Date { calendar.date(byAdding: isMonth ? .month : .weekOfYear, value: page, to: origin) ?? origin }

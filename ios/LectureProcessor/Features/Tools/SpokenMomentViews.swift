@@ -18,7 +18,7 @@ struct SpokenMomentSheet: View {
 
     init(prompt: SpokenMomentStore.Prompt) {
         self.prompt = prompt
-        _entries = State(initialValue: prompt.moments.map { Entry(moment: $0, draft: PlannerReader().draft(for: $0)) })
+        _entries = State(initialValue: prompt.moments.map { Entry(moment: $0, draft: PlannerStore.shared.reader.draft(for: $0)) })
     }
     private var chosen: [Entry] { entries.filter { $0.isOn && !$0.isAdded && !$0.draft.title.trimmed.isEmpty } }
 
@@ -28,7 +28,7 @@ struct SpokenMomentSheet: View {
                 Text("Tap one to change it.").font(.subheadline).foregroundStyle(Color.muted)
                 ForEach(entries) { entry in
                     HStack(spacing: 10) {
-                        Button { editing = entry.draft } label: { VoiceCard(draft: entry.draft) }.buttonStyle(.plain).disabled(entry.isAdded).opacity(entry.isOn || entry.isAdded ? 1 : 0.45)
+                        VoiceCard(draft: entry.draft, onSwitch: { if let index = entries.firstIndex(where: { $0.id == entry.id }) { entries[index].draft = entries[index].draft.switched() } }) { editing = entry.draft }.disabled(entry.isAdded).opacity(entry.isOn || entry.isAdded ? 1 : 0.45)
                         Button { if let index = entries.firstIndex(where: { $0.id == entry.id }) { withAnimation(.snappy) { entries[index].isOn.toggle() } } } label: {
                             Image(systemName: entry.isOn || entry.isAdded ? "checkmark.circle.fill" : "circle").font(.title2).foregroundStyle(entry.isAdded ? Tone.success.ink : entry.isOn ? Color.brand : .muted).frame(width: 44, height: 44)
                         }
@@ -61,7 +61,7 @@ struct SpokenMomentSheet: View {
             for entry in items {
                 var draft = entry.draft
                 if draft.notes.isEmpty { draft.notes = loc("From the voice note “\(prompt.noteTitle)”") }
-                try store.save(draft)
+                try store.save(draft, from: .note)
                 SpokenMomentStore.shared.set(draft.kind == .task ? .reminders : .calendar, entry.id, in: prompt.noteID)
                 // When a later one fails, the first is not added twice.
                 if let index = entries.firstIndex(where: { $0.id == entry.id }) { entries[index].isAdded = true }
@@ -93,7 +93,7 @@ struct SpokenMomentCard: View {
                         Spacer(minLength: 0)
                         if entry.status == .open {
                             Button("Hide this date", systemImage: "xmark") { withAnimation { store.set(.hidden, entry.id, in: note.id) } }
-                                .labelStyle(.iconOnly).font(.footnote.weight(.semibold)).foregroundStyle(Color.muted).frame(width: 44, height: 44).contentShape(.rect)
+                                .labelStyle(.iconOnly).font(.footnote.weight(.semibold)).foregroundStyle(Color.muted).buttonStyle(AreaButtonStyle(width: 44, height: 44))
                         }
                     }
                 }

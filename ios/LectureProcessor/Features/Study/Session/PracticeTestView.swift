@@ -12,7 +12,8 @@ struct PracticeTestView: View {
                 StudyBottomBar {
                     HStack(spacing: 10) {
                         if model.test.index > 0 {
-                            Button("Previous question", systemImage: "chevron.left") { model.previousQuestion() }.labelStyle(.iconOnly).buttonStyle(.secondary(.neutral)).frame(width: 56)
+                            // The style fills the width it gets, so the width is set around the whole button.
+                            Button { model.previousQuestion() } label: { Label("Previous question", systemImage: "chevron.left").labelStyle(.iconOnly) }.buttonStyle(.secondary(.neutral)).frame(width: 56)
                         }
                         Button(model.test.index + 1 < model.test.order.count ? "Next question" : "Show result") { withAnimation(.snappy) { model.nextQuestion() } }
                             .buttonStyle(.primary)

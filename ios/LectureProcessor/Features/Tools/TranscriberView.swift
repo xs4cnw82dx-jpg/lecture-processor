@@ -96,7 +96,7 @@ struct TranscriberView: View {
                     Spacer(minLength: 0)
                     ShareLink(item: file) { Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44) }.accessibilityLabel("Save a copy")
                     Button("Remove recording", systemImage: "xmark.circle.fill") { if isOwnRecording { confirmRemove = true } else { self.file = nil } }
-                        .labelStyle(.iconOnly).font(.title3).foregroundStyle(Color.muted).frame(width: 44, height: 44)
+                        .labelStyle(.iconOnly).font(.title3).foregroundStyle(Color.muted).buttonStyle(AreaButtonStyle(width: 44, height: 44))
                 }
                 .foregroundStyle(Color.ink)
                 AudioPlayerBar(id: "transcriber-\(file.lastPathComponent)", title: file.lastPathComponent) { file }

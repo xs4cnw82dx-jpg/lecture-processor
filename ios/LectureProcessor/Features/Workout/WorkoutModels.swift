@@ -30,6 +30,11 @@ nonisolated enum WorkoutSetKind: String, Codable, CaseIterable, Identifiable {
 
 nonisolated enum WorkoutLimits {
     static let exercises = 24, sets = 12, notes = 2000
+    /// Shorter workouts are discarded instead of saved.
+    static let minutes = 10
+    static let weeks = 1...52
+    /// Workouts in one week of a plan: the days A to N.
+    static let days = 14
 }
 
 nonisolated struct WorkoutSet: Codable, Hashable, Identifiable {
@@ -396,7 +401,12 @@ nonisolated struct WorkoutOccurrence: Codable, Hashable, Identifiable {
     var sessionID: String
     var revision: Int
     var exercises: [WorkoutPlanItem]
+    // Optional, because copies on disk from before an update do not have them.
+    var block: Int?
+    var routineID: String?
     init(_ value: JSONValue) {
+        block = value.block.intOrNil
+        routineID = value.routine_id.stringOrNil
         id = value.id.string
         cycleID = value.cycle_id.string
         week = value.week.int
@@ -419,7 +429,14 @@ nonisolated struct WorkoutCycle: Codable, Hashable, Identifiable {
     var startMonday: String
     var endDate: String
     var status: String
+    var revision: Int?
+    var weeks: Int?
+    /// The user's own plan. Nil for the built-in one.
+    var plan: WorkoutPlan?
+    var weekCount: Int { max(plan?.weeks ?? weeks ?? 10, 1) }
     init(_ value: JSONValue) {
+        revision = value.revision.intOrNil; weeks = value.weeks.intOrNil
+        plan = value.plan.days.array.isEmpty ? nil : WorkoutPlan(value.plan)
         id = value.id.string; name = value.name.string; startMonday = value.start_monday.string; endDate = value.end_date.string; status = value.status.string
     }
 }
@@ -574,6 +591,39 @@ nonisolated struct WorkoutStatistics: Codable, Hashable {
     }
 }
 
+extension WorkoutStatistics {
+    /// Takes one workout out of the totals, as the website counts them (build_statistics).
+    nonisolated mutating func remove(_ session: WorkoutSession, warmups: Bool) {
+        let volume = WorkoutMath.volume(session, warmups: warmups)
+        completedWorkouts = max(0, completedWorkouts - 1)
+        if session.optional { optionalCompleted = max(0, optionalCompleted - 1) }
+        volumeKg = max(0, volumeKg - volume)
+        seconds = max(0, seconds - session.elapsedSeconds)
+        if var week = weekly["\(session.week)"] {
+            week.done = max(0, week.done - WorkoutMath.completedSets(session, warmups: warmups))
+            week.volumeKg = max(0, week.volumeKg - volume)
+            week.seconds = max(0, week.seconds - session.elapsedSeconds)
+            for entry in session.exercises {
+                let muscle = entry.muscle.isEmpty ? "Other" : entry.muscle
+                week.muscles[muscle] = max(0, (week.muscles[muscle] ?? 0) - entry.sets.count { $0.completed && $0.kind != .warmup })
+            }
+            weekly["\(session.week)"] = week
+        }
+        for entry in session.exercises {
+            let done = entry.sets.filter { $0.completed && $0.kind != .warmup }
+            guard let kg = done.map(\.kg).max(), let reps = done.map(\.reps).max(), var points = history[entry.exerciseID],
+                  let index = points.lastIndex(where: { $0.date == session.date && abs($0.bestKg - kg) < 0.001 && $0.bestReps == reps }) else { continue }
+            points.remove(at: index)
+            history[entry.exerciseID] = points.isEmpty ? nil : points
+            guard !points.isEmpty, var best = records[entry.exerciseID] else { records[entry.exerciseID] = nil; continue }
+            best.heaviestKg = points.map(\.bestKg).max() ?? 0
+            best.mostReps = points.map(\.bestReps).max() ?? 0
+            best.oneRepMax = points.map(\.oneRepMax).max() ?? 0
+            records[entry.exerciseID] = best
+        }
+    }
+}
+
 /// Everything from /api/admin/workout/bootstrap, kept on disk for use without a connection.
 nonisolated struct WorkoutData: Codable {
     var dumbbellLoads: [Double]
@@ -590,6 +640,8 @@ nonisolated struct WorkoutData: Codable {
     var weights: [WorkoutWeight]
     var shares: [WorkoutShare]
     var statistics: WorkoutStatistics
+    /// What this version of the website can do beyond the first one.
+    var features: [String]?
     var loadedAt = Date.now
 
     init(_ value: JSONValue) {
@@ -607,6 +659,7 @@ nonisolated struct WorkoutData: Codable {
         weights = value.bodyweight.array.map(WorkoutWeight.init)
         shares = value.shares.array.map(WorkoutShare.init)
         statistics = WorkoutStatistics(value.statistics)
+        features = value.features.strings
     }
 
     func loads(for type: String) -> [Double] { type == "Backpack/BW" ? backpackLoads : dumbbellLoads }

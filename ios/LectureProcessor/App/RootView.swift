@@ -66,6 +66,7 @@ struct MainTabs: View {
 
     var body: some View {
         @Bindable var router = router
+        @Bindable var desk = AssistantDesk.shared
         TabView(selection: $router.tab) {
             Tab("Today", systemImage: "\(Calendar.current.component(.day, from: .now)).calendar", value: AppTab.today) { stack(.today) { TodayView() } }
             Tab("Planning", systemImage: "calendar", value: AppTab.upcoming) { stack(.upcoming) { UpcomingView() } }
@@ -81,11 +82,14 @@ struct MainTabs: View {
             case .add(let draft): QuickAddView(draft)
             case .edit(let item): PlannerEditor(PlannerDraft(item))
             case .voice: VoiceAddView()
+            case .recent: PlannerRecentView()
+            case .undated: PlannerUndatedView()
             }
         }
         .sheet(item: $moments.prompt) { SpokenMomentSheet(prompt: $0) }
         .fullScreenCover(isPresented: $router.isShowingFocus) { FocusView() }
         .sheet(isPresented: $router.isShowingAssistant) { AssistantView() }
+        .sheet(item: $desk.job) { AssistantHandoffSheet(job: $0) }
         .sheet(isPresented: .constant(asksLanguage)) { WelcomeView { askedLater = true } }
     }
 
@@ -129,6 +133,8 @@ enum PreviewLaunch {
             Task { try? await Task.sleep(for: .seconds(1)); SpokenMomentStore.shared.prompt = .init(noteID: "sample", noteTitle: "Afspraken", moments: SpokenDateReader(reference: .now).moments(in: said)) }
         case "assistant": router.show(.today); router.isShowingAssistant = true
         case "voice": router.show(.today); PlannerSheets.shared.sheet = .voice
+        case "recent": router.show(.upcoming); PlannerSheets.shared.sheet = .recent
+        case "undated": router.show(.upcoming); PlannerSheets.shared.sheet = .undated
         case "library": router.show(.study, .library)
         case "plan": router.show(.study, .plan)
         case "new": router.show(.study, .createHub)
@@ -152,6 +158,9 @@ enum PreviewLaunch {
         case "transcriber": router.show(.more, .transcriber)
         case "downloader": router.show(.more, .lectureDownloader)
         case "workout": router.show(.training)
+        case "runs": router.show(.training, .runs)
+        case "runplan": router.show(.training, .runPlan)
+        case "job-out": Task { try? await Task.sleep(for: .seconds(1)); AssistantDesk.shared.job = AssistantJob.all(training: true).first { $0.id == id } }
         case "credits": router.show(.more, .credits)
         case "purchases": router.show(.more, .purchaseHistory)
         case "settings": router.show(.more, .settings)

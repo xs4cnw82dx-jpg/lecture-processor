@@ -6,13 +6,14 @@ import Testing
 struct PlannerReaderTests {
     private static let now = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 30, hour: 10))!
     private func read(_ text: String) -> [String] {
-        PlannerReader(reference: Self.now, lists: ["Werk", "Boodschappen"]).drafts(in: text).map { draft in
+        PlannerReader(reference: Self.now, lists: ["Werk", "Boodschappen"], calendars: ["Persoonlijk", "Werk"]).drafts(in: text).map { draft in
             func clock(_ date: Date) -> String { let parts = Calendar.current.dateComponents([.hour, .minute], from: date); return String(format: "%02d:%02d", parts.hour!, parts.minute!) }
             var parts = [draft.kind.rawValue, draft.title]
             if let start = draft.start { parts.append(Format.dayKey(start) + (draft.hasTime ? " " + clock(start) + (draft.end.map { "-" + clock($0) } ?? "") : "")) }
             if let place = draft.place { parts.append("@" + place.name) }
             if draft.priority != .none { parts.append("P\(draft.priority.rawValue)") }
             if let list = draft.listName { parts.append("#" + list) }
+            if let alerts = draft.alerts { parts.append("!" + alerts.map { String($0.rawValue) }.joined(separator: ",")) }
             if let rule = draft.repeats { parts.append("\(rule.frequency.rawValue) \(rule.interval)") }
             return parts.joined(separator: " | ")
         }
@@ -45,10 +46,86 @@ struct PlannerReaderTests {
         #expect(read("melk en brood kopen") == ["task | Melk en brood kopen"])
     }
 
+    /// "From 9 till 11" is one appointment with an end, in every way people say it.
+    @Test(arguments: [
+        ("Add the event from 9 till 11", "09:00-11:00"), ("Tomorrow gym 9 till 11", "09:00-11:00"), ("Tomorrow gym from 9-11", "09:00-11:00"), ("Tomorrow gym 9:00–11:00", "09:00-11:00"),
+        ("Schedule deep work on Monday from 9 in the morning till 12", "09:00-12:00"), ("Friday between 2 and 4 deep work", "14:00-16:00"),
+        ("Zet morgen sporten van 9 tot 11 in mijn agenda", "09:00-11:00"), ("Vrijdag tussen 2 en 4 hoofdstuk 3 lezen", "14:00-16:00"),
+    ]) func readsFromTill(_ text: String, _ times: String) {
+        let found = read(text)
+        #expect(found.count == 1 && found[0].hasPrefix("event") && found[0].hasSuffix(times), "\(found)")
+    }
+
+    @Test func putsItInTheCalendarThatWasNamed() {
+        #expect(read("Lunch with Tom on Friday at 1. Add this to my personal calendar") == ["event | Lunch with Tom | 2027-01-01 13:00 | #Persoonlijk"])
+        #expect(read("Gym tomorrow from 7 till 8. Dinner with Anna on Friday at 7. Add all of these to my personal calendar.").allSatisfy { $0.hasPrefix("event") && $0.hasSuffix("#Persoonlijk") })
+        #expect(read("Put dentist on Friday at 3 in my work calendar") == ["event | Dentist | 2027-01-01 15:00 | #Werk"])
+    }
+
+    /// A pause to think does not make a new item. The stop comes from speech recognition, not from the speaker.
+    @Test(arguments: [
+        ("Gym… tomorrow… from 9… till 11", ["event | Gym | 2026-12-31 09:00-11:00"]),
+        ("Dinner with. Anna. On Friday at 7.", ["event | Dinner with Anna | 2027-01-01 19:00"]),
+        ("Team meeting tomorrow at 9… with Tom… about the budget", ["event | Team meeting with Tom about the budget | 2026-12-31 09:00"]),
+        ("Overleg met… met Sanne… morgen om half vier… in lokaal 3.12", ["event | Overleg met Sanne | 2026-12-31 15:30 | @Lokaal 3.12"]),
+        ("Ik moet… morgen… Sanne bellen", ["task | Sanne bellen | 2026-12-31"]),
+        ("Het verslag… inleveren… voor vrijdag", ["task | Verslag inleveren | 2027-01-01"]),
+        ("Uhm… morgen… uh… hardlopen… om 8 uur", ["event | Hardlopen | 2026-12-31 08:00"]),
+        ("Buy… milk and eggs", ["task | Buy milk and eggs"]),
+        ("Lunch… Sanne… vrijdag om een uur", ["event | Lunch Sanne | 2027-01-01 13:00"]),
+    ]) func goesOnAfterAPause(_ text: String, _ expected: [String]) { #expect(read(text) == expected) }
+
+    /// Real new items stay apart, with the same pauses.
+    @Test func startsSomethingNewAfterAPause() {
+        for stop in [".", "…"] {
+            #expect(read("Buy milk\(stop) Call mum\(stop) Gym tomorrow at 7") == ["task | Buy milk", "task | Call mum", "event | Gym | 2026-12-31 07:00"])
+            #expect(read("Melk kopen\(stop) Oma bellen\(stop) Vrijdag naar de kapper om 11 uur") == ["task | Melk kopen", "task | Oma bellen", "event | Kapper | 2027-01-01 11:00"])
+        }
+        #expect(read("Gym tomorrow at 9. Friday at 10.") == ["event | Gym | 2026-12-31 09:00", "event | Gym | 2027-01-01 10:00"])
+    }
+
+    @Test func joinsWhatTheUserJoins() {
+        var reader = PlannerReader(reference: Self.now)
+        #expect(reader.drafts(in: "Running… Vondelpark… Friday at 1").count == 2)
+        reader.joined = ["Vondelpark"]
+        let drafts = reader.drafts(in: "Running… Vondelpark… Friday at 1")
+        #expect(drafts.count == 1 && drafts[0].title == "Running Vondelpark" && drafts[0].hasTime)
+    }
+
+    @Test(arguments: [
+        ("Dentist on Friday at 3. Remind me a day before and an hour before", ["event | Dentist | 2027-01-01 15:00 | !1440,60"]),
+        ("Meeting tomorrow from 2 till 4 with two notifications, one a day before and one 30 minutes before", ["event | Meeting | 2026-12-31 14:00-16:00 | !1440,30"]),
+        ("Dentist on Friday at 3 remind me… 1 day… and 2 hours before. Buy milk", ["event | Dentist | 2027-01-01 15:00 | !1440,120", "task | Buy milk"]),
+        ("Dinner Friday at 7 remind me two hours before and call mum tomorrow at 5 remind me 10 minutes before", ["event | Dinner | 2027-01-01 19:00 | !120", "task | Call mum | 2026-12-31 17:00 | !10"]),
+        ("Tentamen anatomie dinsdag om 13 uur, geef me een week, een dag en twee uur van tevoren een melding", ["event | Tentamen anatomie | 2027-01-05 13:00 | !10080,1440,120"]),
+        ("Kapper zaterdag om 11 uur en stuur me een seintje op het moment zelf en 45 minuten van tevoren", ["event | Kapper | 2027-01-02 11:00 | !45,0"]),
+        ("Vergadering maandag om 10 uur zonder melding", ["event | Vergadering | 2027-01-04 10:00 | !"]),
+        ("Gym tomorrow from 7 till 8. Dinner with Anna on Friday at 7. Remind me an hour before for all of them.", ["event | Gym | 2026-12-31 07:00-08:00 | !60", "event | Dinner with Anna | 2027-01-01 19:00 | !60"]),
+        // Not a notification.
+        ("Remind me to call mum tomorrow at 5", ["task | Call mum | 2026-12-31 17:00"]),
+        ("Meeting an hour before lunch", ["task | Meeting an hour before lunch"]),
+    ]) func readsSeveralNotifications(_ text: String, _ expected: [String]) { #expect(read(text) == expected) }
+
+    /// The server gets whole sentences and does not know about notifications.
+    @Test func keepsNotificationsWhenTheServerAnswers() throws {
+        let reader = PlannerReader(reference: Self.now), text = "Dinner with… Anna… on Friday at 7, remind me a day and an hour before. Buy milk"
+        #expect(reader.whole(text) == "Dinner with Anna on Friday at 7. Buy milk")
+        let answer = [try #require(PlannerExtractor.draft(["title": "Buy milk"])), try #require(PlannerExtractor.draft(["title": "Dinner with Anna", "kind": "event", "date": "2027-01-01", "time": "19:00"]))]
+        #expect(PlannerReader.keepAlerts(of: reader.drafts(in: text), in: answer).map { $0.alerts?.map(\.rawValue) } == [nil, [1440, 60]])
+    }
+
+    /// Something with a time is an appointment, unless it is clearly something to do.
+    @Test func choosesBetweenAppointmentAndTask() {
+        #expect(read("Run club on Sunday at 9:45").first?.hasPrefix("event") == true)
+        #expect(read("Haircut on Saturday at 11").first?.hasPrefix("event") == true)
+        #expect(read("Remind me to call mum tomorrow at 5").first?.hasPrefix("task") == true)
+        #expect(read("Call the bank tomorrow at 10").first?.hasPrefix("task") == true)
+    }
+
     /// A person is not a place, and dinner is in the evening.
     @Test func knowsPeopleAndMeals() {
         #expect(read("zaterdag om zeven uur eten bij Sanne") == ["event | Eten bij Sanne | 2027-01-02 19:00"])
-        #expect(read("morgenochtend om 8 uur ontbijt met Tom") == ["task | Ontbijt met Tom | 2026-12-31 08:00"])
+        #expect(read("morgenochtend om 8 uur ontbijt met Tom") == ["event | Ontbijt met Tom | 2026-12-31 08:00"])
     }
 
     /// A place that is mentioned in a voice note becomes the place of the appointment.
@@ -91,21 +168,23 @@ struct PlannerItemTests {
     /// A time warns before it starts, a whole day at nine in the morning.
     @Test func alertsComeOnTime() {
         var draft = PlannerDraft(item("a", .event, 15))
-        draft.alert = .quarter
-        #expect(PlannerStore.alarmDate(draft) == day.addingTimeInterval(14.75 * 3600))
-        draft.alert = PlannerAlert.none
-        #expect(PlannerStore.alarmDate(draft) == nil)
+        draft.alerts = [.quarter, .day, .quarter]
+        #expect(PlannerStore.alarmDates(draft) == [day.addingTimeInterval(-9 * 3600), day.addingTimeInterval(14.75 * 3600)])
+        draft.alerts = []
+        #expect(PlannerStore.alarmDates(draft).isEmpty)
+        // A whole day warns at nine in the morning, once a day.
         draft.move(to: day, hasTime: false)
-        draft.alert = .atTime
-        #expect(PlannerStore.alarmDate(draft) == Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: day))
-        draft.alert = .day
-        #expect(PlannerStore.alarmDate(draft) == Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: day)?.addingTimeInterval(-86_400))
+        draft.alerts = [.day, .hour, .atTime]
+        let morning = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: day)!
+        #expect(PlannerStore.alarmDates(draft) == [Calendar.current.date(byAdding: .day, value: -1, to: morning)!, morning])
     }
 
     @Test func itemsAtTheSameTimeShareTheWidth() {
         let blocks = PlannerBlock.arrange([item("a", .event, 10, 12), item("b", .event, 11, 13), item("c", .event, 12, 13), item("d", .event, 15, 16), item("nacht", .event, 23, 26)], on: day)
         #expect(blocks.map(\.columns) == [2, 2, 2, 1, 1])
         #expect(blocks.map(\.column) == [0, 1, 0, 0, 0])
+        // The first runs on under the second, which starts an hour later. The third would cover the second.
+        #expect(blocks.map(\.right) == [2, 2, 1, 1, 1])
         #expect(blocks.last?.length == 1)
     }
 
@@ -116,6 +195,21 @@ struct PlannerItemTests {
         #expect(draft.start == Calendar.current.date(bySettingHour: 10, minute: 0, second: 0, of: next) && draft.minutes == 90)
         draft.move(to: nil, hasTime: false)
         #expect(draft.start == nil && draft.kind == .task)
+    }
+
+    @Test func switchingKeepsTheMoment() {
+        let draft = PlannerDraft(item("a", .task, 10)), event = draft.switched(now: day)
+        #expect(event.kind == .event && event.start == draft.start && event.switched(now: day).kind == .task)
+        // A calendar cannot hold something without a day.
+        #expect(PlannerDraft(kind: .task, title: "x").switched(now: day).start == day)
+    }
+
+    @Test func whatWasAddedTogetherStaysTogether() {
+        let one = UUID(), two = UUID()
+        func entry(_ title: String, _ batch: UUID, _ ago: Double) -> PlannerLogEntry { .init(batch: batch, date: day.addingTimeInterval(-ago), origin: .voice, itemID: title, title: title) }
+        let entries = [entry("c", two, 0), entry("b", one, 99), entry("a", one, 100), entry("oud", UUID(), 15 * 86_400)]
+        let batches = PlannerLog.batches(PlannerLog.kept(entries, now: day))
+        #expect(batches.map { $0.entries.map(\.title) } == [["c"], ["a", "b"]])
     }
 }
 
@@ -151,6 +245,6 @@ struct SpeechTextTests {
         text.take("en", ends: false)
         text.take("en vrijdag naar de tandarts", ends: true)
         text.take("Melk kopen", ends: false)
-        #expect(text.text == "Ik moet morgen Sanne bellen. en vrijdag naar de tandarts. Melk kopen")
+        #expect(text.text == "Ik moet morgen Sanne bellen… en vrijdag naar de tandarts… Melk kopen")
     }
 }

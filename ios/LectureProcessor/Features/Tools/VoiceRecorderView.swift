@@ -67,9 +67,9 @@ struct VoiceRecorderView: View {
             Button(recorder.state == .paused ? "Resume" : "Pause", systemImage: recorder.state == .paused ? "mic.fill" : "pause.fill") {
                 recorder.state == .paused ? recorder.resume() : recorder.pause()
             }
-            .labelStyle(.iconOnly).font(.title2).foregroundStyle(Color.ink).frame(width: 64, height: 64).background(Color.surfaceSoft, in: .circle).overlay(Circle().strokeBorder(Color.line))
+            .labelStyle(.iconOnly).font(.title2).foregroundStyle(Color.ink).buttonStyle(AreaButtonStyle(width: 64, height: 64)).background(Color.surfaceSoft, in: .circle).overlay(Circle().strokeBorder(Color.line))
             Button("Finish recording", systemImage: "checkmark", action: finish)
-                .labelStyle(.iconOnly).font(.title.weight(.semibold)).foregroundStyle(.white).frame(width: 88, height: 88).background(Color.brandFill, in: .circle)
+                .labelStyle(.iconOnly).font(.title.weight(.semibold)).foregroundStyle(.white).buttonStyle(AreaButtonStyle(width: 88, height: 88)).background(Color.brandFill, in: .circle)
         }
         .buttonStyle(.plain)
         .disabled(recorder.state == .idle)

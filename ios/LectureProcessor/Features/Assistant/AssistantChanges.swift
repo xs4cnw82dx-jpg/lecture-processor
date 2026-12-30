@@ -4,7 +4,7 @@ import Foundation
 struct AssistantChange: Identifiable {
     enum Action {
         case create(PlannerDraft), update(PlannerDraft), complete(PlannerItem), delete(PlannerItem)
-        case pack(JSONValue), routine(WorkoutRoutine), run(RunLog), race(RunRace), maxHeartRate(Int)
+        case pack(JSONValue), routine(WorkoutRoutine), run(RunLog), race(RunRace), runPlan([RunPlanItem]), maxHeartRate(Int)
     }
     let id = UUID()
     var action: Action
@@ -102,7 +102,8 @@ extension AssistantTools {
             draft.repeats = PlannerRepeat.Frequency(rawValue: value["repeat"].string).map { PlannerRepeat(frequency: $0, interval: max(1, value.repeat_interval.intOrNil ?? 1)) }
             if draft.repeats != nil, draft.start == nil { throw APIError(message: "Something that repeats needs a date.") }
         }
-        if let minutes = value.alert_minutes_before.intOrNil { draft.alert = PlannerAlert.allCases.min { abs($0.rawValue - minutes) < abs($1.rawValue - minutes) } }
+        // One number, or a list for several notifications.
+        if given.contains("alert_minutes_before") { draft.alerts = PlannerAlert.sorted((value.alert_minutes_before.intOrNil.map { [$0] } ?? value.alert_minutes_before.array.compactMap(\.intOrNil)).filter { $0 <= 60_000 }.map(PlannerAlert.init)) }
     }
 
     func pack(_ input: JSONValue) throws -> AssistantChange {
@@ -154,7 +155,7 @@ extension AssistantTools {
             let change = proposal.changes[index]
             guard change.isOn else { lines.append("\(index): declined by the user"); continue }
             do {
-                let outcome = try await perform(change.action)
+                let outcome = try await perform(change.action, batch: proposal.id)
                 proposal.changes[index].outcome = outcome
                 lines.append("\(index): done\(outcome.isEmpty ? "" : " (\(outcome))")")
             } catch {
@@ -167,20 +168,26 @@ extension AssistantTools {
         return lines.joined(separator: "\n")
     }
 
-    private func perform(_ action: AssistantChange.Action) async throws -> String {
+    private func perform(_ action: AssistantChange.Action, batch: UUID) async throws -> String {
         let store = PlannerStore.shared
         switch action {
-        case .create(let draft): try store.save(draft); return ""
+        case .create(let draft): try store.save(draft, from: .assistant, batch: batch); return ""
         case .update(let draft): try store.save(draft); return ""
         case .complete(let item): try store.setDone(item, true); return ""
         case .delete(let item): try store.delete(item); return ""
         case .pack(let body):
             let answer = try await APIClient.shared.json("POST", "/api/study-packs", body: body, timeout: 120)
             await HomeModel.shared.load()
+            await LibraryStore.shared.reload()
             return "pack_id \(answer.study_pack_id.string)"
         case .routine(let routine): _ = try await WorkoutStore.shared.save(routine); return ""
         case .run(let run): return "run_id \(RunStore.shared.save(run).id)"
         case .race(let race): RunStore.shared.save(race); return "race_id \(race.id)"
+        case .runPlan(let items):
+            let runs = RunStore.shared, wasInCalendar = runs.isInCalendar()
+            runs.setPlan(items, raceID: items.first { $0.kind == .race }.flatMap { race in runs.races.first { Calendar.current.isDate($0.date, inSameDayAs: race.day) }?.id } ?? runs.races.first?.id)
+            if wasInCalendar { try runs.addToCalendar(runs.coming) }
+            return ""
         case .maxHeartRate(let value): RunStore.shared.maxHeartRate = value; return ""
         }
     }

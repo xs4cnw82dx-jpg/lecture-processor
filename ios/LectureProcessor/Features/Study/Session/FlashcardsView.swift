@@ -268,12 +268,12 @@ struct StudyCardListView: View {
                     Text(verbatim: card.back).font(.subheadline).foregroundStyle(Color.inkSoft)
                     StudyPictures(card: card)
                 } else {
-                    Button("Show answer") { withAnimation(.snappy) { _ = revealed.insert(index) } }.font(.subheadline.weight(.medium)).buttonStyle(.borderless).frame(minHeight: 32)
+                    Button("Show answer") { withAnimation(.snappy) { _ = revealed.insert(index) } }.font(.subheadline.weight(.medium)).buttonStyle(.roomy).frame(minHeight: 32)
                 }
             }
             Spacer(minLength: 0)
-            Button("Continue from this card", systemImage: "arrow.right.circle") { model.show(cardAt: index); dismiss() }
-                .labelStyle(.iconOnly).buttonStyle(.borderless).frame(width: 44, height: 44)
+            Button { model.show(cardAt: index); dismiss() } label: { Label("Continue from this card", systemImage: "arrow.right.circle").labelStyle(.iconOnly).font(.title3).frame(width: 44, height: 44).contentShape(.rect) }
+                .buttonStyle(.borderless)
         }
         .listRowBackground(index == model.flashcards.index ? Color.brandSoft : Color.surface)
         .id(index)

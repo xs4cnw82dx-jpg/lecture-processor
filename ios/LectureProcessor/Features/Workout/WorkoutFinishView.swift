@@ -1,47 +1,70 @@
 import SwiftUI
 
-/// The last check before a workout is saved.
+/// The last check: save the workout, or discard it. Short workouts and workouts without sets are discarded.
 struct WorkoutFinishView: View {
+    /// Closes the logging screen too.
+    var onDiscard: () -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var minutes = 0
+    @State private var minutes = (WorkoutStore.shared.active?.elapsed() ?? 0) / 60
     @State private var changedDuration = false
+    @State private var confirmsDiscard = false
     private var store: WorkoutStore { .shared }
 
     var body: some View {
         NavigationStack {
             Screen {
                 if let log = store.active {
-                    let warmups = store.settings.warmupsInStatistics
-                    let done = WorkoutMath.completedSets(log.session, warmups: warmups), all = WorkoutMath.plannedSets(log.session, warmups: warmups)
+                    let done = WorkoutMath.completedSets(log.session, warmups: true), all = WorkoutMath.plannedSets(log.session, warmups: true)
+                    let choice = WorkoutFlow.finish(sets: done, minutes: minutes)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("\(done) of \(all) sets done").font(.title2.bold()).foregroundStyle(Color.ink)
-                        if done < all { Text("Only sets with a check mark are saved as done.").font(.subheadline).foregroundStyle(Color.muted) }
+                        switch choice {
+                        case .save: if done < all { Text("Only sets with a check mark are saved as done.") }
+                        case .tooShort: Text("Shorter than \(WorkoutLimits.minutes) minutes, so it is not saved. Raise the duration to save it.")
+                        case .noSets, .noSetsAndShort: Text("There is nothing to save: no set has a check mark.")
+                        }
                     }
+                    .font(.subheadline).foregroundStyle(choice == .save ? Color.muted : Tone.warning.ink)
                     VStack(spacing: 0) {
                         Stepper(value: Binding(get: { minutes }, set: { minutes = $0; changedDuration = true }), in: 0...2880, step: 1) {
-                            HStack { Text("Duration").foregroundStyle(Color.ink); Spacer(); Text(verbatim: WorkoutFormat.hours(minutes * 60)).foregroundStyle(Color.muted).monospacedDigit() }
+                            HStack { Text("Duration").foregroundStyle(Color.ink); Spacer(); Text(verbatim: minutes == 0 ? "< 1 min" : WorkoutFormat.hours(minutes * 60)).foregroundStyle(Color.muted).monospacedDigit() }
                         }
                         .frame(minHeight: 52)
+                        if choice == .tooShort {
+                            Divider()
+                            Button { minutes = WorkoutLimits.minutes; changedDuration = true } label: { Text("Set to \(WorkoutLimits.minutes) minutes").font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect) }.buttonStyle(WorkoutPressStyle())
+                        }
                         Divider()
                         TextField("Notes about this workout", text: Binding(get: { store.active?.session.notes ?? "" }, set: { text in store.edit { $0.notes = String(text.prefix(WorkoutLimits.notes)) } }), axis: .vertical)
                             .lineLimit(2...6).padding(.vertical, 14)
                     }
                     .padding(.horizontal, 16)
                     .card(padding: 0)
-                    Button("Save workout", systemImage: "checkmark") {
-                        store.finish(elapsed: changedDuration ? minutes * 60 : log.elapsed())
-                        dismiss()
+                    VStack(spacing: 10) {
+                        let save = Button(choice == .save ? "Save workout" : "Save anyway", systemImage: "checkmark") {
+                            store.finish(elapsed: changedDuration ? minutes * 60 : log.elapsed())
+                            dismiss()
+                        }
+                        let discard = Button("Discard workout", systemImage: "trash") { if done > 0 { confirmsDiscard = true } else { onDiscard() } }
+                        if choice == .save {
+                            save.buttonStyle(WorkoutMainButtonStyle())
+                            discard.buttonStyle(WorkoutMainButtonStyle(isQuiet: true, tone: .danger))
+                        } else {
+                            discard.buttonStyle(WorkoutMainButtonStyle(tone: .danger))
+                            if choice == .noSets { save.buttonStyle(WorkoutMainButtonStyle(isQuiet: true)) }
+                        }
                     }
-                    .buttonStyle(WorkoutMainButtonStyle())
-                    Text("A saved workout can no longer be changed.").font(.footnote).foregroundStyle(Color.muted).frame(maxWidth: .infinity)
                 }
             }
             .navigationTitle("Finish workout")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Keep training", systemImage: "xmark") { dismiss() } } }
+            .alert("Discard this workout?", isPresented: $confirmsDiscard) {
+                Button("Discard workout", role: .destructive, action: onDiscard)
+                Button("Cancel", role: .cancel) {}
+            } message: { Text("The sets you logged are removed.") }
         }
         .presentationDetents([.medium, .large])
-        .onAppear { minutes = (store.active?.elapsed() ?? 0) / 60 }
     }
 }
 
@@ -68,7 +91,7 @@ struct WorkoutSummaryView: View {
                 nextTime(session)
             }
             .safeAreaInset(edge: .bottom) {
-                Button("Done") { dismiss() }.buttonStyle(WorkoutMainButtonStyle()).frame(maxWidth: Metrics.readableWidth).padding(.horizontal, 16).padding(.vertical, 10).frame(maxWidth: .infinity).background(.bar)
+                Button("Done") { dismiss() }.buttonStyle(WorkoutMainButtonStyle()).workoutBottomBar()
             }
             .toolbar {
                 if store.finishedIsSent { ToolbarItem(placement: .topBarTrailing) { Button("Share workout", systemImage: "square.and.arrow.up") { shares = true } } }
@@ -159,11 +182,20 @@ struct WorkoutRecordList: View {
                     .accessibilityElement(children: .combine)
                     if line.id != shown.last?.id || lines.count > 4 { Divider().padding(.leading, 30) }
                 }
-                if lines.count > 4 { Button(showsAll ? "Show less" : "Show all \(lines.count)") { showsAll.toggle() }.font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).frame(maxWidth: .infinity, minHeight: 48) }
+                if lines.count > 4 { WorkoutShowAllButton(showsAll: $showsAll, count: lines.count) }
             }
             .padding(.horizontal, 16)
             .card(padding: 0)
         }
+    }
+}
+
+/// "Show all" at the end of a list. The whole row reacts.
+struct WorkoutShowAllButton: View {
+    @Binding var showsAll: Bool
+    var count: Int
+    var body: some View {
+        Button { showsAll.toggle() } label: { Text(showsAll ? "Show less" : "Show all \(count)").font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).frame(maxWidth: .infinity, minHeight: 48).contentShape(.rect) }.buttonStyle(WorkoutPressStyle())
     }
 }
 

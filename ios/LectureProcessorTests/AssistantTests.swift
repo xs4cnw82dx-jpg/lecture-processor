@@ -61,7 +61,7 @@ struct AssistantToolTests {
 
     @Test func toolDescriptionsAreComplete() {
         let tools = AssistantTools.all(training: true)
-        #expect(tools.count == 14 && AssistantTools.all(training: false).count == 9)
+        #expect(tools.count == 15 && AssistantTools.all(training: false).count == 9)
         #expect(tools.allSatisfy { !$0.name.isEmpty && !$0.description.isEmpty && $0.parameters.type.string == "object" })
         #expect(AssistantTools.changing.isSubset(of: Set(tools.map(\.name))))
     }

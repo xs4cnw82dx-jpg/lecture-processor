@@ -23,6 +23,8 @@ final class SpeechListener {
     @ObservationIgnored private var silence: Task<Void, Never>?
     @ObservationIgnored private var interruption: NSObjectProtocol?
     @ObservationIgnored private var number = 0
+    /// How often recognition stopped in a row without hearing anything.
+    @ObservationIgnored private var failures = 0
     /// Names that recognition should expect, such as those of lists.
     @ObservationIgnored var names: [String] = []
 
@@ -38,6 +40,9 @@ final class SpeechListener {
         let isAllowed = await withCheckedContinuation { continuation in SFSpeechRecognizer.requestAuthorization { @Sendable status in continuation.resume(returning: status == .authorized) } }
         guard isAllowed else { return fail(loc("Allow speech recognition in Settings to add things by voice.")) }
         guard state == .starting else { return }
+        #if DEBUG
+        if let path = UserDefaults.standard.string(forKey: "LPSpeechFile"), AppConfig.usesPreviewServer { return await play(URL(filePath: path)) }
+        #endif
         AudioPlayer.shared.pause()
         do {
             let session = AVAudioSession.sharedInstance()
@@ -54,6 +59,7 @@ final class SpeechListener {
             try engine.start()
         } catch { return fail(loc("The microphone is not available right now.")) }
         state = .listening
+        failures = 0
         ScreenAwake.set("speech", true)
         if isNew {
             interruption = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.pause() } }
@@ -67,13 +73,17 @@ final class SpeechListener {
         request.addsPunctuation = true
         request.taskHint = .dictation
         request.contextualStrings = Array(names.prefix(80))
-        request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
+        // On the phone, unless its model turns out not to work.
+        request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition && failures < 2
         self.request = request
         feed?.request = request
         number += 1
         let current = number
         task = recognizer.recognitionTask(with: request) { @Sendable [weak self] result, error in
             let words = result?.bestTranscription.formattedString, ends = result?.isFinal == true || result?.speechRecognitionMetadata != nil, isOver = result?.isFinal == true || error != nil
+            #if DEBUG
+            if let error, UserDefaults.standard.string(forKey: "LPSpeechFile") != nil { NSLog("LPHEARD error %@", "\(error)") }
+            #endif
             Task { @MainActor [weak self] in self?.take(words, ends: ends, isOver: isOver, from: current) }
         }
     }
@@ -81,9 +91,22 @@ final class SpeechListener {
     /// Takes over a new version of what is being said.
     private func take(_ said: String?, ends: Bool, isOver: Bool, from source: Int) {
         guard source == number, state != .idle else { return }
+        #if DEBUG
+        if UserDefaults.standard.string(forKey: "LPSpeechFile") != nil { NSLog("LPHEARD %@ ends=%d over=%d", said ?? "-", ends ? 1 : 0, isOver ? 1 : 0) }
+        #endif
         if let said { words.take(said, ends: ends); waitForSilence() }
         // The recogniser stops by itself after a while. Go on with a new one.
-        if isOver, state == .listening { words.commit(); try? listen() }
+        guard isOver, state == .listening else { return }
+        words.commit()
+        failures = said?.isEmpty == false ? 0 : failures + 1
+        // A silence ends it after about a minute. Stopping at once again and again means that it cannot work now.
+        if failures > 4 { return fail(loc("Speech recognition is not available right now. Check that dictation is on in Settings, or try again with a connection.")) }
+        let wait = failures
+        Task { [weak self] in
+            if wait > 1 { try? await Task.sleep(for: .milliseconds(300 * wait)) }
+            guard let self, state == .listening, number == source else { return }
+            try? listen()
+        }
     }
     private func waitForSilence() {
         silence?.cancel()
@@ -139,6 +162,17 @@ final class SpeechListener {
     }
 
     #if DEBUG
+    /// Gives a recording to the recogniser at the speed of someone who talks, to hear what it does with pauses.
+    private func play(_ url: URL) async {
+        guard let file = try? AVAudioFile(forReading: url), (try? listen()) != nil else { return fail("LPSpeechFile") }
+        state = .listening
+        while state == .listening, let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.processingFormat.sampleRate / 10)), (try? file.read(into: buffer)) != nil, buffer.frameLength > 0 {
+            request?.append(buffer)
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        try? await Task.sleep(for: .seconds(2))
+        pause()
+    }
     /// Says a sentence word by word, for tests without a microphone.
     private func speak(_ sample: String) async {
         state = .listening
@@ -170,8 +204,8 @@ nonisolated struct SpeechText: Equatable {
     mutating func commit() {
         guard !partial.isEmpty else { return }
         finished = text
-        // Without punctuation the next words would run on.
-        if let last = finished.last, last.isLetter || last.isNumber { finished += "." }
+        // A pause is not the end of a sentence. `PlannerReader` decides from the words whether something new begins.
+        if let last = finished.last, last.isLetter || last.isNumber { finished += "…" }
         partial = ""
     }
 }

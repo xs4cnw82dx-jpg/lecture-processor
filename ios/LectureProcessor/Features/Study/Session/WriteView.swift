@@ -71,7 +71,7 @@ struct WriteView: View {
                 Text(verbatim: model.writeAnswer).foregroundStyle(Color.ink)
             }
             if verdict == .wrong, model.planned == nil {
-                Button("Count as correct") { withAnimation { model.acceptWriting() } }.font(.subheadline.weight(.semibold)).frame(minHeight: 44).disabled(!model.store.canUndo)
+                Button("Count as correct") { withAnimation { model.acceptWriting() } }.font(.subheadline.weight(.semibold)).buttonStyle(.roomy).frame(minHeight: 36).disabled(!model.store.canUndo)
             }
         }
         .padding(14)
@@ -82,7 +82,7 @@ struct WriteView: View {
     @ViewBuilder private var buttons: some View {
         if model.write.verdict == nil {
             HStack(spacing: 10) {
-                Button("Show answer") { withAnimation { model.revealWriting() } }.buttonStyle(.secondary(.neutral))
+                Button("Show answer") { withAnimation { model.revealWriting() } }.buttonStyle(.secondary)
                 Button("Check", action: check).buttonStyle(.primary).disabled(model.write.draft.trimmed.isEmpty)
             }
         } else {

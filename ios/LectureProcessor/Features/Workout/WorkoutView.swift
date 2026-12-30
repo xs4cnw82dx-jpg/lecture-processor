@@ -53,7 +53,7 @@ struct WorkoutView: View {
         if target == "logger" {
             WorkoutPreview.prepareLogger()
             store.showsLogger = true
-        } else if ["settings", "plan", "weight", "edit", "item", "picker", "newexercise", "conflict"].contains(target) { previewedSheet = SharedFile(url: URL(filePath: target)) } else { previewed = target }
+        } else if ["settings", "newplan", "builtin", "planedit", "adapt", "ownplan", "weight", "edit", "item", "picker", "newexercise", "conflict"].contains(target) { previewedSheet = SharedFile(url: URL(filePath: target)) } else { previewed = target }
     }
     #endif
 }
@@ -65,11 +65,14 @@ struct WorkoutHome: View {
     private var store: WorkoutStore { .shared }
 
     private var hasPlan: Bool { data.activeCycle != nil }
-    /// Own routines first, then the ones of the plan for people who do not follow it.
+    /// The open one first, then your own, then the built-in ones for people without a plan.
     private var routines: [WorkoutRoutine] {
-        let own = store.routines.filter { $0.block == 0 }
-        return Array((own + (hasPlan ? [] : store.routines.filter { $0.block == 1 })).prefix(4))
+        let active = store.activeRoutineID, all = store.routines
+        let shown = all.filter { !$0.seeded } + (hasPlan ? [] : all.filter { $0.seeded && $0.block == 1 })
+        return Array((all.filter { $0.id == active } + shown.filter { $0.id != active }).prefix(4))
     }
+    /// The open workout has no routine: it was started empty.
+    private var isEmptyActive: Bool { store.active.map { $0.session.routineID.isEmpty && $0.session.occurrenceID.isEmpty } ?? false }
 
     var body: some View {
         let days = WorkoutWeekDay.week(of: .now, occurrences: store.occurrences, history: store.history)
@@ -78,13 +81,14 @@ struct WorkoutHome: View {
             if let log = store.active { WorkoutOpenCard(log: log) } else if let next = store.nextWorkout {
                 WorkoutNextCard(item: next, isDoneToday: days.contains { $0.isToday && $0.state == .done })
             } else { startCard }
-            WorkoutWeekCard(days: days, week: hasPlan ? store.week : nil)
+            WorkoutWeekCard(days: days, cycle: data.activeCycle)
             RunHomeCard()
             starts
             entries
         }
         .refreshable { await store.refresh() }
-        .sheet(isPresented: $showsPlan) { WorkoutPlanView() }
+        .sheet(isPresented: $showsPlan) { WorkoutNewPlanView() }
+        .workoutUndoBar()
     }
 
     /// Nothing is planned: a workout can start without a plan.
@@ -100,8 +104,8 @@ struct WorkoutHome: View {
                 HStack(spacing: 12) {
                     Image(systemName: "calendar.badge.plus").font(.title3).foregroundStyle(Color.brand).frame(width: 30)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(hasPlan ? "Start a new 10-week plan" : "Follow a 10-week plan").font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
-                        Text("Three or four fixed workouts a week").font(.footnote).foregroundStyle(Color.muted)
+                        Text(hasPlan ? "Make a new training plan" : "Make a training plan").font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
+                        Text("Your own weeks and days, or a plan that is ready").font(.footnote).foregroundStyle(Color.muted)
                     }
                     Spacer(minLength: 0)
                     WorkoutChevron()
@@ -123,12 +127,12 @@ struct WorkoutHome: View {
                 }
                 if store.nextWorkout != nil || store.active != nil {
                     HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: 3) {
                             Text("Empty workout").font(.body.weight(.medium)).foregroundStyle(Color.ink)
-                            Text("Choose exercises as you go").font(.footnote).foregroundStyle(Color.muted)
+                            if isEmptyActive, let log = store.active { WorkoutRunningLabel(log: log).font(.footnote) } else { Text("Choose exercises as you go").font(.footnote).foregroundStyle(Color.muted) }
                         }
                         Spacer(minLength: 0)
-                        WorkoutPlayButton(name: loc("Empty workout")) { store.startEmpty() }
+                        WorkoutPlayButton(name: loc("Empty workout"), isActive: isEmptyActive) { store.startEmpty() }
                     }
                     .padding(.leading, 16).padding(.trailing, 10).frame(minHeight: 64)
                     Divider().padding(.leading, 16)
@@ -224,7 +228,7 @@ struct WorkoutNextCard: View {
     private var isToday: Bool { item.date == Format.dayKey(.now) }
     private var facts: String {
         var parts = [loc("\(item.exercises.reduce(0) { $0 + $1.sets }) sets")]
-        if let last = store.history.first(where: { !item.day.isEmpty && $0.day == item.day && $0.elapsedSeconds > 0 }) { parts.append(loc("last time \(WorkoutFormat.hours(last.elapsedSeconds))")) }
+        if let last = store.history.first(where: { $0.sourceID == item.sourceID && $0.elapsedSeconds > 0 }) { parts.append(loc("last time \(WorkoutFormat.hours(last.elapsedSeconds))")) }
         return parts.joined(separator: " · ")
     }
 
@@ -272,13 +276,13 @@ struct WorkoutNextCard: View {
 /// Monday to Sunday: what is done, planned and missed.
 struct WorkoutWeekCard: View {
     var days: [WorkoutWeekDay]
-    /// Week of the 10-week plan, when there is one.
-    var week: Int?
+    /// The running plan, when there is one.
+    var cycle: WorkoutCycle?
     private var store: WorkoutStore { .shared }
 
     private var summary: Text {
         let planned = days.compactMap(\.occurrence).filter { !$0.optional && $0.status != .skipped }
-        if planned.isEmpty { return Text("\(days.count { $0.state == .done }) workouts this week") }
+        if planned.isEmpty { return Text("Workouts this week: \(days.count { $0.state == .done })") }
         return Text("\(planned.count { $0.status == .completed }) of \(planned.count) workouts done")
     }
 
@@ -291,9 +295,9 @@ struct WorkoutWeekCard: View {
                 HStack {
                     summary.font(.subheadline).foregroundStyle(Color.muted)
                     Spacer(minLength: 8)
-                    if let week {
-                        NavigationLink { WorkoutCalendarView() } label: {
-                            HStack(spacing: 6) { Text("Week \(week) of 10").font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink); WorkoutChevron() }.frame(minHeight: 44).contentShape(.rect)
+                    if let cycle {
+                        NavigationLink { WorkoutPlanView() } label: {
+                            HStack(spacing: 6) { Text(verbatim: cycle.progress()).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink); WorkoutChevron() }.frame(minHeight: 44).contentShape(.rect)
                         }
                         .buttonStyle(.plain)
                         .accessibilityHint("Shows the whole plan")
@@ -301,7 +305,7 @@ struct WorkoutWeekCard: View {
                 }
                 .padding(.horizontal, 4)
             }
-            .padding(.bottom, week == nil ? 4 : -6)
+            .padding(.bottom, cycle == nil ? 4 : -6)
             .card(padding: 12)
         }
     }
@@ -331,7 +335,8 @@ struct WorkoutWeekCard: View {
             }
             .frame(width: 40, height: 40)
             HStack(spacing: 2) {
-                Text(verbatim: day.occurrence?.day ?? (hasRun(day) ? "" : " "))
+                // The letters of the built-in plan are in its routine names. In a plan of your own they would only confuse.
+                Text(verbatim: day.occurrence.flatMap { $0.routineID == nil ? $0.day : nil } ?? (hasRun(day) ? "" : " "))
                 if hasRun(day) { Image(systemName: "figure.run").accessibilityHidden(true) }
             }
             .font(.caption2.weight(.semibold)).foregroundStyle(Color.muted)
@@ -356,46 +361,20 @@ struct WorkoutWeekCard: View {
     }
 }
 
-/// Starts a workout with one tap from a row.
-struct WorkoutPlayButton: View {
-    var name: String
-    var start: () -> Void
-    private var store: WorkoutStore { .shared }
-    var body: some View {
-        Button { start(); store.showsLogger = true } label: {
-            Image(systemName: "play.fill").font(.body).foregroundStyle(Color.brand).frame(width: 46, height: 46).background(Color.brandSoft, in: .circle).contentShape(.circle)
-        }
-        .buttonStyle(WorkoutPressStyle())
-        .disabled(store.active != nil)
-        .opacity(store.active == nil ? 1 : 0.4)
-        .accessibilityLabel("Start \(name)")
-    }
-}
-
 /// A routine that opens on a tap and starts with its button.
 struct WorkoutRoutineRow: View {
     var routine: WorkoutRoutine
     private var store: WorkoutStore { .shared }
     var body: some View {
+        let isActive = store.activeRoutineID == routine.id
         HStack(spacing: 12) {
             NavigationLink { WorkoutRoutineView(routineID: routine.id) } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(routine.name).font(.body.weight(.medium)).foregroundStyle(Color.ink)
-                    Text(Self.detail(routine)).font(.footnote).foregroundStyle(Color.muted)
-                }
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-                .contentShape(.rect)
+                WorkoutRoutineTitle(routine: routine, active: isActive ? store.active : nil).frame(maxWidth: .infinity, minHeight: 64, alignment: .leading).contentShape(.rect)
             }
             .buttonStyle(.plain)
-            WorkoutPlayButton(name: routine.name) { store.start(routine) }
+            WorkoutPlayButton(name: routine.name, isActive: isActive) { store.start(routine) }
         }
         .padding(.leading, 16).padding(.trailing, 10)
-    }
-    static func detail(_ routine: WorkoutRoutine) -> String {
-        var parts = [loc("\(routine.exercises.count) exercises")]
-        if let last = WorkoutStore.shared.history.first(where: { $0.routineID == routine.id }) { parts.append(loc("last time \(WorkoutFormat.date(last.date))")) } else { parts.append(loc("\(routine.exercises.reduce(0) { $0 + $1.sets }) sets")) }
-        return parts.joined(separator: " · ")
     }
 }
 
@@ -429,7 +408,6 @@ enum WorkoutPreview {
         case "manage": WorkoutManageView()
         case "progress": WorkoutProgressView()
         case "routines": WorkoutRoutinesView()
-        case "calendar": WorkoutCalendarView()
         case "occurrence": WorkoutOccurrenceView(occurrenceID: store.nextWorkout?.id ?? "")
         case "routine": WorkoutRoutineView(routineID: store.routines.first?.id ?? "")
         case "library": WorkoutExerciseLibrary()
@@ -443,6 +421,11 @@ enum WorkoutPreview {
         case "weights": WorkoutBodyWeightView()
         case "settings": WorkoutSettingsView()
         case "plan": WorkoutPlanView()
+        case "newplan": WorkoutNewPlanView()
+        case "builtin": NavigationStack { WorkoutBuiltInPlanView {} }
+        case "ownplan": NavigationStack { WorkoutPlanEditor(plan: WorkoutPlan()) {} }
+        case "adapt": NavigationStack { WorkoutPlanEditor(plan: .builtIn(store.routines, days: [:])) {} }
+        case "planedit": if let cycle = store.cycle { NavigationStack { WorkoutPlanEditor(plan: .current(cycle, store.occurrences, week: store.week), cycle: cycle) {} } }
         case "weight": WorkoutWeightView()
         case "edit": if let routine = store.routines.first { WorkoutRoutineEditor(routine: routine) }
         case "item": if let item = store.routines.first?.exercises.first { WorkoutPlanItemEditor(item: item, exercise: store.data?.exercise(item.exerciseID), next: "Bench", pairedWithNext: false) { _, _ in } }

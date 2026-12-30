@@ -133,7 +133,7 @@ struct TodayView: View {
     }
     private func done(_ item: PlannerItem) -> some View {
         HStack(spacing: 2) {
-            Button("Open again", systemImage: "checkmark.circle.fill") { withAnimation { do { try store.setDone(item, false) } catch { Toasts.shared.show(error) } } }.labelStyle(.iconOnly).font(.title3).foregroundStyle(Color.muted).frame(width: 44, height: 32)
+            Button("Open again", systemImage: "checkmark.circle.fill") { withAnimation { do { try store.setDone(item, false) } catch { Toasts.shared.show(error) } } }.labelStyle(.iconOnly).font(.title3).foregroundStyle(Color.muted).buttonStyle(AreaButtonStyle(width: 44, height: 36))
             Text(verbatim: item.title).strikethrough().foregroundStyle(Color.muted).lineLimit(2)
         }
         .buttonStyle(.plain)
@@ -144,7 +144,9 @@ struct TodayView: View {
     @ViewBuilder private var extras: some View {
         let today = StudyProgressStore.shared.today, sessions = plan.sessions(on: today).filter { !$0.packID.isEmpty && $0.status != .skipped }
         let training = session.isAdmin ? workouts.occurrences.filter { $0.date == Format.dayKey(.now) && $0.status != .skipped } : []
-        if !sessions.isEmpty || home.dueCount > 0 || !training.isEmpty || workouts.active != nil {
+        // A run that is in the calendar is already in the list above.
+        let runs = session.isAdmin ? RunStore.shared.planned(on: .now).filter { $0.itemID == nil || $0.runID != nil } : []
+        if !sessions.isEmpty || home.dueCount > 0 || !training.isEmpty || !runs.isEmpty || workouts.active != nil {
             Section {
                 if home.dueCount > 0 {
                     PlannerExtraRow(icon: "rectangle.on.rectangle.angled", tone: .violet, title: loc("Review \(StudyText.cards(home.dueCount))"), detail: home.due?.prefix(3).map(\.title).joined(separator: ", ") ?? "") { router.show(.study, .study(home.dueReview)) }
@@ -159,6 +161,9 @@ struct TodayView: View {
                     ForEach(training) { item in
                         PlannerExtraRow(icon: "figure.strengthtraining.traditional", tone: .success, title: item.focus.isEmpty ? item.name : item.focus, detail: loc("\(item.exercises.count) exercises"), isDone: item.status == .completed) { router.show(.training) }
                     }
+                }
+                ForEach(runs) { item in
+                    PlannerExtraRow(icon: "figure.run", tone: .success, title: item.title, detail: [item.detail, item.hint].filter { !$0.isEmpty }.joined(separator: " · "), isDone: item.runID != nil) { router.show(.training, .runs) }
                 }
             } header: { heading("Study and training") }
         }

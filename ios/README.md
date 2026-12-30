@@ -5,29 +5,26 @@ A native SwiftUI app for tasks, appointments, studying and training. For studyin
 | Tab | Contents |
 | --- | --- |
 | Today | What is late, the day in order, and today's study and training |
-| Planning | Every day ahead as a list or a timeline, with a week and a month to jump with |
+| Planning | Every day ahead as a list, one day, three days or a week, with what was added last |
 | Study | What to study now, study packs, new study material and the study plan |
 | Training | The training log, for the administrator of the website |
 | More | Voice notes, focus timer, tools and account |
 
 **Tasks and appointments** are kept in Apple Reminders and Apple Calendar, not in this app. They are therefore also on other devices with the same Apple ID and stay when the app is deleted. The app asks for access the first time.
 
-**Adding by voice:** say everything at once and it becomes separate tasks and appointments with a date, place, priority, list and repeat. The phone turns speech into text and reads it straight away, also without a connection. When the website offers `POST /api/planner/extract`, that route improves the result; it understands corrections and loose sentences better.
+**Adding by voice:** say everything at once and it becomes separate tasks and appointments with a date, place, priority, list and repeat. The phone turns speech into text and reads it straight away, also without a connection. When the website offers `POST /api/planner/extract`, that route improves the result; it understands corrections and loose sentences better. "From 9 till 11" and "in my personal calendar" work; something with a time becomes an appointment unless it is clearly something to do. A pause to think does not start a new item: what comes after it is joined when it belongs to what was said ("Gym … tomorrow … from 9 till 11"), and the link button between two cards joins them when the app got it wrong. "Remind me a day and an hour before" gives that appointment two notifications, up to five. **Planning › ⋯ › Recently added** shows everything that was added together, where it went, and lets you change or remove it.
 
-**The assistant** (the sparkles on Today) works with Claude or ChatGPT, in two ways:
-
-- *In the app, with your own API key.* It looks up what it needs (planning, free time, study packs, focus time, voice notes, training), makes a proposal, and changes something only after you approve it. The key is stored in the keychain of the iPhone and requests go straight to the provider. The provider bills use per token.
-- *With the Claude or ChatGPT app.* Hold a job, or tap it when there is no key. The app copies the job with your planning; paste the answer back to see the same proposal.
+**The assistant** (the sparkles on Today) works with the Claude or ChatGPT subscription you already have. Tap a job: the app copies it with what it needs from your planning, studying or training and opens the other app. Paste it there, copy the answer and paste it back. You see every change and approve it before anything happens. Working inside the app itself is possible with an API key (**Settings of the assistant › API key**), which the provider bills per use; it is not needed for anything.
 
 **Getting stronger:** for each exercise the app works out a goal from all workouts. Reps go up first (8 to 12, adjustable), and when every set reaches the top the weight goes up. It only suggests weights you own. When the next weight is a big step it asks for more reps first, and when progress stops it looks at your real rest times and effort for the reason. The page of an exercise has graphs of reps, weight, estimated strength, volume and rest.
 
-**Running:** add a run from screenshots of Huawei Health or Strava. Claude or ChatGPT reads them, the app checks that the numbers are possible, and you approve before anything is saved. Set a race with a date and goal time, and the assistant plans runs around your strength training. Useful screenshots: *Segments* and *Details* in Huawei Health, and once *Heart Rate Zones* in Strava for your maximum heart rate. Runs are stored on the iPhone only, so they are lost when the app is deleted without a backup of the phone.
+**Running:** add a run from screenshots of Huawei Health or Strava. Claude or ChatGPT reads them, the app checks that the numbers are possible, and you approve before anything is saved. The **running plan** is made on the iPhone from your race, your weekly distance, your own easy pace and the days with leg training. It shows the next run, can be changed run by run or with Claude or ChatGPT, goes to Apple Calendar when you want that, and marks a run when you log one on the same day. Useful screenshots: *Segments* and *Details* in Huawei Health, and once *Heart Rate Zones* in Strava for your maximum heart rate. Runs are stored on the iPhone only, so they are lost when the app is deleted without a backup of the phone.
 
 **ChatGPT Dots** can connect to Apple Reminders on the iPhone. The tasks of this app are kept there, so a Dot sees and changes the same list.
 
 **Lock screen:** the focus timer and an open workout are shown as a Live Activity, with buttons to pause, complete a set or change the rest.
 
-**The focus timer** (Pomodoro and stopwatch) exists only in the app. Its history stays on the device and can be exported as CSV. Dates in voice notes are recognised too, and are added only after you confirm them.
+**The focus timer** (Pomodoro and stopwatch) takes the appointment of this moment from the calendar and counts down to its end; this can be turned off. It exists only in the app. Its history stays on the device and can be exported as CSV. Dates in voice notes are recognised too, and are added only after you confirm them.
 
 The physio workspace, the xPED course studio, Book Studio and the Video Overlay Builder stay on the website.
 

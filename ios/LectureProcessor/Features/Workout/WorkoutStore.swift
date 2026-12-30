@@ -30,6 +30,8 @@ final class WorkoutStore {
     /// Older workouts than the ones in `data`, for graphs and suggestions.
     private(set) var archive: [WorkoutSession] = []
     @ObservationIgnored private var archivedAt = Date.distantPast
+    /// Workouts that were deleted here. They never come back, whatever the website sends.
+    private(set) var deletions: [WorkoutDeletion] = []
     @ObservationIgnored private var results: (stamp: ResultStamp, values: [String: [WorkoutResult]])?
     /// The logging screen is open. `WorkoutView` presents it; set this after `start` to open it from elsewhere.
     var showsLogger = false
@@ -82,7 +84,8 @@ final class WorkoutStore {
             self.disk = disk
             data = disk.loadData()
             queue = disk.loadQueue()
-            archive = disk.loadArchive()
+            deletions = disk.loadDeletions()
+            archive = disk.loadArchive().filter(isKept)
             archivedAt = .distantPast
             loadError = nil
             finished = nil
@@ -97,12 +100,13 @@ final class WorkoutStore {
 
     func refresh() async {
         guard isSignedIn(uid) else { return }
+        let account = uid
         await flush()
-        let requested = queueChanges, account = uid
+        await sendDeletions()
         do {
-            let answer = try await request("GET", Self.api + "/bootstrap", nil)
-            guard account == uid else { return }
-            merge(answer, mayChangeQueue: requested == queueChanges)
+            guard try await load() else { return }
+            // The website can delete workouts since this answer.
+            if await sendDeletions() { guard try await load() else { return } }
             loadError = nil
             isOffline = false
             await loadArchive()
@@ -116,8 +120,18 @@ final class WorkoutStore {
         }
     }
 
+    /// False when somebody else signed in meanwhile.
+    private func load() async throws -> Bool {
+        let requested = queueChanges, account = uid
+        let answer = try await request("GET", Self.api + "/bootstrap", nil)
+        guard account == uid else { return false }
+        merge(answer, mayChangeQueue: requested == queueChanges)
+        return true
+    }
+
     private func merge(_ answer: JSONValue, mayChangeQueue: Bool) {
         var next = WorkoutData(answer)
+        for deletion in deletions { next.remove(deletion.session, counts: !deletion.isSent) }
         for weight in queue.weights { next.setWeight(weight.kg, on: weight.date) }
         data = next
         disk?.save(next)
@@ -163,6 +177,60 @@ final class WorkoutStore {
         self.monitor = monitor
     }
 
+    // MARK: Deleting a workout
+
+    func can(_ feature: String) -> Bool { data?.features?.contains(feature) ?? false }
+    private func isKept(_ session: WorkoutSession) -> Bool { !deletions.contains { $0.session.id == session.id } }
+
+    /// Removes a finished workout from every list and total at once.
+    func delete(_ session: WorkoutSession) {
+        if finished?.id == session.id { finished = nil }
+        if let index = queue.logs.firstIndex(where: { $0.closing == .finish && $0.session.id == session.id }) {
+            // The website does not have it as finished yet, so it is discarded there.
+            if queue.logs[index].start != nil, !queue.logs[index].startSent { queue.logs.remove(at: index) } else {
+                queue.logs[index].closing = .discard
+                queue.logs[index].conflict = nil
+            }
+            saveQueue()
+            Task { await flush() }
+            return
+        }
+        hide(session)
+        Task { await refresh() }
+    }
+    private func hide(_ session: WorkoutSession) {
+        guard isKept(session) else { return }
+        deletions.append(WorkoutDeletion(session: session))
+        disk?.save(deletions: deletions)
+        data?.remove(session, counts: true)
+        archive.removeAll { $0.id == session.id }
+        disk?.save(archive: archive)
+        saveData()
+    }
+
+    /// True when the website deleted at least one. A website that cannot do it yet is asked again after an update.
+    @discardableResult
+    private func sendDeletions() async -> Bool {
+        guard can("delete_session"), isSignedIn(uid) else { return false }
+        let account = uid
+        var changed = false
+        for deletion in deletions where !deletion.isSent {
+            do {
+                let answer = try await request("DELETE", Self.api + "/sessions/" + deletion.session.id.pathEscaped, nil)
+                guard account == uid else { return changed }
+                if !answer.occurrence.isNull, let index = data?.occurrences.firstIndex(where: { $0.id == answer.occurrence.id.string }) { data?.occurrences[index] = WorkoutOccurrence(answer.occurrence) }
+            } catch {
+                let error = APIError.from(error)
+                // Without the reason it is the page that is missing, not the workout.
+                guard account == uid, error.status == 404, !error.payload.isNull else { continue }
+            }
+            if let index = deletions.firstIndex(where: { $0.session.id == deletion.session.id }) { deletions[index].isSent = true }
+            changed = true
+        }
+        if changed { disk?.save(deletions: deletions); saveData() }
+        return changed
+    }
+
     // MARK: What screens show
 
     /// The workout that is open now.
@@ -182,9 +250,13 @@ final class WorkoutStore {
             item.status = log.closing == .finish ? .completed : log.closing == .discard ? .planned : .active
             return item
         }
-        .filter { $0.optional ? data.profile.optionalDay || $0.status != .planned : true }
+        // Only the built-in plan has one switch for its optional workouts.
+        .filter { $0.optional && data.activeCycle?.plan == nil ? data.profile.optionalDay || $0.status != .planned : true }
     }
-    var week: Int { data?.activeCycle.map { WorkoutMath.week(of: $0.startMonday) } ?? 0 }
+    var cycle: WorkoutCycle? { data?.activeCycle }
+    var week: Int { cycle.map { WorkoutMath.week(of: $0.startMonday, weeks: $0.weekCount) } ?? 0 }
+    /// The routine of the workout that is open now, also when it was started from the plan.
+    var activeRoutineID: String? { active.flatMap { $0.session.sourceID.isEmpty ? nil : $0.session.sourceID } }
     var routines: [WorkoutRoutine] { (data?.routines ?? []).filter { !$0.archived } }
     var exercises: [WorkoutExercise] { (data?.exercises ?? []).filter { !$0.archived } }
 
@@ -197,7 +269,7 @@ final class WorkoutStore {
 
     // MARK: Coach
 
-    private struct ResultStamp: Equatable { var loadedAt: Date?; var unsent: [String]; var archive: Int; var finished: String? }
+    private struct ResultStamp: Equatable { var loadedAt: Date?; var unsent: [String]; var archive: Int; var finished: String?; var deleted: Int }
 
     /// Everything that is known, newest first. The workout that was just finished counts, also while it is being sent.
     var fullHistory: [WorkoutSession] {
@@ -207,7 +279,7 @@ final class WorkoutStore {
     }
     /// All workouts with this exercise, oldest first.
     func results(for exerciseID: String) -> [WorkoutResult] {
-        let stamp = ResultStamp(loadedAt: data?.loadedAt, unsent: unsentWorkouts.map(\.id), archive: archive.count, finished: finished?.id)
+        let stamp = ResultStamp(loadedAt: data?.loadedAt, unsent: unsentWorkouts.map(\.id), archive: archive.count, finished: finished?.id, deleted: deletions.count)
         if results?.stamp != stamp { results = (stamp, [:]) }
         if let known = results?.values[exerciseID] { return known }
         let found = WorkoutCoach.results(fullHistory, exerciseID: exerciseID)
@@ -279,6 +351,7 @@ final class WorkoutStore {
     func start(_ occurrence: WorkoutOccurrence) {
         var session = WorkoutSession(id: "")
         session.occurrenceID = occurrence.id
+        session.routineID = occurrence.routineID ?? ""
         session.cycleID = occurrence.cycleID
         session.week = occurrence.week
         session.phase = occurrence.phase
@@ -286,7 +359,9 @@ final class WorkoutStore {
         session.name = occurrence.name
         session.date = occurrence.date
         session.optional = occurrence.optional
-        begin(session, plan: occurrence.exercises, request: ["occurrence_id": .string(occurrence.id)])
+        // The website still calls this one completed when its workout was only deleted here.
+        let isLocked = deletions.contains { !$0.isSent && $0.session.occurrenceID == occurrence.id }
+        begin(session, plan: occurrence.exercises, request: isLocked ? WorkoutLog.separateStart(session, exercises: occurrence.exercises) : ["occurrence_id": .string(occurrence.id)])
     }
 
     func start(_ routine: WorkoutRoutine) {
@@ -453,9 +528,11 @@ final class WorkoutStore {
         do {
             if log.closing == .finish {
                 let answer = try await request("POST", path + "/finish", body)
-                let session = WorkoutSession(answer.session)
+                let session = WorkoutSession(answer.session), wasDeleted = queue.logs.first { $0.id == log.id }?.closing != .finish
                 queue.logs.removeAll { $0.id == log.id }
                 saveQueue()
+                // Deleted while it was being sent.
+                if wasDeleted { return hide(session) }
                 data?.history.removeAll { $0.id == session.id }
                 data?.history.insert(session, at: 0)
                 if let index = data?.occurrences.firstIndex(where: { $0.id == session.occurrenceID }) { data?.occurrences[index].status = .completed }
@@ -627,13 +704,43 @@ final class WorkoutStore {
         saveData()
     }
 
+    /// The built-in plan of ten weeks.
     func startCycle(monday: String, originalPlan: Bool) async throws {
-        let answer = try await request("POST", Self.api + "/cycles", ["start_monday": .string(monday), "restore_excel_baseline": .bool(originalPlan)])
-        data?.activeCycle = WorkoutCycle(answer.cycle)
-        data?.occurrences = answer.occurrences.array.map(WorkoutOccurrence.init)
-        data?.profile = WorkoutProfile(answer.profile)
+        take(try await request("POST", Self.api + "/cycles", ["start_monday": .string(monday), "restore_excel_baseline": .bool(originalPlan)]))
+        await refresh()
+    }
+    /// A plan of your own. It replaces the one that runs.
+    func start(_ plan: WorkoutPlan, monday: String) async throws {
+        take(try await request("POST", Self.api + "/cycles", ["start_monday": .string(monday), "plan": plan.json]))
+        await refresh()
+    }
+    /// Changes the running plan from today on.
+    func change(_ cycle: WorkoutCycle, to plan: WorkoutPlan) async throws {
+        var body: JSONValue = ["plan": plan.json]
+        if let revision = cycle.revision { body["base_revision"] = JSONValue(revision) }
+        do { take(try await request("PATCH", Self.api + "/cycles/" + cycle.id.pathEscaped, body)) } catch {
+            let error = APIError.from(error)
+            guard error.isConflict, !error.payload.current.isNull else { throw error }
+            // Take the newer revision, so saving again keeps the changes on screen.
+            data?.activeCycle?.revision = error.payload.current.revision.int
+            throw APIError(status: 409, message: loc("This plan changed on another device. Save again to replace it with this version."))
+        }
+        await refresh()
+    }
+    /// Ends the plan. Workouts that were done stay in the history.
+    func stop(_ cycle: WorkoutCycle) async throws {
+        let answer = try await request("DELETE", Self.api + "/cycles/" + cycle.id.pathEscaped, nil)
+        data?.activeCycle = nil
+        data?.occurrences = []
+        if !answer.profile.isNull { data?.profile = WorkoutProfile(answer.profile) }
         saveData()
         await refresh()
+    }
+    private func take(_ answer: JSONValue) {
+        data?.activeCycle = WorkoutCycle(answer.cycle)
+        data?.occurrences = answer.occurrences.array.map(WorkoutOccurrence.init)
+        if !answer.profile.isNull { data?.profile = WorkoutProfile(answer.profile) }
+        saveData()
     }
 
     func update(_ occurrence: WorkoutOccurrence, date: String? = nil, skipped: Bool? = nil) async throws {
@@ -679,14 +786,39 @@ final class WorkoutStore {
         return changed
     }
 
+    /// A copy that belongs to nobody's plan. The website's own copy keeps the day of the built-in plan and would change with it.
     func duplicate(_ routine: WorkoutRoutine) async throws {
-        data?.routines.append(WorkoutRoutine(try await request("POST", "\(Self.api)/routines/\(routine.id.pathEscaped)/duplicate", [:]).routine))
-        saveData()
+        var copy = routine
+        copy.id = ""
+        copy.name = String(loc("\(routine.name) (copy)").prefix(100))
+        try await save(copy)
     }
 
-    func archive(_ routine: WorkoutRoutine) async throws {
-        _ = try await request("DELETE", Self.api + "/routines/" + routine.id.pathEscaped, nil)
-        data?.routines.removeAll { $0.id == routine.id }
+    func delete(_ routine: WorkoutRoutine) async throws {
+        if routine.seeded {
+            // The website refuses to delete a built-in routine, but it can put it away. Without its block, the planned workouts stay as they are.
+            try await setArchived(true, routine)
+        } else {
+            _ = try await request("DELETE", Self.api + "/routines/" + routine.id.pathEscaped, nil)
+            update(routine.id) { $0.archived = true; $0.revision += 1 }
+        }
+    }
+    /// Undo of `delete`, with the routine as it was.
+    func restore(_ routine: WorkoutRoutine) async throws { try await setArchived(false, routine) }
+
+    private func setArchived(_ archived: Bool, _ routine: WorkoutRoutine) async throws {
+        let current = data?.routines.first { $0.id == routine.id } ?? routine
+        let answer = try await request("PATCH", Self.api + "/routines/" + routine.id.pathEscaped, [
+            "base_revision": JSONValue(current.revision), "name": .string(routine.name), "focus": .string(routine.focus), "exercises": .array(routine.exercises.map(\.json)),
+            "block": JSONValue(archived ? 0 : routine.block), "day": .string(routine.day), "optional": .bool(routine.optional), "archived": .bool(archived),
+        ])
+        let saved = WorkoutRoutine(answer.routine)
+        update(routine.id) { $0 = saved }
+        if answer.propagated_occurrences.int > 0 { await refresh() }
+    }
+    private func update(_ id: String, _ change: (inout WorkoutRoutine) -> Void) {
+        guard let index = data?.routines.firstIndex(where: { $0.id == id }) else { return }
+        change(&data!.routines[index])
         saveData()
     }
 
@@ -736,11 +868,28 @@ final class WorkoutStore {
 
     /// Up to 100 completed workouts; the start screen only gets the latest 30.
     func loadHistory() async throws -> [WorkoutSession] {
-        try await request("GET", Self.api + "/sessions?status=completed&limit=100", nil).sessions.array.map(WorkoutSession.init)
+        try await request("GET", Self.api + "/sessions?status=completed&limit=100", nil).sessions.array.map(WorkoutSession.init).filter(isKept)
     }
 }
 
 extension WorkoutData {
+    /// Takes a deleted workout out of the lists.
+    /// - Parameter counts: The totals of the website still contain it.
+    nonisolated mutating func remove(_ session: WorkoutSession, counts: Bool) {
+        history.removeAll { $0.id == session.id }
+        for index in occurrences.indices where occurrences[index].status == .completed && (occurrences[index].sessionID == session.id || occurrences[index].id == session.occurrenceID) {
+            // Done again since then, in another workout.
+            guard occurrences[index].sessionID.isEmpty || occurrences[index].sessionID == session.id else { continue }
+            occurrences[index].status = .planned
+            occurrences[index].sessionID = ""
+        }
+        guard counts else { return }
+        // The website looks at all workouts, so what it calls "last time" may be this one.
+        for entry in session.exercises { previous[entry.exerciseID] = history.lazy.compactMap { $0.exercises.first { $0.exerciseID == entry.exerciseID && $0.sets.contains(where: \.completed) } }.first?.sets.filter(\.completed).map(WorkoutPastSet.init) }
+        statistics.remove(session, warmups: profile.settings.warmupsInStatistics)
+        let today = Format.dayKey(.now), due = occurrences.filter { !$0.optional && $0.date <= today }
+        statistics.adherence = due.isEmpty ? 0 : Double(due.count { $0.status == .completed }) / Double(due.count) * 100
+    }
     nonisolated mutating func setWeight(_ kg: Double, on day: String) {
         weights.removeAll { $0.date == day }
         weights.append(WorkoutWeight(date: day, kg: kg))

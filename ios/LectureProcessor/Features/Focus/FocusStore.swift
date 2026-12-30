@@ -21,6 +21,9 @@ final class FocusStore {
         var labelID = FocusLabel.general.id
         /// The task that is being worked on.
         var subject: String?
+        /// The appointment that the timer follows, and one the user does not want to follow.
+        var link: FocusLink?
+        var ignored: String?
     }
 
     private var saved = Saved()
@@ -45,9 +48,31 @@ final class FocusStore {
     }
     var labels: [FocusLabel] { [.general] + saved.labels.filter { !$0.isArchived } }
     var label: FocusLabel { label(saved.labelID) }
-    var subject: String { saved.subject ?? "" }
+    var subject: String { saved.link?.title ?? saved.subject ?? "" }
+    var link: FocusLink? { saved.link }
     /// Uses the timer for one task. Its name is kept with the time.
-    func focus(on subject: String) { saved.subject = subject.isEmpty ? nil : subject; save() }
+    func focus(on subject: String) {
+        if let link = saved.link { saved.ignored = link.itemID }
+        saved.link = nil
+        saved.subject = subject.isEmpty ? nil : subject
+        save()
+    }
+    func follow(_ link: FocusLink) { (saved.link, saved.subject, saved.ignored) = (link, nil, nil); save() }
+    /// The usual length instead of the time of the appointment.
+    func dropLinkTime() { guard saved.link?.end != nil else { return }; saved.link?.end = nil; save() }
+    /// Takes over what the calendar says now. What was chosen by hand stays, and a running timer is left alone.
+    func followCalendar(_ items: [PlannerItem], now: Date = .now) {
+        guard saved.run == nil else { return }
+        if let link = saved.link, link.end ?? .distantFuture <= now || !saved.settings.followsCalendar { saved.link = nil; save() }
+        guard saved.settings.followsCalendar, saved.subject == nil, let found = FocusLink.current(items, now: now), found.itemID != saved.ignored, found.itemID != saved.link?.itemID else { return }
+        saved.link = found
+        save()
+    }
+    /// The length of what starts next.
+    func nextSeconds(at now: Date = .now) -> Double {
+        guard saved.mode == .pomodoro else { return 0 }
+        return nextPhase == .focus ? saved.link?.seconds(at: now) ?? saved.settings.seconds(.focus) : saved.settings.seconds(nextPhase)
+    }
     func label(_ id: String) -> FocusLabel { saved.labels.first { $0.id == id } ?? .general }
 
     // MARK: Account
@@ -136,12 +161,12 @@ final class FocusStore {
     }
 
     private func begin(_ phase: FocusPhase, at date: Date) {
-        saved.run = FocusRun(mode: saved.mode, phase: phase, planned: saved.mode == .stopwatch ? 0 : saved.settings.seconds(phase), at: date)
+        saved.run = FocusRun(mode: saved.mode, phase: phase, planned: saved.mode == .stopwatch ? 0 : phase == .focus ? saved.link?.seconds(at: date) ?? saved.settings.seconds(phase) : saved.settings.seconds(phase), at: date)
         changed()
     }
 
     private func add(_ run: FocusRun, seconds: Double, end: Date, isComplete: Bool) {
-        saved.records.append(FocusRecord(start: run.startedAt, end: end, seconds: seconds, source: run.mode == .stopwatch ? .stopwatch : .pomodoro, labelID: saved.labelID, note: saved.subject ?? "", isComplete: isComplete))
+        saved.records.append(FocusRecord(start: run.startedAt, end: end, seconds: seconds, source: run.mode == .stopwatch ? .stopwatch : .pomodoro, labelID: saved.labelID, note: subject, isComplete: isComplete))
     }
 
     private func changed() {
@@ -173,7 +198,7 @@ final class FocusStore {
     private func notify(_ id: String, at date: Date, phase: FocusPhase) {
         let content = UNMutableNotificationContent()
         content.title = phase == .focus ? loc("Focus time is over") : loc("The break is over")
-        content.body = phase == .focus ? loc("\(FocusText.duration(saved.settings.seconds(.focus))) saved. Take a break.") : loc("Ready for the next round?")
+        content.body = phase == .focus ? loc("\(FocusText.duration(saved.run?.planned ?? saved.settings.seconds(.focus))) saved. Take a break.") : loc("Ready for the next round?")
         content.sound = saved.settings.hasSound ? .default : nil
         content.interruptionLevel = .active
         content.userInfo = ["focus": true]

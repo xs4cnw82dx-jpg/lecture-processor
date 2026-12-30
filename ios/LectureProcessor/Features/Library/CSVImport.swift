@@ -292,7 +292,7 @@ struct CSVImportSheet: View {
                     problems.append("\(source.title): \(APIError.from(error).message)")
                 }
             }
-            await LibraryStore.shared.refresh()
+            await LibraryStore.shared.reload()
             progress = nil
             // Only what failed stays, so importing again does not create doubles.
             sources = failed

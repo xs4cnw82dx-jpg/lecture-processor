@@ -157,7 +157,34 @@ final class PlannerStore {
     var undated: [PlannerItem] { tasks.filter { $0.start == nil } }
     func item(_ id: String) -> PlannerItem? { tasks.first { $0.id == id } ?? events.first { $0.id == id } ?? doneTasks.first { $0.id == id } }
 
+    /// Reads sentences with the names of the lists and calendars that something can be added to.
+    var reader: PlannerReader { PlannerReader(lists: lists.filter(\.isWritable).map(\.name), calendars: calendars.filter(\.isWritable).map(\.name)) }
+    /// The list or calendar that a draft will go to.
+    func target(of draft: PlannerDraft) -> PlannerList? {
+        let all = draft.kind == .task ? lists : calendars
+        return all.first { $0.id == draft.listID } ?? draft.listName.flatMap { name in all.first { $0.name.caseInsensitiveCompare(name) == .orderedSame && $0.isWritable } } ?? (draft.kind == .task ? defaultList : defaultCalendar)
+    }
+    /// The part of an identifier that stays when an appointment moves.
+    nonisolated static func itemID(_ id: String) -> String { id.components(separatedBy: "|")[0] }
+    /// An item as it is now, also when its day is not loaded.
+    func current(_ itemID: String) -> PlannerItem? {
+        if let known = tasks.first(where: { $0.id == itemID }) ?? events.first(where: { Self.itemID($0.id) == itemID }) { return known }
+        switch store.calendarItem(withIdentifier: itemID) {
+        case let reminder as EKReminder: return reminder.isCompleted ? nil : Self.item(reminder)
+        case let event as EKEvent: return Self.item(event)
+        default: return nil
+        }
+    }
+
     // MARK: Changing
+
+    /// Saves something new and remembers it under "Recently added". Items with the same `batch` are shown together.
+    @discardableResult
+    func save(_ draft: PlannerDraft, from origin: PlannerLogEntry.Origin, batch: UUID = UUID()) throws -> String {
+        let id = try save(draft)
+        if draft.original == nil { PlannerLog.shared.add(PlannerLogEntry(batch: batch, date: .now, origin: origin, itemID: Self.itemID(id), title: draft.title.trimmed)) }
+        return id
+    }
 
     /// Adds or changes an item and returns its identifier.
     @discardableResult
@@ -186,13 +213,13 @@ final class PlannerStore {
         reminder.notes = notes(draft)
         reminder.priority = draft.original?.priority == draft.priority ? reminder.priority : draft.priority.reminderValue
         reminder.location = draft.place?.name
-        let isMoved = draft.original?.start != draft.start || draft.original?.hasTime != draft.hasTime || draft.original?.alert != draft.alert
+        let isMoved = draft.original?.start != draft.start || draft.original?.hasTime != draft.hasTime || draft.original?.alerts != draft.alerts
         if draft.original == nil || isMoved {
             let parts: Set<Calendar.Component> = draft.hasTime ? [.calendar, .timeZone, .year, .month, .day, .hour, .minute] : [.calendar, .year, .month, .day]
             reminder.dueDateComponents = draft.start.map { Calendar.current.dateComponents(parts, from: $0) }
             // Alarms at a place stay.
             reminder.alarms?.filter { $0.structuredLocation == nil }.forEach(reminder.removeAlarm)
-            if let date = Self.alarmDate(draft) { reminder.addAlarm(EKAlarm(absoluteDate: date)) }
+            for date in Self.alarmDates(draft) { reminder.addAlarm(EKAlarm(absoluteDate: date)) }
         }
         if draft.original.map({ $0.repeats != draft.repeats }) ?? true, !(draft.original?.hasOtherRepeat == true && draft.repeats == nil) { reminder.recurrenceRules = draft.repeats.map { [Self.rule($0)] } }
         if draft.start == nil { reminder.recurrenceRules = nil }
@@ -220,9 +247,9 @@ final class PlannerStore {
             }
             event.location = draft.place?.name
         }
-        if draft.original == nil || draft.original?.alert != draft.alert {
+        if draft.original == nil || draft.original?.alerts != draft.alerts {
             event.alarms?.forEach(event.removeAlarm)
-            if let date = Self.alarmDate(draft) { event.addAlarm(EKAlarm(relativeOffset: date.timeIntervalSince(start))) }
+            for date in Self.alarmDates(draft) { event.addAlarm(EKAlarm(relativeOffset: date.timeIntervalSince(start))) }
         }
         let changesRepeat = draft.original.map { $0.repeats != draft.repeats } ?? true
         if changesRepeat, !(draft.original?.hasOtherRepeat == true && draft.repeats == nil) { event.recurrenceRules = draft.repeats.map { [Self.rule($0)] } }
@@ -233,16 +260,18 @@ final class PlannerStore {
     private func notes(_ draft: PlannerDraft) -> String? { draft.notes.trimmed.isEmpty ? nil : draft.notes }
 
     /// A whole day warns at nine in the morning.
-    static func alarmDate(_ draft: PlannerDraft) -> Date? {
-        let alert = draft.alert ?? (draft.hasTime ? usualAlert(draft.kind) : .none)
-        guard let start = draft.start, alert != .none else { return nil }
-        if draft.hasTime { return start.addingTimeInterval(-Double(alert.rawValue) * 60) }
-        let morning = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: start) ?? start
-        return alert == .day ? morning.addingTimeInterval(-86_400) : morning
+    static func alarmDates(_ draft: PlannerDraft) -> [Date] {
+        guard let start = draft.start else { return [] }
+        let alerts = alerts(draft), calendar = Calendar.current
+        if draft.hasTime { return alerts.map { start.addingTimeInterval(-Double($0.rawValue) * 60) } }
+        let morning = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: start) ?? start
+        return Set(alerts.map { $0.rawValue / 1440 }).sorted(by: >).compactMap { calendar.date(byAdding: .day, value: -$0, to: morning) }
     }
+    /// What was chosen, or else the usual notification.
+    static func alerts(_ draft: PlannerDraft) -> [PlannerAlert] { PlannerAlert.sorted(draft.alerts ?? (draft.hasTime ? [usualAlert(draft.kind)] : [])) }
     static func usualAlert(_ kind: PlannerItem.Kind) -> PlannerAlert {
         let key = kind == .task ? "plannerTaskAlert" : "plannerEventAlert"
-        return (UserDefaults.standard.object(forKey: key) as? Int).flatMap(PlannerAlert.init) ?? (kind == .task ? .atTime : .quarter)
+        return (UserDefaults.standard.object(forKey: key) as? Int).map(PlannerAlert.init) ?? (kind == .task ? .atTime : .quarter)
     }
 
     /// Completes a task, or opens it again. A repeating task moves to its next date by itself.
@@ -301,24 +330,23 @@ final class PlannerStore {
         let parts = reminder.dueDateComponents, hasTime = parts?.hour != nil
         let start = parts.flatMap { parts in var parts = parts; parts.calendar = nil; return Calendar.current.date(from: parts) }
         let (repeats, isOther) = recurrence(reminder)
-        var alert = PlannerAlert.none
-        if let start, let alarm = reminder.alarms?.first(where: { $0.structuredLocation == nil }) {
-            let offset = alarm.absoluteDate.map { start.timeIntervalSince($0) } ?? -alarm.relativeOffset
-            alert = hasTime ? closest(offset) : offset > 0 ? .day : .atTime
-        }
         return PlannerItem(id: reminder.calendarItemIdentifier, sourceID: reminder.calendarItemIdentifier, kind: .task, title: reminder.title ?? "", notes: reminder.notes ?? "", start: start, hasTime: hasTime,
-                           isDone: reminder.isCompleted, doneAt: reminder.completionDate, priority: PlannerPriority(reminder: reminder.priority), list: list(reminder.calendar), place: reminder.location ?? "", repeats: repeats, hasOtherRepeat: isOther, alert: alert)
+                           isDone: reminder.isCompleted, doneAt: reminder.completionDate, priority: PlannerPriority(reminder: reminder.priority), list: list(reminder.calendar), place: reminder.location ?? "", repeats: repeats, hasOtherRepeat: isOther, alerts: start.map { alerts(reminder, from: $0, hasTime: hasTime) } ?? [])
     }
 
     nonisolated private static func item(_ event: EKEvent) -> PlannerItem {
         let (repeats, isOther) = recurrence(event)
         let start = event.startDate ?? .now
         return PlannerItem(id: "\(event.calendarItemIdentifier)|\(Int(start.timeIntervalSince1970))", sourceID: event.eventIdentifier ?? "", kind: .event, title: event.title ?? "", notes: event.notes ?? "", start: start, end: event.endDate, hasTime: !event.isAllDay,
-                           list: list(event.calendar), place: event.structuredLocation?.title ?? event.location ?? "", latitude: event.structuredLocation?.geoLocation?.coordinate.latitude, longitude: event.structuredLocation?.geoLocation?.coordinate.longitude, repeats: repeats, hasOtherRepeat: isOther, alert: event.alarms?.first.map { closest(-$0.relativeOffset) } ?? .none)
+                           list: list(event.calendar), place: event.structuredLocation?.title ?? event.location ?? "", latitude: event.structuredLocation?.geoLocation?.coordinate.latitude, longitude: event.structuredLocation?.geoLocation?.coordinate.longitude, repeats: repeats, hasOtherRepeat: isOther, alerts: alerts(event, from: start, hasTime: !event.isAllDay))
     }
 
-    nonisolated private static func closest(_ seconds: Double) -> PlannerAlert {
-        PlannerAlert.allCases.filter { $0 != .none }.min { abs(Double($0.rawValue) * 60 - seconds) < abs(Double($1.rawValue) * 60 - seconds) } ?? .atTime
+    /// Notifications at a place are left out. For a whole day only the number of days counts.
+    nonisolated private static func alerts(_ item: EKCalendarItem, from start: Date, hasTime: Bool) -> [PlannerAlert] {
+        PlannerAlert.sorted((item.alarms ?? []).filter { $0.structuredLocation == nil }.map { alarm in
+            let minutes = max(0, (alarm.absoluteDate.map { start.timeIntervalSince($0) } ?? -alarm.relativeOffset) / 60)
+            return PlannerAlert(rawValue: hasTime ? Int(minutes.rounded()) : Int((minutes / 1440).rounded(.up)) * 1440)
+        })
     }
 
     nonisolated private static func recurrence(_ item: EKCalendarItem) -> (PlannerRepeat?, Bool) {
@@ -376,7 +404,9 @@ extension PlannerStore {
             (draft.priority, draft.listID, draft.repeats, draft.notes) = (priority, list, repeats, notes)
             _ = try? save(draft)
         }
-        event("Teamoverleg", 0, 0.5, 1, work, "Kamer 2.14"); event("Lunch met Sanne", 0, 12.5, 1, home, "Coffee Company"); event("Hoorcollege pijn", 0, 15, 2, study, "Lokaal 3.12"); event("Eten bij oma", 0, 18.5, 1.5, home)
+        let parts = calendar.dateComponents([.hour, .minute], from: .now)
+        // One that is going on now, for the focus timer.
+        event("Teamoverleg", 0, max(0, Double(parts.hour ?? 9) + (parts.minute ?? 0 >= 30 ? 0 : -0.5)), 1.5, work, "Kamer 2.14"); event("Lunch met Sanne", 0, 12.5, 1, home, "Coffee Company"); event("Hoorcollege pijn", 0, 15, 2, study, "Lokaal 3.12"); event("Eten bij oma", 0, 18.5, 1.5, home)
         event("Stagebegeleiding", 1, 10, 1.5, work, "Amsterdam UMC"); event("Werkgroep statistiek", 1, 10.5, 1.5, study, "Lokaal 1.08"); event("Tandarts", 2, 9.25, 0.5, home, "Kerkstraat 14"); event("Sportschool", 1, 19, 1.25, home, "", .init(frequency: .weekly))
         event("Tentamen anatomie", 6, 13, 2, study, "Sporthal Zuid"); event("Verjaardag Tom", 3, 20, 3, home)
         task("Factuur telefoon betalen", -2, nil, .high); task("Mail aan stagebegeleider", -1, 16)

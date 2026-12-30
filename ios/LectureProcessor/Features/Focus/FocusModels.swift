@@ -16,6 +16,8 @@ nonisolated struct FocusSettings: Codable, Equatable, Sendable {
     var hasSound = true
     var keepsScreenOn = false
     var dailyGoalMinutes = 120
+    /// Takes what is in the calendar now, with its time.
+    var followsCalendar = true
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -30,11 +32,40 @@ nonisolated struct FocusSettings: Codable, Equatable, Sendable {
         hasSound = read(.hasSound, true)
         keepsScreenOn = read(.keepsScreenOn, false)
         dailyGoalMinutes = read(.dailyGoalMinutes, 120)
+        followsCalendar = read(.followsCalendar, true)
     }
 
     func seconds(_ phase: FocusPhase) -> Double {
         Double(phase == .focus ? focusMinutes : phase == .shortBreak ? shortBreakMinutes : longBreakMinutes) * 60
     }
+}
+
+/// The appointment that the timer follows.
+nonisolated struct FocusLink: Codable, Equatable, Sendable {
+    var itemID: String
+    var title: String
+    var start: Date?
+    /// When the appointment is over. Nil when the usual length is used.
+    var end: Date?
+
+    /// Seconds until the end, in whole minutes. Nil when there is hardly any time left.
+    func seconds(at now: Date) -> Double? {
+        guard let end else { return nil }
+        let minutes = (end.timeIntervalSince(max(now, start ?? now)) / 60).rounded()
+        return minutes >= 3 ? min(minutes, 360) * 60 : nil
+    }
+
+    /// What someone is doing now according to the calendar: the appointment that began last, or one that starts within ten minutes.
+    /// Nights and whole days are left out.
+    static func current(_ items: [PlannerItem], now: Date = .now) -> FocusLink? {
+        let fitting = items.filter { item in
+            guard item.kind == .event, item.hasTime, let start = item.start, let end = item.end else { return false }
+            return start <= now.addingTimeInterval(600) && end > now.addingTimeInterval(180) && end.timeIntervalSince(start) <= 6 * 3600
+        }
+        let running = fitting.filter { $0.start! <= now }.max { ($0.start!, $1.end!) < ($1.start!, $0.end!) }
+        return (running ?? fitting.min { $0.start! < $1.start! }).map(FocusLink.init)
+    }
+    init(_ item: PlannerItem) { itemID = item.id; title = item.title; start = item.start; end = item.end }
 }
 
 /// What the time was spent on, such as a course or a project.

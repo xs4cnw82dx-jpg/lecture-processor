@@ -23,7 +23,7 @@ struct FocusBar: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityHint("Opens the focus timer")
                     Button(run.isPaused ? "Resume" : "Pause", systemImage: run.isPaused ? "play.fill" : "pause.fill") { run.isPaused ? store.resume() : store.pause() }
-                        .labelStyle(.iconOnly).foregroundStyle(Color.ink).frame(width: 36, height: 36).contentShape(.rect)
+                        .labelStyle(.iconOnly).foregroundStyle(Color.ink).buttonStyle(AreaButtonStyle(width: 36, height: 36))
                 }
                 .padding(.horizontal, 14)
             }

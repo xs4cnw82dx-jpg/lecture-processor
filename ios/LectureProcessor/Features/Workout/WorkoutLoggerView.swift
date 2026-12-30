@@ -51,6 +51,7 @@ struct WorkoutLoggerView: View {
         .interactiveDismissDisabled()
     }
 
+    private func discard() { sheet = nil; store.discardOpen(); dismiss() }
     private func keepAwake(_ on: Bool) { ScreenAwake.set("workout", on && store.active != nil && store.settings.keepAwake) }
 
     // MARK: Layout
@@ -209,13 +210,13 @@ struct WorkoutLoggerView: View {
 
     @ViewBuilder private func sheetView(_ sheet: Sheet) -> some View {
         switch sheet {
-        case .overview: WorkoutOverviewSheet(logger: logger, onAdd: { self.sheet = .add }, onDiscard: { store.discard(); rest.stop(); dismiss() })
+        case .overview: WorkoutOverviewSheet(logger: logger, onAdd: { self.sheet = .add }, onDiscard: discard)
         case .add: WorkoutExercisePicker(title: "Add exercise", multiple: true) { logger.add($0) }
         case .replace(let id): WorkoutExercisePicker(title: "Replace exercise", multiple: false) { if let first = $0.first { logger.replace(id, with: first) } }
         case .notes(let id): if let entry = logger.entry(id) { WorkoutNotesView(title: entry.name, text: entry.notes) { logger.setNotes($0, id) } }
         case .loads(let id): if let entry = logger.entry(id) { WorkoutLoadGuide(name: entry.name, loadType: entry.loadType) }
         case .history(let id): NavigationStack { WorkoutExerciseHistoryView(exerciseID: id).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { self.sheet = nil } } } }
-        case .finish: WorkoutFinishView()
+        case .finish: WorkoutFinishView(onDiscard: discard)
         }
     }
 
@@ -350,9 +351,8 @@ struct WorkoutExercisePage<Options: View>: View {
                     if !entry.supersetID.isEmpty { Badge("Superset", tone: .violet, icon: "link").padding(.vertical, 4) }
                 }
                 Spacer(minLength: 0)
-                Menu("Options for \(entry.name)", systemImage: "ellipsis") { options() }
-                    .labelStyle(.iconOnly).font(.body.weight(.semibold)).foregroundStyle(Color.ink)
-                    .frame(width: 44, height: 44).background(Color.surfaceSoft, in: .circle).contentShape(.circle)
+                Menu { options() } label: { Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(Color.ink).frame(width: 44, height: 44).background(Color.surfaceSoft, in: .circle).contentShape(.circle) }
+                    .accessibilityLabel("Options for \(entry.name)")
             }
             if !entry.technique.isEmpty || !entry.cues.isEmpty { cues }
             if !entry.notes.isEmpty { Label(entry.notes, systemImage: "note.text").font(.footnote).foregroundStyle(Color.inkSoft) }

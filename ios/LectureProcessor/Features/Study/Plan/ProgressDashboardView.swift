@@ -21,14 +21,15 @@ struct PlanProgressSection: View {
     @State private var showsGoal = false
     @Environment(Router.self) private var router
     private var study: StudyProgressStore { .shared }
+    private var home: HomeModel { .shared }
 
     var body: some View {
         let progress = store.progress
         VStack(alignment: .leading, spacing: 12) {
-            SectionTitle("Answers per day") { Button("Daily goal") { showsGoal = true } }
+            SectionTitle("Answers per day") { Button("Daily goal") { showsGoal = true }.buttonStyle(.roomy) }
             StudyActivityChart(streak: study.streak, today: study.today, goal: study.dailyGoal)
         }
-        .task { await study.refreshAll() }
+        .task { await study.refreshAll(); if home.due == nil { await home.load() } }
         .sheet(isPresented: $showsGoal) { DailyGoalSheet() }
 
         VStack(alignment: .leading, spacing: 12) {
@@ -52,7 +53,7 @@ struct PlanProgressSection: View {
                 StatTile(title: "Mastered", value: "\(progress.mastery)%", icon: "star.fill", tone: .warning)
                 StatTile(title: "Streak", value: StudyText.days(max(progress.streak, study.currentStreak)), icon: "flame.fill", tone: .warning)
                 Button { router.open(.study(StudyRequest(packIDs: [], mode: .flashcards, dueOnly: true))) } label: {
-                    StatTile(title: "Due now, all packs", value: StudyText.cards(progress.dueCards), icon: "tray.full.fill", tone: .violet)
+                    StatTile(title: "Due today", value: StudyText.cards(home.due == nil ? progress.dueCards : home.dueCount), icon: "tray.full.fill", tone: .violet)
                 }
                 .buttonStyle(.plain)
             }
@@ -63,7 +64,7 @@ struct PlanProgressSection: View {
             if progress.goals.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("A goal connects your packs, deadline and schedule, and shows how ready you are.").font(.subheadline).foregroundStyle(Color.muted)
-                    Button("Set up my plan") { router.open(.planGoal(nil)) }.font(.subheadline.weight(.semibold)).frame(minHeight: 32)
+                    Button("Set up my plan") { router.open(.planGoal(nil)) }.font(.subheadline.weight(.semibold)).buttonStyle(.roomy).frame(minHeight: 32)
                 }
                 .card()
             }

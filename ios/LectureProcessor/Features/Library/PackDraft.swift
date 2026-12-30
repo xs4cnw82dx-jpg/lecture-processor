@@ -158,6 +158,8 @@ final class PackDraft {
         var content: PackContent
         var revision: String
         var savedAt: Date
+        /// The notes are finished and go to the server without the editor. Older drafts do not have this.
+        var sendsNotes: Bool?
     }
 
     let packID: String?
@@ -170,6 +172,8 @@ final class PackDraft {
     private(set) var isOffline = false
     /// False when the device could not store the draft.
     private(set) var isKept = true
+    /// Set while finished notes wait for the server.
+    private(set) var sendsNotes = false
     var conflict: PackConflict?
 
     private var revision = ""
@@ -195,6 +199,18 @@ final class PackDraft {
                 isOffline = true
             }
         } else { baseline.folderID = folderID }
+        restore(folderID: folderID, account: account)
+    }
+
+    /// Starts from the pack that is on screen, so writing does not wait for the server. When that pack is old, saving finds out.
+    func start(from pack: LibraryPackDetail, isCopy: Bool) {
+        guard !loaded, let account = LibraryAccount.current else { return }
+        use(pack)
+        isOffline = isCopy
+        restore(folderID: "", account: account)
+    }
+
+    private func restore(folderID: String, account: String) {
         content = baseline
         error = nil
         if let draft: Stored = LibraryCache.draft(draftName, account: account) {
@@ -202,6 +218,7 @@ final class PackDraft {
             content = draft.content
             baseline = draft.baseline
             revision = draft.revision
+            sendsNotes = draft.sendsNotes ?? false
             if packID == nil { if content.folderID == baseline.folderID { content.folderID = folderID }; baseline = PackContent(); baseline.folderID = folderID } else if !isOffline { rebase(onto: fresh, revision: freshRevision) }
             if conflict != nil || !content.changes(from: baseline).isEmpty { restoredAt = draft.savedAt } else { LibraryCache.removeDraft(draftName, account: account) }
         }
@@ -255,7 +272,40 @@ final class PackDraft {
     func keepNow() {
         keeping?.cancel()
         guard loaded, let account = LibraryAccount.current else { return }
-        if isDirty { isKept = LibraryCache.saveDraft(Stored(baseline: baseline, content: content, revision: revision, savedAt: .now), draftName, account: account) } else { LibraryCache.removeDraft(draftName, account: account); isKept = true }
+        if isDirty { isKept = LibraryCache.saveDraft(Stored(baseline: baseline, content: content, revision: revision, savedAt: .now, sendsNotes: sendsNotes), draftName, account: account) } else { LibraryCache.removeDraft(draftName, account: account); isKept = true }
+    }
+
+    // MARK: Notes that send themselves
+
+    /// Packs whose notes are being written now. Those are not sent halfway a sentence.
+    private static var written: Set<String> = []
+
+    /// From the first word on the notes are kept, and sent later when the app closes before the user is done.
+    func beginNotes() {
+        sendsNotes = true
+        if let packID { Self.written.insert(packID) }
+    }
+    /// The user is done writing. The notes stay on this device until the server has them.
+    func finishNotes() {
+        if let packID { Self.written.remove(packID) }
+        content.notes = PackContent.safeNotes(content.notes)
+        // Writing can go on while two versions wait for a choice.
+        conflict?.mine.notes = content.notes
+        sendsNotes = content.notes != baseline.notes
+        keepNow()
+    }
+    static func hasWaitingNotes(_ packID: String, account: String) -> Bool {
+        !written.contains(packID) && (LibraryCache.draft("pack-\(packID)", account: account) as Stored?)?.sendsNotes == true
+    }
+    /// Sends notes that were written without a connection. A clash with a newer version waits until the pack is opened.
+    static func sendWaitingNotes(account: String) async {
+        for name in LibraryCache.drafts("pack-", account: account) {
+            let id = String(name.dropFirst("pack-".count))
+            guard hasWaitingNotes(id, account: account) else { continue }
+            let draft = PackDraft(packID: id)
+            await draft.load(folderID: "")
+            if draft.loaded, !draft.isOffline, draft.conflict == nil { _ = try? await draft.save(only: [.notes]) }
+        }
     }
 
     func discard() {
@@ -263,6 +313,7 @@ final class PackDraft {
         content = baseline
         keeping?.cancel()
         restoredAt = nil
+        sendsNotes = false
         if let account = LibraryAccount.current { LibraryCache.removeDraft(draftName, account: account) }
     }
 
@@ -281,19 +332,25 @@ final class PackDraft {
         content.questions.removeAll { $0.problem != nil }
     }
 
-    /// Saves the pack and returns its id, or nil when the user has to choose between two versions first.
-    func save() async throws -> String? {
+    /// Saves the pack, or some of its fields, and returns its id. Nil when the user has to choose between two versions first.
+    func save(only fields: Set<PackField>? = nil) async throws -> String? {
         guard let account = LibraryAccount.current else { throw APIError(message: loc("Please sign in again.")) }
         guard let packID else { return try await create(account) }
         // A second round follows when the saved pack changed in the meantime.
         for _ in 0..<3 {
-            let changed = content.changes(from: baseline)
-            guard !changed.isEmpty else { discard(); return packID }
+            let changed = content.changes(from: baseline).filter { fields?.contains($0) ?? true }
+            guard !changed.isEmpty else {
+                if fields == nil { discard() } else { sendsNotes = false; keepNow() }
+                return packID
+            }
             var body: JSONValue = [:]
             for field in changed { body[field.rawValue] = field == .notes ? .string(PackContent.safeNotes(content.notes)) : content.value(field) }
             if changed.contains(where: \.isContent), !revision.isEmpty { body["base_content_revision"] = .string(revision) }
             let sent = content
-            do { _ = try await APIClient.shared.json("PATCH", LibraryAPI.pack(packID), body: body, timeout: 120) } catch let error as APIError where error.isConflict && error.code == "content_revision_conflict" {
+            do {
+                let answer = try await APIClient.shared.json("PATCH", LibraryAPI.pack(packID), body: body, timeout: 120)
+                revision = answer.content_revision.stringOrNil ?? revision
+            } catch let error as APIError where error.isConflict && error.code == "content_revision_conflict" {
                 let latest = LibraryPackDetail(try await APIClient.shared.json("GET", LibraryAPI.pack(packID)))
                 saved = latest
                 rebase(onto: PackContent(latest), revision: latest.revision)
@@ -315,30 +372,36 @@ final class PackDraft {
         guard let id = answer.study_pack_id.stringOrNil else { throw APIError(message: loc("The server sent an invalid answer.")) }
         keeping?.cancel()
         LibraryCache.removeDraft(draftName, account: account)
-        await LibraryStore.shared.refresh()
+        await LibraryStore.shared.reload()
         return id
     }
 
     /// The pack is saved. What follows keeps highlights in place and may fail without losing the edit.
     private func finish(_ packID: String, sent: PackContent, changed: [PackField], account: String) async {
         let before = saved
-        LibraryCache.removeDraft(draftName, account: account)
-        baseline = sent
-        content = sent
-        keeping?.cancel()
+        for field in changed { baseline.take(field, from: sent) }
+        if content.notes == baseline.notes { sendsNotes = false }
         restoredAt = nil
+        keepNow()
         guard let answer = try? await APIClient.shared.json("GET", LibraryAPI.pack(packID)) else { return }
-        let after = LibraryPackDetail(answer)
+        let after = LibraryPackDetail(answer), fresh = PackContent(after)
         if let before, changed.contains(.notes) { await moveHighlights(from: before, to: after) }
+        // What was typed during the request, and fields that were not part of it, stay.
+        var next = fresh
+        let kept = content.changes(from: baseline)
+        for field in kept { next.take(field, from: content) }
+        if kept.contains(.cards) || kept.contains(.questions) { next.findOrigins(in: fresh) }
         use(after)
-        content = baseline
-        keeping?.cancel()
+        content = next
+        keepNow()
         await LibraryCache.save(answer, "pack-\(packID)", account: account)
         LibraryStore.shared.replace(after.summary)
     }
 
     private func moveHighlights(from old: LibraryPackDetail, to new: LibraryPackDetail) async {
         let pending = LibraryOutbox.pending(new.id)
+        // Made on the new notes, before the server had them.
+        if let pending, NotesHighlights.isCompatible(pending.baseKey, packID: new.id, notes: new.notes) { try? await LibraryOutbox.send(new.id); return }
         guard let marks = [pending, new.highlights].compactMap({ $0 }).filter({ NotesHighlights.isCompatible($0.baseKey, packID: old.id, notes: old.notes) }).max(by: { $0.updatedAt < $1.updatedAt }), !marks.ranges.isEmpty else { return }
         let before = await PackModel.parse(old.notes, audioSections: !old.audioSections.isEmpty), after = await PackModel.parse(new.notes, audioSections: !new.audioSections.isEmpty)
         let moved = NotesHighlights.moved(NotesHighlights.normalized(marks.ranges), from: before.text, to: after.text)

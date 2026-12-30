@@ -1,6 +1,5 @@
 {
   "sourceLanguage": "en",
-  "version": "1.0",
   "strings": {
     "10 slides extraction credits": {
       "extractionState": "manual",
@@ -255,6 +254,17 @@
         }
       }
     },
+    "Choose 1 to 14 workouts a week.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies 1 tot 14 trainingen per week."
+          }
+        }
+      }
+    },
     "Choose a PNG, JPEG or WebP image.": {
       "extractionState": "manual",
       "localizations": {
@@ -262,6 +272,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kies een PNG-, JPEG- of WebP-afbeelding."
+          }
+        }
+      }
+    },
+    "Choose a plan of 1 to 52 weeks.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies een schema van 1 tot 52 weken."
+          }
+        }
+      }
+    },
+    "Choose a weekday for every workout, from 1 (Monday) to 7 (Sunday).": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies voor elke training een weekdag."
           }
         }
       }
@@ -350,6 +382,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dia’s omzetten…"
+          }
+        }
+      }
+    },
+    "Could not build export bundle": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De export kon niet worden gemaakt. Probeer het zonder PDF."
           }
         }
       }
@@ -552,6 +595,17 @@
         }
       }
     },
+    "Deload weeks must be week numbers.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deloadweken moeten weeknummers zijn."
+          }
+        }
+      }
+    },
     "Device calendar": {
       "extractionState": "manual",
       "localizations": {
@@ -724,6 +778,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vind de informatie die je nodig hebt in documenten, afbeeldingen en artikelen."
+          }
+        }
+      }
+    },
+    "Finish or discard this workout before deleting it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rond deze training eerst af of gooi hem weg."
           }
         }
       }
@@ -1201,6 +1266,28 @@
         }
       }
     },
+    "One of the chosen routines no longer exists. Choose another routine.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een van de gekozen routines bestaat niet meer. Kies een andere."
+          }
+        }
+      }
+    },
+    "Only the current plan can be changed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alleen het huidige schema kan worden gewijzigd."
+          }
+        }
+      }
+    },
     "Open Study Library": {
       "extractionState": "manual",
       "localizations": {
@@ -1230,6 +1317,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Betaling bevestigd"
+          }
+        }
+      }
+    },
+    "Plan not found": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schema niet gevonden"
           }
         }
       }
@@ -1318,6 +1416,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bron voorbereiden…"
+          }
+        }
+      }
+    },
+    "Preparing your export…": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je export voorbereiden…"
           }
         }
       }
@@ -1586,6 +1695,17 @@
         }
       }
     },
+    "Send a plan with weeks and days.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stuur een schema met weken en dagen."
+          }
+        }
+      }
+    },
     "Session title is required.": {
       "extractionState": "manual",
       "localizations": {
@@ -1813,6 +1933,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deze afbeelding is groter dan 10 MB. Kies een kleiner bestand."
+          }
+        }
+      }
+    },
+    "This plan has ended. Start a new plan.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit schema is afgelopen. Begin een nieuw schema."
           }
         }
       }
@@ -2059,6 +2190,17 @@
         }
       }
     },
+    "Workout session not found": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Training niet gevonden"
+          }
+        }
+      }
+    },
     "Your export is queued…": {
       "extractionState": "manual",
       "localizations": {
@@ -2146,28 +2288,7 @@
           }
         }
       }
-    },
-    "Could not build export bundle": {
-      "extractionState": "manual",
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "De export kon niet worden gemaakt. Probeer het zonder PDF."
-          }
-        }
-      }
-    },
-    "Preparing your export…": {
-      "extractionState": "manual",
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Je export voorbereiden…"
-          }
-        }
-      }
     }
-  }
+  },
+  "version": "1.0"
 }

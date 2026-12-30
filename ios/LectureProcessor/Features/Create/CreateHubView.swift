@@ -134,7 +134,7 @@ struct CreateRunningSection: View {
                         HStack {
                             Badge(job.isComplete ? "Ready" : "Failed", tone: job.isComplete ? .success : .danger, icon: job.isComplete ? "checkmark" : "exclamationmark.triangle.fill")
                             Spacer()
-                            Button("Hide") { withAnimation { jobs.dismiss(job.id) } }.font(.footnote.weight(.semibold)).frame(minWidth: 44, minHeight: 32)
+                            Button("Hide") { withAnimation { jobs.dismiss(job.id) } }.font(.footnote.weight(.semibold)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 36))
                         }
                     }
                 }

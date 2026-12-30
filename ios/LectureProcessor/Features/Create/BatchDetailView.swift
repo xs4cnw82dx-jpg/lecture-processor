@@ -204,7 +204,7 @@ struct BatchDetailView: View {
                 HStack {
                     Text("Showing \(rows.count) of \(batch.total) items").font(.footnote).foregroundStyle(Color.muted)
                     Spacer()
-                    if rowsLimit < 500 { AsyncButton("Show more") { rowsLimit = 500; await load() }.font(.subheadline.weight(.semibold)).frame(minHeight: 44) }
+                    if rowsLimit < 500 { AsyncButton("Show more") { rowsLimit = 500; await load() }.font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44)) }
                 }
             }
         }
@@ -294,7 +294,7 @@ private struct BatchResultRow: View {
                     BatchStatusBadge(status: status)
                     Text(verbatim: reason).font(.footnote).foregroundStyle(Color.inkSoft)
                     if row.credits_refunded_total.int > 0 { Text("\(row.credits_refunded_total.int) credits refunded").font(.footnote).foregroundStyle(Tone.success.ink) }
-                    Button(showsReason ? "Hide technical details" : "Technical details") { withAnimation(.snappy) { showsReason.toggle() } }.font(.footnote.weight(.semibold)).frame(minHeight: 32)
+                    Button(showsReason ? "Hide technical details" : "Technical details") { withAnimation(.snappy) { showsReason.toggle() } }.font(.footnote.weight(.semibold)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 36))
                     if showsReason {
                         Text(verbatim: [row.error.stringOrNil ?? loc("No more information is available."), stage].compactMap { $0 }.joined(separator: "\n"))
                             .font(.caption.monospaced()).foregroundStyle(Color.muted).textSelection(.enabled)
@@ -345,7 +345,7 @@ private struct BatchResultRow: View {
                 }
             }
         }
-        .labelStyle(.iconOnly).font(.title3).foregroundStyle(Color.brand).frame(minWidth: 44, minHeight: 44)
+        .labelStyle(.iconOnly).font(.title3).foregroundStyle(Color.brand).menuStyle(.button).buttonStyle(AreaButtonStyle(width: 44, height: 44))
     }
 
     private func word(_ title: LocalizedStringKey, _ type: String) -> some View { Button(title) { download("download-docx", type, "docx") } }

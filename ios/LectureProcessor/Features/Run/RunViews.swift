@@ -30,6 +30,7 @@ struct RunHomeCard: View {
         return loc("\(RunFormat.km(RunCoach.weeks(store.runs, count: 1).first?.km ?? 0, digits: 1)) this week")
     }
     private var detail: String {
+        if let next = store.next() { return loc("Next: \(PlannerText.day(next.day)), \(next.title)") }
         if let race = store.races.first { return loc("\(race.name) in \(race.daysLeft()) days") }
         guard let run = store.runs.first else { return loc("From a screenshot of Huawei Health or Strava") }
         return loc("Last: \(RunFormat.km(run.km)) at \(RunFormat.pace(run.pace))/km, \(RunFormat.day(run.date))")
@@ -49,9 +50,11 @@ struct RunsView: View {
     var body: some View {
         let runs = store.runs
         Screen(spacing: 24) {
+            if let waiting = AssistantDesk.shared.current { AssistantWaitingCard(waiting: waiting) { router.isShowingAssistant = true } }
             if let race = store.races.first { raceCard(race) }
+            RunNextCard()
             if runs.isEmpty {
-                EmptyState("No runs yet", message: "Choose screenshots of a run, and Claude or ChatGPT reads the distance, pace and heart rate.", icon: "figure.run") { Button("Add run") { showsAdd = true }.buttonStyle(.primary) }
+                EmptyState("No runs yet", message: "Choose screenshots of a run, and Claude or ChatGPT reads the distance, pace and heart rate.", icon: "figure.run") { Button { showsAdd = true } label: { Label("Add run", systemImage: "plus").padding(.horizontal, 28) }.buttonStyle(.primary).fixedSize().padding(.top, 8) }
             } else {
                 week(runs)
                 if runs.count > 1 { trend(runs) }
@@ -61,7 +64,7 @@ struct RunsView: View {
                 Button { race = RunRaceDraft() } label: {
                     HStack(spacing: 12) {
                         Image(systemName: "flag.checkered").font(.title3).foregroundStyle(Color.brand).frame(width: 28)
-                        VStack(alignment: .leading, spacing: 2) { Text("Train for a race").font(.body.weight(.medium)).foregroundStyle(Color.ink); Text("With a date and a goal time, advice becomes more precise").font(.footnote).foregroundStyle(Color.muted) }
+                        VStack(alignment: .leading, spacing: 2) { Text("Train for a race").font(.body.weight(.medium)).foregroundStyle(Color.ink); Text("With a date and a goal time, your plan works towards that day").font(.footnote).foregroundStyle(Color.muted) }
                         Spacer(minLength: 0)
                         WorkoutChevron()
                     }
@@ -93,9 +96,7 @@ struct RunsView: View {
     }
 
     private func ask() {
-        AssistantModel.shared.reset()
-        if let job = AssistantJob.all(training: true).first(where: { $0.id == "training" }), AssistantModel.shared.hasKey { AssistantModel.shared.send(job.prompt, title: job.title) }
-        router.isShowingAssistant = true
+        if let job = AssistantJob.all(training: true).first(where: { $0.id == "training" }) { AssistantDesk.shared.start(job, router: router) }
     }
 
     // MARK: Race
@@ -202,7 +203,7 @@ struct RunsView: View {
                     .buttonStyle(.plain)
                     if run.id != shown.last?.id || runs.count > 8 { Divider().padding(.leading, 16) }
                 }
-                if runs.count > 8 { Button(showsAll ? "Show less" : "Show all \(runs.count)") { showsAll.toggle() }.font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).frame(maxWidth: .infinity, minHeight: 48) }
+                if runs.count > 8 { Button(showsAll ? "Show less" : "Show all \(runs.count)") { showsAll.toggle() }.font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 48, isWide: true)) }
             }
             .card(padding: 0)
         }
@@ -326,10 +327,8 @@ struct RunDetailView: View {
         Toasts.shared.show(loc("Run deleted"), action: ("Undo", { RunStore.shared.save(run) }))
     }
     private func ask(_ run: RunLog) {
-        AssistantModel.shared.reset()
         let prompt = loc("Look at my run of \(RunFormat.day(run.date)) (run_id \(run.id)). What stands out compared with my earlier runs, and what does it mean for my next runs and strength training? Keep it to at most six short sentences.")
-        if AssistantModel.shared.hasKey { AssistantModel.shared.send(prompt, title: loc("What does this run mean?")) }
-        router.isShowingAssistant = true
+        AssistantDesk.shared.start(.init(id: "run", title: loc("What does this run mean?"), detail: RunFormat.day(run.date), icon: "figure.run", tone: .success, prompt: prompt, isTraining: true, handoff: [.running, .training]), router: router)
     }
 
     @ViewBuilder private func details(_ run: RunLog) -> some View {

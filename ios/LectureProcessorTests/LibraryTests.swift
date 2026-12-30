@@ -45,14 +45,42 @@ struct LibraryNotesTests {
         }
         #expect(text.web(NSRange(location: 0, length: all.length)) == 0..<(document.text as NSString).length)
     }
+
+    @Test(arguments: [("Imported from your export", 2, 9, "Imported from"), ("the body.xlsx here", 6, 1, "body.xlsx"), ("I don’t know.", 4, 1, "don’t"), (" two words ", 0, 6, "two words"), ("blok 1.2 is", 5, 1, "1.2"), ("(half) end.", 2, 2, "half"), ("a, b", 1, 1, ",")])
+    func aSelectionBecomesWholeWords(_ item: (String, Int, Int, String)) {
+        let text = NotesText(blocks: NotesDocument(item.0.trimmingCharacters(in: .newlines)).blocks), shown = text.string.string as NSString
+        let offset = shown.range(of: item.0.trimmed).location == 0 ? item.0.prefix { $0 == " " }.count : 0
+        #expect(shown.substring(with: text.words(NSRange(location: max(0, item.1 - offset), length: item.2))) == item.3)
+    }
+    @Test func wordsStopAtTheEndOfABlock() {
+        // On the website two list items follow each other without anything in between.
+        let text = NotesText(blocks: NotesDocument("- one\n- two").blocks)
+        #expect(text.web(text.words(NSRange(location: 3, length: 1))) == 0..<3)
+        #expect(text.web(text.words(NSRange(location: 8, length: 1))) == 3..<6)
+        // Bold inside a word does not cut it.
+        let bold = NotesText(blocks: NotesDocument("un**believ**able").blocks)
+        #expect(bold.web(bold.words(NSRange(location: 4, length: 1))) == 0..<12)
+    }
+    @Test func anOpenedHighlightMovesWithItsHandles() {
+        let marks = [H(start: 0, end: 10, color: .yellow), H(start: 20, end: 25, color: .blue)]
+        #expect(NotesHighlights.changed(marks, NotesPick(range: 12..<15), .pink).count == 3)
+        // Smaller, larger, another colour, and gone.
+        #expect(NotesHighlights.changed(marks, NotesPick(range: 0..<5, region: 0..<10, part: 0..<10), .yellow) == [H(start: 0, end: 5, color: .yellow), marks[1]])
+        #expect(NotesHighlights.changed(marks, NotesPick(range: 0..<14, region: 0..<10, part: 0..<10), .green) == [H(start: 0, end: 14, color: .green), marks[1]])
+        #expect(NotesHighlights.changed(marks, NotesPick(range: 2..<4, region: 0..<10, part: 0..<10), nil) == [marks[1]])
+        // What goes on in the next part of the page keeps its colour, unless the whole highlight gets another one.
+        #expect(NotesHighlights.changed(marks, NotesPick(range: 0..<4, region: 0..<10, part: 0..<6), .yellow) == [H(start: 0, end: 4, color: .yellow), H(start: 6, end: 10, color: .yellow), marks[1]])
+        #expect(NotesHighlights.changed(marks, NotesPick(range: 0..<6, region: 0..<10, part: 0..<6), .pink) == [H(start: 0, end: 10, color: .pink), marks[1]])
+        #expect(NotesHighlights.color(marks, in: 0..<8) == .yellow && NotesHighlights.color(marks, in: 5..<22) == nil && NotesHighlights.color(marks, in: 12..<14) == nil)
+    }
 }
 
 @Suite("Library reader", .serialized)
 struct LibraryReaderTests {
     /// Shows a part in a window and gives its text view.
-    private func show(_ source: String, marks: NotesMarks, paint: @escaping (Range<Int>, NotesHighlightColor?) -> Void) async throws -> (UITextView, UIWindow) {
+    private func show(_ source: String, marks: NotesMarks, picker: NotesPicker, paint: @escaping (Range<Int>, NotesHighlightColor?) -> Void) async throws -> (UITextView, UIWindow) {
         let document = NotesDocument(source)
-        let host = UIHostingController(rootView: ScrollView { NotesParts(document: document, marks: marks, paint: paint, region: { NotesHighlights.region(marks.highlights, at: $0, in: document.text) }) })
+        let host = UIHostingController(rootView: ScrollView { NotesParts(document: document, marks: marks, picker: picker, paint: paint, region: { NotesHighlights.region(marks.highlights, at: $0, in: document.text) }) })
         let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
         window.rootViewController = host
         window.makeKeyAndVisible()
@@ -65,34 +93,140 @@ struct LibraryReaderTests {
     }
     private func find(in view: UIView) -> UITextView? { view as? UITextView ?? view.subviews.lazy.compactMap(find).first }
 
-    @Test func editMenuPaintsTheSelection() async throws {
+    /// Nothing is marked before a colour is chosen, however long the selection rests.
+    @Test func aSelectionWaitsForAColour() async throws {
         var painted: [String] = []
-        let (view, window) = try await show("Alpha **beta** gamma\n\n- one\n- two", marks: NotesMarks(highlights: [NotesHighlight(start: 0, end: 5, color: .blue)])) { painted.append("\($0) \($1?.rawValue ?? "-")") }
+        let picker = NotesPicker()
+        let (view, window) = try await show("Alpha **beta** gamma\n\n- one\n- two", marks: NotesMarks(highlights: [NotesHighlight(start: 0, end: 5, color: .blue)]), picker: picker) { painted.append("\($0) \($1?.rawValue ?? "-")") }
         defer { window.isHidden = true }
         #expect(view.text == "Alpha beta gamma\n•\tone\n•\ttwo")
         #expect(view.textStorage.attribute(.backgroundColor, at: 2, effectiveRange: nil) != nil && view.textStorage.attribute(.backgroundColor, at: 7, effectiveRange: nil) == nil)
-        func menu(_ range: NSRange) -> [UIAction] { ((view.delegate?.textView?(view, editMenuForTextIn: range, suggestedActions: []))?.children.first as? UIMenu)?.children.compactMap { $0 as? UIAction } ?? [] }
-        #expect(menu(NSRange(location: 6, length: 4)).count == 4)
-        menu(NSRange(location: 6, length: 5))[1].performWithSender(nil, target: nil)
+        func select(_ location: Int, _ length: Int) {
+            view.selectedRange = NSRange(location: location, length: length)
+            view.delegate?.textViewDidChangeSelection?(view)
+        }
+        select(7, 6)
+        try await Task.sleep(for: .milliseconds(1200))
+        // Half words are completed.
+        #expect(painted.isEmpty && picker.pick == NotesPick(range: 6..<16))
         // Over two list items: the bullets on screen are not part of the website's text.
-        menu(NSRange(location: 11, length: 13))[0].performWithSender(nil, target: nil)
-        menu(NSRange(location: 1, length: 2)).last?.performWithSender(nil, target: nil)
-        #expect(painted == ["6..<10 green", "11..<20 yellow", "1..<3 -"])
-        #expect(menu(NSRange(location: 17, length: 2)).isEmpty)
+        select(12, 9)
+        #expect(picker.pick == NotesPick(range: 11..<20))
+        select(12, 0)
+        #expect(picker.pick == nil)
+        select(6, 4)
+        picker.clear()
+        #expect(picker.pick == nil && view.selectedRange.length == 0)
     }
 
-    @Test func markingPaintsAfterTheSelectionRests() async throws {
-        var painted: [String] = []
-        let (view, window) = try await show("Alpha beta gamma", marks: NotesMarks(marker: .color(.pink))) { painted.append("\($0) \($1?.rawValue ?? "-")") }
+    @Test func tappingAHighlightOpensIt() async throws {
+        let picker = NotesPicker(), marks = NotesMarks(highlights: [NotesHighlight(start: 6, end: 10, color: .green)])
+        let (view, window) = try await show("Alpha beta gamma", marks: marks, picker: picker) { _, _ in }
         defer { window.isHidden = true }
-        view.selectedRange = NSRange(location: 0, length: 3)
+        let coordinator = try #require(view.delegate as? NotesTextView.Coordinator)
+        coordinator.touch(1, in: view)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(picker.pick == nil)
+        coordinator.touch(7, in: view)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(picker.pick == NotesPick(range: 6..<10, region: 6..<10, part: 6..<10))
+        #expect(view.selectedRange == NSRange(location: 6, length: 4))
+        // Its handles move: the highlight stays the one that was opened.
+        view.selectedRange = NSRange(location: 6, length: 7)
         view.delegate?.textViewDidChangeSelection?(view)
-        try await Task.sleep(for: .milliseconds(300))
-        view.selectedRange = NSRange(location: 0, length: 5)
-        view.delegate?.textViewDidChangeSelection?(view)
-        #expect(painted.isEmpty)
-        try await Task.sleep(for: .milliseconds(1300))
-        #expect(painted == ["0..<5 pink"] && view.selectedRange.length == 0)
+        #expect(picker.pick == NotesPick(range: 6..<16, region: 6..<10, part: 6..<10))
+    }
+
+    @Test func theMarkerPaintsWordsAndTheEraserClearsHighlights() async throws {
+        var painted: [String] = []
+        let marked = [NotesHighlight(start: 6, end: 10, color: .green)]
+        let (view, window) = try await show("Alpha beta gamma", marks: NotesMarks(highlights: marked, marker: .color(.pink)), picker: NotesPicker()) { painted.append("\($0) \($1?.rawValue ?? "-")") }
+        #expect(!view.isSelectable)
+        (view.delegate as? NotesTextView.Coordinator)?.touch(2, in: view)
+        #expect(painted == ["0..<5 pink"])
+        window.isHidden = true
+        let (other, second) = try await show("Alpha beta gamma", marks: NotesMarks(highlights: marked, marker: .eraser), picker: NotesPicker()) { painted.append("\($0) \($1?.rawValue ?? "-")") }
+        defer { second.isHidden = true }
+        let eraser = other.delegate as? NotesTextView.Coordinator
+        eraser?.touch(1, in: other)
+        eraser?.touch(8, in: other)
+        #expect(painted == ["0..<5 pink", "6..<10 -"])
+    }
+}
+
+@Suite("Library writing")
+struct LibraryWritingTests {
+    /// Edits text in which "|" marks the cursor, or both ends of the selection.
+    private func edit(_ source: String, _ change: (String, Range<String.Index>) -> NotesEdit?) -> String? {
+        let parts = source.components(separatedBy: "|"), text = parts.joined()
+        let start = text.index(text.startIndex, offsetBy: parts[0].count), end = parts.count > 2 ? text.index(start, offsetBy: parts[1].count) : start
+        guard let result = change(text, start..<end) else { return nil }
+        var shown = Array(result.text).map(String.init)
+        shown.insert("|", at: result.selection.upperBound)
+        if !result.selection.isEmpty { shown.insert("|", at: result.selection.lowerBound) }
+        return shown.joined()
+    }
+    @Test func marksGoOnAndOff() {
+        let bold = { (text: String, range: Range<String.Index>) in NotesEdit.wrap("**", in: text, range) }, italic = { (text: String, range: Range<String.Index>) in NotesEdit.wrap("*", in: text, range) }
+        #expect(edit("a |word| b", bold) == "a **|word|** b")
+        #expect(edit("a **|word|** b", bold) == "a |word| b")
+        #expect(edit("a |**word**| b", bold) == "a |word| b")
+        #expect(edit("a **|word|** b", italic) == "a ***|word|*** b")
+        #expect(edit("a *|word|* b", italic) == "a |word| b")
+        #expect(edit("a | b", bold) == "a **|** b")
+    }
+    @Test func linesGetOneMark() {
+        let bullet = { (text: String, range: Range<String.Index>) in NotesEdit.line("- ", in: text, range) }, number = { (text: String, range: Range<String.Index>) in NotesEdit.line("1. ", in: text, range) }
+        #expect(edit("x\nab|cd\ny", bullet) == "x\n- ab|cd\ny")
+        #expect(edit("- ab|cd", bullet) == "ab|cd")
+        #expect(edit("|- abcd", bullet) == "|abcd")
+        #expect(edit("## ab|cd", bullet) == "- ab|cd")
+        #expect(edit("|one\n\ntwo\n- three|", number) == "1. one\n\n2. two\n3. three|")
+        #expect(edit("|1. one\n2. two|", number) == "one\ntwo|")
+        #expect(edit("|", bullet) == "- |")
+    }
+    @Test func returnGoesOnWithAList() {
+        func typed(_ source: String) -> String? { edit(source) { NotesEdit.newLine(in: $0, at: $1.lowerBound) } }
+        #expect(typed("- one\n|") == "- one\n- |")
+        #expect(typed("a\n  * one\n|\nb") == "a\n  * one\n  * |\nb")
+        #expect(typed("9. nine\n|") == "9. nine\n10. |")
+        #expect(typed("> said\n|") == "> said\n> |")
+        // Return on an empty item ends the list.
+        #expect(typed("- one\n- \n|") == "- one\n|")
+        #expect(typed("one\n|") == nil && typed("-one\n|") == nil && typed("|one") == nil)
+    }
+    @Test func theEditorOpensAtTheTextOnScreen() {
+        let source = "# Load\n\nSame words here.\n\n## Tendon\n\nSame words here.\n\n- **Bold** point"
+        let document = NotesDocument(source)
+        func line(_ block: Int) -> String? { document.place(of: block, in: source).map { String(source.dropFirst($0).prefix { $0 != "\n" }) } }
+        #expect(line(2) == "## Tendon" && line(4) == "- **Bold** point")
+        #expect(document.place(of: 1, in: source) == 8 && (document.place(of: 3, in: source) ?? 0) > 30)
+    }
+}
+
+@Suite("Library navigation")
+struct LibraryNavigationTests {
+    @Test func aFolderOpensOnceAndIsReturnedTo() {
+        let path: [Route] = [.library, .folder("a"), .folder("b"), .pack("p")]
+        #expect(LibraryPath.opening(.pack("p"), in: path) == path)
+        #expect(LibraryPath.opening(.folder("c"), in: path) == path + [.folder("c")])
+        // From a pack to its folder, and along the path at the top of a folder.
+        #expect(LibraryPath.up(to: .folder("b"), in: path) == [.library, .folder("a"), .folder("b")])
+        #expect(LibraryPath.up(to: .folder("a"), in: path) == [.library, .folder("a")])
+        #expect(LibraryPath.up(to: .library, in: path) == [.library])
+        // The pack was opened from the study page or from the list of all packs.
+        #expect(LibraryPath.up(to: .folder("b"), in: [.pack("p")]) == [.folder("b")])
+        #expect(LibraryPath.up(to: .folder("a"), in: [.library, .folder("b")]) == [.library, .folder("a")])
+        #expect(LibraryPath.up(to: .library, in: [.folder("b")]) == [.library])
+    }
+    @Test func aDeletedFolderClosesWithEverythingInIt() {
+        let router = Router()
+        router.show(.study)
+        for route in [Route.library, .folder("a"), .folder("b"), .pack("p")] { router.openOnce(route) }
+        router.close(.folder("a"))
+        #expect(router.paths[.study] == [.library])
+        router.close(.folder("zz"))
+        #expect(router.paths[.study] == [.library])
     }
 }
 
@@ -234,6 +368,184 @@ struct LibraryServerTests {
         try await LibraryStore.shared.delete([id])
     }
 
+    @Test func notesFromThePackPageSaveAndKeepHighlights() async throws {
+        try await signIn()
+        let id = try await make("Alpha beta gamma")
+        let model = PackModel(packID: id)
+        await model.load()
+        model.mark(NotesPick(range: 6..<10), .green)
+        await model.sendHighlights()
+        let draft = try #require(model.startWriting())
+        #expect(draft.content.notes == "Alpha beta gamma")
+        draft.content.notes = "New first line\n\nAlpha beta gamma\n- "
+        await model.finishWriting(draft)
+        #expect(model.notesState == .saved && model.notesDraft == nil)
+        let saved = try await pack(id)
+        #expect(saved.notes == "New first line\n\nAlpha beta gamma\n-" && saved.cards.count == 5)
+        #expect(saved.highlights?.ranges == [NotesHighlight(start: 21, end: 25, color: .green)] && saved.highlights?.baseKey == NotesHighlights.baseKey(packID: id, notes: saved.notes))
+        #expect(model.highlights == saved.highlights?.ranges)
+        // While writing goes on, a refresh does not send half a sentence. When the app closes, it is sent the next time.
+        let half = try #require(model.startWriting())
+        half.content.notes += " more"
+        half.keepNow()
+        await LibraryStore.shared.reload()
+        #expect(try await pack(id).notes == saved.notes)
+        half.content.notes = saved.notes
+        await model.finishWriting(half)
+        // Closing without a change sends nothing and leaves no draft.
+        let again = try #require(model.startWriting())
+        await model.finishWriting(again)
+        #expect(!PackDraft.hasWaitingNotes(id, account: try #require(LibraryAccount.current)) && model.notesState == .saved)
+        try await LibraryStore.shared.delete([id])
+    }
+
+    @Test func notesWrittenOfflineAreSentLater() async throws {
+        try await signIn()
+        let id = try await make("Alpha beta gamma"), account = try #require(LibraryAccount.current)
+        let model = PackModel(packID: id)
+        await model.load()
+        let provider = api.tokenProvider
+        api.tokenProvider = { _ in throw APIError.offline }
+        let draft = try #require(model.startWriting())
+        draft.content.notes = "Written on the train"
+        await model.finishWriting(draft)
+        #expect(model.notesState == .waiting && model.pack?.notes == "Written on the train" && model.document.text == "Written on the train")
+        model.mark(NotesPick(range: 0..<7), .pink)
+        // After closing the app the notes still show, without a connection.
+        let later = PackModel(packID: id)
+        await later.load()
+        #expect(later.pack?.notes == "Written on the train" && later.highlights == [NotesHighlight(start: 0, end: 7, color: .pink)])
+        api.tokenProvider = provider
+        #expect(try await pack(id).notes == "Alpha beta gamma")
+        await LibraryStore.shared.refresh()
+        let saved = try await pack(id)
+        #expect(saved.notes == "Written on the train" && !PackDraft.hasWaitingNotes(id, account: account))
+        #expect(saved.highlights?.ranges == [NotesHighlight(start: 0, end: 7, color: .pink)] && LibraryOutbox.pending(id) == nil)
+        await later.load()
+        #expect(later.notesState == .saved && later.notesDraft == nil)
+        try await LibraryStore.shared.delete([id])
+    }
+
+    @Test func notesThatClashWaitForAChoice() async throws {
+        try await signIn()
+        let id = try await make("Alpha beta gamma")
+        let model = PackModel(packID: id)
+        await model.load()
+        // Cards that changed somewhere else do not get in the way.
+        var other = try await pack(id)
+        _ = try await api.json("PATCH", LibraryAPI.pack(id), body: ["flashcards": [["front": "Website card?", "back": "Yes"]], "base_content_revision": .string(other.revision)])
+        var draft = try #require(model.startWriting())
+        draft.content.notes = "Phone"
+        await model.finishWriting(draft)
+        other = try await pack(id)
+        #expect(model.notesState == .saved && other.notes == "Phone" && other.cards.map(\.front) == ["Website card?"])
+
+        draft = try #require(model.startWriting())
+        draft.content.notes = "Phone again"
+        _ = try await api.json("PATCH", LibraryAPI.pack(id), body: ["notes_markdown": "Website"])
+        await model.finishWriting(draft)
+        #expect(model.notesState == .clash && model.pack?.notes == "Phone again")
+        #expect(try await pack(id).notes == "Website")
+        // A refresh of the library does not choose, and the page still asks after it is opened again.
+        await LibraryStore.shared.refresh()
+        #expect(try await pack(id).notes == "Website")
+        let reopened = PackModel(packID: id)
+        await reopened.load()
+        #expect(reopened.notesState == .clash)
+        // Writing goes on in the meantime.
+        draft = try #require(reopened.startWriting())
+        draft.content.notes += ", and more"
+        await reopened.finishWriting(draft)
+        #expect(reopened.notesState == .clash)
+        await reopened.resolve(try #require(reopened.notesDraft?.conflict), keepingMine: [.notes])
+        #expect(reopened.notesState == .saved)
+        #expect(try await pack(id).notes == "Phone again, and more")
+        try await LibraryStore.shared.delete([id])
+    }
+
+    /// The editor keeps other unsaved changes when only the notes are sent.
+    @Test func sendingNotesLeavesTheRestOfADraft() async throws {
+        try await signIn()
+        let id = try await make("Alpha")
+        let editor = PackDraft(packID: id)
+        await editor.load(folderID: "")
+        editor.content.cards[0].back = "Not saved yet"
+        editor.content.cards.append(DraftCard(front: "Half"))
+        editor.keepNow()
+        let model = PackModel(packID: id)
+        await model.load()
+        let draft = try #require(model.startWriting())
+        draft.content.notes = "Beta"
+        await model.finishWriting(draft)
+        let saved = try await pack(id)
+        #expect(saved.notes == "Beta" && saved.cards.count == 5 && saved.cards[0].back == "Answer 0")
+        let reopened = PackDraft(packID: id)
+        await reopened.load(folderID: "")
+        #expect(reopened.content.cards[0].back == "Not saved yet" && reopened.content.cards.count == 6 && reopened.content.notes == "Beta" && !reopened.sendsNotes)
+        reopened.discard()
+        try await LibraryStore.shared.delete([id])
+    }
+
+    /// A list that was asked for before a change must not bring the old state back.
+    @Test func changesShowAtOnceAndStay() async throws {
+        try await signIn()
+        let store = LibraryStore.shared
+        await store.refresh()
+        async let slow: Void = store.refresh()
+        let parent = try await store.saveFolder(["name": "Now"], id: nil), child = try await store.saveFolder(["name": "Inside", "parent_folder_id": .string(parent)], id: nil)
+        #expect(store.folder(parent)?.name == "Now" && store.subfolders(of: parent).map(\.id) == [child])
+        await slow
+        #expect(store.folder(parent) != nil)
+        let id = try await make(cards: 1)
+        await store.reload()
+        try await store.move([id], to: child)
+        #expect(store.packs(inside: parent).map(\.id) == [id])
+        try await store.saveFolder(["name": "Renamed"], id: child)
+        #expect(store.folder(child)?.name == "Renamed" && store.pack(id)?.folderName == "Renamed" && store.folder(child)?.parentID == parent)
+        #expect(store.ancestors(of: try #require(store.folder(child))).map(\.id) == [parent])
+        // Deleting the parent moves the subfolder up; the server says the same.
+        try await store.deleteFolder(parent)
+        #expect(store.folder(child)?.parentID == "" && store.pack(id)?.folderID == child)
+        try await store.deleteFolder(child)
+        #expect(store.pack(id)?.folderID == "")
+        await store.refresh()
+        #expect(store.folder(child) == nil && store.folder(parent) == nil && store.pack(id)?.folderID == "")
+        try await store.delete([id])
+        #expect(store.pack(id) == nil)
+        await store.refresh()
+        #expect(store.pack(id) == nil)
+    }
+
+    /// The study page, the library and the page of a pack count the same cards, in and outside the study plan.
+    @Test func dueCardsAreTheSameEverywhere() async throws {
+        try await signIn()
+        let id = try await make(cards: 6), home = HomeModel.shared, progress = StudyProgressStore.shared
+        // Cards of which only the answer was looked at are due, as on the website.
+        _ = try await api.json("PUT", "/api/study-progress", body: ["card_states": .object([id: ["fc_0": ["flip_count": 1], "fc_1": ["flip_count": 2], "fc_9": ["flip_count": 1]]])])
+        await LibraryStore.shared.reload()
+        await home.load()
+        let model = PackModel(packID: id)
+        await model.load()
+        func count() -> Int { home.due?.first { $0.id == id }?.count ?? 0 }
+        #expect(count() == 2 && model.stats?.due == 2 && model.stats?.familiar == 2)
+        #expect(home.due?.first { $0.id == id }?.isPlanned == false)
+        #expect(home.dueCount == home.due?.reduce(0) { $0 + $1.count })
+        // Studying counts at once, before the server knows.
+        progress.review(id, "fc_0", .good)
+        #expect(count() == 1 && model.stats?.due == 1)
+        progress.undo()
+        #expect(count() == 2 && model.stats?.due == 2)
+        progress.review(id, "fc_0", .easy)
+        progress.review(id, "fc_1", .easy)
+        progress.releaseHeld()
+        #expect(count() == 0 && model.stats?.due == 0)
+        await progress.sync()
+        await home.load()
+        #expect(count() == 0)
+        #expect(try await api.json("GET", "/api/study-progress/due").packs.array.allSatisfy { $0.study_pack_id.string != id })
+        try await LibraryStore.shared.delete([id])
+    }
+
     @Test func exportsEveryFormat() async throws {
         try await signIn()
         await LibraryStore.shared.refresh()
@@ -273,6 +585,7 @@ struct LibraryServerTests {
         #expect(store.packs.count { $0.folderID == folder } == 104)
         try await store.deleteFolder(folder)
         try await store.delete(ids)
+        await store.refresh()
         #expect(!store.canLoadMore && Set(store.packs.map(\.id)).isDisjoint(with: ids))
     }
 
@@ -322,7 +635,7 @@ struct LibraryServerTests {
         let child = try await store.saveFolder(["name": "Child", "parent_folder_id": .string(parent)], id: nil)
         #expect(store.descendants(of: parent) == [child] && store.folder(parent)?.examDate == "2027-02-01")
         let first = try await make(cards: 1), second = try await make(cards: 1)
-        await store.refresh()
+        await store.reload()
         try await store.move([first, second], to: child)
         #expect(store.pack(first)?.folderID == child && store.pack(second)?.folderName == "Child")
         let link = try await api.json("PUT", LibraryAPI.folder(parent, "share"), body: ["access_scope": "public"]).share_url.string

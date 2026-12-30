@@ -56,6 +56,21 @@ struct FocusRunTests {
         #expect(settings.focusMinutes == 25 && settings.shortBreakMinutes == 5 && settings.roundsBeforeLongBreak == 1)
     }
 
+    /// The timer takes the appointment that is going on, with the time that is left.
+    @Test func followsTheCalendar() throws {
+        let list = PlannerList(id: "a", name: "Werk", account: "", hex: 0, isWritable: true), now = Date(timeIntervalSince1970: 1_798_600_000)
+        func item(_ title: String, _ from: Double, _ to: Double, kind: PlannerItem.Kind = .event, hasTime: Bool = true) -> PlannerItem {
+            PlannerItem(id: title, sourceID: title, kind: kind, title: title, start: now.addingTimeInterval(from * 60), end: now.addingTimeInterval(to * 60), hasTime: hasTime, list: list)
+        }
+        let work = item("Werkblok", -120, 60), chapter = item("Hoofdstuk 3", -30, 45), later = item("Overleg", 8, 60), sleep = item("Slapen", -60, 480), whole = item("Vakantie", -600, 800, hasTime: false)
+        let link = try #require(FocusLink.current([sleep, whole, work, chapter, later], now: now))
+        #expect(link.title == "Hoofdstuk 3" && link.seconds(at: now) == 45 * 60)
+        #expect(FocusLink.current([sleep, whole, item("Taak", -5, 30, kind: .task)], now: now) == nil)
+        // Something that starts in a few minutes counts too, with its own length.
+        #expect(FocusLink.current([later], now: now)?.seconds(at: now) == 3_120.0)
+        #expect(FocusLink.current([item("Straks", 20, 60)], now: now) == nil && FocusLink.current([item("Bijna klaar", -60, 2)], now: now) == nil)
+    }
+
     @Test func clockText() {
         #expect(FocusText.clock(3_600, hours: false) == "60:00")
         #expect(FocusText.clock(5_400, hours: false) == "90:00")

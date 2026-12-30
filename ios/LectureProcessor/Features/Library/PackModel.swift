@@ -12,7 +12,14 @@ final class PackModel {
     private(set) var error: APIError?
     /// Set while the pack on screen comes from this device.
     private(set) var savedAt: Date?
-    private(set) var stats: LibraryCardStats?
+    /// False until this device or the server told what was studied.
+    private var knowsProgress = false
+    /// Counted from the same progress as a study session, so it is right as soon as a session ends, also offline.
+    var stats: LibraryCardStats? {
+        let store = StudyProgressStore.shared
+        guard knowsProgress, let pack, !pack.cards.isEmpty else { return nil }
+        return LibraryCardStats(states: store.states[packID] ?? [:], total: pack.cards.count, today: store.today)
+    }
     private(set) var sources: [Source: String] = [:]
     private(set) var sourceErrors: [Source: APIError] = [:]
 
@@ -21,6 +28,11 @@ final class PackModel {
     private(set) var redoStack: [[NotesHighlight]] = []
     /// Why highlights are not on the server, when that is the case.
     private(set) var highlightNotice: String?
+
+    /// Finished notes that the server does not have yet.
+    enum NotesState: Equatable { case saved, saving, waiting, failed(String), clash }
+    private(set) var notesState = NotesState.saved
+    private(set) var notesDraft: PackDraft?
 
     private var raw: JSONValue = .null
     private var parsedKey = ""
@@ -33,21 +45,24 @@ final class PackModel {
     func load() async {
         LibraryAccount.watch()
         guard let account = LibraryAccount.current else { return }
+        // The pack editor works on the same draft, so what is on disk counts.
+        if notesState != .saving, notesDraft?.isKept == true { notesDraft = nil; notesState = .saved }
+        let progress = Task { await loadProgress() }
         if pack == nil, let copy = await LibraryCache.read("pack-\(packID)", account: account), pack == nil {
-            await apply(copy.value)
             savedAt = copy.savedAt
+            await apply(copy.value)
         }
         do {
             let answer = try await APIClient.shared.json("GET", LibraryAPI.pack(packID))
             guard LibraryAccount.current == account else { return }
-            await apply(answer)
             savedAt = nil
+            await apply(answer)
             error = nil
             await LibraryCache.save(answer, "pack-\(packID)", account: account)
             // Studying this pack can then start at once.
-            StudyProgressStore.shared.activate()
             SessionPackLoader.keep(answer, in: StudyProgressStore.shared.cache)
-            await loadStats()
+            await progress.value
+            if notesDraft != nil { await sendNotes() }
         } catch {
             let error = APIError.from(error)
             if error.code == "cancelled" { return }
@@ -60,7 +75,19 @@ final class PackModel {
     }
 
     private func apply(_ value: JSONValue) async {
-        let next = LibraryPackDetail(value)
+        raw = value
+        // Notes that were written here and did not reach the server show as well.
+        if notesDraft == nil, let account = LibraryAccount.current, PackDraft.hasWaitingNotes(packID, account: account) {
+            let draft = PackDraft(packID: packID)
+            draft.start(from: LibraryPackDetail(value), isCopy: savedAt != nil)
+            if draft.sendsNotes { notesDraft = draft; notesState = draft.conflict == nil ? .waiting : .clash }
+        }
+        await show()
+    }
+
+    private func show() async {
+        var next = LibraryPackDetail(raw)
+        if let notesDraft, notesDraft.sendsNotes { next.notes = notesDraft.content.notes }
         let key = NotesHighlights.baseKey(packID: packID, notes: next.notes) + (next.audioSections.isEmpty ? "" : ":audio")
         if key != parsedKey {
             document = await Self.parse(next.notes, audioSections: !next.audioSections.isEmpty)
@@ -68,18 +95,17 @@ final class PackModel {
             undoStack = []
             redoStack = []
         }
-        raw = value
         pack = next
         restoreHighlights(next)
     }
 
     @concurrent nonisolated static func parse(_ notes: String, audioSections: Bool) async -> NotesDocument { NotesDocument(notes, audioSections: audioSections) }
 
-    private func loadStats() async {
-        guard let pack, !pack.cards.isEmpty else { stats = nil; return }
-        guard let answer = try? await APIClient.shared.json("GET", "/api/study-progress/packs/\(packID.pathEscaped)") else { return }
-        let zone = TimeZone(identifier: answer.timezone.string) ?? .current
-        stats = LibraryCardStats(states: answer.card_states[packID], total: pack.cards.count, today: Format.dayKey(.now, timeZone: zone))
+    private func loadProgress() async {
+        let store = StudyProgressStore.shared
+        store.prepare(packID)
+        if store.states[packID]?.isEmpty == false { knowsProgress = true }
+        if await store.refresh(packID) { knowsProgress = true }
     }
 
     /// The text the notes were made from. The server only offers it as an export.
@@ -92,7 +118,62 @@ final class PackModel {
         } catch { if !APIError.isCancellation(error) { sourceErrors[source] = .from(error) } }
     }
 
+    // MARK: Writing notes
+
+    /// The notes for writing. Every word is kept on this device from the first key on.
+    func startWriting() -> PackDraft? {
+        guard let pack else { return nil }
+        let draft = notesDraft ?? PackDraft(packID: packID)
+        draft.start(from: pack, isCopy: savedAt != nil)
+        guard draft.loaded else { return nil }
+        draft.beginNotes()
+        return draft
+    }
+
+    /// Shows what was written at once and sends it. Without a connection it is sent later.
+    func finishWriting(_ draft: PackDraft) async {
+        let before = document, marks = highlights
+        draft.finishNotes()
+        notesDraft = draft.sendsNotes ? draft : nil
+        await show()
+        if draft.sendsNotes, !marks.isEmpty, let pack {
+            let moved = NotesHighlights.moved(marks, from: before.text, to: document.text)
+            LibraryOutbox.store(NotesHighlights(baseKey: NotesHighlights.baseKey(packID: packID, notes: pack.notes), ranges: moved, updatedAt: Date.now.timeIntervalSince1970), packID: packID)
+            highlights = moved
+        }
+        await sendNotes()
+    }
+
+    func sendNotes() async {
+        guard let draft = notesDraft, notesState != .saving else { return }
+        guard draft.conflict == nil else { notesState = .clash; return }
+        notesState = .saving
+        do {
+            // Not cancelled together with the screen: leaving it right after writing must still save.
+            guard try await Task(operation: { try await draft.save(only: [.notes]) }).value != nil else { notesState = .clash; return }
+            notesDraft = nil
+            notesState = .saved
+            await load()
+        } catch {
+            let error = APIError.from(error)
+            notesState = error.isOffline || error.code == "cancelled" ? .waiting : .failed(error.message)
+        }
+    }
+
+    /// Both versions changed, and the user chose per part which one stays.
+    func resolve(_ conflict: PackConflict, keepingMine fields: Set<PackField>) async {
+        guard let draft = notesDraft else { return }
+        draft.resolve(conflict, keepingMine: fields)
+        draft.finishNotes()
+        notesState = .waiting
+        await show()
+        await sendNotes()
+    }
+
     // MARK: Highlights
+
+    /// Gives a selection a colour, or no colour.
+    func mark(_ pick: NotesPick, _ color: NotesHighlightColor?) { change(to: NotesHighlights.changed(highlights, pick, color)) }
 
     private func restoreHighlights(_ pack: LibraryPackDetail) {
         func usable(_ value: NotesHighlights?) -> NotesHighlights? { value.flatMap { NotesHighlights.isCompatible($0.baseKey, packID: packID, notes: pack.notes) ? $0 : nil } }
@@ -152,6 +233,8 @@ final class PackModel {
     }
 
     func sendHighlights() async {
+        // They belong to the new notes, so those go first.
+        guard notesDraft == nil else { return }
         guard let payload = LibraryOutbox.pending(packID) else { return }
         do {
             // Not cancelled together with the screen: leaving it right after a change must still save.

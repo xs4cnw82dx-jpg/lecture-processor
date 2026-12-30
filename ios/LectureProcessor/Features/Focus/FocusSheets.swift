@@ -9,13 +9,15 @@ struct FocusLabelSheet: View {
     var body: some View {
         NavigationStack {
             List {
+                planned
+                Section("Labels") {
                 ForEach(store.labels) { label in
-                    Button { store.select(label); dismiss() } label: {
+                    Button { store.focus(on: ""); store.select(label); dismiss() } label: {
                         HStack(spacing: 12) {
                             Circle().fill(FocusPalette.color(label)).frame(width: 14, height: 14)
                             Text(verbatim: FocusText.name(label)).foregroundStyle(Color.ink)
                             Spacer()
-                            if label.id == store.label.id { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Color.brand) }
+                            if label.id == store.label.id, store.subject.isEmpty { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Color.brand) }
                         }
                         .frame(minHeight: 34)
                         .contentShape(.rect)
@@ -36,6 +38,7 @@ struct FocusLabelSheet: View {
                 }
                 .listRowBackground(Color.surface)
                 Button("New label", systemImage: "plus") { editing = FocusLabel(name: "", color: store.labels.count) }.listRowBackground(Color.surface)
+                }
             }
             .appBackground()
             .navigationTitle("What are you working on?")
@@ -43,6 +46,37 @@ struct FocusLabelSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .sheet(item: $editing) { FocusLabelEditor(label: $0).presentationDetents([.medium]) }
         }
+    }
+
+    /// Appointments of today that are not over, and today's tasks.
+    @ViewBuilder private var planned: some View {
+        let items = PlannerStore.shared.items(on: .now), now = Date.now
+        let events = items.filter { $0.kind == .event && $0.hasTime && ($0.end ?? now) > now && ($0.end ?? now).timeIntervalSince($0.start ?? now) <= 6 * 3600 }, tasks = items.filter { $0.kind == .task }
+        if !events.isEmpty {
+            Section("From your calendar") {
+                ForEach(events.prefix(6)) { item in
+                    choice(item.title, PlannerText.times(item.start ?? now, item.end), icon: "calendar", color: item.list.color, isChosen: store.link?.itemID == item.id) { store.follow(FocusLink(item)) }
+                }
+            }
+        }
+        if !tasks.isEmpty {
+            Section("Tasks for today") {
+                ForEach(tasks.prefix(8)) { item in choice(item.title, item.hasTime ? PlannerText.time(item.start ?? now) : item.list.name, icon: "circle", color: item.priority.color, isChosen: store.link == nil && store.subject == item.title) { store.focus(on: item.title) } }
+            }
+        }
+    }
+    private func choice(_ title: String, _ detail: String, icon: String, color: Color, isChosen: Bool, action: @escaping () -> Void) -> some View {
+        Button { action(); dismiss() } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon).foregroundStyle(color).frame(width: 20)
+                VStack(alignment: .leading, spacing: 1) { Text(verbatim: title).foregroundStyle(Color.ink).lineLimit(2); Text(verbatim: detail).font(.footnote).foregroundStyle(Color.muted) }
+                Spacer(minLength: 0)
+                if isChosen { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Color.brand) }
+            }
+            .multilineTextAlignment(.leading).frame(minHeight: 38).contentShape(.rect)
+        }
+        .listRowBackground(Color.surface)
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 }
 
@@ -150,6 +184,9 @@ struct FocusSettingsView: View {
                         length("Long break", $store.settings.longBreakMinutes, 1...90)
                         Stepper(value: $store.settings.roundsBeforeLongBreak, in: 2...10) { LabeledContent("Rounds until the long break") { Text(verbatim: "\(store.settings.roundsBeforeLongBreak)").monospacedDigit() } }
                     } header: { Text("Pomodoro") } footer: { if store.run != nil { Text("A new duration applies from the next round.") } }
+                    Section {
+                        Toggle("Follow my calendar", isOn: $store.settings.followsCalendar)
+                    } footer: { Text("Takes the appointment of this moment and counts down to its end.") }
                     Section {
                         Toggle("Start breaks automatically", isOn: $store.settings.startsBreaks)
                         Toggle("Start the next round automatically", isOn: $store.settings.startsFocus)

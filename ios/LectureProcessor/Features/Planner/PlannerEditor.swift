@@ -106,7 +106,7 @@ struct PlannerEditor: View {
                 .font(.subheadline.weight(.medium)).foregroundStyle(Tone.danger.ink).frame(maxWidth: .infinity, minHeight: 44)
         }
         if let place = draft.place, place.latitude != nil, draft.original != nil {
-            Button("Directions", systemImage: "arrow.triangle.turn.up.right.diamond") { openMap(place) }.font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
+            Button("Directions", systemImage: "arrow.triangle.turn.up.right.diamond") { openMap(place) }.font(.subheadline.weight(.medium)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44, isWide: true))
         }
     }
 
@@ -168,11 +168,19 @@ struct PlannerEditor: View {
     }
 
     private var alertRow: some View {
-        let current = draft.alert ?? (draft.hasTime ? PlannerStore.usualAlert(draft.kind) : .none)
-        return menu("Alert", "bell", value: current.name) {
-            Picker("Alert", selection: Binding(get: { current }, set: { draft.alert = $0 })) {
-                ForEach(draft.hasTime ? PlannerAlert.allCases : [.none, .atTime, .day]) { Text(verbatim: draft.hasTime ? $0.name : $0 == .atTime ? loc("That day at 9:00") : $0 == .day ? loc("The day before at 9:00") : $0.name).tag($0) }
+        let current = PlannerStore.alerts(draft), days: [PlannerAlert] = [.atTime, .day, PlannerAlert(rawValue: 2880), PlannerAlert(rawValue: 10_080)]
+        // One that was said, such as 45 minutes, is in the list too.
+        let options = Set((draft.hasTime ? PlannerAlert.allCases.filter { $0 != .none } : days) + current).sorted { $0.rawValue < $1.rawValue }
+        func name(_ alert: PlannerAlert) -> String { draft.hasTime ? alert.name : alert == .atTime ? loc("That day at 9:00") : alert == .day ? loc("The day before at 9:00") : alert.name }
+        return menu("Alert", "bell", value: draft.hasTime || current.count != 1 ? PlannerAlert.names(current, isShort: true) : name(current[0])) {
+            Button { draft.alerts = [] } label: { if current.isEmpty { Label("None", systemImage: "checkmark") } else { Text("None") } }
+            // The menu stays open, so several can be chosen.
+            Section("Choose one or more") {
+                ForEach(options) { alert in
+                    Toggle(isOn: Binding(get: { current.contains(alert) }, set: { isOn in draft.alerts = PlannerAlert.sorted(isOn ? current + [alert] : current.filter { $0 != alert }) })) { Text(verbatim: name(alert)) }
+                }
             }
+            .menuActionDismissBehavior(.disabled)
         }
     }
     private var priorityRow: some View {

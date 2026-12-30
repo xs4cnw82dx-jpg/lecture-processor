@@ -51,7 +51,8 @@ nonisolated enum WorkoutMath {
     static func previousValues(_ sessions: [WorkoutSession], routineID: String, day: String, scope: String) -> [String: [WorkoutPastSet]] {
         var source = sessions
         if scope == "same_routine" {
-            if !routineID.isEmpty { source = source.filter { $0.routineID == routineID } } else if !day.isEmpty { source = source.filter { $0.day == day } }
+            // The letter of an own plan only gives the order in the week, so it says nothing about the routine.
+            if !routineID.isEmpty { source = source.filter { $0.sourceID == routineID } } else if !day.isEmpty { source = source.filter { $0.day == day && ($0.occurrenceID.isEmpty || $0.routineID.isEmpty) } }
         }
         var values: [String: [WorkoutPastSet]] = [:]
         for session in source {
@@ -62,12 +63,36 @@ nonisolated enum WorkoutMath {
         return values
     }
 
-    static func week(of start: String, on date: Date = .now) -> Int {
+    static func week(of start: String, weeks: Int, on date: Date = .now) -> Int {
         guard let monday = Format.day(start) else { return 0 }
         let days = Calendar(identifier: .gregorian).dateComponents([.day], from: monday, to: date).day ?? 0
-        return min(max(Int((Double(days) / 7).rounded(.down)) + 1, 1), 10)
+        return min(max(Int((Double(days) / 7).rounded(.down)) + 1, 1), max(weeks, 1))
     }
-    static func phase(week: Int) -> String { week <= 4 ? loc("Building up") : week == 5 ? loc("Deload") : loc("Variation") }
+    /// The server's name for a part of the plan.
+    static func phase(_ name: String) -> String {
+        switch name {
+        case "Build": loc("Building up")
+        case "Semi-deload": loc("Deload")
+        case "Novelty": loc("Variation")
+        default: name
+        }
+    }
+
+    /// The first day of the week of a date.
+    static func monday(_ date: Date) -> Date {
+        var calendar = Calendar(identifier: .iso8601)
+        calendar.timeZone = .current
+        return calendar.dateInterval(of: .weekOfYear, for: date)?.start ?? date
+    }
+    /// The last day of a plan.
+    static func end(of monday: Date, weeks: Int) -> Date { Calendar.current.date(byAdding: .day, value: weeks * 7 - 1, to: monday) ?? monday }
+    /// 1 is Monday, as in a plan. In a sentence it is written as the language does, so without a capital in Dutch.
+    static func weekday(_ number: Int, short: Bool = false, inSentence: Bool = false) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = AppLanguage.current
+        let name = (short ? calendar.shortStandaloneWeekdaySymbols : calendar.standaloneWeekdaySymbols)[number % 7]
+        return inSentence ? name : name.capitalized(with: AppLanguage.current)
+    }
 }
 
 nonisolated enum WorkoutFormat {
@@ -80,6 +105,11 @@ nonisolated enum WorkoutFormat {
     }
     static func date(_ day: String, _ style: Date.FormatStyle = .dateTime.weekday(.abbreviated).day().month(.abbreviated)) -> String {
         Format.day(String(day.prefix(10)))?.formatted(style.locale(AppLanguage.current)) ?? ""
+    }
+    /// A date of a plan, which can be more than a year away.
+    static func planDate(_ day: String, from today: Date = .now) -> String {
+        let isFar = Format.day(String(day.prefix(10))).map { abs($0.timeIntervalSince(today)) > 300 * 86_400 } ?? false
+        return isFar ? date(day, .dateTime.day().month(.abbreviated).year()) : date(day)
     }
     /// The weight, reps and effort of one set in one line.
     static func result(kg: Double, reps: Int, rpe: Double, seconds: Int = 0, tracking: WorkoutTracking, showRPE: Bool) -> String {

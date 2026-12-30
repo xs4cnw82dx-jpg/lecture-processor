@@ -20,6 +20,11 @@ struct AssistantJob: Identifiable, Hashable {
               prompt: loc("Read the runs in these screenshots and propose to save them. Screenshots of the same run belong together. Compare them with my earlier runs and my training, and tell me in at most five short sentences what stands out and what it means for my next runs."), isTraining: true, handoff: [.running, .runs])
     }
 
+    static var runPlan: AssistantJob {
+        .init(id: "runPlan", title: loc("Adjust my running plan"), detail: loc("Tell what has to change, such as other days or less distance"), icon: "calendar.badge.clock", tone: .brand, needs: .words(loc("Change my running plan like this: ")),
+              prompt: loc("Change my running plan like this: "), isTraining: true, handoff: [.planning, .running, .training, .runPlan])
+    }
+
     static func all(training: Bool) -> [AssistantJob] {
         let jobs: [AssistantJob] = [
             .init(id: "week", title: loc("Plan my week"), detail: loc("Puts tasks in free time, around appointments, studying and training"), icon: "calendar.badge.clock", tone: .brand,
@@ -40,7 +45,8 @@ struct AssistantJob: Identifiable, Hashable {
                   prompt: loc("Look back at my last seven days: what I got done, where my focus time went, how studying and training went, and what kept moving to later. Give two or three concrete changes for next week."), handoff: training ? [.planning, .past, .focus, .study, .training, .running] : [.planning, .past, .focus, .study]),
             runs,
             .init(id: "race", title: loc("Train for a race"), detail: loc("A schedule up to race day, next to your strength training"), icon: "flag.checkered", tone: .brand, needs: .words(loc("Make a training schedule for this race: ")),
-                  prompt: loc("Make a training schedule for this race: "), isTraining: true, handoff: [.planning, .running, .training, .race]),
+                  prompt: loc("Make a training schedule for this race: "), isTraining: true, handoff: [.planning, .running, .training, .race, .runPlan]),
+            runPlan,
             .init(id: "training", title: loc("Improve my training"), detail: loc("Compares strength and running, and adjusts your routines and week"), icon: "dumbbell", tone: .success,
                   prompt: loc("Look at my last workouts and runs. Where do I make progress, where am I stuck, and do strength and running fit together in my week? Propose changes that follow from what I did."), isTraining: true, handoff: [.planning, .running, .training, .routines]),
         ]
@@ -51,7 +57,7 @@ struct AssistantJob: Identifiable, Hashable {
 /// The same jobs with a Claude or ChatGPT subscription: the app copies the assignment with what is needed, and reads the answer that comes back.
 enum AssistantHandoff {
     /// What to copy along, and what may come back.
-    enum Part: Hashable { case planning, past, focus, study, training, running, cards, routines, runs, race }
+    enum Part: Hashable { case planning, past, focus, study, training, running, cards, routines, runs, race, runPlan }
     /// Keeps the short names of items between copying and pasting.
     static let tools = AssistantTools()
     private static let refsKey = "assistantHandoffRefs"
@@ -69,7 +75,7 @@ enum AssistantHandoff {
             data.append("My planning, \(parts.contains(.past) ? "from last week up to the next two weeks" : "the next two weeks"):\n" + (await look("get_planning", period(parts.contains(.past) ? -7 : 0, 14))))
             forms.append("""
             "changes": [
-                {"action": "create", "kind": "task or appointment", "title": "...", "date": "YYYY-MM-DD", "time": "HH:MM", "duration_minutes": 60, "location": "...", "priority": 1, "list": "an existing list", "notes": "..."},
+                {"action": "create", "kind": "task or appointment", "title": "...", "date": "YYYY-MM-DD", "time": "HH:MM", "duration_minutes": 60, "location": "...", "alert_minutes_before": [1440, 60], "priority": 1, "list": "an existing list", "notes": "..."},
                 {"action": "update", "ref": "t1", "date": "YYYY-MM-DD", "time": "HH:MM"},
                 {"action": "complete", "ref": "t2"},
                 {"action": "delete", "ref": "t3"}
@@ -103,7 +109,12 @@ enum AssistantHandoff {
             forms.append("""
             "race": {"race_id": "leave out for a new race", "name": "...", "date": "YYYY-MM-DD", "distance_km": 21.1, "goal_seconds": 6300, "notes": "..."}
             """)
-            notes.append("Put the training runs themselves in changes, as tasks.")
+        }
+        if parts.contains(.runPlan) {
+            forms.append("""
+            "running_plan": [{"date": "YYYY-MM-DD", "kind": "easy, long, tempo, interval, race or other", "distance_km": 8, "what_to_do": "...", "pace_from": "5:40", "pace_to": "6:05"}]
+            """)
+            notes.append("running_plan replaces every run that is still to come, so give the complete list from today up to the race. Do not repeat those runs in changes. No hard run the day after heavy leg work, and build up from what I really ran.")
         }
         UserDefaults.standard.set(tools.savedRefs, forKey: refsKey)
 
@@ -141,6 +152,7 @@ enum AssistantHandoff {
         for run in value.runs.array { add { try tools.runs(["runs": [run]]) } }
         if let maximum = value.user_max_heart_rate.intOrNil, (140...230).contains(maximum), maximum != RunStore.shared.maxHeartRate { changes.append(.init(action: .maxHeartRate(maximum))) }
         if !value.race.object.isEmpty { add { [try tools.race(value.race)] } }
+        if !value.running_plan.array.isEmpty { add { [try tools.runPlan(["runs": value.running_plan])] } }
         guard !changes.isEmpty else { throw APIError(message: loc("The plan in this text does not fit your planning. Copy the job again and ask for a new answer.")) }
         return (value.summary.stringOrNil ?? loc("Pasted plan"), changes, leftOut)
     }
@@ -156,7 +168,7 @@ enum AssistantHandoff {
                 if character == "\"" { isText = true } else if character == "{" { depth += 1 } else if character == "}" {
                     depth -= 1
                     if depth == 0 {
-                        if let value = try? JSONDecoder().decode(JSONValue.self, from: Data(search[start...index].utf8)), [value.changes, value.routines, value.runs].contains(where: { !$0.array.isEmpty }) || !value.study_pack.object.isEmpty || !value.race.object.isEmpty { return value }
+                        if let value = try? JSONDecoder().decode(JSONValue.self, from: Data(search[start...index].utf8)), [value.changes, value.routines, value.runs, value.running_plan].contains(where: { !$0.array.isEmpty }) || !value.study_pack.object.isEmpty || !value.race.object.isEmpty { return value }
                         break
                     }
                 }

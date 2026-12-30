@@ -7,12 +7,11 @@ final class HomeModel {
     /// Today and Study show the same numbers.
     static let shared = HomeModel()
 
-    struct DuePack: Identifiable, Hashable {
-        var id: String, title: String, count: Int, fronts: [String]
-    }
+    typealias DuePack = LectureProcessor.DuePack
     private struct Stored: Codable { var summary: JSONValue; var due: JSONValue; var sessions: JSONValue; var packs: JSONValue }
 
-    private(set) var due: [DuePack]?
+    /// What the server counted, and the moment on this device it belongs to.
+    private var counted: (packs: [DuePack], moment: Int)?
     private(set) var sessions: [PlanSession]?
     private(set) var packs: [PlanPack]?
     private(set) var planPackIDs: Set<String> = []
@@ -25,14 +24,28 @@ final class HomeModel {
     @ObservationIgnored private var uid = ""
     @ObservationIgnored private var stored = Stored(summary: .null, due: .null, sessions: .null, packs: .null)
     @ObservationIgnored private var number = 0
+    @ObservationIgnored private var dueMoment = 0
 
     // Answers from this device may not be on the server yet.
     var streak: Int { max(serverStreak, store.currentStreak) }
     var answeredToday: Int { max(serverAnswers, store.answeredToday) }
     var dailyGoal: Int { store.dailyGoal }
+
+    /// Packs with cards that are due, in and outside the study plan. A pack page and the library show the same numbers.
+    var due: [DuePack]? {
+        guard let counted else { return nil }
+        let local = store.states(changedAfter: counted.moment)
+        guard !local.isEmpty else { return counted.packs }
+        let library = LibraryStore.shared
+        return DuePack.merged(counted.packs, local: local, on: store.today) { id in
+            library.pack(id).map { ($0.displayTitle, $0.cardCount) } ?? packs?.first { $0.id == id }.map { ($0.title, $0.cards) }
+        }
+        .map { pack in var pack = pack; pack.isPlanned = planPackIDs.contains(pack.id); return pack }
+    }
     var dueCount: Int { due?.reduce(0) { $0 + $1.count } ?? 0 }
     var dueReview: StudyRequest { StudyRequest(packIDs: due?.map(\.id) ?? [], mode: .flashcards, dueOnly: true) }
     var nextSession: PlanSession? { sessions?.first { $0.status == .planned } }
+    var sessionToday: PlanSession? { nextSession.flatMap { $0.date == store.today && !$0.packID.isEmpty ? $0 : nil } }
     /// A pack of the plan that can be studied when no session is planned.
     var planPack: PlanPack? { packs?.first { planPackIDs.contains($0.id) } }
 
@@ -40,8 +53,8 @@ final class HomeModel {
         store.activate()
         if uid != store.uid {
             uid = store.uid
-            (due, sessions, packs, error, isLoaded) = (nil, nil, nil, nil, false)
-            (serverStreak, serverAnswers, planPackIDs) = (0, 0, [])
+            (counted, sessions, packs, error, isLoaded) = (nil, nil, nil, nil, false)
+            (serverStreak, serverAnswers, planPackIDs, dueMoment) = (0, 0, [], 0)
             stored = store.cache.read("home") ?? Stored(summary: .null, due: .null, sessions: .null, packs: .null)
             show()
         }
@@ -49,10 +62,10 @@ final class HomeModel {
         number += 1
         let current = number, account = uid
         // The counts on the server should include what was just studied here.
-        if store.hasUnsyncedChanges { await store.sync() }
+        let isSynced = store.hasUnsyncedChanges ? await store.sync() : true, moment = isSynced ? store.clock : counted?.moment ?? 0
         async let summary = fetch("/api/study-progress/summary", ["scope": "active_plan"])
-        // Like the website, the dashboard counts the reviews of packs in the study plan.
-        async let due = fetch("/api/study-progress/due", ["scope": "active_plan"])
+        // The website's dashboard counts only the study plan, but its library counts all packs. One number for both here.
+        async let due = fetch("/api/study-progress/due")
         async let sessions = fetch("/api/planner/sessions", ["future_only": "1", "limit": "4", "scope": "active_plan"])
         async let packs = fetch("/api/study-packs", ["limit": "10"])
         let answers = await (summary, due, sessions, packs)
@@ -71,9 +84,11 @@ final class HomeModel {
         guard failure?.code != "cancelled" else { return }
         error = failure
         isLoaded = true
+        if case .success = answers.1 { dueMoment = moment }
         show()
         let copy = stored
         store.cache.write("home") { copy }
+        LibraryStore.shared.expect(self.packs?.map(\.id) ?? [])
         // What is due or planned is studied next.
         let next = (self.sessions?.prefix(2).map(\.packID) ?? []) + (self.due?.map(\.id) ?? []) + (self.packs?.prefix(2).map(\.id) ?? [])
         Task { await SessionPackLoader.prepare(next.filter { !$0.isEmpty }) }
@@ -91,7 +106,9 @@ final class HomeModel {
             if isLoaded { store.merge(["daily_goal": stored.summary.daily_goal]) }
         }
         if !stored.due.isNull {
-            due = stored.due.packs.array.map { DuePack(id: $0.study_pack_id.string, title: $0.title.string, count: $0.due_count.int, fronts: $0.cards.array.prefix(3).map(\.front.string)) }
+            counted = (stored.due.packs.array.map { pack in
+                DuePack(id: pack.study_pack_id.string, title: pack.title.string, cards: pack.cards.array.map { .init(id: $0.id.string, front: $0.front.string) }, isPlanned: planPackIDs.contains(pack.study_pack_id.string))
+            }, dueMoment)
         }
         if !stored.sessions.isNull {
             // A copy from yesterday can contain sessions that are over.

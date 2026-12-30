@@ -26,7 +26,6 @@ final class LibraryStore {
     /// False for a copy from this device, which has no place to continue from.
     var canLoadMore: Bool { hasMore && !cursor.isEmpty }
     private(set) var loaded = false
-    private(set) var loadingMore = false
     private(set) var error: APIError?
     /// Set while the list on screen comes from this device.
     private(set) var savedAt: Date?
@@ -39,7 +38,9 @@ final class LibraryStore {
     private(set) var account: String?
     private var cursor = ""
     private var refreshing: Task<Void, Never>?
+    private var loadingPage: Task<Void, Never>?
     private var refreshedAt = Date.distantPast
+    private var finishedJobs = 0
 
     private init() {}
 
@@ -47,9 +48,10 @@ final class LibraryStore {
         guard next != account else { return }
         account = next
         refreshing?.cancel()
-        refreshing = nil
+        loadingPage?.cancel()
+        (refreshing, loadingPage) = (nil, nil)
         folders = []; packs = []; plannedIDs = []; pinnedFolderIDs = []
-        hasMore = false; loaded = false; loadingMore = false; error = nil; savedAt = nil; cursor = ""
+        hasMore = false; loaded = false; error = nil; savedAt = nil; cursor = ""
         refreshedAt = .distantPast
         if let next { pinnedFolderIDs = UserDefaults.standard.stringArray(forKey: "pinnedFolders-\(next)") ?? [] }
     }
@@ -57,9 +59,11 @@ final class LibraryStore {
     // MARK: Loading
 
     /// Shows the copy on this device first, then asks the server when the list is not recent.
-    func start() async {
+    /// `jobs` counts the finished jobs: each of them can have made a pack.
+    func start(jobs: Int? = nil) async {
         LibraryAccount.watch()
         guard let account else { return }
+        if let jobs, jobs != finishedJobs { finishedJobs = jobs; refreshedAt = .distantPast }
         if !loaded, let copy = await LibraryCache.read("list", account: account), !loaded, self.account == account {
             apply(folders: copy.value.folders, packs: copy.value.study_packs, planned: copy.value.pack_ids)
             hasMore = copy.value.has_more.bool
@@ -69,12 +73,27 @@ final class LibraryStore {
         if savedAt != nil || !loaded || -refreshedAt.timeIntervalSinceNow > 30 { await refresh() }
     }
 
+    /// These packs exist. One that is not in the list was made on another screen, so the next start asks the server.
+    func expect(_ packIDs: [String]) {
+        if packIDs.contains(where: { pack($0) == nil }) { refreshedAt = .distantPast }
+    }
+
+    /// Asks the server again. Several screens can ask at the same time and share one request.
     func refresh() async {
-        if let refreshing { return await refreshing.value }
-        let task = Task { await load() }
-        refreshing = task
-        await task.value
-        if refreshing == task { refreshing = nil }
+        if refreshing == nil { refreshing = Task { await load() } }
+        await finishRefreshing()
+    }
+    /// After a change here. A request that already left can still answer with the old list, so it is replaced.
+    func reload() async {
+        refreshing?.cancel()
+        refreshing = Task { await load() }
+        await finishRefreshing()
+    }
+    private func finishRefreshing() async {
+        while let task = refreshing {
+            await task.value
+            if refreshing == task { refreshing = nil }
+        }
     }
 
     private func load() async {
@@ -121,12 +140,21 @@ final class LibraryStore {
     }
 
     func loadMore() async {
-        guard canLoadMore, !loadingMore, let account else { return }
-        loadingMore = true
-        defer { loadingMore = false }
+        if loadingPage == nil {
+            guard canLoadMore else { return }
+            loadingPage = Task { await loadPage() }
+        }
+        guard let task = loadingPage else { return }
+        await task.value
+        if loadingPage == task { loadingPage = nil }
+    }
+
+    private func loadPage() async {
+        let start = cursor, account = account
         do {
-            let page = try await Self.page(after: cursor)
-            guard self.account == account else { return }
+            let page = try await Self.page(after: start)
+            // A refresh in the meantime has its own place to continue from.
+            guard self.account == account, cursor == start, !Task.isCancelled else { return }
             let known = Set(packs.map(\.id))
             packs += page.study_packs.array.map(LibraryPack.init).filter { !known.contains($0.id) }
             hasMore = page.has_more.bool
@@ -134,12 +162,12 @@ final class LibraryStore {
         } catch { Toasts.shared.show(error) }
     }
 
-    /// Search and sorting by title need the whole library.
+    /// The numbers and contents of folders, search and sorting by title need the whole library.
     func loadAll() async {
         while canLoadMore, !Task.isCancelled {
-            let count = packs.count
+            let place = cursor
             await loadMore()
-            if packs.count == count { return }
+            if cursor == place { return }
         }
     }
 
@@ -178,28 +206,56 @@ final class LibraryStore {
         }
     }
 
-    func path(of folder: LibraryFolder) -> String {
-        var names = [folder.name], parent = folder.parentID, guardCount = 0
-        while let next = self.folder(parent), guardCount < 20 { names.insert(next.name, at: 0); parent = next.parentID; guardCount += 1 }
-        return names.joined(separator: " / ")
+    /// The folders around a folder, from the top down.
+    func ancestors(of folder: LibraryFolder) -> [LibraryFolder] {
+        var found: [LibraryFolder] = []
+        while let next = self.folder((found.first ?? folder).parentID), next.id != folder.id, !found.contains(where: { $0.id == next.id }) { found.insert(next, at: 0) }
+        return found
+    }
+
+    /// Packs in a folder and everything below it.
+    func packs(inside folderID: String) -> [LibraryPack] {
+        let ids = descendants(of: folderID).union([folderID])
+        return packs.filter { ids.contains($0.folderID) }
     }
 
     // MARK: Folders
 
+    // The server has accepted a change when it shows here. The list from the server follows, without waiting for it.
+
     /// Creates a folder, or changes it when `id` is given.
     @discardableResult
     func saveFolder(_ fields: JSONValue, id: String?) async throws -> String {
-        let answer = if let id { try await APIClient.shared.json("PATCH", LibraryAPI.folder(id), body: fields) } else { try await APIClient.shared.json("POST", "/api/study-folders", body: fields) }
-        await refresh()
-        return id ?? answer.folder_id.string
+        if let id {
+            _ = try await APIClient.shared.json("PATCH", LibraryAPI.folder(id), body: fields)
+            if let index = folders.firstIndex(where: { $0.id == id }) { folders[index].take(fields) }
+            for index in packs.indices where packs[index].folderID == id { packs[index].folderName = folder(id)?.name ?? "" }
+            later()
+            return id
+        }
+        let new = try await APIClient.shared.json("POST", "/api/study-folders", body: fields).folder_id.string
+        // The place the server gives it: behind sorted folders, and the newest first among the others.
+        if !new.isEmpty, folder(new) == nil {
+            var folder = LibraryFolder(["folder_id": .string(new), "created_at": .number(Date.now.timeIntervalSince1970), "sort_order": 1_000_000])
+            folder.take(fields)
+            folders.append(folder)
+        }
+        later()
+        return new
     }
 
     func deleteFolder(_ id: String) async throws {
-        _ = try await APIClient.shared.json("DELETE", LibraryAPI.folder(id))
+        do { _ = try await APIClient.shared.json("DELETE", LibraryAPI.folder(id)) } catch let error as APIError where error.status == 404 {} // Already deleted somewhere else.
+        let parent = folder(id)?.parentID ?? ""
+        folders.removeAll { $0.id == id }
+        for index in folders.indices where folders[index].parentID == id { folders[index].parentID = parent }
+        for index in packs.indices where packs[index].folderID == id { packs[index].folderID = ""; packs[index].folderName = "" }
         pinnedFolderIDs.removeAll { $0 == id }
         savePins()
-        await refresh()
+        later()
     }
+
+    private func later() { Task { await reload() } }
 
     func togglePin(_ id: String) {
         if let index = pinnedFolderIDs.firstIndex(of: id) { pinnedFolderIDs.remove(at: index) } else {
@@ -226,13 +282,14 @@ final class LibraryStore {
         }
         let name = folder(folderID)?.name ?? ""
         for index in packs.indices where ids.contains(packs[index].id) { packs[index].folderID = folderID; packs[index].folderName = name }
-        await refresh()
+        later()
     }
 
     /// Changes fields that are not part of the learning content, such as the title.
     func update(_ id: String, _ fields: JSONValue) async throws {
         _ = try await APIClient.shared.json("PATCH", LibraryAPI.pack(id), body: fields)
-        await refresh()
+        if let title = fields.title.stringOrNil, let index = packs.firstIndex(where: { $0.id == id }) { packs[index].title = title }
+        later()
     }
 
     /// Deletes packs one by one, as the website does. Reports how far it came when one fails.
@@ -249,13 +306,13 @@ final class LibraryStore {
                 LibraryCache.removeDraft("highlights-\(id)", account: account)
             }
         }
-        await refresh()
+        later()
     }
 
     /// Shows a saved edit at once, before the next refresh.
     func replace(_ pack: LibraryPack) {
         if let index = packs.firstIndex(where: { $0.id == pack.id }) { packs[index] = pack } else { packs.insert(pack, at: 0) }
-        Task { await refresh() }
+        later()
     }
 }
 
@@ -287,9 +344,11 @@ enum LibraryOutbox {
 
     /// Sends what was highlighted offline, unless the website has newer highlights.
     static func sendAll(account: String) async {
+        await PackDraft.sendWaitingNotes(account: account)
         for draft in LibraryCache.drafts("highlights-", account: account) {
             let id = String(draft.dropFirst("highlights-".count))
-            guard let payload = pending(id), let answer = try? await APIClient.shared.json("GET", LibraryAPI.pack(id)) else { continue }
+            // Highlights of notes that still wait here belong to those notes.
+            guard !PackDraft.hasWaitingNotes(id, account: account), let payload = pending(id), let answer = try? await APIClient.shared.json("GET", LibraryAPI.pack(id)) else { continue }
             let pack = LibraryPackDetail(answer)
             if !NotesHighlights.isCompatible(payload.baseKey, packID: id, notes: pack.notes) || (pack.highlights?.updatedAt ?? 0) > payload.updatedAt { discard(id) } else { try? await send(id) }
         }

@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Which part of the editor opens first.
 enum PackEditorStart: Identifiable, Hashable {
-    case details, notes, cards, card(Int), questions, question(Int), folder(String)
+    case details, cards, card(Int), questions, question(Int), folder(String)
     var id: Self { self }
 }
 
@@ -81,7 +81,6 @@ struct PackEditorView: View {
         switch start {
         case .details: break
         case .folder: if draft.content.title.isEmpty { titleFocused = true }
-        case .notes: sheet = .notes
         case .cards: pane = .cards; if draft.content.cards.isEmpty { addCard() }
         case .questions: pane = .questions
         case .card(let index): pane = .cards; if draft.content.cards.indices.contains(index) { sheet = .card(draft.content.cards[index].id) }
@@ -145,7 +144,7 @@ struct PackEditorView: View {
 
     private var bottomBar: some View {
         HStack(spacing: 12) {
-            Button("Import CSV", systemImage: "tablecells") { sheet = .importCSV }.font(.subheadline.weight(.semibold)).frame(minHeight: 46)
+            Button("Import CSV", systemImage: "tablecells") { sheet = .importCSV }.font(.subheadline.weight(.semibold)).buttonStyle(.roomy).frame(minHeight: 46)
             Spacer()
             Button { pane == .cards ? addCard() : addQuestion() } label: {
                 Label(pane == .cards ? "Add flashcard" : "Add question", systemImage: "plus").font(.headline).foregroundStyle(.white).padding(.horizontal, 18).frame(minHeight: 46).background(Color.brandFill, in: .capsule)
@@ -262,7 +261,7 @@ struct PackEditorView: View {
         HStack {
             Text(verbatim: title)
             Spacer()
-            Button(editMode.isEditing ? "Done" : "Reorder") { withAnimation { editMode = editMode.isEditing ? .inactive : .active } }.font(.subheadline.weight(.medium)).foregroundStyle(Color.brand).frame(minHeight: 32)
+            Button(editMode.isEditing ? "Done" : "Reorder") { withAnimation { editMode = editMode.isEditing ? .inactive : .active } }.font(.subheadline.weight(.medium)).buttonStyle(.roomy).frame(minHeight: 32)
         }
         .textCase(nil)
     }
@@ -361,7 +360,7 @@ private struct ItemNavigation: View {
             BarButton("Previous", icon: "chevron.left") { go(position - 1) }.disabled(position <= 0)
             BarButton("Next", icon: "chevron.right") { go(position + 1) }.disabled(position >= count - 1)
             Spacer()
-            Button(addTitle, systemImage: "plus", action: add).font(.headline).frame(minHeight: 46).disabled(count >= LibraryLimits.items)
+            Button(addTitle, systemImage: "plus", action: add).font(.headline).buttonStyle(.roomy).frame(minHeight: 46).disabled(count >= LibraryLimits.items)
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .padding(.horizontal, 12).padding(.vertical, 4)
@@ -494,8 +493,10 @@ private struct PictureEditor: View {
                         ForEach(ids, id: \.self) { id in
                             RemoteImage(path: LibraryAPI.picture(pack: packID, id: id), contentMode: .fill).frame(width: 96, height: 96).background(Color.surfaceSoft).clipShape(.rect(cornerRadius: 10))
                                 .overlay(alignment: .topTrailing) {
-                                    Button("Remove picture", systemImage: "xmark.circle.fill") { withAnimation { ids.removeAll { $0 == id } } }
-                                        .labelStyle(.iconOnly).symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.6)).font(.title3).frame(width: 44, height: 44).offset(x: 8, y: -8).buttonStyle(.borderless)
+                                    Button { withAnimation { ids.removeAll { $0 == id } } } label: {
+                                        Label("Remove picture", systemImage: "xmark.circle.fill").labelStyle(.iconOnly).symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.6)).font(.title3).frame(width: 44, height: 44).contentShape(.rect)
+                                    }
+                                    .buttonStyle(.borderless).offset(x: 8, y: -8)
                                 }
                         }
                     }

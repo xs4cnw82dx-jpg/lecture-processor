@@ -112,3 +112,70 @@ struct RunToolTests {
         #expect(RunForm.seconds("59:06") == 3546 && RunForm.seconds("1:02:30") == 3750 && RunForm.seconds("59") == 0 && RunForm.seconds("10:75") == 0)
     }
 }
+
+struct RunPlanTests {
+    private let calendar: Calendar = { var calendar = Calendar(identifier: .iso8601); calendar.timeZone = .current; return calendar }()
+    private let half = RunRace(name: "Halve marathon", date: Format.day("2027-03-14")!, km: 21.1, goalSeconds: 6300)
+    private let history = [run(1, 10), run(4, 16), run(8, 9), run(11, 14), run(15, 10), run(18, 12), run(25, 12), run(29, 9)]
+    private func weekday(_ date: Date) -> Int { (calendar.component(.weekday, from: date) + 5) % 7 + 1 }
+    private func weeks(_ items: [RunPlanItem]) -> [[RunPlanItem]] { Dictionary(grouping: items) { calendar.dateInterval(of: .weekOfYear, for: $0.day)!.start }.sorted { $0.key < $1.key }.map(\.value) }
+
+    @Test func buildsUpToTheRace() throws {
+        let items = RunPlanner.plan(race: half, runs: history, wishes: .init(weekdays: [2, 4, 7], longDay: 7), maxHeartRate: 195, today: today), weeks = weeks(items)
+        #expect(items.last?.kind == .race && Format.dayKey(items.last!.day) == "2027-03-14" && items.allSatisfy { $0.day >= calendar.startOfDay(for: today) })
+        #expect(items.dropLast().allSatisfy { [2, 4, 7].contains(weekday($0.day)) })
+        let long = items.filter { $0.kind == .long }.map(\.km)
+        #expect(try #require(long.max()) >= 15 && long.max()! < 21.1)
+        // No jumps: a long run is never much longer than the longest before it, and the last week is light.
+        for index in long.indices.dropFirst() { #expect(long[index] <= long[..<index].max()! * 1.15 + 0.5) }
+        #expect(weeks.last!.filter { $0.kind != .race }.allSatisfy { $0.kind == .easy && $0.km <= 6 })
+        // Most runs are easy: one hard run a week at most.
+        #expect(weeks.allSatisfy { $0.count { [.tempo, .interval].contains($0.kind) } <= 1 })
+        #expect(Set(items.map(\.id)).count == items.count)
+    }
+
+    @Test func hardRunsAvoidTheDayAfterLegs() {
+        #expect(RunPlanner.hardDay([2, 4, 7], longDay: 7, legDays: [3]) == 2)
+        #expect(RunPlanner.hardDay([2, 4, 7], longDay: 7, legDays: [1]) == 4)
+        #expect(RunPlanner.hardDay([7], longDay: 7, legDays: []) == nil)
+    }
+
+    /// Someone who hardly runs starts without hard runs.
+    @Test func startsGently() {
+        let items = RunPlanner.plan(race: nil, runs: [], wishes: .init(), maxHeartRate: nil, today: today, weeks: 6)
+        #expect(!items.isEmpty && items.allSatisfy { [.easy, .long].contains($0.kind) && $0.km <= 9 && $0.paceFrom != nil })
+        #expect(RunPlanner.remark(items, race: half) != nil)
+        #expect(RunPlanner.plan(race: RunRace(name: "x", date: today.addingTimeInterval(-9 * 86_400), km: 5), runs: [], wishes: .init(), maxHeartRate: nil, today: today).isEmpty)
+    }
+
+    @Test func aLoggedRunMarksThePlan() throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString), store = RunStore(folder: folder)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let day = Calendar.current.startOfDay(for: .now), next = Calendar.current.date(byAdding: .day, value: 2, to: day)!
+        store.setPlan([RunPlanItem(day: day, kind: .easy, km: 8), RunPlanItem(day: next, kind: .long, km: 14)], raceID: nil)
+        #expect(store.next()?.km == 8 && store.coming.count == 2)
+        let done = store.save(RunLog(date: day.addingTimeInterval(60), km: 8.2, seconds: 2800))
+        #expect(store.planned.first?.runID == done.id && store.next()?.km == 14)
+        // A new plan keeps what was done and gives today no second run.
+        store.setPlan([RunPlanItem(day: day, kind: .easy, km: 5), RunPlanItem(day: next, kind: .long, km: 15)], raceID: nil)
+        #expect(store.planned.map(\.km) == [8, 15])
+        store.delete(done)
+        #expect(store.next()?.km == 8)
+        store.deletePlan()
+        #expect(store.plan == nil && store.next() == nil)
+    }
+
+    @Test func readsAPlanFromAnAnswer() async throws {
+        let day = Format.dayKey(Calendar.current.date(byAdding: .day, value: 3, to: .now)!)
+        let good: JSONValue = ["date": .string(day), "kind": "tempo", "distance_km": 8, "what_to_do": "2 km rustig", "pace_from": "5:00"]
+        guard case .runPlan(let items) = try AssistantTools().runPlan(["runs": [good]]).action else { Issue.record("no plan"); return }
+        #expect(items.first?.paceFrom == 300 && items.first?.kind == .tempo && Format.dayKey(items[0].day) == day)
+        for (key, value) in ["date": "2020-01-01", "distance_km": 900, "pace_from": "snel"] as [String: JSONValue] {
+            var bad = good
+            bad[key] = value
+            #expect(throws: APIError.self) { try AssistantTools().runPlan(["runs": [bad]]) }
+        }
+        let text = String(decoding: try JSONEncoder().encode(["summary": "Schema", "running_plan": [good]] as JSONValue), as: UTF8.self)
+        #expect(try await AssistantHandoff.proposal(in: "```json\n\(text)\n```").changes.count == 1)
+    }
+}

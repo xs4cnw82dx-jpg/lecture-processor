@@ -16,9 +16,12 @@ struct LibraryView: View {
     @State private var showsAllFolders = false
     @State private var failure: APIError?
     @State private var busy = false
+    /// The name stays in the bar while a deleted folder closes.
+    @State private var lastName = ""
     @Environment(Router.self) private var router
     @Environment(JobCenter.self) private var jobs
     private var store = LibraryStore.shared
+    private var home = HomeModel.shared
 
     init(folderID: String?) {
         self.folderID = folderID
@@ -53,12 +56,12 @@ struct LibraryView: View {
     /// A folder on the website also lists the packs of its subfolders.
     private var nestedPacks: [LibraryPack] {
         guard !searching, let folder else { return [] }
-        let ids = store.descendants(of: folder.id)
-        return store.sorted(store.packs.filter { ids.contains($0.folderID) })
+        return store.sorted(store.packs(inside: folder.id).filter { $0.folderID != folder.id })
     }
 
     var body: some View {
-        List(selection: $selection) {
+        // Only while selecting: with a selection, a list opens every folder link twice, and Back then needs two taps.
+        List(selection: editing ? $selection : nil) {
             if !editing {
                 if isRoot, !searching { processing }
                 notices
@@ -79,12 +82,16 @@ struct LibraryView: View {
         .navigationBarBackButtonHidden(editing)
         .toolbar { toolbar }
         .toolbar(editing ? .hidden : .automatic, for: .tabBar)
-        .refreshable { await store.refresh() }
-        .task { await store.start(); applyDebugState() }
-        .task(id: searching || store.sort == .title) { if searching || store.sort == .title { await store.loadAll() } }
-        .onChange(of: jobs.finishedCount) { Task { await store.refresh() } }
+        .refreshable { async let list: Void = store.refresh(), due: Void = home.load(); _ = await (list, due) }
+        .task { await store.start(jobs: jobs.finishedCount); applyDebugState() }
+        .task { if !home.isLoaded { await home.load() } }
+        // Counts and contents of folders are only right with the whole library.
+        .task(id: store.canLoadMore) { if store.canLoadMore, searching || store.sort == .title || !store.folders.isEmpty { await store.loadAll() } }
+        .onChange(of: searching || store.sort == .title) { _, needsAll in if needsAll { Task { await store.loadAll() } } }
+        .onChange(of: folder?.name, initial: true) { _, name in if let name { lastName = name } }
+        .onChange(of: jobs.finishedCount) { Task { await store.reload() } }
         .onChange(of: store.packs) { selection.formIntersection(store.packs.map(\.id)) }
-        .sheet(item: $sheet) { LibrarySheetView(sheet: $0, created: open) }
+        .sheet(item: $sheet) { LibrarySheetView(sheet: $0, created: open, moved: finishEditing) }
         .alert(deleteTitle, isPresented: $confirmsPacks) {
             let ids = packsToDelete
             Button(ids.count == 1 ? "Delete pack" : "Delete \(ids.count) packs", role: .destructive) { run { try await store.delete(ids); finishEditing(); Toasts.shared.show(ids.count == 1 ? loc("Study pack deleted.") : loc("Study packs deleted.")) } }
@@ -95,7 +102,8 @@ struct LibraryView: View {
                 run {
                     try await store.deleteFolder(folder.id)
                     Toasts.shared.show(loc("Folder deleted. Your study packs are kept."))
-                    if folder.id == folderID { router.pop() }
+                    // Also when it was opened more than once, for example from a pack.
+                    if folder.id == folderID { router.close(.folder(folder.id)) }
                 }
             }
             Button("Cancel", role: .cancel) {}
@@ -112,7 +120,7 @@ struct LibraryView: View {
         case .unorganized: return loc("Unorganized")
         case .interviews: return loc("Interviews")
         case .voiceNotes: return loc("Voice notes")
-        case .folder: return folder?.name ?? ""
+        case .folder: return folder?.name ?? lastName
         }
     }
 
@@ -144,16 +152,27 @@ struct LibraryView: View {
 
     @ViewBuilder private var notices: some View {
         Group {
+            // A section of its own, because the first and last row of a section get other corners.
             if let savedAt = store.savedAt, let error = store.error {
-                Banner("\(error.isOffline ? loc("You are offline.") : error.message) This is the copy from \(Format.dateTime(savedAt.timeIntervalSince1970)).", tone: .warning, icon: "wifi.slash") { AsyncButton("Try again") { await store.refresh() } }
+                Section { Banner("\(error.isOffline ? loc("You are offline.") : error.message) This is the copy from \(Format.dateTime(savedAt.timeIntervalSince1970)).", tone: .warning, icon: "wifi.slash") { AsyncButton("Try again") { await store.refresh() }.buttonStyle(.roomy) } }
             } else if let error = store.error, store.loaded {
-                Banner(verbatim: error.message, tone: .warning, icon: "exclamationmark.triangle.fill") { AsyncButton("Try again") { await store.refresh() } }
+                Section { Banner(verbatim: error.message, tone: .warning, icon: "exclamationmark.triangle.fill") { AsyncButton("Try again") { await store.refresh() }.buttonStyle(.roomy) } }
             }
-            if let folder, folder.pendingBatches > 0 { Banner(folder.pendingBatches == 1 ? "This folder fills when the running batch finishes." : "This folder fills when \(folder.pendingBatches) running batches finish.", icon: "moon.stars.fill") }
-            if let folder, !searching, !folder.details.isEmpty || !folder.examDate.isEmpty {
-                FlowLayout(spacing: 6) {
-                    ForEach(folder.details, id: \.self) { Badge(verbatim: $0) }
-                    if let exam = Format.day(folder.examDate) { Badge("Exam \(Format.date(exam.timeIntervalSince1970))", tone: .warning, icon: "calendar") }
+            if let folder, folder.pendingBatches > 0 { Section { Banner(folder.pendingBatches == 1 ? "This folder fills when the running batch finishes." : "This folder fills when \(folder.pendingBatches) running batches finish.", icon: "moon.stars.fill") } }
+            if let folder, !searching {
+                let parents = store.ancestors(of: folder), details = folder.details(outside: parents), exam = Format.day(folder.examDate)
+                if !parents.isEmpty || !details.isEmpty || exam != nil {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if !parents.isEmpty { LibraryPathRow(folders: parents) { router.goUp(to: $0.map { .folder($0.id) } ?? .library) } }
+                        if !details.isEmpty || exam != nil {
+                            FlowLayout(spacing: 8) {
+                                if !details.isEmpty { Text(verbatim: details.joined(separator: " · ")).font(.subheadline).foregroundStyle(Color.muted) }
+                                if let exam { Badge("Exam \(Format.date(exam.timeIntervalSince1970))", tone: .warning, icon: "calendar") }
+                            }
+                            .padding(.bottom, 6)
+                        }
+                    }
+                    .padding(.horizontal, 6)
                 }
             }
         }
@@ -187,12 +206,12 @@ struct LibraryView: View {
     }
 
     @ViewBuilder private var folderSection: some View {
-        let folders = folders, limit = isRoot && !showsAllFolders && !searching ? 5 : folders.count
+        let folders = folders, due = dueCounts, limit = isRoot && !showsAllFolders && !searching ? 5 : folders.count
         if !folders.isEmpty {
             Section {
                 ForEach(folders.prefix(limit)) { folder in
-                    NavigationLink(value: Route.folder(folder.id)) { FolderRow(folder: folder, count: count(in: folder), pinned: store.pinnedFolderIDs.contains(folder.id)) }
-                        .selectionDisabled()
+                    let inside = store.packs(inside: folder.id)
+                    NavigationLink(value: Route.folder(folder.id)) { FolderRow(folder: folder, parents: store.ancestors(of: folder), showsPath: searching, count: inside.count, due: inside.reduce(0) { $0 + (due[$1.id] ?? 0) }, pinned: store.pinnedFolderIDs.contains(folder.id)) }
                         .contextMenu { folderActions(folder) }
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             Button("Delete", systemImage: "trash") { askToDelete(folder) }.tint(.red)
@@ -205,17 +224,15 @@ struct LibraryView: View {
                 if limit < folders.count { Button("Show all \(folders.count) folders") { withAnimation(.snappy) { showsAllFolders = true } } }
             } header: {
                 SectionHeader(isRoot || searching ? "Folders" : "Subfolders") {
-                    if !searching { Button("New folder", systemImage: "folder.badge.plus") { sheet = .folder(nil, parent: scope.parentID) }.labelStyle(.iconOnly) }
+                    if !searching { Button { sheet = .folder(nil, parent: scope.parentID) } label: { HeaderIcon(isRoot ? "New folder" : "New subfolder", icon: "folder.badge.plus") } }
                 }
             }
             .listRowBackground(Color.surface)
         }
     }
 
-    private func count(in folder: LibraryFolder) -> Int {
-        let ids = store.descendants(of: folder.id).union([folder.id])
-        return store.packs.count { ids.contains($0.folderID) }
-    }
+    /// Cards that are due per pack, the same numbers as on the study page and the page of the pack.
+    private var dueCounts: [String: Int] { Dictionary((home.due ?? []).map { ($0.id, $0.count) }, uniquingKeysWith: { first, _ in first }) }
 
     @ViewBuilder private var packSection: some View {
         let packs = packs, nested = nestedPacks
@@ -244,8 +261,9 @@ struct LibraryView: View {
     }
 
     private func rows(_ packs: [LibraryPack], showsFolder: Bool? = nil) -> some View {
-        ForEach(packs) { pack in
-            NavigationLink(value: Route.pack(pack.id)) { PackRow(pack: pack, planned: store.plannedIDs.contains(pack.id), showsFolder: showsFolder ?? isRoot) }
+        let due = dueCounts
+        return ForEach(packs) { pack in
+            NavigationLink(value: Route.pack(pack.id)) { PackRow(pack: pack, planned: store.plannedIDs.contains(pack.id), due: due[pack.id] ?? 0, place: showsFolder ?? (isRoot || searching) ? store.folder(pack.folderID).map { (store.ancestors(of: $0) + [$0]).map(\.name).joined(separator: " › ") } : nil) }
                 .contextMenu { packActions(pack) }
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     Button("Delete", systemImage: "trash") { askToDelete([pack.id]) }.tint(.red)
@@ -280,9 +298,12 @@ struct LibraryView: View {
     }
 
     @ViewBuilder private func folderActions(_ folder: LibraryFolder) -> some View {
-        Section {
-            Button("New pack here", systemImage: "plus") { sheet = .newPack(folder.id) }
-            Button("New subfolder", systemImage: "folder.badge.plus") { sheet = .folder(nil, parent: folder.id) }
+        // Inside the folder the plus does this.
+        if folder.id != folderID {
+            Section {
+                Button("New pack here", systemImage: "plus") { sheet = .newPack(folder.id) }
+                Button("New subfolder", systemImage: "folder.badge.plus") { sheet = .folder(nil, parent: folder.id) }
+            }
         }
         Section {
             Button("Edit folder", systemImage: "pencil") { sheet = .folder(folder, parent: folder.parentID) }
@@ -299,7 +320,7 @@ struct LibraryView: View {
     private var sortMenu: some View {
         Menu {
             Picker("Sort", selection: Binding(get: { store.sort }, set: { store.sort = $0 })) { ForEach(LibraryStore.Sort.allCases) { Text(verbatim: $0.label).tag($0) } }
-        } label: { Label("Sort", systemImage: "arrow.up.arrow.down").labelStyle(.iconOnly) }
+        } label: { HeaderIcon("Sort", icon: "arrow.up.arrow.down") }
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
@@ -325,6 +346,8 @@ struct LibraryView: View {
                     Section { Button(isRoot ? "New folder" : "New subfolder", systemImage: "folder.badge.plus") { sheet = .folder(nil, parent: scope.parentID) } }
                     Section { Button("Open share link", systemImage: "link") { sheet = .openLink } }
                 }
+                // Deleting or moving on a slow connection.
+                if busy { ProgressView().accessibilityLabel("Saving…") }
                 Menu("More", systemImage: "ellipsis.circle") {
                     Button("Select packs", systemImage: "checkmark.circle") { withAnimation { editMode = .active } }.disabled(packs.isEmpty && nestedPacks.isEmpty)
                     if let folder { folderActions(folder) }
@@ -341,7 +364,7 @@ struct LibraryView: View {
 
     private func open(_ id: String) {
         // Lets the sheet close first; a push during the dismissal gets lost.
-        Task { try? await Task.sleep(for: .milliseconds(350)); router.open(.pack(id)) }
+        Task { try? await Task.sleep(for: .milliseconds(350)); router.openOnce(.pack(id)) }
     }
 
     private func run(_ action: @escaping () async throws -> Void) {
@@ -359,8 +382,10 @@ struct LibraryView: View {
             if let error = store.error {
                 LoadState(value: Bool?.none, error: error, retry: { await store.refresh() }) { _ in EmptyView() }
             } else { ProgressView().controlSize(.large).accessibilityLabel("Loading") }
-        } else if packs.isEmpty, nestedPacks.isEmpty, folders.isEmpty || !isRoot {
-            if searching { ContentUnavailableView.search(text: query) } else if isRoot, scope == .all, store.packs.isEmpty {
+        } else if packs.isEmpty, nestedPacks.isEmpty, folders.isEmpty {
+            // The pack can still be on a page that is not loaded yet.
+            if store.canLoadMore, store.error == nil { ProgressView().controlSize(.large).accessibilityLabel("Loading") }
+            else if searching { ContentUnavailableView.search(text: query) } else if isRoot, scope == .all, store.packs.isEmpty {
                 EmptyState("No study packs yet", message: "Make one from a lecture recording and slides, or write it yourself.", icon: "books.vertical") {
                     VStack(spacing: 10) {
                         Button("Upload a lecture") { router.show(.study, .create(.lectureNotes)) }.buttonStyle(.primary)
@@ -370,13 +395,17 @@ struct LibraryView: View {
                     }
                     .frame(maxWidth: 320)
                 }
-            } else if folders.isEmpty {
+            } else {
                 switch scope {
                 case .interviews: EmptyState("No interviews yet", message: "Transcribe a recording to code and quote it here.", icon: LibraryMode.interview.icon) { Button("Transcribe an interview") { router.show(.study, .create(.interview)) }.buttonStyle(.borderedProminent) }
                 case .voiceNotes: EmptyState("No voice notes yet", message: "Record a thought and get it back as text.", icon: LibraryMode.voiceNote.icon) { Button("Open Voice notes") { router.show(.more, .voiceNotes) }.buttonStyle(.borderedProminent) }
                 case .unorganized: EmptyState("Everything is in a folder", message: "Packs without a folder show here.", icon: "tray")
+                case .folder where folder == nil && !lastName.isEmpty: EmptyView() // Closing after it was deleted.
                 case .folder where folder == nil: EmptyState("This folder is gone", message: "It was deleted. Its packs are in Unorganized.", icon: "folder.badge.questionmark")
-                case .all, .folder: EmptyState("This folder is empty", message: "Add a new pack, or move packs here from the library.", icon: "folder") { Button("New study pack") { sheet = .newPack(scope.packFolderID) }.buttonStyle(.borderedProminent) }
+                case .all, .folder: EmptyState("This folder is empty", message: "Add a new pack, or move packs here from the library.", icon: "folder") {
+                    Button("New study pack") { sheet = .newPack(scope.packFolderID) }.buttonStyle(.borderedProminent)
+                    Button("New subfolder") { sheet = .folder(nil, parent: scope.parentID) }
+                }
                 }
             }
         }
@@ -438,16 +467,57 @@ private struct SectionHeader<Trailing: View>: View {
             Text(title).font(.title3.bold()).foregroundStyle(Color.ink)
             if !detail.isEmpty { Text(verbatim: detail).font(.subheadline.monospacedDigit()).foregroundStyle(Color.muted) }
             Spacer()
-            trailing.font(.body.weight(.medium)).foregroundStyle(Color.brand).frame(minWidth: 44, minHeight: 32)
+            trailing.font(.body.weight(.medium)).foregroundStyle(Color.brand)
         }
         .textCase(nil)
         .listRowInsets(EdgeInsets(top: 6, leading: 4, bottom: 8, trailing: 0))
     }
 }
 
+/// An icon in a header that reacts in its whole square, not only on the lines of the icon.
+private struct HeaderIcon: View {
+    var title: LocalizedStringKey
+    var icon: String
+    init(_ title: LocalizedStringKey, icon: String) { self.title = title; self.icon = icon }
+    var body: some View { Label(title, systemImage: icon).labelStyle(.iconOnly).frame(width: 48, height: 40, alignment: .trailing).padding(.trailing, 8).contentShape(.rect) }
+}
+
+/// The folders around the open one. Every name opens its folder.
+private struct LibraryPathRow: View {
+    var folders: [LibraryFolder]
+    /// Nil opens the library itself.
+    var open: (LibraryFolder?) -> Void
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 4) {
+                step(Text("Library")) { open(nil) }
+                ForEach(folders) { folder in
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(Color.muted).accessibilityHidden(true)
+                    step(Text(verbatim: folder.name)) { open(folder) }
+                }
+            }
+        }
+        // A long path shows its end: the folder just above this one.
+        .defaultScrollAnchor(.trailing, for: .initialOffset)
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+    }
+    private func step(_ name: Text, action: @escaping () -> Void) -> some View {
+        Button(action: action) { name.font(.subheadline.weight(.medium)).foregroundStyle(Color.brand).lineLimit(1).frame(minWidth: 24, minHeight: 40).contentShape(.rect) }.buttonStyle(.plain)
+    }
+}
+
+private struct DueCount: View {
+    var count: Int
+    var body: some View { Text("\(count) due").font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Tone.violet.ink) }
+}
+
 private struct FolderRow: View {
     var folder: LibraryFolder
+    var parents: [LibraryFolder]
+    /// In search results, where names such as "1.2" say little.
+    var showsPath: Bool
     var count: Int
+    var due: Int
     var pinned: Bool
     var body: some View {
         HStack(spacing: 12) {
@@ -457,9 +527,11 @@ private struct FolderRow: View {
                     Text(verbatim: folder.name).font(.body.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(2)
                     if pinned { Image(systemName: "pin.fill").font(.caption).foregroundStyle(Color.muted).accessibilityLabel("Pinned") }
                 }
-                if !folder.details.isEmpty { Text(verbatim: folder.details.joined(separator: " · ")).font(.footnote).foregroundStyle(Color.muted).lineLimit(1) }
+                let detail = showsPath && !parents.isEmpty ? parents.map(\.name).joined(separator: " › ") : folder.details(outside: parents).joined(separator: " · ")
+                if !detail.isEmpty { Text(verbatim: detail).font(.footnote).foregroundStyle(Color.muted).lineLimit(1) }
             }
             Spacer(minLength: 0)
+            if due > 0 { DueCount(count: due) }
             if folder.pendingBatches > 0 { Image(systemName: "moon.stars.fill").font(.footnote).foregroundStyle(Color.brand).accessibilityLabel("Batch running") }
             Text(verbatim: "\(count)").font(.subheadline.monospacedDigit()).foregroundStyle(Color.muted).accessibilityLabel(LibraryCount.packs(count))
         }
@@ -469,8 +541,10 @@ private struct FolderRow: View {
 private struct PackRow: View {
     var pack: LibraryPack
     var planned: Bool
-    var showsFolder: Bool
-    private var meta: String { (pack.details + (showsFolder && !pack.folderName.isEmpty && !pack.details.contains(pack.folderName) ? [pack.folderName] : [])).joined(separator: " · ") }
+    var due: Int
+    /// The folders it is in, for lists that show more than one folder.
+    var place: String?
+    private var meta: String { place ?? pack.details.joined(separator: " · ") }
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             IconTile(icon: pack.kind.icon, tone: pack.kind.tone, size: 36)
@@ -480,6 +554,7 @@ private struct PackRow: View {
                     if pack.pinned { Image(systemName: "pin.fill").accessibilityLabel("Pinned") }
                     if planned { Image(systemName: "calendar").foregroundStyle(Tone.success.ink).accessibilityLabel("In study plan") }
                     Text(verbatim: pack.summary)
+                    if due > 0 { Text(verbatim: "·").foregroundStyle(Color.muted).accessibilityHidden(true); DueCount(count: due) }
                 }
                 .font(.subheadline).foregroundStyle(Color.inkSoft)
                 if !meta.isEmpty { Text(verbatim: meta).font(.footnote).foregroundStyle(Color.muted).lineLimit(1) }
@@ -503,8 +578,9 @@ enum LibrarySheet: Identifiable {
 private struct LibrarySheetView: View {
     var sheet: LibrarySheet
     var created: (String) -> Void
+    var moved: () -> Void
     private var store = LibraryStore.shared
-    init(sheet: LibrarySheet, created: @escaping (String) -> Void) { self.sheet = sheet; self.created = created }
+    init(sheet: LibrarySheet, created: @escaping (String) -> Void, moved: @escaping () -> Void) { self.sheet = sheet; self.created = created; self.moved = moved }
 
     var body: some View {
         switch sheet {
@@ -519,6 +595,7 @@ private struct LibrarySheetView: View {
         case .move(let ids):
             FolderPicker(title: "Move to folder", selection: ids.count == 1 ? store.pack(ids[0])?.folderID ?? "" : "-") { folder in
                 try await store.move(ids, to: folder)
+                moved()
                 Toasts.shared.show(ids.count == 1 ? loc("Study pack moved.") : loc("\(ids.count) study packs moved."))
             }
         case .rename(let pack): LibraryRenameSheet(title: "Rename pack", name: pack.title) { try await store.update(pack.id, ["title": .string($0)]) }
@@ -533,7 +610,7 @@ private struct LibrarySheetView: View {
 enum LibraryDemo {
     static func create() async throws -> String {
         let answer = try await APIClient.shared.json("POST", "/api/study-packs", body: payload)
-        await LibraryStore.shared.refresh()
+        await LibraryStore.shared.reload()
         return answer.study_pack_id.string
     }
     private static let payload: JSONValue = [

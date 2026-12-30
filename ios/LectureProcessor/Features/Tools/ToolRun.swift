@@ -167,7 +167,7 @@ struct ToolRunProgress: View {
                     Text(value, format: .percent.precision(.fractionLength(0))).font(.subheadline.monospacedDigit()).foregroundStyle(Color.muted)
                 }
                 ProgressView(value: value)
-                Button("Cancel upload") { run.cancelUpload() }.font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).frame(minHeight: 44)
+                Button("Cancel upload") { run.cancelUpload() }.font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44))
             case .working(let step):
                 HStack(spacing: 12) {
                     ProgressView()

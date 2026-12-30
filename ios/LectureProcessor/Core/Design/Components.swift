@@ -115,6 +115,29 @@ extension View {
     func appBackground() -> some View { scrollContentBackground(.hidden).background(Color.canvas) }
 }
 
+/// Gives a button with only a picture a size in which every point reacts. Use it instead of a frame around the button.
+struct AreaButtonStyle: ButtonStyle {
+    var width: CGFloat = 44
+    var height: CGFloat = 44
+    var isWide = false
+    @Environment(\.isEnabled) private var isEnabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.frame(minWidth: width, maxWidth: isWide ? .infinity : nil, minHeight: height).contentShape(.rect).opacity(configuration.isPressed ? 0.6 : isEnabled ? 1 : 0.45).scaleEffect(configuration.isPressed ? 0.94 : 1).animation(.snappy(duration: 0.15), value: configuration.isPressed)
+    }
+}
+
+/// A button with only a picture. The whole area reacts, because the frame is part of the label; a frame around
+/// the button would leave only the small picture to hit.
+struct IconButton: View {
+    var title: LocalizedStringKey
+    var icon: String
+    var width: CGFloat
+    var height: CGFloat
+    var action: () -> Void
+    init(_ title: LocalizedStringKey, _ icon: String, width: CGFloat = 44, height: CGFloat = 44, action: @escaping () -> Void) { self.title = title; self.icon = icon; self.width = width; self.height = height; self.action = action }
+    var body: some View { Button(action: action) { Image(systemName: icon).frame(width: width, height: height).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel(title) }
+}
+
 struct SectionTitle<Trailing: View>: View {
     var title: LocalizedStringKey
     var trailing: Trailing

@@ -8,6 +8,7 @@ struct AssistantView: View {
     @State private var text = ""
     @State private var files: [AssistantFile] = []
     @State private var showsSettings = false
+    @State private var handing: AssistantJob?
     @State private var showsCamera = false
     @State private var showsFiles = false
     @State private var showsPhotos = false
@@ -23,12 +24,13 @@ struct AssistantView: View {
         NavigationStack {
             Group { if model.isEmpty { start } else { conversation } }
                 .background(Color.canvas)
-                .safeAreaInset(edge: .bottom, spacing: 0) { if model.hasKey { composer } }
+                .safeAreaInset(edge: .bottom, spacing: 0) { if model.hasKey { composer } else if !model.isEmpty { after } }
                 .navigationTitle("Assistant")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { toolbar }
         }
         .sheet(isPresented: $showsSettings) { AssistantSettingsView(model: model) }
+        .sheet(item: $handing) { AssistantHandoffSheet(job: $0) }
         .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
             if let editing { PlannerEditor(editing.draft, onChange: { model.replace(editing.change, in: editing.entry, with: $0) }, onRemove: { model.toggle(editing.change, in: editing.entry) }) }
         }
@@ -45,9 +47,9 @@ struct AssistantView: View {
         ToolbarItem(placement: .principal) {
             Menu {
                 Picker("Provider", selection: $model.provider) { ForEach(AssistantProvider.allCases) { Text(verbatim: $0.name).tag($0) } }
-                Picker("Model", selection: Binding(get: { model.model.id }, set: { model.choose(model.provider.model($0)) })) { ForEach(model.provider.models) { Text(verbatim: $0.name).tag($0.id) } }
+                if model.hasKey { Picker("Model", selection: Binding(get: { model.model.id }, set: { model.choose(model.provider.model($0)) })) { ForEach(model.provider.models) { Text(verbatim: $0.name).tag($0.id) } } }
             } label: {
-                HStack(spacing: 5) { Text(verbatim: model.hasKey ? model.model.name : loc("Assistant")).font(.headline); Image(systemName: "chevron.down").font(.caption.weight(.bold)) }.foregroundStyle(Color.ink)
+                HStack(spacing: 5) { Text(verbatim: model.hasKey ? model.model.name : model.provider.name).font(.headline); Image(systemName: "chevron.down").font(.caption.weight(.bold)) }.foregroundStyle(Color.ink)
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
@@ -67,10 +69,10 @@ struct AssistantView: View {
     private var start: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if !model.hasKey { AssistantSetupCard(model: model) { showsSettings = true } }
+                if let waiting = AssistantDesk.shared.current { AssistantWaitingCard(waiting: waiting) }
                 VStack(alignment: .leading, spacing: 4) {
                     Text("What shall we do?").font(.title2.bold()).foregroundStyle(Color.ink)
-                    Text(model.hasKey ? "Hold a job to do it in the Claude or ChatGPT app instead." : "Tap a job to copy it and open it in the Claude or ChatGPT app.").font(.subheadline).foregroundStyle(Color.muted)
+                    Text(model.hasKey ? "Hold a job to do it in the Claude or ChatGPT app instead." : "\(model.provider.name) does the thinking, you decide here what changes.").font(.subheadline).foregroundStyle(Color.muted)
                 }
                 VStack(spacing: 0) {
                     let jobs = AssistantJob.all(training: AppSession.shared.isAdmin)
@@ -80,7 +82,7 @@ struct AssistantView: View {
                     }
                 }
                 .card(padding: 0)
-                AssistantPasteCard(model: model)
+                if AssistantDesk.shared.current == nil { AssistantPasteCard(model: model) }
             }
             .padding(16)
             .frame(maxWidth: Metrics.readableWidth)
@@ -101,21 +103,8 @@ struct AssistantView: View {
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted.opacity(0.6))
         }
         .padding(14).contentShape(.rect)
-        if model.hasKey { Button { begin(job) } label: { label }.buttonStyle(.plain).contextMenu { handoffs(job) } } else { Menu { handoffs(job) } label: { label }.buttonStyle(.plain) }
+        if model.hasKey { Button { begin(job) } label: { label }.buttonStyle(.plain).contextMenu { Button("In the Claude or ChatGPT app", systemImage: "arrow.up.forward.app") { handing = job } } } else { Button { handing = job } label: { label }.buttonStyle(.plain) }
     }
-    @ViewBuilder private func handoffs(_ job: AssistantJob) -> some View {
-        ForEach(AssistantProvider.allCases) { provider in Button("Copy and open \(provider.name)", systemImage: "arrow.up.forward.app") { hand(job, to: provider) } }
-        Button("Only copy", systemImage: "doc.on.doc") { hand(job, to: nil) }
-    }
-    private func hand(_ job: AssistantJob, to provider: AssistantProvider?) {
-        Task {
-            UIPasteboard.general.string = await AssistantHandoff.text(job.prompt, with: job.handoff)
-            Toasts.shared.show(job.needs == .screenshots ? loc("Copied. Paste it there with your screenshots, and bring the answer back here.") : loc("Copied. Paste it there, and bring the answer back here."))
-            // The planning stays out of the address; it only travels through the clipboard.
-            if let provider { _ = await UIApplication.shared.open(provider.app) }
-        }
-    }
-
     private func begin(_ job: AssistantJob) {
         switch job.needs {
         case .nothing: model.send(job.prompt, title: job.title)
@@ -123,6 +112,15 @@ struct AssistantView: View {
         case .screenshots: pending = job; showsPhotos = true
         case .file(let start): pending = nil; text = start; if CameraPicker.isAvailable { showsCamera = true } else { showsPhotos = true }
         }
+    }
+
+    /// Below a pasted answer, when there is no conversation in the app itself.
+    private var after: some View {
+        HStack(spacing: 12) {
+            Button { withAnimation { model.reset() } } label: { Label("All jobs", systemImage: "chevron.left").frame(maxWidth: .infinity) }.buttonStyle(.secondary)
+            PasteButton(payloadType: String.self) { texts in if let text = texts.first { Task { @MainActor in await model.paste(text) } } }.labelStyle(.titleAndIcon).buttonBorderShape(.capsule).tint(.brandFill)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10).background(.bar)
     }
 
     // MARK: Conversation
@@ -175,7 +173,7 @@ struct AssistantView: View {
                             HStack(spacing: 6) {
                                 Image(systemName: file.isPDF ? "doc.fill" : "photo")
                                 Text(verbatim: file.name).lineLimit(1).frame(maxWidth: 140)
-                                Button("Remove", systemImage: "xmark") { files.remove(at: index) }.labelStyle(.iconOnly).font(.caption2.weight(.bold)).frame(width: 28, height: 32)
+                                Button("Remove", systemImage: "xmark") { files.remove(at: index) }.labelStyle(.iconOnly).font(.caption2.weight(.bold)).buttonStyle(AreaButtonStyle(width: 36, height: 36))
                             }
                             .font(.footnote.weight(.medium)).foregroundStyle(Color.inkSoft).padding(.leading, 12).background(Color.surfaceSoft, in: .capsule)
                         }
@@ -191,7 +189,7 @@ struct AssistantView: View {
                 .accessibilityLabel("Add a file")
                 TextField("Ask or instruct…", text: $text, axis: .vertical).lineLimit(1...6).focused($isTyping).padding(.horizontal, 14).padding(.vertical, 11).background(Color.surfaceSoft, in: .rect(cornerRadius: 22))
                 Button(model.isRunning ? "Stop" : "Send", systemImage: model.isRunning ? "stop.fill" : "arrow.up") { if model.isRunning { model.stop() } else { send() } }
-                    .labelStyle(.iconOnly).font(.headline.weight(.bold)).foregroundStyle(.white).frame(width: 44, height: 44).background(Color.brandFill.opacity(canSend || model.isRunning ? 1 : 0.4), in: .circle).buttonStyle(PressButtonStyle()).disabled(!canSend && !model.isRunning)
+                    .labelStyle(.iconOnly).font(.headline.weight(.bold)).foregroundStyle(.white).buttonStyle(AreaButtonStyle(width: 44, height: 44)).background(Color.brandFill.opacity(canSend || model.isRunning ? 1 : 0.4), in: .circle).disabled(!canSend && !model.isRunning)
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
@@ -284,7 +282,7 @@ struct AssistantProposalCard: View {
             if proposal.state == .open || proposal.state == .saving {
                 Divider()
                 HStack(spacing: 10) {
-                    Button("Do not do this") { decide(false) }.font(.headline).foregroundStyle(Color.inkSoft).frame(maxWidth: .infinity, minHeight: 48).background(Color.surfaceSoft, in: .rect(cornerRadius: 14))
+                    Button("Do not do this") { decide(false) }.font(.headline).foregroundStyle(Color.inkSoft).buttonStyle(AreaButtonStyle(width: 44, height: 48, isWide: true)).background(Color.surfaceSoft, in: .rect(cornerRadius: 14))
                     Button { decide(true) } label: { Group { if proposal.state == .saving { ProgressView().tint(.white) } else { Text(proposal.changes.count == 1 ? "Agree" : "Do \(proposal.chosen)") } }.font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 48).background(Color.brandFill.opacity(proposal.chosen == 0 ? 0.4 : 1), in: .rect(cornerRadius: 14)) }.disabled(proposal.chosen == 0)
                 }
                 .buttonStyle(.plain).disabled(proposal.state == .saving).padding(14)
@@ -335,12 +333,13 @@ extension AssistantChange {
         case .routine: "dumbbell"
         case .run: "figure.run"
         case .race: "flag.checkered"
+        case .runPlan: "calendar"
         case .maxHeartRate: "heart"
         }
     }
     var tone: Tone {
         switch action {
-        case .create, .pack, .routine, .run, .race, .maxHeartRate: .brand
+        case .create, .pack, .routine, .run, .race, .runPlan, .maxHeartRate: .brand
         case .update: .warning
         case .complete: .success
         case .delete: .danger
@@ -354,6 +353,7 @@ extension AssistantChange {
         case .routine(let routine): routine.name
         case .run(let run): "\(run.kind.name) · \(RunFormat.km(run.km))"
         case .race(let race): race.name
+        case .runPlan(let items): loc("Running plan with \(items.count) runs")
         case .maxHeartRate(let value): loc("Maximum heart rate \(value)")
         }
     }
@@ -390,6 +390,9 @@ extension AssistantChange {
             return lines
         case .race(let race): return [[RunFormat.day(race.date), RunFormat.km(race.km), race.goalSeconds.map { loc("goal \(Format.duration(Double($0)))") } ?? loc("goal: finish")].joined(separator: " · ")]
         case .maxHeartRate: return [loc("Used to see how easy your runs are")]
+        case .runPlan(let items):
+            let lines = items.prefix(12).map { [RunFormat.day($0.day), $0.title, $0.pace].filter { !$0.isEmpty }.joined(separator: " · ") }
+            return (remark.map { [$0] } ?? []) + lines + (items.count > 12 ? [loc("and \(items.count - 12) more up to \(RunFormat.day(items.last?.day ?? .now))")] : [])
         case .routine(let routine): return routine.exercises.map { "\($0.name): \($0.sets) × \($0.repMin)–\($0.repMax)\($0.startKg > 0 ? ", \(WorkoutFormat.kg($0.startKg))" : "")" }
         }
     }

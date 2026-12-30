@@ -128,6 +128,23 @@ nonisolated struct NotesDocument: Sendable {
     func block(at offset: Int) -> Block? { blocks.first { !$0.webRange.isEmpty && $0.webRange.contains(offset) } }
     func part(containing blockID: Int) -> Part? { parts.last { $0.id <= blockID } }
 
+    /// Where a block starts in the Markdown it was made from, in characters. Markup is left out on the page, so the longest piece of plain text is looked up.
+    func place(of blockID: Int, in markdown: String) -> Int? {
+        guard let block = blocks.first(where: { $0.id == blockID }), let run = block.allRuns.filter({ !$0.isBreak }).max(by: { $0.length < $1.length }) else { return nil }
+        let words = String(run.text.prefix(60)).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard words.count > 1 else { return nil }
+        // The same words can occur more often: the nearest to the expected place counts.
+        let expected = Double(run.offset) / Double(max(1, text.utf16.count))
+        var best: (distance: Double, index: String.Index)?, from = markdown.startIndex, tries = 0
+        while tries < 200, let hit = markdown.range(of: words, range: from..<markdown.endIndex) {
+            let distance = abs(Double(markdown.utf16.distance(from: markdown.startIndex, to: hit.lowerBound)) / Double(max(1, markdown.utf16.count)) - expected)
+            if best.map({ distance < $0.distance }) ?? true { best = (distance, hit.lowerBound) }
+            from = hit.upperBound
+            tries += 1
+        }
+        return best.map { best in markdown.distance(from: markdown.startIndex, to: markdown[..<best.index].lastIndex(of: "\n").map(markdown.index(after:)) ?? markdown.startIndex) }
+    }
+
     // MARK: Search
 
     /// Places where the text occurs, as website ranges inside one block.
@@ -482,6 +499,15 @@ nonisolated struct NotesHighlight: Hashable, Codable, Sendable {
     var color: NotesHighlightColor
 }
 
+/// A selection in the notes, in website positions and whole words.
+nonisolated struct NotesPick: Hashable, Sendable {
+    var range: Range<Int>
+    /// The highlight that is being changed, which can go on in the next part of the page.
+    var region: Range<Int>?
+    /// What of that highlight was selected at first.
+    var part: Range<Int>?
+}
+
 /// The website's `notes_highlights`: ranges that belong to one exact version of the notes.
 nonisolated struct NotesHighlights: Hashable, Codable, Sendable {
     /// Server limits (MAX_NOTES_HIGHLIGHT_RANGES and MAX_NOTES_HIGHLIGHT_OFFSET).
@@ -526,6 +552,19 @@ nonisolated struct NotesHighlights: Hashable, Codable, Sendable {
         return result.sorted { $0.start < $1.start }.reduce(into: []) { merged, item in
             if let last = merged.last, last.color == item.color, last.end >= item.start { merged[merged.count - 1].end = max(last.end, item.end) } else { merged.append(item) }
         }
+    }
+
+    /// Gives a selection a colour, or no colour. A highlight that was opened moves along with its handles.
+    static func changed(_ ranges: [NotesHighlight], _ pick: NotesPick, _ color: NotesHighlightColor?) -> [NotesHighlight] {
+        guard let region = pick.region, let part = pick.part else { return painted(ranges, pick.range, color) }
+        guard let color else { return painted(ranges, region, nil) }
+        if pick.range == part { return painted(ranges, region, color) }
+        return painted(painted(ranges, part, nil), pick.range, color)
+    }
+    /// The colour of all text in a range, or nil when it has several or none.
+    static func color(_ ranges: [NotesHighlight], in range: Range<Int>) -> NotesHighlightColor? {
+        let colors = Set(ranges.filter { $0.end > range.lowerBound && $0.start < range.upperBound }.map(\.color))
+        return colors.count == 1 ? colors.first : nil
     }
 
     /// The highlight at a position, joined over line breaks between blocks.

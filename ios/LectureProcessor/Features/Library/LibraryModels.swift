@@ -133,7 +133,16 @@ nonisolated struct LibraryFolder: Identifiable, Hashable, Sendable {
         createdAt = value.created_at.double
         pendingBatches = value.pending_batch_count.int
     }
+    /// Takes over the fields of a request to change the folder.
+    mutating func take(_ fields: JSONValue) {
+        func text(_ value: JSONValue, _ field: WritableKeyPath<LibraryFolder, String>) { if !value.isNull { self[keyPath: field] = value.string } }
+        text(fields.name, \.name); text(fields.parent_folder_id, \.parentID)
+        text(fields.course, \.course); text(fields.subject, \.subject); text(fields.semester, \.semester); text(fields.block, \.block)
+        text(fields.exam_date, \.examDate)
+    }
     var details: [String] { [course, subject, semester, block].filter { !$0.isEmpty } }
+    /// Only what the folder and the folders around it do not say already.
+    func details(outside parents: [LibraryFolder]) -> [String] { details.filter { detail in detail != name && !parents.contains { $0.name == detail } } }
 }
 
 /// A place in the library. The website uses the same ids for its fixed folders.
@@ -272,14 +281,12 @@ nonisolated struct LibraryCardStats: Hashable, Sendable {
     var unmastered: Int { total - mastered }
     var fresh: Int { total - mastered - familiar }
 
-    init(states: JSONValue, total: Int, today: String) {
+    init(states: [String: CardState], total: Int, today: String) {
         self.total = total
         levels = (0..<total).map { index in
-            let entry = states["fc_\(index)"]
-            guard ["seen", "correct", "wrong", "flip_count", "write_count"].contains(where: { entry[$0].int > 0 }) else { return "new" }
-            let next = entry.next_review_date.string
-            if next.isEmpty || next <= today { due += 1 }
-            if entry.level.string == "mastered" { mastered += 1; return "mastered" }
+            guard let state = states["fc_\(index)"], !state.counters.isEmpty else { return "new" }
+            if state.isDue(on: today) { due += 1 }
+            if state.level == .mastered { mastered += 1; return "mastered" }
             familiar += 1
             return "familiar"
         }

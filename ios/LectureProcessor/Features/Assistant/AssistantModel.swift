@@ -165,6 +165,7 @@ final class AssistantModel {
         case "propose_study_pack": [try tools.pack(input)]
         case "propose_runs": try tools.runs(input)
         case "propose_race": [try tools.race(input)]
+        case "propose_run_plan": [try tools.runPlan(input)]
         default: [try tools.routine(input)]
         }
         return try await ask(AssistantProposal(summary: input.summary.string, changes: changes))
@@ -225,6 +226,7 @@ final class AssistantModel {
         do {
             let (summary, changes, leftOut) = try await AssistantHandoff.proposal(in: text)
             entries.append(Entry(content: .proposal(AssistantProposal(summary: summary, changes: changes))))
+            AssistantDesk.shared.set(nil)
             if leftOut > 0 { entries.append(Entry(content: .problem(loc("Left out because it could not be read: \(leftOut)"), canRetry: false))) }
         } catch { entries.append(Entry(content: .problem(APIError.from(error).message, canRetry: false))) }
     }

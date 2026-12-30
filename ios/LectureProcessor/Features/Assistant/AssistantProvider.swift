@@ -1,7 +1,7 @@
 import Foundation
 import UIKit
 
-/// Claude or ChatGPT, with the user's own API key.
+/// Claude or ChatGPT: the app that jobs are taken to, and its API for someone who adds a key.
 nonisolated enum AssistantProvider: String, Codable, CaseIterable, Identifiable, Sendable {
     case claude, chatGPT
     var id: Self { self }
@@ -47,7 +47,8 @@ nonisolated enum AssistantProvider: String, Codable, CaseIterable, Identifiable,
     private var slot: String { "assistant-key-" + rawValue }
     var key: String? {
         #if DEBUG
-        if AppConfig.usesPreviewServer { return "preview-only" }
+        // `-LPKey YES` tries the assistant inside the app; without it the preview works as with a subscription.
+        if AppConfig.usesPreviewServer { return UserDefaults.standard.bool(forKey: "LPKey") ? "preview-only" : nil }
         #endif
         return Keychain.read(slot).flatMap { String(data: $0, encoding: .utf8) }
     }

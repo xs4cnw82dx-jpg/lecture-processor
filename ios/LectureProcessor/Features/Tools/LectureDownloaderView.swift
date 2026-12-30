@@ -28,7 +28,7 @@ struct LectureDownloaderView: View {
                     .disabled(model.address.trimmed.isEmpty)
             }
             Text("Free to use. Prepared files stay on the server for up to 30 minutes.").font(.footnote).foregroundStyle(Color.muted)
-            Button("How to find the playlist address", systemImage: "questionmark.circle") { showHelp = true }.font(.subheadline.weight(.medium)).frame(minHeight: 44)
+            Button("How to find the playlist address", systemImage: "questionmark.circle") { showHelp = true }.font(.subheadline.weight(.medium)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44))
             if !model.items.isEmpty { downloads.id("downloads") }
         }
         .navigationTitle("Lecture downloader")
@@ -112,7 +112,7 @@ struct LectureDownloaderView: View {
                 }
             default: HStack(spacing: 12) { ProgressView(); Text("Unpacking video and audio…").font(.headline) }
             }
-            Button("Cancel") { model.cancel() }.font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).frame(minHeight: 44)
+            Button("Cancel") { model.cancel() }.font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44))
         }
         .foregroundStyle(Color.ink)
         .card()

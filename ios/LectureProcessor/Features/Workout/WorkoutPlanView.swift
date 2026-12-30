@@ -1,172 +1,139 @@
 import SwiftUI
 
-/// Sets up a 10-week cycle or replaces the current one.
+/// The running plan: where you are, and every workout that is planned. Editing, replacing and stopping it start here.
 struct WorkoutPlanView: View {
-    @Environment(\.dismiss) private var dismiss
-    @State private var start: Date
-    @State private var days: [String: Int]
-    @State private var bodyweight: Double
-    @State private var optionalDay: Bool
-    @State private var originalPlan = false
-    @State private var confirms = false
-    @State private var error: APIError?
-    @State private var saving = false
     private var store: WorkoutStore { .shared }
-
-    init() {
-        let profile = WorkoutStore.shared.data?.profile
-        var calendar = Calendar(identifier: .iso8601)
-        calendar.timeZone = .current
-        let thisMonday = calendar.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
-        _start = State(initialValue: thisMonday)
-        _days = State(initialValue: ["A": 1, "B": 3, "C": 5, "D": 6].merging(profile?.trainingDays ?? [:]) { $1 })
-        _bodyweight = State(initialValue: profile?.bodyweightKg ?? 70)
-        _optionalDay = State(initialValue: profile?.optionalDay ?? true)
-    }
-
-    /// The server moves any date to the Monday of its week.
-    private var monday: Date { Self.monday(start) }
-    private static func monday(_ date: Date) -> Date {
-        var calendar = Calendar(identifier: .iso8601)
-        calendar.timeZone = .current
-        return calendar.dateInterval(of: .weekOfYear, for: date)?.start ?? date
-    }
-    private var replaces: Bool { store.data?.activeCycle != nil }
+    @State private var moving: WorkoutOccurrence?
+    @State private var showsEarlier = false
+    @State private var edits = false
+    @State private var makesNew = false
+    @State private var confirmsStop = false
+    @State private var needsUpdate = false
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Group {
-                    Section {
-                        DatePicker("Start week", selection: $start, displayedComponents: .date)
-                        LabeledContent("Runs from") {
-                            let end = Calendar.current.date(byAdding: .day, value: 69, to: monday) ?? monday
-                            Text("\(WorkoutFormat.date(Format.dayKey(monday))) to \(WorkoutFormat.date(Format.dayKey(end)))")
-                        }
-                    } footer: { Text("A plan starts on a Monday and lasts 10 weeks.") }
-                    Section("Training days") {
-                        ForEach(optionalDay ? ["A", "B", "C", "D"] : ["A", "B", "C"], id: \.self) { day in
-                            Picker(selection: Binding(get: { days[day] ?? 1 }, set: { days[day] = $0 })) {
-                                ForEach(1...7, id: \.self) { Text(verbatim: Self.weekday($0)).tag($0) }
-                            } label: { Text("Day \(day)") }
-                        }
-                        Toggle(isOn: $optionalDay) { VStack(alignment: .leading, spacing: 2) { Text("Optional fourth workout"); Text("Arms, shoulders and weak points").font(.footnote).foregroundStyle(Color.muted) } }
-                    }
-                    Section {
-                        if !replaces, store.data?.weights.isEmpty ?? true { WorkoutNumberRow(title: "Body weight (kg)", value: $bodyweight, range: 20...400) }
-                        Toggle(isOn: $originalPlan) { VStack(alignment: .leading, spacing: 2) { Text("Use the original plan"); Text("Ignores your changes to routines").font(.footnote).foregroundStyle(Color.muted) } }
-                    }
+        Group {
+            if let cycle = store.cycle { plan(cycle) } else {
+                EmptyState("No training plan", message: "A plan puts your routines on fixed days, for as many weeks as you want.", icon: "calendar") {
+                    Button("Make a training plan") { makesNew = true }.buttonStyle(.borderedProminent)
                 }
-                .listRowBackground(Color.surface)
-                Section {
-                    Button { if replaces { confirms = true } else { save() } } label: {
-                        Text(replaces ? "Archive plan and start a new one" : "Start 10-week plan").opacity(saving ? 0 : 1).overlay { if saving { ProgressView().tint(.white) } }
-                    }
-                    .buttonStyle(.primary).disabled(saving).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-                } footer: { if replaces { Text("Completed workouts and statistics are kept.") } }
             }
-            .appBackground()
-            .navigationTitle(replaces ? "Start a new plan" : "10-week plan")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
-            .alert("Start a new 10-week plan?", isPresented: $confirms) {
-                Button("Archive and start new plan", role: .destructive) { save() }
-                Button("Cancel", role: .cancel) {}
-            } message: { Text("The planned workouts of the current plan are archived. Completed workouts are kept.") }
-            .errorAlert($error)
         }
-        .interactiveDismissDisabled(saving)
-    }
-
-    private func save() {
-        saving = true
-        Task {
-            defer { saving = false }
-            do {
-                try await store.saveProfile(["bodyweight_kg": .number(bodyweight), "optional_day_enabled": .bool(optionalDay), "setup_completed": true,
-                                             "training_days": .object(days.mapValues { JSONValue($0) })])
-                try await store.startCycle(monday: Format.dayKey(monday), originalPlan: originalPlan)
-                Toasts.shared.show(loc("10-week plan ready"))
-                dismiss()
-            } catch { self.error = .from(error) }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.canvas)
+        .navigationTitle("Training plan")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $makesNew) { WorkoutNewPlanView() }
+        .sheet(isPresented: $edits) {
+            if let cycle = store.cycle { NavigationStack { WorkoutPlanEditor(plan: .current(cycle, store.occurrences, week: store.week), cycle: cycle) { edits = false } } }
         }
+        .sheet(item: $moving) { WorkoutMoveView(item: $0) }
     }
 
-    /// 1 is Monday, as in the plan.
-    static func weekday(_ number: Int) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.locale = AppLanguage.current
-        return calendar.standaloneWeekdaySymbols[number % 7].capitalized(with: AppLanguage.current)
-    }
-}
-
-/// A row with a decimal number that is typed on the keyboard.
-struct WorkoutNumberRow: View {
-    var title: LocalizedStringKey
-    @Binding var value: Double
-    var range: ClosedRange<Double>
-    @State private var text = ""
-    @FocusState private var focused: Bool
-    var body: some View {
-        LabeledContent(title) {
-            TextField(title, text: $text, prompt: Text(verbatim: WorkoutFormat.number(value)))
-                .keyboardType(.decimalPad).multilineTextAlignment(.trailing).focused($focused).frame(maxWidth: 100)
-        }
-        .onAppear { text = WorkoutFormat.number(value) }
-        .onChange(of: text) { _, text in if focused, let number = WorkoutFormat.parse(text) { value = min(max(number, range.lowerBound), range.upperBound) } }
-        .onChange(of: focused) { _, focused in if !focused { text = WorkoutFormat.number(value) } }
-        .toolbar { if focused { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { focused = false } } } }
-    }
-}
-
-/// Tests that find the right start weight.
-struct WorkoutStartTestsView: View {
-    @State private var tests = Self.tests(WorkoutStore.shared.data)
-    @Environment(\.dismiss) private var dismiss
-    private var store: WorkoutStore { .shared }
-
-    static func tests(_ data: WorkoutData?) -> [WorkoutStartTest] {
-        let saved = Dictionary((data?.profile.startTests ?? []).map { ($0.exerciseID, $0) }, uniquingKeysWith: { $1 })
-        return (data?.startTestPlan ?? []).map { plan in
-            guard let result = saved[plan.exerciseID] else { return plan }
-            var test = plan
-            test.kg = result.kg; test.reps = result.reps; test.advice = result.advice; test.suggestedKg = result.suggestedKg
-            return test
-        }
-    }
-
-    var body: some View {
-        Form {
+    private func plan(_ cycle: WorkoutCycle) -> some View {
+        let weeks = Dictionary(grouping: store.occurrences, by: \.week).sorted { $0.key < $1.key }, current = store.week, isRunning = cycle.phase() == .running
+        return List {
             Group {
-                Section { Text("Do one hard set per exercise and enter the weight and reps. The advice tells you which weight to start with.").font(.subheadline).foregroundStyle(Color.muted) }
-                ForEach($tests) { $test in
+                Section { header(cycle) }
+                if weeks.contains(where: { $0.key < current }) {
+                    Section { Button(showsEarlier ? "Hide earlier weeks" : "Show earlier weeks", systemImage: "clock.arrow.circlepath") { withAnimation { showsEarlier.toggle() } }.foregroundStyle(Color.brand).frame(minHeight: 32) }
+                }
+                ForEach(weeks.filter { showsEarlier || $0.key >= current }, id: \.key) { week, items in
                     Section {
-                        WorkoutNumberRow(title: "Test weight (kg)", value: $test.kg, range: 0...500)
-                        LabeledContent("Reps") {
-                            TextField("Reps", value: $test.reps, format: .number, prompt: Text("Not tested")).keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                        ForEach(items) { item in
+                            NavigationLink { WorkoutOccurrenceView(occurrenceID: item.id) } label: { WorkoutOccurrenceRow(item: item) }
+                                .navigationLinkIndicatorVisibility(.hidden)
+                                .swipeActions { if item.status == .planned || item.status == .skipped { WorkoutOccurrenceActions(item: item, moving: $moving) } }
                         }
-                        if let advice = Self.advice(test, loads: store.data?.loads(for: test.loadType) ?? []) {
-                            LabeledContent { Text(verbatim: WorkoutFormat.kg(advice.kg)).fontWeight(.semibold).foregroundStyle(Color.ink) } label: { Text(advice.text).foregroundStyle(Color.muted) }.font(.subheadline)
+                    } header: {
+                        HStack {
+                            Text("Week \(week)")
+                            if isRunning, week == current { Text("This week") }
+                            Spacer()
+                            Text(WorkoutMath.phase(items.first?.phase ?? "")).foregroundStyle(Color.muted)
                         }
-                    } header: { Text(verbatim: "\(test.name) · \(test.repMin)–\(test.repMax)").textCase(nil) }
+                        .foregroundStyle(isRunning && week == current ? Color.brand : Color.muted)
+                        .font(.subheadline.weight(.semibold))
+                        .textCase(nil)
+                    }
                 }
             }
             .listRowBackground(Color.surface)
-            Section { AsyncButton("Save start tests") { try await store.saveStartTests(tests); Toasts.shared.show(loc("Start tests saved")); dismiss() }.buttonStyle(.primary).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
         }
         .appBackground()
-        .scrollDismissesKeyboard(.interactively)
-        .navigationTitle("Start tests")
-        .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await store.refresh() }
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button("Edit") { if store.can("custom_plan") { edits = true } else { needsUpdate = true } }
+                Menu("Options", systemImage: "ellipsis") {
+                    Button("New training plan", systemImage: "calendar.badge.plus") { makesNew = true }
+                    Button("Stop plan", systemImage: "stop.circle", role: .destructive) { if store.can("custom_plan") { confirmsStop = true } else { needsUpdate = true } }
+                }
+            }
+        }
+        .alert("Stop this plan?", isPresented: $confirmsStop) {
+            Button("Stop plan", role: .destructive) { Task { do { try await store.stop(cycle); Toasts.shared.show(loc("Plan stopped")) } catch { Toasts.shared.show(error) } } }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("The workouts that are still planned disappear. Workouts that are done stay.") }
+        .alert("The website needs an update first", isPresented: $needsUpdate) { Button("OK", role: .cancel) {} } message: { Text("Changing and stopping a plan is available after an update of the website.") }
     }
 
-    /// The server's rule (start_test_advice), shown while typing.
-    static func advice(_ test: WorkoutStartTest, loads: [Double]) -> (text: String, kg: Double)? {
-        guard let reps = test.reps else { return nil }
-        if reps < test.repMin { return (loc("Start lighter"), WorkoutMath.previousLoad(test.kg, in: loads) ?? test.kg) }
-        let next = WorkoutMath.nextLoad(test.kg, in: loads) ?? test.kg
-        if reps > test.repMax + 5 { return (loc("Heaviest weight reached: use a harder variation, slower tempo or partials"), next) }
-        if reps > test.repMax { return (loc("Take the next available weight"), next) }
-        return (loc("Good start weight"), test.kg)
+    private func header(_ cycle: WorkoutCycle) -> some View {
+        let done = store.occurrences.count { !$0.optional && $0.status == .completed }, required = store.occurrences.count { !$0.optional && $0.status != .skipped }
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: cycle.title).font(.title2.bold()).foregroundStyle(Color.ink)
+            ProgressView(value: cycle.phase() == .upcoming ? 0 : Double(min(store.week, cycle.weekCount)), total: Double(cycle.weekCount)).tint(.brand).accessibilityHidden(true)
+            HStack {
+                Text(verbatim: cycle.progress())
+                Spacer()
+                if cycle.phase() != .finished { Text("until \(WorkoutFormat.planDate(cycle.endDate))") }
+            }
+            .font(.subheadline.weight(.medium)).foregroundStyle(Color.ink)
+            Text("\(done) of \(required) workouts done").font(.subheadline).foregroundStyle(Color.muted)
+        }
+        .padding(.vertical, 6)
+    }
+}
+
+extension WorkoutCycle {
+    /// The website calls the built-in plan "10-week cycle" with a date.
+    var title: String { plan?.name ?? loc("Full body, 10 weeks") }
+}
+
+/// Which plan to begin with: your own, or the built-in one as it is or as a starting point.
+struct WorkoutNewPlanView: View {
+    @Environment(\.dismiss) private var dismiss
+    private var store: WorkoutStore { .shared }
+
+    var body: some View {
+        let isReady = store.can("custom_plan"), template = WorkoutPlan.builtIn(store.routines, days: store.data?.profile.trainingDays ?? [:])
+        NavigationStack {
+            Screen(spacing: 12) {
+                NavigationLink { WorkoutPlanEditor(plan: WorkoutPlan()) { dismiss() } } label: { choice("Your own plan", "Choose the weeks, the days and the routine of each day.", "square.and.pencil", isReady: isReady) }.disabled(!isReady)
+                NavigationLink { WorkoutBuiltInPlanView { dismiss() } } label: { choice("Full body, 10 weeks", "Three workouts a week and an optional fourth. From week 6 with other exercises.", "calendar") }
+                if !template.days.isEmpty {
+                    NavigationLink { WorkoutPlanEditor(plan: template) { dismiss() } } label: { choice("Adapt the full body plan", "Begin with its four workouts and change what you want.", "slider.horizontal.3", isReady: isReady) }.disabled(!isReady)
+                }
+            }
+            .buttonStyle(WorkoutPressStyle())
+            .navigationTitle("New training plan")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+        }
+    }
+
+    private func choice(_ title: LocalizedStringKey, _ detail: LocalizedStringKey, _ icon: String, isReady: Bool = true) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: icon).font(.title2).foregroundStyle(isReady ? Color.brand : Color.muted).frame(width: 34)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.headline).foregroundStyle(isReady ? Color.ink : Color.muted)
+                Text(detail).font(.subheadline).foregroundStyle(Color.muted)
+                if !isReady { Text("Available after an update of the website.").font(.footnote.weight(.semibold)).foregroundStyle(Tone.warning.ink).padding(.top, 2) }
+            }
+            Spacer(minLength: 0)
+            if isReady { WorkoutChevron().padding(.top, 4) }
+        }
+        .multilineTextAlignment(.leading)
+        .card()
+        .contentShape(.rect)
     }
 }

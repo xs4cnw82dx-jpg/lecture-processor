@@ -21,7 +21,7 @@ extension NotesHighlightColor {
     }
 }
 
-/// What a selection does in the reader.
+/// What the marker does when a finger goes over the text.
 enum NotesMarker: Hashable {
     case color(NotesHighlightColor), eraser
     var color: NotesHighlightColor? { if case .color(let color) = self { color } else { nil } }
@@ -56,10 +56,33 @@ struct NotesMarks: Equatable {
     }
 }
 
-/// Selectable text of one or more blocks. UIKit is needed for the selection range and the edit menu.
+/// The text that is selected in the notes, for the bar below them. Nothing is marked before a colour is chosen there.
+@Observable
+final class NotesPicker {
+    private(set) var pick: NotesPick?
+    @ObservationIgnored private weak var view: UITextView?
+
+    fileprivate func set(_ pick: NotesPick, in view: UITextView) {
+        if self.view !== view { release() }
+        self.view = view
+        if self.pick != pick { self.pick = pick }
+    }
+    fileprivate func ended(in view: UITextView) { if self.view === view { self.view = nil; pick = nil } }
+    private func release() {
+        guard let view else { return }
+        self.view = nil
+        view.selectedRange = NSRange(location: view.selectedRange.location, length: 0)
+        view.resignFirstResponder()
+        view.delegate?.textViewDidChangeSelection?(view)
+    }
+    func clear() { release(); pick = nil }
+}
+
+/// Selectable text of one or more blocks. UIKit is needed for the selection range, the handles and the marker.
 struct NotesTextView: UIViewRepresentable {
     var blocks: [NotesDocument.Block]
     var marks: NotesMarks
+    var picker: NotesPicker?
     var paint: (Range<Int>, NotesHighlightColor?) -> Void
     var region: (Int) -> Range<Int>?
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -80,9 +103,17 @@ struct NotesTextView: UIViewRepresentable {
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped(_:)))
         tap.delegate = context.coordinator
         view.addGestureRecognizer(tap)
-        let menu = UIEditMenuInteraction(delegate: context.coordinator)
-        view.addInteraction(menu)
-        context.coordinator.menu = menu
+        // A finger that starts sideways marks at once. After a short hold it marks in every direction.
+        let drag = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.marked(_:)))
+        drag.maximumNumberOfTouches = 1
+        let hold = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.marked(_:)))
+        hold.minimumPressDuration = 0.25
+        for gesture in [drag, hold] {
+            gesture.delegate = context.coordinator
+            gesture.isEnabled = false
+            view.addGestureRecognizer(gesture)
+        }
+        context.coordinator.pens = [drag, hold]
         return view
     }
 
@@ -93,15 +124,17 @@ struct NotesTextView: UIViewRepresentable {
         return CGSize(width: width, height: ceil(uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height))
     }
 
-    final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate {
+    final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
         var parent: NotesTextView
-        weak var menu: UIEditMenuInteraction?
+        var pens: [UIGestureRecognizer] = []
         private var text = NotesText(blocks: [])
         private var drawn: NotesMarks?
         private var typeSize: DynamicTypeSize?
         private var handledTarget: UUID?
-        private var pendingPaint: Task<Void, Never>?
-        private var tappedRegion: Range<Int>?
+        /// The highlight that was tapped to change it, and the part of it in this view.
+        private var opened: (region: Range<Int>, part: Range<Int>)?
+        /// Where the marker went down, and the words it covers now.
+        private var stroke: (start: Int, words: NSRange)?
 
         init(_ parent: NotesTextView) { self.parent = parent }
 
@@ -113,8 +146,10 @@ struct NotesTextView: UIViewRepresentable {
                 text = NotesText(blocks: next.blocks)
                 view.attributedText = text.string
                 drawn = nil
+                stroke = nil
             }
             let marks = next.marks
+            usePens(in: view)
             if drawn?.highlights != marks.highlights || drawn?.matches != marks.matches || drawn?.current != marks.current { draw(marks, in: view) }
             drawn = marks
             if let target = marks.target, target.token != handledTarget {
@@ -124,6 +159,9 @@ struct NotesTextView: UIViewRepresentable {
         }
 
         private func draw(_ marks: NotesMarks, in view: UITextView) {
+            // While the marker is down, the page shows what lifting the finger gives.
+            var marks = marks
+            if let stroke, let marker = marks.marker, let web = text.web(stroke.words) { marks.highlights = NotesHighlights.painted(marks.highlights, web, marker.color) }
             let storage = view.textStorage, all = NSRange(location: 0, length: storage.length)
             storage.beginEditing()
             storage.removeAttribute(.backgroundColor, range: all)
@@ -161,60 +199,102 @@ struct NotesTextView: UIViewRepresentable {
         // MARK: Selecting
 
         func textViewDidChangeSelection(_ view: UITextView) {
-            pendingPaint?.cancel()
-            guard parent.marks.marker != nil, view.selectedRange.length > 0 else { return }
-            // Waits until the handles rest, as the website does for touch.
-            pendingPaint = Task { [weak self, weak view] in
-                try? await Task.sleep(for: .milliseconds(900))
-                guard !Task.isCancelled, let self, let view, let marker = self.parent.marks.marker, view.selectedRange.length > 0 else { return }
-                self.apply(view.selectedRange, marker.color, in: view)
+            guard parent.marks.editable, let picker = parent.picker else { return }
+            guard view.selectedRange.length > 0, let web = text.web(text.words(view.selectedRange)) else {
+                if opened != nil { opened = nil; usePens(in: view) }
+                return picker.ended(in: view)
+            }
+            picker.set(NotesPick(range: web, region: opened?.region, part: opened?.part), in: view)
+        }
+
+        // MARK: Marking
+
+        /// With the marker in hand a finger does not select text, except to change a highlight that was tapped.
+        private func usePens(in view: UITextView) {
+            let isMarking = parent.marks.marker != nil && opened == nil
+            for pen in pens where pen.isEnabled != isMarking { pen.isEnabled = isMarking }
+            if view.isSelectable == isMarking { view.isSelectable = !isMarking }
+        }
+
+        @objc func marked(_ pen: UIGestureRecognizer) {
+            guard let view = pen.view as? UITextView else { return }
+            var point = pen.location(in: view)
+            switch pen.state {
+            case .began:
+                parent.picker?.clear()
+                // The finger already moved a little before a drag was recognised.
+                if let drag = pen as? UIPanGestureRecognizer { let moved = drag.translation(in: view); point.x -= moved.x; point.y -= moved.y }
+                guard let start = character(at: point, in: view) else { return }
+                stroke = (start, text.words(NSRange(location: start, length: 1)))
+                UISelectionFeedbackGenerator().selectionChanged()
+                follow(pen.location(in: view), in: view)
+                draw(parent.marks, in: view)
+            case .changed: follow(point, in: view)
+            case .ended:
+                guard let done = stroke, let marker = parent.marks.marker else { break }
+                follow(point, in: view)
+                let words = stroke?.words ?? done.words
+                stroke = nil
+                if let web = text.web(words) { parent.paint(web, marker.color); UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+            default: stroke = nil; draw(parent.marks, in: view)
             }
         }
-
-        private func apply(_ range: NSRange, _ color: NotesHighlightColor?, in view: UITextView) {
-            guard let web = text.web(range) else { return }
-            view.selectedRange = NSRange(location: range.location + range.length, length: 0)
-            view.resignFirstResponder()
-            parent.paint(web, color)
-            UISelectionFeedbackGenerator().selectionChanged()
+        private func follow(_ point: CGPoint, in view: UITextView) {
+            guard let stroke, let now = character(at: point, in: view) else { return }
+            let words = text.words(NSRange(location: min(stroke.start, now), length: abs(now - stroke.start) + 1))
+            guard words != stroke.words else { return }
+            self.stroke?.words = words
+            draw(parent.marks, in: view)
+        }
+        private func character(at point: CGPoint, in view: UITextView) -> Int? {
+            guard text.string.length > 0, let position = view.closestPosition(to: point) else { return nil }
+            var index = view.offset(from: view.beginningOfDocument, to: position)
+            // The closest gap can be behind the letter that was touched.
+            if index > 0, let gap = view.position(from: view.beginningOfDocument, offset: index), view.caretRect(for: gap).midX > point.x, abs(view.caretRect(for: gap).midY - point.y) < view.caretRect(for: gap).height { index -= 1 }
+            return min(max(0, index), text.string.length - 1)
         }
 
-        func textView(_ view: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
-            guard parent.marks.editable, let web = text.web(range) else { return UIMenu(children: suggestedActions) }
-            var actions = NotesHighlightColor.allCases.map { color in
-                UIAction(title: color.label, image: Self.swatch(color)) { [weak self, weak view] _ in if let self, let view { self.apply(range, color, in: view) } }
-            }
-            if parent.marks.highlights.contains(where: { $0.end > web.lowerBound && $0.start < web.upperBound }) {
-                actions.append(UIAction(title: loc("Remove highlight"), image: UIImage(systemName: "eraser"), attributes: .destructive) { [weak self, weak view] _ in if let self, let view { self.apply(range, nil, in: view) } })
-            }
-            return UIMenu(children: [UIMenu(title: loc("Highlight"), image: UIImage(systemName: "highlighter"), children: actions)] + suggestedActions)
+        // MARK: Tapping
+
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard recognizer === pens.first, let drag = recognizer as? UIPanGestureRecognizer else { return true }
+            let speed = drag.velocity(in: drag.view)
+            return abs(speed.x) > abs(speed.y)
         }
-
-        private static func swatch(_ color: NotesHighlightColor) -> UIImage? {
-            UIImage(systemName: "circle.fill")?.withTintColor(UIColor(color.color), renderingMode: .alwaysOriginal)
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { !pens.contains(recognizer) }
+        /// Scrolling and swiping back wait until it is clear that this is not a line with the marker.
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            recognizer === pens.first && other is UIPanGestureRecognizer && !pens.contains(other)
         }
-
-        // MARK: Tapping a highlight
-
-        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 
         @objc func tapped(_ tap: UITapGestureRecognizer) {
-            guard parent.marks.editable, let view = tap.view as? UITextView, view.selectedRange.length == 0 else { return }
+            guard parent.marks.editable, let view = tap.view as? UITextView, view.selectedRange.length == 0 || !view.isFirstResponder else { return }
             let point = tap.location(in: view)
             guard let touched = view.characterRange(at: point), view.firstRect(for: touched).insetBy(dx: -4, dy: -4).contains(point) else { return }
-            let offset = view.offset(from: view.beginningOfDocument, to: touched.start)
-            guard let web = text.web(NSRange(location: offset, length: 1)), let region = parent.region(web.lowerBound) else { return }
-            if parent.marks.marker == .eraser { parent.paint(region, nil); return }
-            tappedRegion = region
-            menu?.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: point))
+            touch(view.offset(from: view.beginningOfDocument, to: touched.start), in: view)
         }
 
-        func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration, suggestedActions: [UIMenuElement]) -> UIMenu? {
-            guard let region = tappedRegion else { return nil }
-            let colors = NotesHighlightColor.allCases.map { color in
-                UIAction(title: color.label, image: Self.swatch(color)) { [weak self] _ in self?.parent.paint(region, color) }
+        /// A tap on a highlight opens it for changes. With the marker in hand, a tap on other text marks the word.
+        func touch(_ index: Int, in view: UITextView) {
+            guard let web = text.web(NSRange(location: index, length: 1)) else { return }
+            let marker = parent.marks.marker
+            if let region = parent.region(web.lowerBound) {
+                if marker == .eraser { return parent.paint(region, nil) }
+                let shown = text.display(region)
+                guard let first = shown.first, let last = shown.last, let part = text.web(NSRange(location: first.location, length: last.location + last.length - first.location)) else { return }
+                opened = (region, part)
+                usePens(in: view)
+                // The system's own tap ends a selection, so this one follows it.
+                DispatchQueue.main.async { [weak self, weak view] in
+                    guard let self, let view, self.opened != nil else { return }
+                    view.becomeFirstResponder()
+                    view.selectedRange = NSRange(location: first.location, length: last.location + last.length - first.location)
+                    self.textViewDidChangeSelection(view)
+                }
+            } else if let color = marker?.color, let word = text.web(text.words(NSRange(location: index, length: 1))) {
+                parent.paint(word, color)
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
             }
-            return UIMenu(children: colors + [UIAction(title: loc("Remove highlight"), image: UIImage(systemName: "eraser"), attributes: .destructive) { [weak self] _ in self?.parent.paint(region, nil) }])
         }
     }
 }
@@ -284,6 +364,27 @@ struct NotesText {
             let start = max(range.lowerBound, span.web), end = min(range.upperBound, span.web + span.length)
             return end > start ? NSRange(location: span.display + start - span.web, length: end - start) : nil
         }
+    }
+
+    /// A selection on screen as whole words, without white space at the ends. Words never run on into the next block.
+    func words(_ range: NSRange) -> NSRange {
+        let source = string.string as NSString
+        var first = max(0, range.location), last = min(range.location + range.length, source.length)
+        func isWord(_ index: Int) -> Bool {
+            let unit = source.character(at: index)
+            guard let scalar = UnicodeScalar(unit) else { return true } // Half of an emoji or a rare letter.
+            if CharacterSet.alphanumerics.contains(scalar) { return true }
+            // An apostrophe or a point inside a word: don't, 3.5, notes.pdf.
+            guard "'’.".unicodeScalars.contains(scalar), index > 0, index + 1 < source.length else { return false }
+            return [index - 1, index + 1].allSatisfy { UnicodeScalar(source.character(at: $0)).map(CharacterSet.alphanumerics.contains) ?? true }
+        }
+        func isSpace(_ index: Int) -> Bool { UnicodeScalar(source.character(at: index)).map(CharacterSet.whitespacesAndNewlines.contains) ?? false }
+        while first < last, isSpace(first) { first += 1 }
+        while last > first, isSpace(last - 1) { last -= 1 }
+        guard last > first else { return NSRange(location: first, length: 0) }
+        if isWord(first) { while first > 0, isWord(first - 1) { first -= 1 } }
+        if isWord(last - 1) { while last < source.length, isWord(last) { last += 1 } }
+        return NSRange(location: first, length: last - first)
     }
 
     /// The website range of a selection, without the white space around it.

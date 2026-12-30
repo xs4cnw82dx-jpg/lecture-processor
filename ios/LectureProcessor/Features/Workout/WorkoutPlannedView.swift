@@ -20,7 +20,7 @@ struct WorkoutOccurrenceView: View {
             Screen {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.name).font(.title2.bold()).foregroundStyle(Color.ink)
-                    Text("Week \(item.week) · \(WorkoutMath.phase(week: item.week)) · \(WorkoutFormat.date(item.date))").font(.subheadline).foregroundStyle(Color.muted)
+                    Text("Week \(item.week) · \(WorkoutMath.phase(item.phase)) · \(WorkoutFormat.date(item.date))").font(.subheadline).foregroundStyle(Color.muted)
                     if item.status == .skipped { Badge("Skipped").padding(.top, 4) } else if item.optional { Badge("Optional").padding(.top, 4) }
                 }
                 WorkoutPlanList(items: item.exercises)
@@ -28,9 +28,9 @@ struct WorkoutOccurrenceView: View {
             .safeAreaInset(edge: .bottom) {
                 if item.status == .completed {
                     if let session = store.history.first(where: { $0.occurrenceID == item.id }) {
-                        NavigationLink { WorkoutSessionView(session: session) } label: { Text("View results") }.buttonStyle(WorkoutMainButtonStyle(isQuiet: true)).padding(.horizontal, 16).padding(.vertical, 10).background(.bar)
+                        NavigationLink { WorkoutSessionView(session: session) } label: { Text("View results") }.buttonStyle(WorkoutMainButtonStyle(isQuiet: true)).workoutBottomBar()
                     }
-                } else { WorkoutStartBar { store.start(item) } }
+                } else { WorkoutStartBar(isActive: item.status == .active) { store.start(item) } }
             }
             .navigationTitle("Planned workout")
             .navigationBarTitleDisplayMode(.inline)
@@ -55,27 +55,6 @@ struct WorkoutOccurrenceActions: View {
             Task { do { try await WorkoutStore.shared.update(item, skipped: item.status == .planned) } catch { Toasts.shared.show(error) } }
         }
         .tint(.gray)
-    }
-}
-
-/// Starts a workout, or opens the one that is already in progress.
-struct WorkoutStartBar: View {
-    var start: () -> Void
-    private var store: WorkoutStore { .shared }
-    var body: some View {
-        VStack(spacing: 6) {
-            if let active = store.active { Text("“\(active.session.title)” is still open.").font(.footnote).foregroundStyle(Color.muted) }
-            Button(store.active == nil ? "Start workout" : "Continue workout", systemImage: "play.fill") {
-                if store.active == nil { start() }
-                store.showsLogger = true
-            }
-            .buttonStyle(WorkoutMainButtonStyle())
-        }
-        .frame(maxWidth: Metrics.readableWidth)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity)
-        .background(.bar)
     }
 }
 
@@ -124,53 +103,6 @@ struct WorkoutPlanList: View {
     }
 }
 
-/// The complete 10-week plan.
-struct WorkoutCalendarView: View {
-    private var store: WorkoutStore { .shared }
-    @State private var moving: WorkoutOccurrence?
-
-    var body: some View {
-        ScrollViewReader { proxy in
-            List {
-                Group {
-                    ForEach(1...10, id: \.self) { week in
-                        let items = store.occurrences.filter { $0.week == week }
-                        if !items.isEmpty {
-                            Section {
-                                ForEach(items) { item in
-                                    NavigationLink { WorkoutOccurrenceView(occurrenceID: item.id) } label: { WorkoutOccurrenceRow(item: item) }
-                                        .navigationLinkIndicatorVisibility(.hidden)
-                                        .swipeActions { if item.status == .planned || item.status == .skipped { WorkoutOccurrenceActions(item: item, moving: $moving) } }
-                                }
-                            } header: {
-                                HStack {
-                                    Text("Week \(week)").foregroundStyle(week == store.week ? Color.brand : Color.muted)
-                                    if week == store.week { Text("This week").foregroundStyle(Color.brand) }
-                                    Spacer()
-                                    Text(WorkoutMath.phase(week: week)).foregroundStyle(Color.muted)
-                                }
-                                .font(.subheadline.weight(.semibold))
-                                .textCase(nil)
-                                .id(week)
-                            }
-                        }
-                    }
-                }
-                .listRowBackground(Color.surface)
-            }
-            .appBackground()
-            .onAppear { if store.week > 1 { proxy.scrollTo(store.week, anchor: UnitPoint(x: 0.5, y: 0.17)) } }
-        }
-        .overlay {
-            if store.occurrences.isEmpty { EmptyState("No plan yet", message: "Set up a 10-week plan first.", icon: "calendar") }
-        }
-        .navigationTitle("10-week plan")
-        .navigationBarTitleDisplayMode(.inline)
-        .refreshable { await store.refresh() }
-        .sheet(item: $moving) { WorkoutMoveView(item: $0) }
-    }
-}
-
 struct WorkoutOccurrenceRow: View {
     var item: WorkoutOccurrence
     private var isMissed: Bool { item.status == .planned && item.date < Format.dayKey(.now) }
@@ -179,14 +111,13 @@ struct WorkoutOccurrenceRow: View {
             WorkoutDateTile(day: item.date)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.name).font(.body.weight(.medium)).foregroundStyle(item.status == .skipped ? Color.muted : Color.ink)
-                if item.status == .skipped { Text("Skipped") } else if isMissed { Text("Missed") } else if item.optional { Text("Optional") }
+                if item.status == .active, let log = WorkoutStore.shared.active { WorkoutRunningLabel(log: log) } else if item.status == .skipped { Text("Skipped") } else if isMissed { Text("Missed") } else if item.optional { Text("Optional") }
             }
             .font(.footnote).foregroundStyle(Color.muted).multilineTextAlignment(.leading)
             Spacer(minLength: 4)
             switch item.status {
             case .completed: Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Tone.success.ink).accessibilityLabel("Done")
-            case .active: Badge("In progress", tone: .success)
-            case .planned, .skipped: WorkoutChevron()
+            case .active, .planned, .skipped: WorkoutChevron()
             }
         }
         .contentShape(.rect)

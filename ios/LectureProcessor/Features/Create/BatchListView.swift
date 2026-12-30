@@ -150,7 +150,7 @@ struct BatchListView: View {
         HStack {
             Text(batch.archived ? "Batch archived. The results stay available." : "Batch restored.").font(.subheadline)
             Spacer()
-            Button("Undo") { setArchived(batch, !batch.archived, offerUndo: false) }.font(.subheadline.weight(.semibold)).frame(minWidth: 44, minHeight: 44)
+            Button("Undo") { setArchived(batch, !batch.archived, offerUndo: false) }.font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44))
         }
         .padding(.horizontal, 16).padding(.vertical, 4)
         .background(.regularMaterial, in: .rect(cornerRadius: Metrics.radius))
