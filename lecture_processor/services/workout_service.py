@@ -7,13 +7,26 @@ from datetime import date
 import secrets
 
 from lecture_processor.services import access_service
-from lecture_processor.domains.workout import models
+from lecture_processor.domains.workout import models, plans
 from lecture_processor.repositories import workout_repo
 from lecture_processor.services import admin_support
 
 
+# The app shows these controls only when the server has them.
+FEATURES = ['custom_plan', 'delete_session']
+
+
 def _auth(app_ctx, request):
     return admin_support.require_admin(app_ctx, request)
+
+
+def _writer(app_ctx, request):
+    """Return the user id of an admin whose account accepts changes, or the refusal."""
+    decoded, error, status = _auth(app_ctx, request)
+    if error is not None:
+        return None, (error, status)
+    refusal = access_service.account_write_guard(app_ctx, decoded['uid'])
+    return (None, refusal) if refusal else (decoded['uid'], None)
 
 
 def _json_payload(request):
@@ -86,9 +99,15 @@ def bootstrap(app_ctx, request):
     active = _active_session(app_ctx, uid)
     active_session = models.calculate_session(active) if active else None
     previous_scope = str((profile.get('settings') or {}).get('previous_values_scope', 'same_routine') or 'same_routine')
+    previous_values = models.previous_values(sessions, reference=active_session, scope=previous_scope)
+    for item in (active_session or {}).get('exercises', []):
+        # Saved when the workout started; a workout deleted since then must not show up here.
+        if 'previous_sets' in item:
+            item['previous_sets'] = previous_values.get(item.get('exercise_id'), [])
     bodyweight = _bodyweight_history(app_ctx, uid)
     shares = _collection(app_ctx, workout_repo.SHARE_COLLECTION, uid, 200)
     return app_ctx.jsonify({
+        'features': FEATURES,
         'seed': models.load_seed(),
         'profile': _public_profile(profile),
         'exercises': exercises,
@@ -98,11 +117,11 @@ def bootstrap(app_ctx, request):
         'occurrences': occurrences,
         'active_session': active_session,
         'history': [models.calculate_session(item) for item in sessions[:30]],
-        'previous_values': models.previous_values(sessions, reference=active_session, scope=previous_scope),
+        'previous_values': previous_values,
         'bodyweight': sorted(bodyweight, key=lambda item: str(item.get('date', ''))),
         'shares': [{key: item.get(key) for key in ('token', 'kind', 'source_id', 'revoked', 'created_at', 'updated_at')} for item in shares],
-        'statistics': models.build_statistics(sessions, occurrences, bodyweight, include_warmups=bool((profile.get('settings') or {}).get('warmup_sets_in_statistics'))),
-        'server_date': date.today().isoformat(),
+        'statistics': _statistics(profile, active_cycle, sessions, occurrences, bodyweight),
+        'server_date': models.today().isoformat(),
     })
 
 
@@ -169,32 +188,51 @@ def update_start_tests(app_ctx, request):
     return app_ctx.jsonify({'ok': True, 'tests': safe_tests, 'profile': _public_profile(safe)})
 
 
+def _archived_cycle(app_ctx, cycle):
+    return {
+        **cycle,
+        'status': 'archived',
+        'revision': int(cycle.get('revision', 0) or 0) + 1,
+        'updated_at': models.utc_iso(app_ctx.time.time()),
+    }
+
+
+def _occurrence_writes(occurrences):
+    return [(workout_repo.OCCURRENCE_COLLECTION, item['id'], item) for item in occurrences]
+
+
+def _touch(app_ctx, record):
+    record['revision'] = int(record.get('revision', 0) or 0) + 1
+    record['updated_at'] = models.utc_iso(app_ctx.time.time())
+
+
 def _start_cycle(app_ctx, uid, payload):
     profile = _profile(app_ctx, uid)
     exercises, routines = _exercise_and_routine_data(app_ctx, uid)
-    _ = exercises
+    cycle_id = f"cycle-{secrets.token_hex(8)}"
+    if payload.get('plan') is not None:
+        cycle, occurrences = plans.build_cycle(
+            uid, cycle_id, payload.get('start_monday'), plans.clean_plan(payload['plan'], routines),
+            now_ts=app_ctx.time.time(), routines=routines, exercises_by_id={item['id']: item for item in exercises},
+        )
+    else:
+        use_baseline = bool(payload.get('restore_excel_baseline', False))
+        cycle, occurrences = models.build_cycle(
+            uid,
+            cycle_id,
+            payload.get('start_monday'),
+            now_ts=app_ctx.time.time(),
+            routines=models.baseline_routines(uid) if use_baseline else routines,
+            training_days=profile.get('training_days'),
+        )
+    writes = _occurrence_writes(occurrences) + [(workout_repo.CYCLE_COLLECTION, cycle_id, cycle)]
     old_cycle_id = str(profile.get('active_cycle_id', '') or '')
     if old_cycle_id:
         old_snapshot = workout_repo.get_record(app_ctx.db, workout_repo.CYCLE_COLLECTION, uid, old_cycle_id)
         if old_snapshot.exists:
-            old_cycle = old_snapshot.to_dict()
-            old_cycle['status'] = 'archived'
-            old_cycle['revision'] = int(old_cycle.get('revision', 0) or 0) + 1
-            old_cycle['updated_at'] = models.utc_iso(app_ctx.time.time())
-            workout_repo.set_record(app_ctx.db, workout_repo.CYCLE_COLLECTION, uid, old_cycle_id, old_cycle)
-    cycle_id = f"cycle-{secrets.token_hex(8)}"
-    use_baseline = bool(payload.get('restore_excel_baseline', False))
-    cycle, occurrences = models.build_cycle(
-        uid,
-        cycle_id,
-        payload.get('start_monday'),
-        now_ts=app_ctx.time.time(),
-        routines=models.baseline_routines(uid) if use_baseline else routines,
-        training_days=profile.get('training_days'),
-    )
-    workout_repo.set_record(app_ctx.db, workout_repo.CYCLE_COLLECTION, uid, cycle_id, cycle)
-    for occurrence in occurrences:
-        workout_repo.set_record(app_ctx.db, workout_repo.OCCURRENCE_COLLECTION, uid, occurrence['id'], occurrence)
+            writes.append((workout_repo.CYCLE_COLLECTION, old_cycle_id, _archived_cycle(app_ctx, old_snapshot.to_dict())))
+    # The profile switches to the new plan last, so a failure before that leaves the current plan in use.
+    workout_repo.write_many(app_ctx.db, uid, writes)
     profile['active_cycle_id'] = cycle_id
     profile['setup_completed'] = True
     safe_profile = models.sanitize_profile({}, profile, uid=uid, now_ts=app_ctx.time.time())
@@ -215,8 +253,65 @@ def start_cycle(app_ctx, request):
         date.fromisoformat(str(payload.get('start_monday') or ''))
     except ValueError:
         return app_ctx.jsonify({'error': 'A valid start date is required.'}), 400
-    cycle, occurrences, profile = _start_cycle(app_ctx, uid, payload)
+    try:
+        cycle, occurrences, profile = _start_cycle(app_ctx, uid, payload)
+    except plans.PlanError as error:
+        return app_ctx.jsonify({'error': str(error)}), 400
     return app_ctx.jsonify({'ok': True, 'cycle': cycle, 'occurrences': occurrences, 'profile': _public_profile(profile)})
+
+
+def update_cycle(app_ctx, request, cycle_id):
+    """Change the running plan from today on; finished and earlier workouts stay."""
+    uid, refusal = _writer(app_ctx, request)
+    if refusal:
+        return refusal
+    snapshot = workout_repo.get_record(app_ctx.db, workout_repo.CYCLE_COLLECTION, uid, models.safe_id(cycle_id))
+    if not snapshot.exists:
+        return app_ctx.jsonify({'error': 'Plan not found'}), 404
+    cycle, profile = snapshot.to_dict(), _profile(app_ctx, uid)
+    if profile.get('active_cycle_id') != cycle['id']:
+        return app_ctx.jsonify({'error': 'Only the current plan can be changed.'}), 409
+    payload = _json_payload(request)
+    conflict = _conflict(app_ctx, payload, cycle)
+    if conflict:
+        return conflict
+    exercises, routines = _exercise_and_routine_data(app_ctx, uid)
+    _, _, occurrences = _active_cycle_data(app_ctx, uid, profile)
+    try:
+        changed, kept, created, removed = plans.change_plan(
+            cycle, occurrences, plans.clean_plan(payload.get('plan'), routines), today=models.today(),
+            now_ts=app_ctx.time.time(), routines=routines, exercises_by_id={item['id']: item for item in exercises},
+            training_days=profile.get('training_days'),
+        )
+    except plans.PlanError as error:
+        return app_ctx.jsonify({'error': str(error)}), 400
+    created_ids = {item['id'] for item in created}
+    # The new revision comes last: after a failure the same request can run again and complete the change.
+    workout_repo.write_many(app_ctx.db, uid, [
+        *_occurrence_writes(created),
+        *((workout_repo.OCCURRENCE_COLLECTION, item['id'], None) for item in removed if item['id'] not in created_ids),
+        (workout_repo.CYCLE_COLLECTION, changed['id'], changed),
+    ])
+    current = sorted(kept + created, key=lambda item: (item.get('date', ''), item.get('day', '')))
+    return app_ctx.jsonify({'ok': True, 'cycle': changed, 'occurrences': current, 'profile': _public_profile(profile)})
+
+
+def stop_cycle(app_ctx, request, cycle_id):
+    uid, refusal = _writer(app_ctx, request)
+    if refusal:
+        return refusal
+    snapshot = workout_repo.get_record(app_ctx.db, workout_repo.CYCLE_COLLECTION, uid, models.safe_id(cycle_id))
+    if not snapshot.exists:
+        return app_ctx.jsonify({'error': 'Plan not found'}), 404
+    cycle, profile = snapshot.to_dict(), _profile(app_ctx, uid)
+    if cycle.get('status') != 'archived':
+        cycle = _archived_cycle(app_ctx, cycle)
+        workout_repo.set_record(app_ctx.db, workout_repo.CYCLE_COLLECTION, uid, cycle['id'], cycle)
+    if profile.get('active_cycle_id') == cycle['id']:
+        profile['active_cycle_id'] = ''
+        profile = models.sanitize_profile({}, profile, uid=uid, now_ts=app_ctx.time.time())
+        workout_repo.set_profile(app_ctx.db, uid, profile)
+    return app_ctx.jsonify({'ok': True, 'cycle': cycle, 'profile': _public_profile(profile)})
 
 
 def reset_cycle(app_ctx, request):
@@ -334,19 +429,24 @@ def update_routine(app_ctx, request, routine_id):
     safe['id'] = safe_id
     safe['seeded'] = bool(existing.get('seeded'))
     workout_repo.set_record(app_ctx.db, workout_repo.ROUTINE_COLLECTION, uid, safe_id, safe)
-    propagated = 0
+    _, _, occurrences = _active_cycle_data(app_ctx, uid, _profile(app_ctx, uid))
+    planned = [item for item in occurrences if item.get('status') == 'planned']
+    changed = [item for item in planned if item.get('routine_id') == safe_id]
+    if changed:
+        exercises = models.merged_exercises(uid, _collection(app_ctx, workout_repo.EXERCISE_COLLECTION, uid, 500))
+        lookup = {item['id']: item for item in exercises}
+        for occurrence in changed:
+            plans.apply_routine(occurrence, safe, lookup)
     if safe.get('day') and safe.get('block'):
-        profile = _profile(app_ctx, uid)
-        _, _, occurrences = _active_cycle_data(app_ctx, uid, profile)
-        for occurrence in occurrences:
-            if occurrence.get('status') != 'planned' or int(occurrence.get('block', 0) or 0) != int(safe['block']) or occurrence.get('day') != safe['day']:
+        # The built-in plan has no routine ids: its workouts follow the routine for their block and day.
+        for occurrence in planned:
+            if occurrence.get('routine_id') or int(occurrence.get('block', 0) or 0) != int(safe['block']) or occurrence.get('day') != safe['day']:
                 continue
-            _apply_routine_to_occurrence(occurrence, safe)
-            occurrence['revision'] = int(occurrence.get('revision', 0) or 0) + 1
-            occurrence['updated_at'] = models.utc_iso(app_ctx.time.time())
-            workout_repo.set_record(app_ctx.db, workout_repo.OCCURRENCE_COLLECTION, uid, occurrence['id'], occurrence)
-            propagated += 1
-    return app_ctx.jsonify({'ok': True, 'routine': safe, 'propagated_occurrences': propagated})
+            changed.append(_apply_routine_to_occurrence(occurrence, safe))
+    for occurrence in changed:
+        _touch(app_ctx, occurrence)
+    workout_repo.write_many(app_ctx.db, uid, _occurrence_writes(changed))
+    return app_ctx.jsonify({'ok': True, 'routine': safe, 'propagated_occurrences': len(changed)})
 
 
 def duplicate_routine(app_ctx, request, routine_id):
@@ -405,16 +505,23 @@ def restore_baseline(app_ctx, request):
         workout_repo.delete_record(app_ctx.db, workout_repo.ROUTINE_COLLECTION, uid, routine['id'])
     profile = _profile(app_ctx, uid)
     _, _, occurrences = _active_cycle_data(app_ctx, uid, profile)
-    restored = 0
+    baseline_by_id = {item['id']: item for item in baseline}
+    exercises = models.merged_exercises(uid, _collection(app_ctx, workout_repo.EXERCISE_COLLECTION, uid, 500))
+    lookup = {item['id']: item for item in exercises}
+    restored = []
     for occurrence in occurrences:
         if occurrence.get('status') != 'planned':
             continue
-        occurrence['exercises'] = models.prescriptions_for(occurrence.get('week'), occurrence.get('day'))
-        occurrence['revision'] = int(occurrence.get('revision', 0) or 0) + 1
-        occurrence['updated_at'] = models.utc_iso(app_ctx.time.time())
-        workout_repo.set_record(app_ctx.db, workout_repo.OCCURRENCE_COLLECTION, uid, occurrence['id'], occurrence)
-        restored += 1
-    return app_ctx.jsonify({'ok': True, 'routines': baseline, 'restored_occurrences': restored})
+        if not occurrence.get('routine_id'):
+            occurrence['exercises'] = models.prescriptions_for(occurrence.get('week'), occurrence.get('day'))
+        elif occurrence['routine_id'] in baseline_by_id:
+            plans.apply_routine(occurrence, baseline_by_id[occurrence['routine_id']], lookup)
+        else:
+            continue
+        _touch(app_ctx, occurrence)
+        restored.append(occurrence)
+    workout_repo.write_many(app_ctx.db, uid, _occurrence_writes(restored))
+    return app_ctx.jsonify({'ok': True, 'routines': baseline, 'restored_occurrences': len(restored)})
 
 
 def list_occurrences(app_ctx, request):
@@ -677,6 +784,28 @@ def discard_session(app_ctx, request, session_id):
     return app_ctx.jsonify({'ok': True})
 
 
+def delete_session(app_ctx, request, session_id):
+    """Delete a finished workout; its place in the plan opens again."""
+    uid, refusal = _writer(app_ctx, request)
+    if refusal:
+        return refusal
+    snapshot = workout_repo.get_record(app_ctx.db, workout_repo.SESSION_COLLECTION, uid, models.safe_id(session_id))
+    if not snapshot.exists:
+        return app_ctx.jsonify({'error': 'Workout session not found'}), 404
+    session = snapshot.to_dict()
+    if session.get('status') not in {'completed', 'discarded'}:
+        return app_ctx.jsonify({'error': 'Finish or discard this workout before deleting it.'}), 409
+    writes, occurrence = [(workout_repo.SESSION_COLLECTION, session['id'], None)], None
+    if session.get('occurrence_id'):
+        linked = workout_repo.get_record(app_ctx.db, workout_repo.OCCURRENCE_COLLECTION, uid, session['occurrence_id'])
+        if linked.exists and linked.to_dict().get('session_id') == session['id']:
+            occurrence = {**linked.to_dict(), 'status': 'planned', 'session_id': ''}
+            _touch(app_ctx, occurrence)
+            writes += _occurrence_writes([occurrence])
+    workout_repo.write_many(app_ctx.db, uid, writes)
+    return app_ctx.jsonify({'ok': True, 'occurrence': occurrence})
+
+
 def list_bodyweight(app_ctx, request):
     decoded, error, status = _auth(app_ctx, request)
     if error is not None:
@@ -707,18 +836,24 @@ def upsert_bodyweight(app_ctx, request):
     return app_ctx.jsonify({'ok': True, 'entry': entry, 'profile': _public_profile(profile)})
 
 
+def _statistics(profile, cycle, sessions, occurrences, bodyweight):
+    custom = bool(cycle and cycle.get('plan'))
+    return models.build_statistics(
+        sessions, occurrences, bodyweight,
+        include_warmups=bool((profile.get('settings') or {}).get('warmup_sets_in_statistics')),
+        muscle_targets=plans.muscle_targets(cycle, occurrences) if custom else None,
+    )
+
+
 def statistics(app_ctx, request):
     decoded, error, status = _auth(app_ctx, request)
     if error is not None:
         return error, status
     uid = decoded['uid']
     profile = _profile(app_ctx, uid)
-    _, _, occurrences = _active_cycle_data(app_ctx, uid, profile)
-    return app_ctx.jsonify(models.build_statistics(
-        _completed_sessions(app_ctx, uid),
-        occurrences,
-        _bodyweight_history(app_ctx, uid),
-        include_warmups=bool((profile.get('settings') or {}).get('warmup_sets_in_statistics')),
+    _, cycle, occurrences = _active_cycle_data(app_ctx, uid, profile)
+    return app_ctx.jsonify(_statistics(
+        profile, cycle, _completed_sessions(app_ctx, uid), occurrences, _bodyweight_history(app_ctx, uid),
     ))
 
 

@@ -241,22 +241,30 @@
     global.scrollTo({ top: 0, behavior: ux && ux.prefersReducedMotion && ux.prefersReducedMotion() ? 'auto' : 'smooth' });
   }
 
-  function activeWeek() {
-    var cycle = state.data && state.data.active_cycle;
+  // The built-in plan has no weeks or plan of its own: it lasts ten weeks with a fixed order of phases.
+  function planWeek(cycle, now) {
     if (!cycle) return 0;
     var start = new Date(cycle.start_monday + 'T12:00:00');
-    var today = new Date();
-    var week = Math.floor((today - start) / 604800000) + 1;
-    return Math.max(1, Math.min(10, week));
+    var week = Math.floor(((now || new Date()) - start) / 604800000) + 1;
+    return Math.max(1, Math.min(Number(cycle.weeks) || 10, week));
   }
+
+  function planPhase(cycle, week) {
+    if (cycle && cycle.plan) return (cycle.plan.deload_weeks || []).indexOf(week) >= 0 ? 'Semi-deload' : 'Build';
+    return week <= 4 ? 'Build' : (week === 5 ? 'Semi-deload' : 'Novelty');
+  }
+
+  function hasCustomPlan() { return !!(state.data && state.data.active_cycle && state.data.active_cycle.plan); }
+  function activeWeek() { return planWeek(state.data && state.data.active_cycle); }
 
   function renderToday() {
     var week = activeWeek();
     var cycle = state.data.active_cycle;
     elements.weekRing.querySelector('strong').textContent = week || '–';
     elements.cycleLabel.textContent = cycle ? (cycle.name || '10-week program') : '10-week program';
-    elements.greeting.textContent = cycle ? ('Week ' + week + ' · ' + (week <= 4 ? 'Build' : (week === 5 ? 'Semi-deload' : 'Novelty'))) : 'Set up your program';
-    elements.weekCopy.textContent = cycle ? 'Complete the three planned workouts. The fourth day stays optional and recovery-led.' : 'Choose a start Monday to schedule your original training plan.';
+    elements.greeting.textContent = cycle ? ('Week ' + week + ' · ' + planPhase(cycle, week)) : 'Set up your program';
+    elements.weekCopy.textContent = hasCustomPlan() ? 'Complete your planned workouts. Optional workouts do not affect your adherence score.'
+      : (cycle ? 'Complete the three planned workouts. The fourth day stays optional and recovery-led.' : 'Choose a start Monday to schedule your original training plan.');
     elements.resumeCard.hidden = !state.activeSession;
     if (state.activeSession) elements.resumeCopy.textContent = state.activeSession.name + ' · ' + Utils.formatDuration(state.activeSession.elapsed_seconds || 0);
     var occurrences = (state.data.occurrences || []).filter(function (item) { return Number(item.week) === week; });
@@ -275,7 +283,7 @@
       return '<article class="workout-schedule-card ' + (next && next.id === item.id ? 'is-next ' : '') + (item.status === 'completed' ? 'is-completed' : '') + '">' +
         '<div class="workout-schedule-main"><div class="workout-day-badge"><strong>' + escapeHtml(item.day) + '</strong><span>' + escapeHtml(formatDate(item.date, { weekday: 'short' })) + '</span></div>' +
         '<div class="workout-schedule-copy"><strong>' + escapeHtml(item.name) + '</strong><small>' + escapeHtml(formatDate(item.date)) + ' · ' + item.exercises.length + ' exercises · ' + escapeHtml(item.phase) + '</small></div>' + status + '</div>' +
-        (item.optional ? '<span class="workout-optional-label">Optional recovery-led day</span>' : '') + '</article>';
+        (item.optional ? '<span class="workout-optional-label">' + (hasCustomPlan() ? 'Optional' : 'Optional recovery-led day') + '</span>' : '') + '</article>';
     }).join(''));
   }
 
@@ -303,9 +311,12 @@
     var summary = stats.summary || {};
     var durationHours = Number(summary.total_duration_seconds || 0) / 3600;
     var optionalWorkoutCount = Number(summary.optional_d_completed || 0);
+    var plannedCaption = hasCustomPlan() ? 'Planned workouts' : 'Three planned workouts';
+    // An older offline page can still be missing this caption.
+    if (elements.weeklyCaption) elements.weeklyCaption.textContent = plannedCaption;
     setHtml(elements.kpis, [
-      ['Adherence', formatNumber(summary.adherence_percent || 0, 1) + '%', 'Three planned workouts'],
-      ['Workouts', summary.completed_workouts || 0, optionalWorkoutCount + ' optional fourth workout' + (optionalWorkoutCount === 1 ? '' : 's')],
+      ['Adherence', formatNumber(summary.adherence_percent || 0, 1) + '%', plannedCaption],
+      ['Workouts', summary.completed_workouts || 0, optionalWorkoutCount + (hasCustomPlan() ? ' optional workout' : ' optional fourth workout') + (optionalWorkoutCount === 1 ? '' : 's')],
       ['Volume', formatNumber((summary.total_volume_kg || 0) / 1000, 1) + 't', 'Adjusted for your equipment'],
       ['Training time', formatNumber(durationHours, 1) + 'h', 'Completed sessions'],
     ].map(function (item) { return '<article class="workout-kpi"><span>' + escapeHtml(item[0]) + '</span><strong>' + escapeHtml(item[1]) + '</strong><small>' + escapeHtml(item[2]) + '</small></article>'; }).join(''));
@@ -598,6 +609,7 @@
     var stored = {};
     (profile.start_tests || []).forEach(function (item) { stored[item.exercise_id] = item; });
     var content = '<form class="workout-sheet-form" id="workout-cycle-form"><p class="workout-sheet-help">Starting or resetting archives the current plan while preserving all completed workout history. Your original imported plan remains available if you want to restore it later.</p>' +
+      (hasCustomPlan() ? '<p class="workout-sheet-help">This starts the built-in 10-week plan. You can change your own plan in the iPhone app.</p>' : '') +
       '<label class="workout-sheet-field">Start Monday<input type="date" data-app-date id="workout-cycle-start" required value="' + escapeHtml(state.data.active_cycle ? state.data.active_cycle.start_monday : mondayIso()) + '"></label>' +
       '<div class="workout-sheet-row">' + weekdayField('A') + weekdayField('B') + '</div><div class="workout-sheet-row">' + weekdayField('C') + weekdayField('D') + '</div>' +
       '<div class="workout-sheet-row"><label class="workout-sheet-field">Bodyweight (kg)<input type="number" id="workout-cycle-weight" min="20" max="400" step="0.1" inputmode="decimal" value="' + Number(profile.bodyweight_kg || 62.5) + '"></label><label class="workout-sheet-field">Handle weight (kg)<input type="number" id="workout-cycle-handle" min="0" max="10" step="0.1" inputmode="decimal" value="' + Number(profile.handle_weight_kg || 0) + '"></label></div>' +
@@ -969,7 +981,7 @@
   }
 
   function cacheElements() {
-    elements = { app: byId('main-content'), loading: byId('workout-loading'), syncPill: byId('workout-sync-pill'), offlineBanner: byId('workout-offline-banner'), cycleLabel: byId('workout-cycle-label'), greeting: byId('workout-greeting'), weekCopy: byId('workout-week-copy'), weekRing: byId('workout-week-ring'), resumeCard: byId('workout-resume-card'), resumeCopy: byId('workout-resume-copy'), schedule: byId('workout-schedule'), emptyBtn: byId('workout-empty-btn'), routineSearch: byId('workout-routine-search'), routineList: byId('workout-routine-list'), routineCount: byId('workout-routine-count'), librarySummary: byId('workout-library-summary'), kpis: byId('workout-kpi-grid'), weeklyBars: byId('workout-weekly-bars'), muscleBars: byId('workout-muscle-bars'), trendSelect: byId('workout-trend-select'), exerciseChart: byId('workout-exercise-chart'), weightChart: byId('workout-weight-chart'), recordList: byId('workout-record-list'), historyList: byId('workout-history-list'), historyCount: byId('workout-history-count'), settingsForm: byId('workout-settings-form'), logger: byId('workout-logger'), loggerTitle: byId('workout-logger-title'), loggerStatus: byId('workout-logger-status'), duration: byId('workout-duration'), volumeTotal: byId('workout-volume-total'), setCount: byId('workout-set-count'), pauseBtn: byId('workout-pause-btn'), exerciseStack: byId('workout-exercise-stack'), restDrawer: byId('workout-rest-drawer'), restTime: byId('workout-rest-time'), sheetOverlay: byId('workout-sheet-overlay'), sheetContent: byId('workout-sheet-content'), toast: byId('workout-toast'), installButton: byId('workout-install-btn'), updateButton: byId('workout-update-btn'), manageShares: byId('workout-manage-shares') };
+    elements = { app: byId('main-content'), loading: byId('workout-loading'), syncPill: byId('workout-sync-pill'), offlineBanner: byId('workout-offline-banner'), cycleLabel: byId('workout-cycle-label'), greeting: byId('workout-greeting'), weekCopy: byId('workout-week-copy'), weekRing: byId('workout-week-ring'), resumeCard: byId('workout-resume-card'), resumeCopy: byId('workout-resume-copy'), schedule: byId('workout-schedule'), emptyBtn: byId('workout-empty-btn'), routineSearch: byId('workout-routine-search'), routineList: byId('workout-routine-list'), routineCount: byId('workout-routine-count'), librarySummary: byId('workout-library-summary'), kpis: byId('workout-kpi-grid'), weeklyBars: byId('workout-weekly-bars'), weeklyCaption: byId('workout-weekly-caption'), muscleBars: byId('workout-muscle-bars'), trendSelect: byId('workout-trend-select'), exerciseChart: byId('workout-exercise-chart'), weightChart: byId('workout-weight-chart'), recordList: byId('workout-record-list'), historyList: byId('workout-history-list'), historyCount: byId('workout-history-count'), settingsForm: byId('workout-settings-form'), logger: byId('workout-logger'), loggerTitle: byId('workout-logger-title'), loggerStatus: byId('workout-logger-status'), duration: byId('workout-duration'), volumeTotal: byId('workout-volume-total'), setCount: byId('workout-set-count'), pauseBtn: byId('workout-pause-btn'), exerciseStack: byId('workout-exercise-stack'), restDrawer: byId('workout-rest-drawer'), restTime: byId('workout-rest-time'), sheetOverlay: byId('workout-sheet-overlay'), sheetContent: byId('workout-sheet-content'), toast: byId('workout-toast'), installButton: byId('workout-install-btn'), updateButton: byId('workout-update-btn'), manageShares: byId('workout-manage-shares') };
   }
 
   function mergeDraft() {
@@ -1028,6 +1040,8 @@
 
   global.WorkoutBehaviorUtils = {
     isAbortError: isAbortError,
+    planPhase: planPhase,
+    planWeek: planWeek,
     trendModel: trendModel,
   };
   document.addEventListener('DOMContentLoaded', init);

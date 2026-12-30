@@ -49,3 +49,23 @@ test('share cancellation recognizes AbortError without fallback copying', () => 
   assert.equal(utils.isAbortError({ code: 20 }), true);
   assert.equal(utils.isAbortError(new Error('share failed')), false);
 });
+
+test('the current week stays within the length of the plan', () => {
+  const { planWeek } = loadBehaviorUtils();
+  const on = (day) => new Date(day + 'T12:00:00');
+  const custom = { start_monday: '2026-09-28', weeks: 26, plan: { deload_weeks: [] } };
+  assert.equal(planWeek(custom, on('2026-12-30')), 14);
+  assert.equal(planWeek(custom, on('2027-12-30')), 26);
+  assert.equal(planWeek({ ...custom, weeks: 3 }, on('2026-12-30')), 3);
+  assert.equal(planWeek(custom, on('2026-09-01')), 1);
+  // The built-in plan has no length of its own.
+  assert.equal(planWeek({ start_monday: '2026-09-28' }, on('2026-12-30')), 10);
+  assert.equal(planWeek(null), 0);
+});
+
+test('a custom plan only knows build and deload weeks', () => {
+  const { planPhase } = loadBehaviorUtils();
+  const phases = (cycle) => [1, 4, 5, 6, 12].map((week) => planPhase(cycle, week));
+  assert.deepEqual(phases({ plan: { deload_weeks: [4, 12] } }), ['Build', 'Semi-deload', 'Build', 'Build', 'Semi-deload']);
+  assert.deepEqual(phases({}), ['Build', 'Build', 'Semi-deload', 'Novelty', 'Novelty']);
+});

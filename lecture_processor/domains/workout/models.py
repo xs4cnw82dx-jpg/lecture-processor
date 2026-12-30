@@ -12,6 +12,7 @@ import re
 MAX_EXERCISES = 24
 MAX_SETS = 12
 MAX_NOTES = 2000
+MAX_PLAN_WEEKS = 52
 ALLOWED_TRACKING_TYPES = {
     'weight_reps',
     'bodyweight',
@@ -65,6 +66,10 @@ def utc_iso(now_ts=None) -> str:
     else:
         moment = datetime.fromtimestamp(float(now_ts), tz=timezone.utc)
     return moment.isoformat().replace('+00:00', 'Z')
+
+
+def today() -> date:
+    return date.today()
 
 
 def _number(value, default=0.0, minimum=0.0, maximum=10000.0) -> float:
@@ -278,7 +283,7 @@ def normalize_start_monday(value) -> date:
     try:
         parsed = date.fromisoformat(str(value or ''))
     except ValueError:
-        parsed = date.today()
+        parsed = today()
     return parsed - timedelta(days=parsed.weekday())
 
 
@@ -500,13 +505,13 @@ def create_session_snapshot(uid: str, session_id: str, *, occurrence=None, routi
         'id': session_id,
         'uid': uid,
         'occurrence_id': source.get('id', '') if occurrence else '',
-        'routine_id': source.get('id', '') if routine else '',
+        'routine_id': source.get('id', '') if routine else str(source.get('routine_id', '') or ''),
         'cycle_id': source.get('cycle_id', ''),
-        'week': _integer(source.get('week'), 0, 0, 10),
+        'week': _integer(source.get('week'), 0, 0, MAX_PLAN_WEEKS),
         'phase': bounded_text(source.get('phase'), 40),
         'day': bounded_text(source.get('day'), 1).upper(),
         'name': bounded_text(source.get('name', 'Empty Workout'), 100),
-        'date': bounded_text(source.get('date', date.today().isoformat()), 10),
+        'date': bounded_text(source.get('date', today().isoformat()), 10),
         'optional': bool(source.get('optional', False)),
         'status': 'active',
         'revision': 1,
@@ -636,6 +641,21 @@ def calculate_session(session: dict, *, include_warmups=False) -> dict:
     return calculated
 
 
+def occurrence_routine_id(occurrence: dict) -> str:
+    """The routine behind a workout; the built-in plan only names its block and day."""
+    routine_id = str(occurrence.get('routine_id', '') or '')
+    day = str(occurrence.get('day', '') or '')
+    if routine_id or not day:
+        return routine_id
+    block = occurrence.get('block') or (1 if _integer(occurrence.get('week'), 0, 0, MAX_PLAN_WEEKS) <= 5 else 2)
+    return f'baseline-b{block}-{day.lower()}'
+
+
+def _is_custom_plan_session(session: dict) -> bool:
+    # Built-in workouts store no routine, and a routine started by itself has no planned workout.
+    return bool(session.get('occurrence_id') and session.get('routine_id'))
+
+
 def previous_values(sessions: list[dict], *, reference: dict | None = None, scope='any_workout') -> dict:
     values = {}
     ordered = sorted((item for item in sessions if item.get('status') == 'completed'), key=lambda item: str(item.get('finished_at', '')), reverse=True)
@@ -643,9 +663,10 @@ def previous_values(sessions: list[dict], *, reference: dict | None = None, scop
         reference_routine = str(reference.get('routine_id', '') or '')
         reference_day = str(reference.get('day', '') or '')
         if reference_routine:
-            ordered = [item for item in ordered if str(item.get('routine_id', '') or '') == reference_routine]
+            ordered = [item for item in ordered if occurrence_routine_id(item) == reference_routine]
         elif reference_day:
-            ordered = [item for item in ordered if str(item.get('day', '') or '') == reference_day]
+            # The letter of a custom plan only gives its order in the week, so it says nothing about the routine.
+            ordered = [item for item in ordered if str(item.get('day', '') or '') == reference_day and not _is_custom_plan_session(item)]
     for session in ordered:
         for exercise in session.get('exercises', []):
             exercise_id = exercise.get('exercise_id')
@@ -657,18 +678,22 @@ def previous_values(sessions: list[dict], *, reference: dict | None = None, scop
     return values
 
 
-def build_statistics(sessions: list[dict], occurrences: list[dict], bodyweight_entries: list[dict], *, include_warmups=False) -> dict:
+def build_statistics(sessions: list[dict], occurrences: list[dict], bodyweight_entries: list[dict], *, include_warmups=False, muscle_targets=None) -> dict:
     completed = [calculate_session(item, include_warmups=include_warmups) for item in sessions if item.get('status') == 'completed']
     completed.sort(key=lambda item: str(item.get('finished_at', '')))
-    required_occurrences = [item for item in occurrences if not item.get('optional') and item.get('date', '') <= date.today().isoformat()]
+    required_occurrences = [item for item in occurrences if not item.get('optional') and item.get('date', '') <= today().isoformat()]
     required_occurrence_ids = {str(item.get('id', '') or '') for item in required_occurrences}
     completed_required = [item for item in completed if str(item.get('occurrence_id', '') or '') in required_occurrence_ids]
+    current_cycles = {str(item.get('cycle_id', '') or '') for item in occurrences}
     weekly = {}
     exercise_history = {}
     records = {}
     for session in completed:
         week_key = str(session.get('week') or 0)
-        bucket = weekly.setdefault(week_key, {'target_sets': 0, 'completed_sets': 0, 'volume_kg': 0, 'duration_seconds': 0, 'muscles': {}})
+        # Week 1 of an earlier plan is not week 1 of this one. Its workouts still count for history and records.
+        cycle_id = str(session.get('cycle_id', '') or '')
+        this_plan = not current_cycles or not cycle_id or cycle_id in current_cycles
+        bucket = (weekly if this_plan else {}).setdefault(week_key, {'target_sets': 0, 'completed_sets': 0, 'volume_kg': 0, 'duration_seconds': 0, 'muscles': {}})
         bucket['completed_sets'] += session.get('completed_sets', 0)
         bucket['volume_kg'] += session.get('volume_kg', 0)
         bucket['duration_seconds'] += _integer(session.get('elapsed_seconds'), 0, 0, 172_800)
@@ -714,7 +739,7 @@ def build_statistics(sessions: list[dict], occurrences: list[dict], bodyweight_e
         'exercise_history': exercise_history,
         'records': records,
         'bodyweight': sorted(bodyweight_entries, key=lambda item: str(item.get('date', ''))),
-        'muscle_targets': deepcopy(load_seed()['muscle_targets']),
+        'muscle_targets': deepcopy(load_seed()['muscle_targets']) if muscle_targets is None else muscle_targets,
     }
 
 
