@@ -1,4 +1,7 @@
+import io
+
 import pytest
+from pypdf import PdfReader
 
 from lecture_processor.domains.study import audio as study_audio
 from tests.runtime_test_support import get_test_core
@@ -137,3 +140,38 @@ def test_study_pack_audio_download_uses_attachment_filename(client, monkeypatch,
     content_disposition = response.headers.get("Content-Disposition", "")
     assert "attachment" in content_disposition
     assert "My_Lecture_Week_1.mp3" in content_disposition
+
+
+@pytest.mark.parametrize(('query', 'has_answers'), [
+    ('include_answers=false&download=true', False),
+    ('include_answers=true&download=true', True),
+    ('include_answers=0', False),
+    ('include_answers=1', True),
+])
+def test_study_pack_pdf_contains_answers_only_when_asked(client, monkeypatch, query, has_answers):
+    class _PackDoc:
+        exists = True
+
+        def to_dict(self):
+            return {
+                "uid": "pdf-owner",
+                "title": "Cell Biology",
+                "notes_markdown": "# Energy",
+                "test_questions": [{
+                    "question": "Which organelle makes ATP?",
+                    "options": ["Nucleus", "Mitochondrion"],
+                    "answer": "Mitochondrion",
+                    "explanation": "Oxidative phosphorylation happens there.",
+                }],
+            }
+
+    monkeypatch.setattr(core, "verify_firebase_token", lambda _request: {"uid": "pdf-owner", "email": "user@gmail.com"})
+    monkeypatch.setattr(core.study_repo, "get_study_pack_doc", lambda _db, _pack_id: _PackDoc())
+
+    response = client.get(f"/api/study-packs/pack-1/export-pdf?{query}", headers={"Authorization": "Bearer dev"})
+
+    assert response.status_code == 200
+    text = "\n".join(page.extract_text() for page in PdfReader(io.BytesIO(response.data)).pages)
+    assert "Which organelle makes ATP?" in text
+    assert ("Oxidative phosphorylation" in text) is has_answers
+    assert ("-no-answers" in response.headers["Content-Disposition"]) is not has_answers

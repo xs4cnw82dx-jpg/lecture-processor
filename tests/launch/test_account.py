@@ -1,8 +1,10 @@
 import io
 import json
+import threading
 import zipfile
 
 import pytest
+from pypdf import PdfReader
 
 from lecture_processor.domains.account import lifecycle as account_lifecycle
 from lecture_processor.domains.study import export as study_export
@@ -269,6 +271,76 @@ def test_account_export_bundle_marked_and_unmarked_pdf_flags_are_independent(cli
         unmarked_names = set(archive.namelist())
     assert any(name.startswith("lecture_notes_pdf_unmarked/") and name.endswith("-unmarked.pdf") for name in unmarked_names)
     assert not any(name.startswith("lecture_notes_pdf_marked/") and name.endswith("-marked.pdf") for name in unmarked_names)
+
+
+def test_account_export_bundle_builds_every_study_format_in_a_background_thread(client, monkeypatch, tmp_path):
+    class _PackDoc:
+        id = "pack-thread"
+
+        def to_dict(self):
+            return {
+                "study_pack_id": "pack-thread",
+                "title": "Cell Biology",
+                "flashcards": [{"front": "What is ATP?", "back": "Energy carrier"}],
+                "test_questions": [
+                    {
+                        "question": "Which organelle makes ATP?",
+                        "options": ["Nucleus", "Mitochondrion", "Ribosome", "Golgi"],
+                        "answer": "Mitochondrion",
+                        "explanation": "Oxidative phosphorylation happens there.",
+                    }
+                ],
+                "notes_markdown": "# Energy\n\n## Cells\n- **ATP** stores energy\n1. ***Glycolysis***\n\nClosing remark.",
+            }
+
+    def _run_in_thread(target, *args, **kwargs):
+        # The production worker thread has no Flask application context to fall back on.
+        worker = threading.Thread(target=target, args=args, kwargs=kwargs)
+        worker.start()
+        worker.join(timeout=30)
+        assert not worker.is_alive()
+
+    monkeypatch.setattr(core, "verify_firebase_token", lambda _request: {"uid": "bundle-thread", "email": "user@gmail.com", "auth_time": core.time.time()})
+    monkeypatch.setattr(core, "UPLOAD_FOLDER", str(tmp_path))
+    monkeypatch.setattr(core, "submit_background_job", _run_in_thread)
+    monkeypatch.setattr(core.study_repo, "list_study_packs_by_uid", lambda _db, _uid, _limit: [_PackDoc()])
+
+    response = client.post(
+        "/api/account/export-bundle",
+        json={
+            "scope": "account",
+            "include": {
+                "flashcards_csv": True,
+                "practice_tests_csv": True,
+                "lecture_notes_docx": True,
+                "lecture_notes_pdf_marked": True,
+                "lecture_notes_pdf_unmarked": True,
+            },
+        },
+        headers={"Authorization": "Bearer dev"},
+    )
+    download = _download_completed_bundle_export(client, response)
+    assert download.status_code == 200
+
+    def _pdf_text(archive, name):
+        return "\n".join(page.extract_text() for page in PdfReader(io.BytesIO(archive.read(name))).pages)
+
+    with zipfile.ZipFile(io.BytesIO(download.data), "r") as archive:
+        files = {name for name in archive.namelist() if not name.endswith("/")}
+        marked = _pdf_text(archive, "lecture_notes_pdf_marked/cell-biology-pack-thread-marked.pdf")
+        unmarked = _pdf_text(archive, "lecture_notes_pdf_unmarked/cell-biology-pack-thread-unmarked.pdf")
+    assert files == {
+        "flashcards_csv/cell-biology-pack-thread.csv",
+        "practice_tests_csv/cell-biology-pack-thread.csv",
+        "lecture_notes_docx/cell-biology-pack-thread.docx",
+        "lecture_notes_pdf_marked/cell-biology-pack-thread-marked.pdf",
+        "lecture_notes_pdf_unmarked/cell-biology-pack-thread-unmarked.pdf",
+    }
+    for text in (marked, unmarked):
+        assert "Closing remark." in text
+        assert "Which organelle makes ATP?" in text
+    assert "Oxidative phosphorylation" in marked
+    assert "Oxidative phosphorylation" not in unmarked
 
 
 def test_account_export_bundle_limits_heavy_exports_and_writes_warning_manifest(client, monkeypatch, tmp_path):
