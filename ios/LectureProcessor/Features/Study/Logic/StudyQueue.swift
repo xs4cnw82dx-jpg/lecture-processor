@@ -64,7 +64,10 @@ nonisolated struct StudySettings: Codable, Hashable, Sendable {
     var shuffleQuestions = false
     /// Cards or questions per session, 0 for all.
     var limit = 0
+    /// The cards come as they stand in the pack, and the slots wait. Optional, so settings saved by an earlier version can be read.
+    var keepsListOrder: Bool?
 
+    var isListOrder: Bool { keepsListOrder == true }
     var preset: ReviewPreset? { ReviewPreset.allCases.first { $0.slots == slots } }
 }
 
@@ -82,13 +85,23 @@ nonisolated enum StudyQueue {
         let slots = slots.isEmpty ? [.random] : slots
         if slots.allSatisfy({ $0 == .random }) { return shuffled(items, random: random) }
         let entries = items.map { item in (item: item, state: state(item)) }
-        let active = entries.filter { entry in
-            guard let state = entry.state, state.isEngaged else { return true }
-            return state.isDue(on: today) || [.retry, .hard, .remaster].contains(CardStatus(state, today: today))
-        }.map(\.item)
+        let active = entries.filter { needsAttention($0.state, today: today) }.map(\.item)
         let activeSet = Set(active), deferred = items.filter { !activeSet.contains($0) }
         let pools = Dictionary(entries.map { ($0.item, CardStatus.slots($0.state, today: today)) }, uniquingKeysWith: { first, _ in first })
         return [active, deferred].flatMap { fill($0, slots: slots, random: random) { pools[$0] ?? [] } }
+    }
+
+    /// Cards as they stand in the pack. A shorter session takes the first ones that are new or need attention, so the next
+    /// session goes on where this one stopped.
+    static func listed<Item: Hashable>(_ items: [Item], limit: Int = 0, today: String, state: (Item) -> CardState?) -> [Item] {
+        guard limit > 0, limit < items.count else { return items }
+        let active = items.filter { needsAttention(state($0), today: today) }, activeSet = Set(active)
+        let chosen = Set((active + items.filter { !activeSet.contains($0) }).prefix(limit))
+        return items.filter(chosen.contains)
+    }
+    private static func needsAttention(_ state: CardState?, today: String) -> Bool {
+        guard let state, state.isEngaged else { return true }
+        return state.isDue(on: today) || [.retry, .hard, .remaster].contains(CardStatus(state, today: today))
     }
 
     private static func fill<Item: Hashable>(_ items: [Item], slots: [ReviewSlot], random: Random, memberships: (Item) -> Set<ReviewSlot>) -> [Item] {

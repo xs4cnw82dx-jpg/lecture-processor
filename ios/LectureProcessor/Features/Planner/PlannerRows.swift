@@ -108,12 +108,13 @@ struct PlannerRow: View {
                 Capsule().fill(item.list.color).frame(width: 4).frame(minHeight: 34).frame(width: 44)
             }
             Button { PlannerSheets.shared.sheet = .edit(item) } label: {
-                VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .top, spacing: 8) { VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: item.title.isEmpty ? loc("Untitled") : item.title).font(.body).foregroundStyle(isOver ? Color.muted : .ink).lineLimit(3).multilineTextAlignment(.leading)
                     if !item.notes.trimmed.isEmpty, item.kind == .task { Text(verbatim: item.notes.trimmed).font(.footnote).foregroundStyle(Color.muted).lineLimit(1) }
                     if hasDetails { FlowLayout(spacing: 10) { details }.font(.footnote) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                if item.isRepeating { PlannerRepeatMark(color: isOver ? .muted : item.list.color, size: 12).padding(.top, 5) } }
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -129,9 +130,9 @@ struct PlannerRow: View {
     @ViewBuilder private var details: some View {
         if let start = item.start {
             if item.kind == .event {
-                PlannerDetail(text: (showsDay ? PlannerText.day(start, now: now) + " " : "") + (item.hasTime ? PlannerText.times(start, item.end) : loc("All day")), icon: item.isRepeating ? "repeat" : nil, color: isOver ? .muted : .inkSoft)
+                PlannerDetail(text: (showsDay ? PlannerText.day(start, now: now) + " " : "") + (item.hasTime ? PlannerText.times(start, item.end) : loc("All day")), icon: item.hasTime ? "clock" : nil, color: isOver ? .muted : .inkSoft)
             } else if item.hasTime || showsDay || item.isRepeating {
-                PlannerDetail(text: showsDay ? PlannerText.when(start, nil, hasTime: item.hasTime, now: now) : item.hasTime ? PlannerText.time(start) : item.repeats?.name ?? loc("Repeats"), icon: item.isRepeating ? "repeat" : showsDay ? "calendar" : "clock", color: PlannerText.color(start, hasTime: item.hasTime, now: now))
+                PlannerDetail(text: showsDay ? PlannerText.when(start, nil, hasTime: item.hasTime, now: now) : item.hasTime ? PlannerText.time(start) : item.repeats?.name ?? loc("Repeats"), icon: showsDay ? "calendar" : item.hasTime ? "clock" : nil, color: PlannerText.color(start, hasTime: item.hasTime, now: now))
             }
         }
         if !item.place.isEmpty { PlannerDetail(text: item.place.components(separatedBy: "\n")[0], icon: "mappin.and.ellipse") }

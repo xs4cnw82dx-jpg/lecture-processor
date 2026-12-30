@@ -516,7 +516,7 @@ struct LibraryServerTests {
         #expect(store.pack(id) == nil)
     }
 
-    /// The study page, the library and the page of a pack count the same cards, in and outside the study plan.
+    /// Without a study plan nothing asks for due cards. With one, the study page, the library and the pack count the same.
     @Test func dueCardsAreTheSameEverywhere() async throws {
         try await signIn()
         let id = try await make(cards: 6), home = HomeModel.shared, progress = StudyProgressStore.shared
@@ -527,8 +527,10 @@ struct LibraryServerTests {
         let model = PackModel(packID: id)
         await model.load()
         func count() -> Int { home.due?.first { $0.id == id }?.count ?? 0 }
+        #expect(home.due != nil && count() == 0 && home.today?.reviews.contains { $0.id == id } == false && model.stats?.due == 2)
+        try await session("d\(Int.random(in: 100_000...999_999))", id, day: 3, cards: 6)
+        await home.load()
         #expect(count() == 2 && model.stats?.due == 2 && model.stats?.familiar == 2)
-        #expect(home.due?.first { $0.id == id }?.isPlanned == false)
         #expect(home.dueCount == home.due?.reduce(0) { $0 + $1.count })
         // Studying counts at once, before the server knows.
         progress.review(id, "fc_0", .good)
@@ -543,7 +545,86 @@ struct LibraryServerTests {
         await home.load()
         #expect(count() == 0)
         #expect(try await api.json("GET", "/api/study-progress/due").packs.array.allSatisfy { $0.study_pack_id.string != id })
+        try await plan.clear()
         try await LibraryStore.shared.delete([id])
+    }
+
+    /// The server used to keep the highest streak of all devices.
+    @Test func theStreakCanBeReset() async throws {
+        try await signIn()
+        let progress = StudyProgressStore.shared, home = HomeModel.shared, pack = try await make(cards: 5)
+        await LibraryStore.shared.reload()
+        progress.review(pack, "fc_0", .good)
+        progress.releaseHeld()
+        await progress.sync()
+        await home.load()
+        let old = progress.streak.json, answers = progress.answeredToday
+        #expect(home.streak >= 1 && answers >= 1)
+        await progress.resetStreak()
+        #expect(progress.currentStreak == 0 && home.streak == 0 && progress.answeredToday == answers)
+        await home.load()
+        #expect(home.streak == 0)
+        #expect(try await api.json("GET", "/api/study-progress/summary").current_streak.int == 0)
+        // A browser with the old streak does not bring it back.
+        _ = try await api.json("PUT", "/api/study-progress", body: ["streak_data": old])
+        await progress.refreshAll()
+        #expect(progress.currentStreak == 0)
+        // Studying makes it day 1.
+        progress.review(pack, "fc_1", .good)
+        progress.releaseHeld()
+        await progress.sync()
+        #expect(progress.currentStreak == 1)
+        #expect(try await api.json("GET", "/api/study-progress/summary").current_streak.int == 1)
+        try await LibraryStore.shared.delete([pack])
+    }
+
+    /// Everything that was learned is gone, here and on the server, and the plan goes on with the other pack.
+    @Test func aPackCanBeReset() async throws {
+        try await signIn()
+        let home = HomeModel.shared, progress = StudyProgressStore.shared, a = try await make(cards: 10), b = try await make(cards: 10), key = "r\(Int.random(in: 100_000...999_999))"
+        try await plan.clear()
+        await LibraryStore.shared.reload()
+        // One goal for both, one for this pack alone, and a session of its own.
+        var both = goal("Both", a).goal
+        both["pack_ids"] = [.string(a), .string(b)]
+        try await plan.apply(try await plan.preview(goal: both, preferences: goal("Both", a).preferences), key: "a" + key)
+        let alone = goal("Alone", a, days: 9, at: "20:00")
+        try await plan.apply(try await plan.preview(goal: alone.goal, preferences: alone.preferences), key: "b" + key)
+        try await session(key, a, day: 2, "07:00", cards: 0, origin: "manual")
+        for id in ["fc_0", "fc_1", "fc_2"] { progress.review(a, id, .good); progress.review(b, id, .good) }
+        progress.releaseHeld()
+        await progress.sync()
+        await home.load()
+        let streak = home.streak, model = PackModel(packID: a)
+        await model.load()
+        #expect(plan.suggestedIDs == [a, b] && model.stats?.fresh == 7 && streak >= 1)
+
+        let old = try await api.json("GET", "/api/study-progress/packs/" + a).card_states[a]
+        #expect(old.object.count == 3)
+        // An answer that was not sent yet must not bring the old numbers back.
+        progress.review(a, "fc_3", .easy)
+        try await plan.remove(packID: a)
+        try await progress.reset(a)
+        #expect(plan.activeGoals.map(\.packIDs) == [[b]] && plan.activeGoals.first?.title == "Both" && plan.suggestedIDs == [b])
+        #expect(!plan.sessions.contains { $0.packID == a && $0.status == .planned } && plan.sessions.contains { $0.packID == b && $0.status == .planned })
+        #expect(model.stats?.fresh == 10 && model.stats?.due == 0)
+        await progress.sync()
+        await home.load()
+        #expect(await progress.refresh(a))
+        func onServer() async throws -> [String: CardState] { CardState.map(try await api.json("GET", "/api/study-progress/packs/" + a).card_states[a]) }
+        #expect(try await onServer().values.allSatisfy { !$0.isEngaged } && progress.states[a]?.values.allSatisfy { !$0.isEngaged } != false)
+        // Another device that did not hear of it sends its old numbers once more.
+        _ = try await api.json("PUT", "/api/study-progress", body: ["card_states": .object([a: .object(old.object)])])
+        #expect(try await onServer().values.allSatisfy { !$0.isEngaged })
+        // The other pack and the streak stay.
+        #expect(progress.states[b]?["fc_0"]?.counters.seen == 1 && home.streak == streak)
+        // It can be studied again from the start.
+        progress.review(a, "fc_0", .good)
+        progress.releaseHeld()
+        await progress.sync()
+        #expect(progress.states[a]?["fc_0"]?.counters.seen == 1 && model.stats?.fresh == 9)
+        try await plan.clear()
+        try await LibraryStore.shared.delete([a, b])
     }
 
     // MARK: Study plan

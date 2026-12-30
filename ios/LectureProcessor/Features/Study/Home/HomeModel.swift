@@ -26,16 +26,16 @@ final class HomeModel {
     @ObservationIgnored private var dueMoment = 0
 
     // Answers from this device may not be on the server yet.
-    var streak: Int { max(serverStreak, store.currentStreak) }
+    var streak: Int { store.streakDays(server: serverStreak) }
     var answeredToday: Int { max(serverAnswers, store.answeredToday) }
     var dailyGoal: Int { store.dailyGoal }
 
-    /// Packs with cards that are due, in and outside the study plan. A pack page and the library show the same numbers.
+    /// Packs of the study plan with cards that are due. Without a plan nothing is suggested.
     var due: [DuePack]? {
         guard let counted else { return nil }
-        let local = store.states(changedAfter: counted.moment), planned = plan.packIDs
+        let local = store.states(changedAfter: counted.moment), planned = plan.suggestedIDs
         return (local.isEmpty ? counted.packs : DuePack.merged(counted.packs, local: local, on: store.today) { id in material(id).map { ($0.title, $0.cards) } })
-            .map { pack in var pack = pack; pack.isPlanned = planned.contains(pack.id); return pack }
+            .filter { planned.contains($0.id) }
     }
     /// Everything there is to study today: the sessions of the plan and the due cards beside them. Every screen uses this.
     var today: StudyToday? {
@@ -71,7 +71,6 @@ final class HomeModel {
         // The counts on the server should include what was just studied here.
         let isSynced = store.hasUnsyncedChanges ? await store.sync() : true, moment = isSynced ? store.clock : counted?.moment ?? 0
         async let summary = fetch("/api/study-progress/summary")
-        // The website's dashboard counts only the study plan, but its library counts all packs. One number for both here.
         async let due = fetch("/api/study-progress/due")
         async let packs = fetch("/api/study-packs", ["limit": "10"])
         async let sessions: Void = plan.refresh()

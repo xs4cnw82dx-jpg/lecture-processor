@@ -119,6 +119,8 @@ struct SegmentRow: View {
 struct StudyPanel: View {
     var pack: LibraryPackDetail
     var stats: LibraryCardStats?
+    /// Only a pack of the study plan asks for its due cards.
+    var isPlanned = false
     /// Opens the editor for a mode that needs more material. Nil for packs that cannot be edited.
     var add: ((StudyRequest.Mode) -> Void)?
     @State private var missing: StudyRequest.Mode?
@@ -156,12 +158,12 @@ struct StudyPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let stats, stats.total > 0 { progress(stats) }
-            if let stats, stats.due > 0 {
+            if let stats, showsDue {
                 Button { open(.flashcards, due: true) } label: { Label(stats.due == 1 ? "Review 1 due card" : "Review \(stats.due) due cards", systemImage: "clock.arrow.circlepath") }.buttonStyle(.primary)
             } else {
                 Button { open(.learn) } label: { Label("Learn", systemImage: Self.icon(.learn)) }.buttonStyle(.primary)
             }
-            let modes = [StudyRequest.Mode.learn, .flashcards, .test, .write, .match].filter { $0 != .learn || (stats?.due ?? 0) > 0 }
+            let modes = [StudyRequest.Mode.learn, .flashcards, .test, .write, .match].filter { $0 != .learn || showsDue }
             if typeSize.isAccessibilitySize {
                 VStack(spacing: 8) { ForEach(modes, id: \.self) { mode in tile(mode) } }
             } else {
@@ -174,6 +176,8 @@ struct StudyPanel: View {
             Button(add == nil ? "OK" : "Cancel", role: .cancel) {}
         } message: { mode in Text(mode == .match ? "Match needs at least 6 cards." : "Add one, or import a CSV file.") }
     }
+
+    private var showsDue: Bool { isPlanned && (stats?.due ?? 0) > 0 }
 
     private func tile(_ mode: StudyRequest.Mode) -> some View {
         let available = Self.isAvailable(mode, pack)

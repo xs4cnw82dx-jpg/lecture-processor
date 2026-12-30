@@ -306,6 +306,7 @@ final class LibraryStore {
                 // Already gone. With `deleted` the server still has to clean up its media.
             }
             packs.removeAll { $0.id == id }
+            PDFShelf.shared.removeAll(of: id)
             if AudioPlayer.shared.sourceID == id { AudioPlayer.shared.stop() }
             if let account {
                 LibraryCache.remove("pack-\(id)", account: account)

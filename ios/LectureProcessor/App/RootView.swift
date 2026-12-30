@@ -25,7 +25,7 @@ struct RootView: View {
         .overlay { ToastOverlay(clearance: clearance) }
         .task { LibraryAccount.watch() }
         // The file can arrive while the app is open.
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in RunImport.takeAndTell(); VoiceShelf.shared.takeAndTell(); StudyPackImport.shared.activate() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in RunImport.takeAndTell(); VoiceShelf.shared.takeAndTell(); StudyPackImport.shared.activate(); PDFShelf.shared.takeAndTell() }
         .task(id: auth.account?.uid) {
             #if DEBUG
             await PreviewLaunch.prepare(auth: auth, router: router)
@@ -37,6 +37,7 @@ struct RootView: View {
                 RemoteImageStore.shared.clear()
                 AudioPlayer.shared.stop()
                 VoiceNoteStore.shared.activate()
+                PDFShelf.shared.activate()
                 SpokenMomentStore.shared.activate()
                 FocusStore.shared.activate()
                 RunStore.shared.activate()
@@ -46,7 +47,7 @@ struct RootView: View {
             VoiceNoteStore.shared.activate()
             FocusStore.shared.activate()
             RunStore.shared.activate()
-            RunImport.takeAndTell(); VoiceShelf.shared.takeAndTell(); StudyPackImport.shared.activate()
+            RunImport.takeAndTell(); VoiceShelf.shared.takeAndTell(); StudyPackImport.shared.activate(); PDFShelf.shared.takeAndTell()
             WorkoutStore.shared.restore()
             await session.refresh()
             // Today, Planning and the lock screen show the training too, also before that tab was opened.
@@ -165,6 +166,7 @@ enum PreviewLaunch {
         case "voicenotes": router.show(.more, .voiceNotes)
         case "voicenote": router.show(.more, .voiceNote(id))
         case "voicefolder": router.show(.more, .voiceFolder(id))
+        case "pdf": PDFShelf.shared.activate(); router.show(.study, .pdf(id))
         case "listen": router.show(.more, .listenNote(id))
         case "reader": router.show(.more, .reader(number(ReaderSource.self) ?? .document))
         case "transcriber": router.show(.more, .transcriber)

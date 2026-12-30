@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 @testable import LectureProcessor
 
 /// Every sentence is said on Wednesday 30 December 2026 at 10:00.
@@ -217,6 +218,65 @@ struct PlannerItemTests {
         #expect(blocks.last?.length == 1)
     }
 
+    /// The later block lies on top of the lower part of the first, so the text of the first stays above it.
+    @Test func aBlockKnowsWhereItIsCovered() {
+        let blocks = PlannerBlock.arrange([item("a", .event, 10, 12), item("b", .event, 11, 13), item("d", .event, 15, 16)], on: day)
+        #expect(blocks.map(\.cover) == [1, nil, nil] && !blocks.contains(where: \.isTucked))
+        // Travel that ends five minutes into the workout: both keep nearly the whole width when one line is readable in between.
+        func morning(home: Double) -> [PlannerItem] { [item("Travel", .event, 5.75, 6.1), item("Gym", .event, 6, 6.75), item("Home", .event, home, 7.1)] }
+        #expect(PlannerBlock.arrange(morning(home: 6.75), on: day, titleRoom: 0.24).map(\.isTucked) == [false, true, false])
+        // Not when the next one begins before the workout ends, and not when there is no room for a line in between.
+        #expect(PlannerBlock.arrange(morning(home: 6.7), on: day, titleRoom: 0.24).allSatisfy { !$0.isTucked } && PlannerBlock.arrange(morning(home: 6.75), on: day).allSatisfy { !$0.isTucked })
+    }
+
+    private func fit(_ title: String, _ width: CGFloat, _ height: CGFloat, repeats: Bool = false, isWeek: Bool = false, place: Bool = false) -> PlannerBlockText {
+        PlannerBlockText.fit(title: title, start: "09:00", end: "13:00", hasPlace: place, isRepeating: repeats, size: CGSize(width: width, height: height), style: .make(isWeek: isWeek, size: .large))
+    }
+    @Test func aBlockShowsTheTimesWhenThereIsRoom() {
+        // A day: start and end with a clock, then the place. Without room for a second line they stand next to the title.
+        let wide = fit("Work", 300, 220, place: true)
+        #expect(wide.clock == .line && wide.showsClock && wide.showsPlace && wide.lines == 1 && wide.corner == nil)
+        #expect(fit("Travel", 300, 16).clock == .beside && fit("Travel", 60, 16).clock == .none)
+        // A week: the end stands below the start, and a long title is not cut off for it.
+        let narrow = fit("Work", 39, 200, isWeek: true)
+        #expect(narrow.clock == .stack && narrow.showsClock)
+        let short = fit("Meal prep and cooking", 39, 42, isWeek: true)
+        #expect(short.clock == .none && short.lines == 3)
+        #expect(fit("Dinner with Anna", 39, 52, isWeek: true).clock == .none && fit("Dinner with Anna", 39, 60, isWeek: true).clock == .start)
+        // A word that is just too wide gets smaller. When there is no room for all pieces, every word shows how it starts.
+        #expect(fit("Lecture on pain", 39, 100, isWeek: true).scale < 1 && fit("Work", 39, 100, isWeek: true).scale == 1)
+        #expect(fit("Physiotherapy practice", 34, 32, isWeek: true).title.components(separatedBy: "\n").map { $0.prefix(3) } == ["Phy", "pra"])
+        // A task has no end.
+        #expect(PlannerBlockText.fit(title: "Call", start: "09:00", end: nil, isRepeating: false, size: CGSize(width: 200, height: 60), style: .make(isWeek: false, size: .large)).clock == .line)
+    }
+    @Test func theTitleMakesRoomForTheRepeatIcon() {
+        let style = PlannerBlockText.Style.make(isWeek: false, size: .large), title = "Strength training with the group"
+        let text = fit(title, 120, 120, repeats: true)
+        let rows = text.title.components(separatedBy: "\n")
+        #expect(text.corner == .top && rows.count == 2 && PlannerBlockText.measure(rows[0], style.title) <= 120 - style.icon && rows.joined(separator: " ") == title)
+        #expect(fit(title, 120, 120).title == title && fit("Gym", 120, 120, repeats: true).title == "Gym")
+        // A first word that needs the whole line keeps it, and the icon goes to the lower corner when that is free.
+        #expect(fit("Morning", 46, 100, repeats: true, isWeek: true).corner == .bottom && fit("Morning", 46, 14, repeats: true, isWeek: true).corner == nil)
+    }
+    @Test func wrapsBetweenWordsAndLongWordsBetweenLetters() {
+        let font = UIFont.systemFont(ofSize: 11, weight: .semibold)
+        #expect(PlannerBlockText.wrap("Run Club", first: 30, rest: 30, font: font) == ["Run", "Club"])
+        let rows = PlannerBlockText.wrap("Verjaardagsfeest", first: 40, rest: 40, font: font)
+        #expect(rows.count > 1 && rows.joined() == "Verjaardagsfeest" && rows.allSatisfy { PlannerBlockText.measure($0, font) <= 40 })
+        #expect(PlannerBlockText.wrap("", first: 40, rest: 40, font: font) == [""])
+    }
+
+    /// The corner shows the assistant when today is in view, and the way back to today when it is not.
+    @Test func knowsWhenTodayIsInView() {
+        let calendar = Calendar.current, today = calendar.startOfDay(for: .now)
+        func day(_ count: Int) -> Date { calendar.date(byAdding: .day, value: count, to: today)! }
+        for layout in UpcomingView.Layout.allCases { #expect(layout.showsToday(from: today) && !layout.showsToday(from: day(7)) && !layout.showsToday(from: day(-7))) }
+        #expect(!UpcomingView.Layout.day.showsToday(from: day(1)) && !UpcomingView.Layout.agenda.showsToday(from: day(1)))
+        #expect(UpcomingView.Layout.timeline.showsToday(from: day(2)) && !UpcomingView.Layout.timeline.showsToday(from: day(3)))
+        let monday = PlannerTimeline.start(of: 0, count: 7)
+        for index in 0..<7 { #expect(UpcomingView.Layout.week.showsToday(from: calendar.date(byAdding: .day, value: index, to: monday)!)) }
+    }
+
     /// A public holiday in two calendars is one line. Two real appointments in one calendar stay two.
     @Test func showsTheSameAppointmentOnce() {
         let other = PlannerList(id: "b", name: "Feestdagen", account: "", hex: 0, isWritable: false)
@@ -270,6 +330,42 @@ struct PlannerItemTests {
         #expect(start.duration(to: .now) < .seconds(1))
         guard case .studying = model.phase else { Issue.record("The session is not open"); return }
         #expect(model.flashcards.order.count == 2)
+    }
+
+    /// With this order the cards come as they were added, also when another round was left halfway or many are known already.
+    @Test func cardsComeAsInTheList() async throws {
+        let store = StudyProgressStore.shared, id = "test-list-order"
+        store.activate()
+        let cards: [JSONValue] = (0..<30).map { ["front": .string("Card \($0)"), "back": .string("Answer \($0)")] }, pack: JSONValue = ["study_pack_id": .string(id), "title": "Test", "content_revision": "1", "flashcards": .array(cards)]
+        SessionPackLoader.keep(pack, in: store.cache)
+        let kept: StudySettings? = store.files.read("settings")
+        defer { store.forget(id); store.files.remove("place-\(id)-flashcards"); if let kept { store.files.write("settings") { kept } } else { store.files.remove("settings") } }
+        func open(_ mode: StudyRequest.Mode = .flashcards) async -> StudySessionModel { let model = StudySessionModel(StudyRequest(packIDs: [id], mode: mode)); await model.load(); return model }
+        func fronts(_ model: StudySessionModel) -> [String] { model.flashcards.order.compactMap { model.card($0)?.front } }
+        let list = (0..<30).map { "Card \($0)" }
+
+        var settings = StudySettings()
+        settings.slots = ReviewPreset.random.slots
+        store.files.write("settings") { [settings] in settings }
+        let shuffled = await open()
+        #expect(fronts(shuffled) != list && Set(fronts(shuffled)) == Set(list))
+        shuffled.show(cardAt: 7)
+        shuffled.savePlace()
+
+        settings.keepsListOrder = true
+        store.files.write("settings") { [settings] in settings }
+        let listed = await open()
+        #expect(fronts(listed) == list && listed.flashcards.index == 0)
+        // A round in this order goes on where it was left.
+        listed.show(cardAt: 4)
+        listed.savePlace()
+        let again = await open()
+        #expect(fronts(again) == list && again.flashcards.index == 4)
+        // Learn takes twenty at a time: first the ones that are not known yet.
+        store.files.remove("place-\(id)-flashcards")
+        for index in 0..<5 { store.review(id, "fc_\(index)", .easy) }
+        let learn = await open(.learn)
+        #expect(Set(learn.learn.steps.compactMap { learn.card($0.id)?.front }) == Set(list[5..<25]))
     }
 }
 

@@ -194,7 +194,7 @@ final class StudySessionModel {
         planned?.isReadingNotes = mode == .notes
         switch mode {
         case .flashcards:
-            flashcards = (fresh || ids != nil ? nil : saved(FlashcardDeck.self) { $0.order }) ?? newFlashcards(ids ?? cardQueue())
+            flashcards = (fresh || ids != nil ? nil : saved(FlashcardDeck.self) { $0.order }.flatMap { followsSettings($0.order) ? $0 : nil }) ?? newFlashcards(ids ?? cardQueue())
             guard !flashcards.order.isEmpty else { return stop(isDueReview ? .caughtUp : .noCards) }
         case .test:
             var order = ids ?? questionQueue()
@@ -203,7 +203,7 @@ final class StudySessionModel {
             guard !test.order.isEmpty else { return stop(.noQuestions) }
         case .write:
             let order = ids ?? cardQueue()
-            write = (fresh || ids != nil ? nil : saved(WriteDeck.self) { $0.order }) ?? WriteDeck(order: order, swapped: swapped(order))
+            write = (fresh || ids != nil ? nil : saved(WriteDeck.self) { $0.order }.flatMap { followsSettings($0.order) ? $0 : nil }) ?? WriteDeck(order: order, swapped: swapped(order))
             guard !write.order.isEmpty else { return stop(isDueReview ? .caughtUp : .noCards) }
         case .match:
             let order = cardQueue()
@@ -215,9 +215,9 @@ final class StudySessionModel {
         case .learn:
             skippedNotes = false
             if planned == nil {
-                let order = cardQueue(), size = settings.limit == 0 ? 20 : settings.limit
+                let size = settings.limit == 0 ? 20 : settings.limit, order = cardQueue(limit: size)
                 let answers = Set(cards.values.map(\.back).filter { !$0.isEmpty })
-                learn = LearnDeck(cards: Array(order.prefix(size)), questions: Array(questionQueue().shuffled().prefix(max(3, size / 2))), canChoose: answers.count >= 3)
+                learn = LearnDeck(cards: order, questions: Array(questionQueue().shuffled().prefix(max(3, size / 2))), canChoose: answers.count >= 3)
                 guard !learn.steps.isEmpty else { return stop(isDueReview ? .caughtUp : .noCards) }
                 makeChoices()
             }
@@ -239,7 +239,7 @@ final class StudySessionModel {
     }
 
     /// Cards for this session, in the chosen order.
-    private func cardQueue() -> [String] {
+    private func cardQueue(limit: Int? = nil) -> [String] {
         let today = store.today
         var ids = packs.flatMap(\.cards).map(\.id).filter { cards[$0] != nil }
         if let planned {
@@ -248,8 +248,10 @@ final class StudySessionModel {
         } else if isDueReview {
             ids = ids.filter { id in cards[id].flatMap(state).map { !$0.counters.isEmpty && $0.isDue(on: today) } ?? false }
         }
+        let limit = planned == nil ? limit ?? settings.limit : 0
+        if settings.isListOrder { return StudyQueue.listed(ids, limit: limit, today: today) { [cards] in cards[$0].flatMap(self.state) } }
         let order = StudyQueue.ordered(ids, slots: settings.slots, today: today) { [cards] in cards[$0].flatMap(self.state) }
-        return planned == nil && settings.limit > 0 ? Array(order.prefix(settings.limit)) : order
+        return limit > 0 ? Array(order.prefix(limit)) : order
     }
     private func questionQueue() -> [String] {
         let ids = packs.flatMap(\.questions).map(\.id).filter { questions[$0] != nil }
@@ -604,6 +606,12 @@ final class StudySessionModel {
     private func saved<Deck: Codable>(_ type: Deck.Type, order: (Deck) -> [String]) -> Deck? {
         guard let name = placeName, let copy = store.files.read(name, as: Saved<Deck>.self), copy.revision == packs[0].revision else { return nil }
         return order(copy.deck).allSatisfy { cards[$0] != nil || questions[$0] != nil } ? copy.deck : nil
+    }
+    /// A round that was left in another order does not go on once the cards should come in the order of the pack.
+    private func followsSettings(_ order: [String]) -> Bool {
+        guard settings.isListOrder else { return true }
+        let chosen = Set(order)
+        return order == packs.flatMap(\.cards).map(\.id).filter(chosen.contains)
     }
     func savePlace() {
         guard case .studying = phase, let name = placeName else { return }

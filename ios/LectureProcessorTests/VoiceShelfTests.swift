@@ -50,6 +50,38 @@ struct VoiceShelfTests {
         #expect(await shelf.takeIncoming() == 2 && shelf.notes.count == 2)
     }
 
+    @Test func aPlayerCanBeReset() async throws {
+        let (shelf, root) = shelf()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try deliver(shelf, [("a", "b1", 1), ("b", "b1", 2), ("c", nil, 3)])
+        await shelf.takeIncoming()
+        shelf.remember(VoiceShelf.playerPrefix + "a", 240, 600)
+        shelf.setDone("b", true); shelf.setDone("c", true)
+        #expect(shelf.note("a")?.position == 240 && shelf.hasStarted(in: "years") && shelf.summary("years", voiceNotes: []).left == 1)
+        shelf.reset(shelf.ids(inside: "years"))
+        #expect(shelf.notes(in: "b1").allSatisfy { !shelf.isStarted($0) && $0.position == 0 } && !shelf.hasStarted(in: "years"))
+        #expect(shelf.note("c")?.isDone == true)
+        // It is still reset after a restart.
+        let again = VoiceShelf(root: root)
+        again.load("test")
+        #expect(again.summary("years", voiceNotes: []).left == 2)
+    }
+
+    /// The packs were added first and the recordings came later. The note still opens its pack, also after a restart in between.
+    @Test func aNoteFindsThePackThatWasThereFirst() async throws {
+        let (shelf, root) = shelf()
+        defer { try? FileManager.default.removeItem(at: root) }
+        shelf.link("a", packID: "pack-1")
+        #expect(shelf.notes.isEmpty)
+        let again = VoiceShelf(root: root)
+        again.load("test")
+        try deliver(again, [("a", "b1", 1), ("b", "b1", 2)])
+        #expect(await again.takeIncoming() == 2)
+        #expect(again.note("a")?.packID == "pack-1" && again.note("b")?.packID == nil)
+        again.link("b", packID: "pack-2")
+        #expect(again.note("b")?.packID == "pack-2")
+    }
+
     /// A better version of a note keeps what was heard, its pack and the folder the user chose.
     @Test func aNewVersionKeepsItsPlace() async throws {
         let (shelf, root) = shelf()

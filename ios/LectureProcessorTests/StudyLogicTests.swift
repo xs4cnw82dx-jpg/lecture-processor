@@ -83,7 +83,7 @@ struct StudyRulesTests {
 struct DuePackTests {
     private let today = "2026-12-29"
     private func state(_ value: JSONValue) -> CardState { CardState(value) }
-    private let server = [DuePack(id: "a", title: "A", cards: [.init(id: "fc_0", front: "One"), .init(id: "fc_3", front: "Four")], isPlanned: true), DuePack(id: "b", title: "B", cards: [.init(id: "fc_1", front: "Two")])]
+    private let server = [DuePack(id: "a", title: "A", cards: [.init(id: "fc_0", front: "One"), .init(id: "fc_3", front: "Four")]), DuePack(id: "b", title: "B", cards: [.init(id: "fc_1", front: "Two")])]
 
     @Test func withoutChangesTheServerCounts() {
         #expect(DuePack.merged(server, local: [:], on: today) { _ in nil } == server)
@@ -91,7 +91,7 @@ struct DuePackTests {
     @Test func whatWasStudiedHereCountsAtOnce() {
         let local = ["a": ["fc_0": state(["seen": 1, "next_review_date": "2026-12-31"]), "fc_3": state(["seen": 1, "next_review_date": "2026-12-29"]), "fc_4": state(["flip_count": 1])]]
         let result = DuePack.merged(server, local: local, on: today) { $0 == "a" ? ("A", 5) : nil }
-        #expect(result.map(\.id) == ["a", "b"] && result[0].isPlanned)
+        #expect(result.map(\.id) == ["a", "b"])
         #expect(result[0].cards == [.init(id: "fc_3", front: "Four"), .init(id: "fc_4")])
         #expect(result[0].count == CardState.dueCount(local["a"]!, on: today))
     }
@@ -312,6 +312,21 @@ struct StudyQueueTests {
         let order = StudyQueue.ordered(Array(0..<14), slots: slots, today: today, random: random) { states["fc_\($0)"] }
         #expect(order == item.order.array.map(\.int))
         if let preset = ReviewPreset(rawValue: item.name.string) { #expect(preset.slots == slots) }
+    }
+
+    @Test func cardsCanComeInTheOrderOfTheList() throws {
+        let cards = Array(0..<8), known = CardState(["seen": 3, "correct": 3, "interval_days": 6, "next_review_date": .string(StudyDay.adding(5, to: today))])
+        #expect(!known.isDue(on: today))
+        #expect(StudyQueue.listed(cards, today: today) { $0 < 3 ? known : nil } == cards)
+        // A short session goes on after what was learned, and fills up from the start when there is not enough left.
+        #expect(StudyQueue.listed(cards, limit: 3, today: today) { _ in nil } == [0, 1, 2])
+        #expect(StudyQueue.listed(cards, limit: 3, today: today) { $0 < 3 ? known : nil } == [3, 4, 5])
+        #expect(StudyQueue.listed(cards, limit: 3, today: today) { $0 < 7 ? known : nil } == [0, 1, 7])
+        // Settings that were saved before this choice existed stay.
+        var saved = StudySettings()
+        saved.limit = 20
+        let old = try JSONDecoder().decode(StudySettings.self, from: try JSONEncoder().encode(saved))
+        #expect(old == saved && !old.isListOrder)
     }
 
     @Test func typedAnswersAreGradedAsOnTheWebsite() {

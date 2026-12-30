@@ -60,6 +60,7 @@ private struct PlannerTimelinePage: View {
     @State private var y: CGFloat = 0
     @State private var pinch: Double?
     @AppStorage("plannerHourHeight") private var height = 56.0
+    @Environment(\.dynamicTypeSize) private var typeSize
     private let calendar: Calendar = { var calendar = Calendar.current; calendar.firstWeekday = 2; return calendar }()
     private var store: PlannerStore { .shared }
 
@@ -135,7 +136,16 @@ private struct PlannerTimelinePage: View {
         Button { PlannerSheets.shared.sheet = .edit(item) } label: {
             HStack(spacing: 4) {
                 if item.kind == .task, !isWeek { Circle().strokeBorder(item.priority.color, lineWidth: 1.5).frame(width: 9, height: 9) }
-                Text(verbatim: item.title).lineLimit(1)
+                if isWeek {
+                    // In a narrow column the whole title goes first.
+                    ViewThatFits(in: .horizontal) {
+                        if item.isRepeating { HStack(spacing: 2) { Text(verbatim: item.title).fixedSize(); Spacer(minLength: 0); PlannerRepeatMark(color: item.list.color, size: 7.5) } }
+                        Text(verbatim: item.title).lineLimit(1)
+                    }
+                } else {
+                    Text(verbatim: item.title).lineLimit(1)
+                    if item.isRepeating { Spacer(minLength: 2); PlannerRepeatMark(color: item.list.color, size: 10) }
+                }
             }
             .font(isWeek ? .caption2.weight(.medium) : .caption.weight(.medium)).foregroundStyle(Color.ink).padding(.horizontal, isWeek ? 3 : 6).frame(maxWidth: .infinity, minHeight: isWeek ? 20 : 24, alignment: .leading).background(item.kind == .event ? AnyShapeStyle(item.list.color.opacity(0.28)) : AnyShapeStyle(Color.surfaceSoft), in: .rect(cornerRadius: 7))
         }
@@ -150,7 +160,8 @@ private struct PlannerTimelinePage: View {
     }
 
     private func column(_ day: Date) -> some View {
-        let blocks = PlannerBlock.arrange(store.items(on: day).filter(\.hasTime), on: day)
+        // Next to other days one line of text is enough to stay readable above a block that lies on top.
+        let blocks = PlannerBlock.arrange(store.items(on: day).filter(\.hasTime), on: day, titleRoom: count == 1 ? 0.5 : Double((PlannerBlockText.Style.make(isWeek: isWeek, size: typeSize).titleHeight - 1.5) / hour))
         return GeometryReader { geometry in
             ZStack(alignment: .topLeading) {
                 Path { path in for index in 0...24 { path.move(to: CGPoint(x: 0, y: CGFloat(index) * hour)); path.addLine(to: CGPoint(x: geometry.size.width, y: CGFloat(index) * hour)) } }.stroke(Color.line, lineWidth: 0.6)
@@ -163,7 +174,8 @@ private struct PlannerTimelinePage: View {
                 })
                 ForEach(blocks) { block in
                     let all = geometry.size.width - 4, left = edge(block.column, block), right = count == 1 ? edge(block.column + 1, block) : edge(block.right, block)
-                    view(block).frame(width: max(8, (right - left) * all - 2), height: max(isWeek ? 16 : 22, CGFloat(block.length) * hour - 2)).offset(x: 2 + left * all, y: CGFloat(block.from) * hour + 1)
+                    let size = CGSize(width: max(8, (right - left) * all - 2), height: max(isWeek ? 16 : 22, CGFloat(block.length) * hour - 2))
+                    view(block, size, narrow: max(8, (edge(block.column + 1, block) - left) * all - 2)).frame(width: size.width, height: size.height).offset(x: 2 + left * all, y: CGFloat(block.from) * hour + 1)
                 }
                 if calendar.isDateInToday(day) {
                     TimelineView(.everyMinute) { _ in
@@ -179,23 +191,34 @@ private struct PlannerTimelinePage: View {
 
     /// Where a column begins, as a part of the width. In a week the second column gets more room, because it lies on top of the first.
     private func edge(_ column: Int, _ block: PlannerBlock) -> CGFloat {
-        isWeek && block.columns == 2 && column == 1 ? 0.4 : CGFloat(column) / CGFloat(block.columns)
+        count > 1 && block.columns == 2 && column == 1 ? (block.isTucked ? 0.08 : isWeek ? 0.4 : 0.5) : CGFloat(column) / CGFloat(block.columns)
     }
-    private func view(_ block: PlannerBlock) -> some View {
+    private func view(_ block: PlannerBlock, _ size: CGSize, narrow: CGFloat) -> some View {
         let item = block.item, color = item.kind == .task && item.priority != .none ? item.priority.color : item.list.color
-        // How many lines of text fit in the block.
-        let points = CGFloat(block.length) * hour - 8, line: CGFloat = isWeek ? 13 : 16, lines = max(1, Int(points / line)), showsTime = !isWeek && lines >= 2
+        let style = PlannerBlockText.Style.make(isWeek: isWeek, size: typeSize)
+        let leading: CGFloat = item.kind == .event ? (isWeek ? 5 : 9) : (isWeek ? 3 : 5), trailing: CGFloat = isWeek ? 1 : 5
+        // The height in which the text is not covered. A single line stands in the middle of it.
+        let free = count == 1 ? size.height : min(size.height, block.cover.map { CGFloat($0) * hour - 1 } ?? size.height), vertical = min(isWeek ? 2 : 4, max(0, (free - style.titleHeight) / 2))
+        let circle: CGFloat = item.kind == .task && !isWeek ? 16 : 0
+        func fit(_ width: CGFloat, _ height: CGFloat) -> PlannerBlockText {
+            PlannerBlockText.fit(title: item.title, start: item.start.map(PlannerText.time) ?? "", end: item.end.flatMap { end in item.start.flatMap { end > $0 ? PlannerText.time(end) : nil } }, hasPlace: count == 1 && !item.place.isEmpty,
+                                 isRepeating: item.isRepeating, size: CGSize(width: width - leading - trailing - circle, height: height - 2 * vertical), style: style)
+        }
+        var width = size.width, height = size.height, text = fit(width, height)
+        // What starts later lies on top of the lower part. The text stays above it, or next to it when that shows more.
+        if count > 1, let cover = block.cover {
+            height = min(height, CGFloat(cover) * hour - 1)
+            text = fit(width, height)
+            let beside = fit(narrow, size.height)
+            if text.clock == .none, beside.clock != .none { (width, height, text) = (narrow, size.height, beside) }
+        }
         return Button { PlannerSheets.shared.sheet = .edit(item) } label: {
-            HStack(alignment: .top, spacing: isWeek ? 0 : 5) {
-                if item.kind == .task, !isWeek { Circle().strokeBorder(color, lineWidth: 2).frame(width: 11, height: 11).padding(.top, 2) }
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: item.title).font(isWeek ? .system(size: 11, weight: .semibold) : .caption.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(max(1, lines - (showsTime ? 1 : 0)))
-                    if showsTime, let start = item.start { Text(verbatim: count == 1 ? PlannerText.times(start, item.end) : PlannerText.time(start)).font(.caption2).foregroundStyle(Color.inkSoft).lineLimit(1) }
-                    if count == 1, lines >= 3, !item.place.isEmpty { Label(item.place.components(separatedBy: "\n")[0], systemImage: "mappin.and.ellipse").font(.caption2).foregroundStyle(Color.inkSoft).lineLimit(1) }
-                }
-                Spacer(minLength: 0)
+            HStack(alignment: .top, spacing: 5) {
+                if circle > 0 { Circle().strokeBorder(color, lineWidth: 2).frame(width: 11, height: 11).frame(height: style.titleHeight) }
+                PlannerBlockLabel(item: item, text: text, style: style, color: color)
             }
-            .padding(.leading, item.kind == .event ? (isWeek ? 5 : 9) : (isWeek ? 3 : 5)).padding(.trailing, isWeek ? 1 : 4).padding(.vertical, isWeek ? 2 : 4)
+            .padding(.leading, leading).padding(.trailing, trailing).padding(.vertical, vertical)
+            .frame(width: width, height: height, alignment: .topLeading)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(color.opacity(0.24))
             .background(Color.canvas)
@@ -205,7 +228,7 @@ private struct PlannerTimelinePage: View {
         }
         .buttonStyle(.plain)
         .contextMenu { PlannerMenu(item: item) }
-        .accessibilityLabel(Text(verbatim: "\(item.title), \(PlannerText.times(item.start ?? .now, item.end))"))
+        .accessibilityLabel(Text(verbatim: [item.title, PlannerText.times(item.start ?? .now, item.end), item.isRepeating ? loc("Repeats") : ""].filter { !$0.isEmpty }.joined(separator: ", ")))
     }
 }
 
@@ -218,9 +241,13 @@ nonisolated struct PlannerBlock: Identifiable {
     var columns = 1
     /// The column where the free room to the right ends. A block may run on under one that starts later, as long as its own title stays readable.
     var right = 1
+    /// How many hours after the start another block begins that lies on top of this one.
+    var cover: Double?
+    /// Only touches the end of an earlier block, so it can take nearly the whole width.
+    var isTucked = false
     var id: String { item.id }
 
-    static func arrange(_ items: [PlannerItem], on day: Date, calendar: Calendar = .current) -> [PlannerBlock] {
+    static func arrange(_ items: [PlannerItem], on day: Date, titleRoom: Double = 0.5, calendar: Calendar = .current) -> [PlannerBlock] {
         let start = calendar.startOfDay(for: day)
         var blocks = items.compactMap { item -> PlannerBlock? in
             guard let begin = item.start else { return nil }
@@ -232,7 +259,12 @@ nonisolated struct PlannerBlock: Identifiable {
             for index in group {
                 let block = blocks[index]
                 blocks[index].columns = max(1, ends.count)
-                blocks[index].right = group.map { blocks[$0] }.filter { $0.column > block.column && $0.from < block.from + 0.5 && $0.from + $0.length > block.from }.map(\.column).min() ?? max(1, ends.count)
+                blocks[index].right = group.map { blocks[$0] }.filter { $0.column > block.column && $0.from < block.from + titleRoom && $0.from + $0.length > block.from }.map(\.column).min() ?? max(1, ends.count)
+                blocks[index].cover = group.map { blocks[$0] }.filter { $0.column > block.column && $0.column < blocks[index].right && $0.from < block.from + block.length && $0.from >= block.from + titleRoom }.map { $0.from - block.from }.min()
+            }
+            for index in group where blocks[index].column > 0 {
+                let block = blocks[index], under = group.map { blocks[$0] }.filter { $0.column < block.column && $0.from < block.from + block.length && $0.from + $0.length > block.from }
+                blocks[index].isTucked = !under.isEmpty && under.allSatisfy { $0.right > block.column && $0.from + $0.length - block.from <= 0.25 }
             }
             group = []; ends = []
         }

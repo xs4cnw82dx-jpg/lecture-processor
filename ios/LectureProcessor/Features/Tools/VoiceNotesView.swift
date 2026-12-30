@@ -84,6 +84,7 @@ struct VoiceNotesView: View {
                         .listRowBackground(Color.surface)
                         .contextMenu {
                             if let first = shelf.first(in: folder.id) { Button("Play folder", systemImage: "play.fill") { shelf.play(first) } }
+                            if shelf.hasStarted(in: folder.id) { Button("Reset all players", systemImage: "arrow.counterclockwise") { shelf.reset(shelf.ids(inside: folder.id)) } }
                             Button("Move to folder", systemImage: "folder") { moving = .folder(folder.id) }
                         }
                 }
@@ -106,9 +107,13 @@ struct VoiceNotesView: View {
                             Button("Delete", systemImage: "trash", role: .destructive) { removing = note }.tint(Tone.danger.ink)
                             Button("Move", systemImage: "folder") { moving = .note(note.id) }.tint(.brandFill)
                         }
-                        .swipeActions(edge: .leading) { Button(note.isDone ? "Not heard" : "Heard", systemImage: note.isDone ? "circle" : "checkmark") { shelf.setDone(note.id, !note.isDone) }.tint(Tone.success.ink) }
+                        .swipeActions(edge: .leading) {
+                            if !note.isDone { Button("Heard", systemImage: "checkmark") { shelf.setDone(note.id, true) }.tint(Tone.success.ink) }
+                            if shelf.isStarted(note) { Button("Reset", systemImage: "arrow.counterclockwise") { shelf.reset([note.id]) }.tint(.brandFill) }
+                        }
                         .contextMenu {
                             Button("Play", systemImage: "play.fill") { shelf.play(note) }
+                            if shelf.isStarted(note) { Button("Reset player", systemImage: "arrow.counterclockwise") { shelf.reset([note.id]) } }
                             Button("Move to folder", systemImage: "folder") { moving = .note(note.id) }
                             if let pack = note.packID { Button("Open study pack", systemImage: "books.vertical") { router.open(.pack(pack)) } }
                             Button("Delete", systemImage: "trash", role: .destructive) { removing = note }
@@ -252,6 +257,7 @@ struct VoiceNotesView: View {
                     Button("Rename folder", systemImage: "pencil") { folderName = folder.name; asksRename = true }
                     Button("Move folder", systemImage: "folder") { moving = .folder(folderID) }
                     Toggle("Go on with the next note", isOn: Binding(get: { shelf.goesOn }, set: { shelf.goesOn = $0 }))
+                    if shelf.hasStarted(in: folderID) { Button("Reset all players", systemImage: "arrow.counterclockwise") { shelf.reset(shelf.ids(inside: folderID)) } }
                     Button("Delete folder", systemImage: "trash", role: .destructive) { asksDeleteFolder = true }
                 } else { Button("Settings", systemImage: "gearshape") { showSettings = true } }
             }

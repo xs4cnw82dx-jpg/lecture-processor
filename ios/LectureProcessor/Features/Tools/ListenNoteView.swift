@@ -36,7 +36,12 @@ struct ListenNoteView: View {
                         Text(verbatim: note.title).font(.title.bold()).foregroundStyle(Color.ink)
                         if !note.about.isEmpty { Text(verbatim: note.about).font(.subheadline).foregroundStyle(Color.muted) }
                     }
-                    if let packID = note.packID { NavigationLink(value: Route.pack(packID)) { Label("Flashcards and questions", systemImage: "rectangle.on.rectangle.angled") }.buttonStyle(.secondary) }
+                    if let packID = note.packID {
+                        VStack(spacing: 10) {
+                            NavigationLink(value: Route.pack(packID)) { Label("Flashcards and questions", systemImage: "rectangle.on.rectangle.angled") }.buttonStyle(.secondary)
+                            ForEach(PDFShelf.shared.files(of: packID).prefix(1)) { file in NavigationLink(value: Route.pdf(file.id)) { Label("Summary with pictures", systemImage: "doc.richtext") }.buttonStyle(.secondary) }
+                        }
+                    }
                     ListenTextView(text: text, playerID: playerID, saved: note.position) { start in go(note, to: start) }
                 }
                 .frame(maxWidth: Metrics.readableWidth, alignment: .leading)
@@ -53,7 +58,8 @@ struct ListenNoteView: View {
                 Menu("More", systemImage: "ellipsis") {
                     Toggle("Go on with the next note", isOn: Binding(get: { shelf.goesOn }, set: { shelf.goesOn = $0 }))
                     Button("Move to folder", systemImage: "folder") { isMoving = true }
-                    Button(note.isDone ? "Mark as not heard" : "Mark as heard", systemImage: note.isDone ? "circle" : "checkmark.circle") { shelf.setDone(note.id, !note.isDone) }
+                    if !note.isDone { Button("Mark as heard", systemImage: "checkmark.circle") { shelf.setDone(note.id, true) } }
+                    if shelf.isStarted(note) { Button("Reset player", systemImage: "arrow.counterclockwise") { shelf.reset([note.id]); follows = true } }
                     ShareLink(item: shelf.audio(note)) { Label("Share audio", systemImage: "square.and.arrow.up") }
                     ShareLink(item: note.title + "\n\n" + text.plain) { Label("Share text", systemImage: "doc.plaintext") }
                     Button("Delete", systemImage: "trash", role: .destructive) { asksDelete = true }

@@ -51,6 +51,8 @@ final class VoiceShelf {
         /// The folder of a voice note or a spoken note, by id. Without one it is in the main list.
         var places: [String: String] = [:]
         var notes: [ListenNote] = []
+        /// Packs of notes that are still to come, by note. Packs and recordings can arrive in any order.
+        var links: [String: String]?
     }
     private var saved = Saved()
     @ObservationIgnored private var uid = ""
@@ -158,7 +160,24 @@ final class VoiceShelf {
         save()
     }
     func setDone(_ id: String, _ isDone: Bool) { update(id) { $0.isDone = isDone; $0.position = 0 } }
-    func link(_ id: String, packID: String) { update(id) { $0.packID = packID } }
+    /// Something was heard of it, or it is in the player.
+    func isStarted(_ note: ListenNote) -> Bool { note.isDone || note.position >= 1 || AudioPlayer.shared.sourceID == Self.playerPrefix + note.id }
+    /// As if they were never played. The toast can take it back.
+    func reset(_ ids: [String]) {
+        let before = saved.notes.filter { ids.contains($0.id) }
+        if let playing = AudioPlayer.shared.sourceID, ids.contains(where: { playing == Self.playerPrefix + $0 }) { AudioPlayer.shared.stop() }
+        for index in saved.notes.indices where ids.contains(saved.notes[index].id) { (saved.notes[index].position, saved.notes[index].isDone) = (0, false) }
+        save()
+        Toasts.shared.show(ids.count == 1 ? loc("The player is reset") : loc("\(ids.count) notes are reset"), action: ("Undo", { [weak self] in
+            for note in before { self?.update(note.id) { ($0.position, $0.isDone) = (note.position, note.isDone) } }
+        }))
+    }
+    func hasStarted(in folderID: String) -> Bool { let ids = Set(ids(inside: folderID)); return saved.notes.contains { ids.contains($0.id) && isStarted($0) } }
+    /// The notes of a folder and the folders in it.
+    func ids(inside folderID: String) -> [String] { let tree = tree(folderID); return saved.notes.filter { place(of: $0.id).map(tree.contains) == true }.map(\.id) }
+    func link(_ id: String, packID: String) {
+        if note(id) == nil { saved.links = (saved.links ?? [:]).merging([id: packID]) { _, new in new }; save() } else { update(id) { $0.packID = packID } }
+    }
     private func update(_ id: String, _ change: (inout ListenNote) -> Void) {
         guard let index = saved.notes.firstIndex(where: { $0.id == id }) else { return }
         change(&saved.notes[index])
@@ -233,6 +252,7 @@ final class VoiceShelf {
                 (note.position, note.isDone, note.packID, note.createdAt) = (0, saved.notes[index].isDone, saved.notes[index].packID, saved.notes[index].createdAt)
                 saved.notes[index] = note
             } else {
+                note.packID = saved.links?.removeValue(forKey: note.id)
                 saved.notes.append(note)
                 saved.places[note.id] = row.folder_id.stringOrNil
             }

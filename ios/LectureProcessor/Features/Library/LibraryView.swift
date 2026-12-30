@@ -6,6 +6,7 @@ struct LibraryView: View {
 
     @State private var rootScope = LibraryScope.all
     @State private var query = ""
+    @State private var pdfHits: [PDFHit] = []
     @State private var selection = Set<String>()
     @State private var editMode = EditMode.inactive
     @State private var sheet: LibrarySheet?
@@ -69,13 +70,14 @@ struct LibraryView: View {
                 folderSection
             }
             packSection
+            if !editing { pdfSection }
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(18)
         .contentMargins(.top, 8, for: .scrollContent)
         .appBackground()
         .environment(\.editMode, $editMode)
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: isRoot ? "Search title, course or subject" : "Search in this folder")
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: isRoot ? PDFShelf.shared.files.isEmpty ? "Search title, course or subject" : "Search packs and in PDFs" : "Search in this folder")
         .overlay { emptyState }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(isRoot ? .large : .inline)
@@ -85,6 +87,13 @@ struct LibraryView: View {
         .refreshable { async let list: Void = store.refresh(), due: Void = home.load(); _ = await (list, due) }
         .task { await store.start(jobs: jobs.finishedCount); applyDebugState() }
         .task { if !home.isLoaded { await home.load() } }
+        .task(id: query) {
+            guard query.trimmed.count >= 2, !PDFShelf.shared.files.isEmpty else { pdfHits = []; return }
+            try? await Task.sleep(for: .milliseconds(250))
+            if Task.isCancelled { return }
+            let inside = folder.map { folder in Set(store.packs(inside: folder.id).map(\.id)) }, found = await PDFShelf.shared.search(query, in: inside)
+            if !Task.isCancelled { withAnimation(.snappy) { pdfHits = found } }
+        }
         // Counts and contents of folders are only right with the whole library.
         .task(id: store.canLoadMore) { if store.canLoadMore, searching || store.sort == .title || !store.folders.isEmpty { await store.loadAll() } }
         .onChange(of: searching || store.sort == .title) { _, needsAll in if needsAll { Task { await store.loadAll() } } }
@@ -256,6 +265,16 @@ struct LibraryView: View {
         }
     }
 
+    /// Words in the text of PDFs, with where they are.
+    @ViewBuilder private var pdfSection: some View {
+        if searching, !pdfHits.isEmpty {
+            Section {
+                ForEach(pdfHits.prefix(30)) { hit in NavigationLink(value: Route.pdf(hit.fileID, query: query.trimmed, page: hit.page)) { PDFHitRow(hit: hit) } }
+            } header: { SectionHeader("In your PDFs", detail: "\(pdfHits.count)") }
+            .listRowBackground(Color.surface)
+        }
+    }
+
     private var more: some View {
         ProgressView().frame(maxWidth: .infinity, minHeight: 44).id(store.packs.count).task { await store.loadMore() }.selectionDisabled()
     }
@@ -382,7 +401,7 @@ struct LibraryView: View {
             if let error = store.error {
                 LoadState(value: Bool?.none, error: error, retry: { await store.refresh() }) { _ in EmptyView() }
             } else { ProgressView().controlSize(.large).accessibilityLabel("Loading") }
-        } else if packs.isEmpty, nestedPacks.isEmpty, folders.isEmpty {
+        } else if packs.isEmpty, nestedPacks.isEmpty, folders.isEmpty, !searching || pdfHits.isEmpty {
             // The pack can still be on a page that is not loaded yet.
             if store.canLoadMore, store.error == nil { ProgressView().controlSize(.large).accessibilityLabel("Loading") }
             else if searching { ContentUnavailableView.search(text: query) } else if isRoot, scope == .all, store.packs.isEmpty {

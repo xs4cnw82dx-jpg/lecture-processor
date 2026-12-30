@@ -778,6 +778,16 @@
         }
       }
     },
+    "%lld PDFs added": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld pdf’s toegevoegd"
+          }
+        }
+      }
+    },
     "%lld answers": {
       "localizations": {
         "nl": {
@@ -1222,6 +1232,16 @@
         }
       }
     },
+    "%lld marks": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld markeringen"
+          }
+        }
+      }
+    },
     "%lld mastered · %lld familiar · %lld new": {
       "localizations": {
         "en": {
@@ -1304,6 +1324,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld notities"
+          }
+        }
+      }
+    },
+    "%lld notes are reset": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld notities zijn gereset"
           }
         }
       }
@@ -1490,6 +1520,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$lld pakketten met %2$lld leerkaarten en %3$lld vragen"
+          }
+        }
+      }
+    },
+    "%lld pages": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld pagina’s"
           }
         }
       }
@@ -1722,6 +1762,22 @@
         }
       }
     },
+    "%lld times · from page %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$lld times · from page %2$lld"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld keer · vanaf pagina %2$lld"
+          }
+        }
+      }
+    },
     "%lld to go": {
       "localizations": {
         "nl": {
@@ -1906,6 +1962,16 @@
         }
       }
     },
+    "1 PDF added": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 pdf toegevoegd"
+          }
+        }
+      }
+    },
     "1 appointment": {
       "localizations": {
         "nl": {
@@ -2016,6 +2082,16 @@
         }
       }
     },
+    "1 mark": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 markering"
+          }
+        }
+      }
+    },
     "1 new card": {
       "localizations": {
         "nl": {
@@ -2058,6 +2134,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 pakket met %1$lld leerkaarten en %2$lld vragen"
+          }
+        }
+      }
+    },
+    "1 page": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 pagina"
           }
         }
       }
@@ -2132,6 +2218,16 @@
         }
       }
     },
+    "1 time · from page %lld": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 keer · op pagina %lld"
+          }
+        }
+      }
+    },
     "1 was already there": {
       "localizations": {
         "nl": {
@@ -2188,6 +2284,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "15 seconden meer rust"
+          }
+        }
+      }
+    },
+    "1–%lld": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1–%lld"
           }
         }
       }
@@ -2892,6 +2998,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 item toevoegen"
+          }
+        }
+      }
+    },
+    "Add PDF": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pdf toevoegen"
           }
         }
       }
@@ -3838,12 +3954,42 @@
         }
       }
     },
+    "All PDFs": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle pdf’s"
+          }
+        }
+      }
+    },
     "All account data (JSON)": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Alle accountgegevens (JSON)"
+          }
+        }
+      }
+    },
+    "All cards and questions become new again, and the pack leaves your study plan. The pack itself and your streak stay. This cannot be undone.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle kaarten en vragen worden weer nieuw, en het pakket gaat uit je studieplanning. Het pakket zelf en je reeks blijven. Dit kun je niet ongedaan maken."
+          }
+        }
+      }
+    },
+    "All cards and questions become new again. The pack itself and your streak stay. This cannot be undone.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle kaarten en vragen worden weer nieuw. Het pakket zelf en je reeks blijven. Dit kun je niet ongedaan maken."
           }
         }
       }
@@ -4070,6 +4216,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alle soorten"
+          }
+        }
+      }
+    },
+    "All words on page %lld": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle woorden op pagina %lld"
           }
         }
       }
@@ -4580,6 +4736,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Als hele dag, tot je de starttijd invult."
+          }
+        }
+      }
+    },
+    "As in the list": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoals in de lijst"
           }
         }
       }
@@ -5346,6 +5512,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vet"
+          }
+        }
+      }
+    },
+    "Bookmark this page": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bladwijzer op deze pagina"
+          }
+        }
+      }
+    },
+    "Bookmarks": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bladwijzers"
           }
         }
       }
@@ -6782,6 +6968,16 @@
         }
       }
     },
+    "Color": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kleur"
+          }
+        }
+      }
+    },
     "Color %lld": {
       "localizations": {
         "nl": {
@@ -7078,6 +7274,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Inhoud"
+          }
+        }
+      }
+    },
+    "Contents and pages": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inhoud en pagina’s"
           }
         }
       }
@@ -7888,6 +8094,16 @@
         }
       }
     },
+    "Cut off white margins": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Witte randen weghalen"
+          }
+        }
+      }
+    },
     "Cyan": {
       "localizations": {
         "nl": {
@@ -7924,6 +8140,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Donker"
+          }
+        }
+      }
+    },
+    "Dark pages": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Donkere pagina’s"
           }
         }
       }
@@ -10366,6 +10592,16 @@
         }
       }
     },
+    "Find in PDF": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoek in pdf"
+          }
+        }
+      }
+    },
     "Find the playlist address": {
       "localizations": {
         "nl": {
@@ -10572,6 +10808,16 @@
         }
       }
     },
+    "Flashcard": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leerkaart"
+          }
+        }
+      }
+    },
     "Flashcard %lld of %lld": {
       "localizations": {
         "en": {
@@ -10584,6 +10830,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leerkaart %lld van %lld"
+          }
+        }
+      }
+    },
+    "Flashcard added to the pack": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leerkaart toegevoegd aan het pakket"
           }
         }
       }
@@ -11294,6 +11550,16 @@
         }
       }
     },
+    "Go": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ga"
+          }
+        }
+      }
+    },
     "Go on adding": {
       "localizations": {
         "nl": {
@@ -11330,6 +11596,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Loop mijn dag door. Wat is het belangrijkst, waar botst of knelt het, en wat kan wachten? Stel alleen wijzigingen voor waar dat helpt."
+          }
+        }
+      }
+    },
+    "Go to page": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ga naar pagina"
           }
         }
       }
@@ -11430,6 +11706,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leerdoelen waarvan het examen al is geweest: %@"
+          }
+        }
+      }
+    },
+    "Goes to another page": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gaat naar een andere pagina"
           }
         }
       }
@@ -11930,6 +12216,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Houd een notitie in de lijst ingedrukt en kies Naar map verplaatsen."
+          }
+        }
+      }
+    },
+    "Hold a word to select text, then choose Mark. The bookmark at the bottom keeps a page.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Houd een woord vast om tekst te selecteren en kies dan Markeer. Met de bladwijzer onderaan bewaar je een pagina."
           }
         }
       }
@@ -12464,6 +12760,16 @@
         }
       }
     },
+    "In your PDFs": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In je pdf’s"
+          }
+        }
+      }
+    },
     "In your calendar": {
       "localizations": {
         "nl": {
@@ -12780,6 +13086,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "De map is verwijderd. De pakketten staan bij Zonder map."
+          }
+        }
+      }
+    },
+    "It was removed from this device.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hij is van dit apparaat verwijderd."
           }
         }
       }
@@ -13638,6 +13954,16 @@
         }
       }
     },
+    "Listen to this lecture": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luister naar deze les"
+          }
+        }
+      }
+    },
     "Listening…": {
       "localizations": {
         "nl": {
@@ -14084,6 +14410,16 @@
         }
       }
     },
+    "Make flashcard": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maak leerkaart"
+          }
+        }
+      }
+    },
     "Make flashcards and practice questions about: ": {
       "localizations": {
         "nl": {
@@ -14254,22 +14590,22 @@
         }
       }
     },
+    "Mark": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markeer"
+          }
+        }
+      }
+    },
     "Mark as heard": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Markeer als gehoord"
-          }
-        }
-      }
-    },
-    "Mark as not heard": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Markeer als niet gehoord"
           }
         }
       }
@@ -14320,6 +14656,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Markdown-bestand"
+          }
+        }
+      }
+    },
+    "Marked text": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemarkeerde tekst"
+          }
+        }
+      }
+    },
+    "Marks": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markeringen"
           }
         }
       }
@@ -15770,6 +16126,16 @@
         }
       }
     },
+    "No new schedule can be made for the other packs of “%@”. Take this pack out of that goal in the study plan first.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voor de andere pakketten van “%@” kan geen nieuw schema worden gemaakt. Haal dit pakket eerst uit dat doel in de studieplanning."
+          }
+        }
+      }
+    },
     "No notes": {
       "localizations": {
         "nl": {
@@ -16296,12 +16662,12 @@
         }
       }
     },
-    "Not heard": {
+    "Not here. Look in all PDFs": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Niet gehoord"
+            "value": "Niet hier. Zoek in alle pdf’s"
           }
         }
       }
@@ -16572,6 +16938,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deze week niets meer."
+          }
+        }
+      }
+    },
+    "Nothing marked yet": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nog niets gemarkeerd"
           }
         }
       }
@@ -17606,6 +17982,16 @@
         }
       }
     },
+    "PDF added. It is kept on this device.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pdf toegevoegd. Hij staat op dit apparaat."
+          }
+        }
+      }
+    },
     "PDF or PPTX · at most 50 MB": {
       "localizations": {
         "nl": {
@@ -17782,6 +18168,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pakketten zonder map staan hier."
+          }
+        }
+      }
+    },
+    "Page %lld": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pagina %lld"
+          }
+        }
+      }
+    },
+    "Page %lld of %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Page %1$lld of %2$lld"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pagina %1$lld van %2$lld"
+          }
+        }
+      }
+    },
+    "Page by page": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pagina voor pagina"
+          }
+        }
+      }
+    },
+    "Pages": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pagina’s"
           }
         }
       }
@@ -19898,6 +20330,16 @@
         }
       }
     },
+    "Remove PDF": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pdf verwijderen"
+          }
+        }
+      }
+    },
     "Remove all": {
       "localizations": {
         "nl": {
@@ -19914,6 +20356,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alle markeringen verwijderen"
+          }
+        }
+      }
+    },
+    "Remove bookmark": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bladwijzer verwijderen"
           }
         }
       }
@@ -19984,6 +20436,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sleutel verwijderen"
+          }
+        }
+      }
+    },
+    "Remove mark": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markering verwijderen"
           }
         }
       }
@@ -20078,6 +20540,16 @@
         }
       }
     },
+    "Remove this PDF?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze pdf verwijderen?"
+          }
+        }
+      }
+    },
     "Remove this exercise?": {
       "localizations": {
         "nl": {
@@ -20124,6 +20596,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Naam wijzigen"
+          }
+        }
+      }
+    },
+    "Rename PDF": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Naam van de pdf wijzigen"
           }
         }
       }
@@ -20368,6 +20850,26 @@
         }
       }
     },
+    "Reset": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resetten"
+          }
+        }
+      }
+    },
+    "Reset all players": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle spelers resetten"
+          }
+        }
+      }
+    },
     "Reset coding": {
       "localizations": {
         "nl": {
@@ -20384,6 +20886,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Filters wissen"
+          }
+        }
+      }
+    },
+    "Reset pack": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pakket resetten"
+          }
+        }
+      }
+    },
+    "Reset player": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speler resetten"
+          }
+        }
+      }
+    },
+    "Reset streak": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reeks resetten"
           }
         }
       }
@@ -20414,6 +20946,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wachtwoord opnieuw instellen"
+          }
+        }
+      }
+    },
+    "Reset your streak?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je reeks resetten?"
+          }
+        }
+      }
+    },
+    "Reset “%@”?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” resetten?"
+          }
+        }
+      }
+    },
+    "Resetting…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bezig met resetten…"
           }
         }
       }
@@ -21494,6 +22056,16 @@
         }
       }
     },
+    "Search in this PDF": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoek in deze pdf"
+          }
+        }
+      }
+    },
     "Search in this folder": {
       "localizations": {
         "nl": {
@@ -21520,6 +22092,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zoek een code of geef een nieuwe een naam"
+          }
+        }
+      }
+    },
+    "Search packs and in PDFs": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoek in pakketten en pdf’s"
           }
         }
       }
@@ -21600,6 +22182,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "In je items gezocht"
+          }
+        }
+      }
+    },
+    "Searching…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoeken…"
           }
         }
       }
@@ -22106,6 +22698,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delen"
+          }
+        }
+      }
+    },
+    "Share PDF": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pdf delen"
           }
         }
       }
@@ -24022,6 +24624,16 @@
         }
       }
     },
+    "Summary with pictures": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Samenvatting met plaatjes"
+          }
+        }
+      }
+    },
     "Superset": {
       "localizations": {
         "nl": {
@@ -24038,6 +24650,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Superset met %@"
+          }
+        }
+      }
+    },
+    "Swap question and answer": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vraag en antwoord omwisselen"
           }
         }
       }
@@ -24618,6 +25240,16 @@
         }
       }
     },
+    "The PDF, your marks and your bookmarks are removed from this device.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De pdf, je markeringen en je bladwijzers worden van dit apparaat verwijderd."
+          }
+        }
+      }
+    },
     "The ZIP has the results, not the original audio.": {
       "localizations": {
         "nl": {
@@ -24830,6 +25462,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "De pauze is voorbij"
+          }
+        }
+      }
+    },
+    "The cards come in the order in which they were added to the pack.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De kaarten komen in de volgorde waarin ze aan het pakket zijn toegevoegd."
           }
         }
       }
@@ -25116,6 +25758,16 @@
         }
       }
     },
+    "The notes, PDFs, cards, questions, progress and recording are removed. This cannot be undone.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De notities, pdf’s, kaarten, vragen, voortgang en opname worden verwijderd. Dit kun je niet ongedaan maken."
+          }
+        }
+      }
+    },
     "The notes, cards, questions, progress and recording are removed. This cannot be undone.": {
       "localizations": {
         "nl": {
@@ -25166,6 +25818,26 @@
         }
       }
     },
+    "The pack could not be opened. Try again in a moment.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het pakket kon niet worden geopend. Probeer het zo nog eens."
+          }
+        }
+      }
+    },
+    "The pack is new again": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het pakket is weer nieuw"
+          }
+        }
+      }
+    },
     "The passwords do not match.": {
       "localizations": {
         "nl": {
@@ -25202,6 +25874,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Het schema begint hier en groeit stap voor stap, met elke vierde week een lichtere week."
+          }
+        }
+      }
+    },
+    "The player is reset": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De speler is gereset"
           }
         }
       }
@@ -25616,6 +26298,16 @@
         }
       }
     },
+    "The website could not be reached, so nothing was reset. Try again in a moment.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De website is niet bereikbaar, dus er is niets gereset. Probeer het zo nog eens."
+          }
+        }
+      }
+    },
     "The website did not make a folder. Try again in a moment.": {
       "localizations": {
         "nl": {
@@ -25846,6 +26538,36 @@
         }
       }
     },
+    "This PDF": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze pdf"
+          }
+        }
+      }
+    },
+    "This PDF has a password. Save it without one first.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze pdf heeft een wachtwoord. Bewaar hem eerst zonder."
+          }
+        }
+      }
+    },
+    "This PDF is gone": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze pdf is weg"
+          }
+        }
+      }
+    },
     "This account has been disabled.": {
       "localizations": {
         "nl": {
@@ -26002,6 +26724,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dit bestand is groter dan %@."
+          }
+        }
+      }
+    },
+    "This file is not a PDF that can be opened.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit bestand is geen pdf die geopend kan worden."
           }
         }
       }
@@ -26362,6 +27094,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dit pakket is ergens anders gewijzigd nadat je het opende. Kies per onderdeel welke versie je houdt. De andere versie van dat onderdeel wordt vervangen."
+          }
+        }
+      }
+    },
+    "This pack was changed somewhere else. Open it to choose a version first.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit pakket is ergens anders gewijzigd. Open het en kies eerst een versie."
           }
         }
       }
@@ -28446,6 +29188,16 @@
         }
       }
     },
+    "What do you want to be asked?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wat wil je gevraagd worden?"
+          }
+        }
+      }
+    },
     "What does this run mean?": {
       "localizations": {
         "nl": {
@@ -28622,6 +29374,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Als je met je volgende gewicht onder het minimum zou zakken"
+          }
+        }
+      }
+    },
+    "Where": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waar"
           }
         }
       }
@@ -28912,6 +29674,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aantekeningen schrijven"
+          }
+        }
+      }
+    },
+    "Write notes of your own": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schrijf je eigen notities"
           }
         }
       }
@@ -29702,6 +30474,26 @@
         }
       }
     },
+    "Your streak goes back to 0, also on the website. Your answers, cards and study time stay. This cannot be undone.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je reeks gaat terug naar 0, ook op de website. Je antwoorden, kaarten en studietijd blijven. Dit kun je niet ongedaan maken."
+          }
+        }
+      }
+    },
+    "Your streak starts again": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je reeks begint opnieuw"
+          }
+        }
+      }
+    },
     "Your study packs": {
       "localizations": {
         "nl": {
@@ -30230,6 +31022,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "met de assistent"
+          }
+        }
+      }
+    },
+    "you are on page %lld": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "je bent op pagina %lld"
           }
         }
       }
