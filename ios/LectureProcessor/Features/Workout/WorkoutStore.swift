@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import Observation
+import UIKit
 
 /// The training log: cached data, the workout in progress and the queue of changes.
 @Observable
@@ -32,7 +33,7 @@ final class WorkoutStore {
     @ObservationIgnored private var archivedAt = Date.distantPast
     /// Workouts that were deleted here. They never come back, whatever the website sends.
     private(set) var deletions: [WorkoutDeletion] = []
-    @ObservationIgnored private var machine: (stamp: ResultStamp, loads: [Double])?
+    @ObservationIgnored private var stacks: (stamp: ResultStamp, values: [String: [Double]])?
     @ObservationIgnored private var results: (stamp: ResultStamp, values: [String: [WorkoutResult]])?
     /// The logging screen is open. `WorkoutView` presents it; set this after `start` to open it from elsewhere.
     var showsLogger = false
@@ -48,19 +49,22 @@ final class WorkoutStore {
     @ObservationIgnored private var flushing: Task<Void, Never>?
     @ObservationIgnored private var flushAgain = false
     @ObservationIgnored private var retry: Task<Void, Never>?
+    @ObservationIgnored private var waiting: Task<Void, Never>?
     @ObservationIgnored private var retryCount = 0
     /// Counts changes of the queue, to recognise server data that was requested before them.
     @ObservationIgnored private var queueChanges = 0
+    /// The same for `data`: an answer that was asked for before a change here would take that change back.
+    @ObservationIgnored private var changes = 0
     @ObservationIgnored private var monitor: NWPathMonitor?
 
     private static let api = "/api/admin/workout"
 
     // MARK: Loading
 
-    /// Opens the log of the account that is signed in. Safe to call more than once.
+    /// Opens the log of the account that is signed in, and again when the app comes back. What waits is always sent, but news is only asked for after a minute.
     func activate() async {
         guard restore() else { return }
-        await refresh()
+        if let data, loadError == nil, abs(data.loadedAt.timeIntervalSinceNow) < 60 { await flush() } else { await refresh(joins: true) }
     }
     /// Only reads what is on this device, so a button on the lock screen works right after the app was started for it.
     @discardableResult
@@ -87,7 +91,7 @@ final class WorkoutStore {
             queue = disk.loadQueue()
             deletions = disk.loadDeletions()
             archive = disk.loadArchive().filter(isKept)
-            archivedAt = .distantPast
+            archivedAt = disk.archivedAt ?? .distantPast
             loadError = nil
             finished = nil
             // `refresh` tries to send at once. "No connection" only shows after that failed.
@@ -99,11 +103,36 @@ final class WorkoutStore {
         }
     }
 
-    func refresh() async {
+    /// The round that is fetching now. Several screens ask at the same moment when the app opens or the connection comes back.
+    @ObservationIgnored private var refreshing: (uid: String, task: Task<Void, Never>)?
+    /// It has asked the website already, so its answer can be older than a change that was made since then.
+    @ObservationIgnored private var hasAsked = false
+    @ObservationIgnored private var refreshAgain = false
+
+    /// - Parameter joins: The answer of a round that is running already is good enough. Not after a change.
+    func refresh(joins: Bool = false) async {
         guard isSignedIn(uid) else { return }
+        if let refreshing, refreshing.uid == uid {
+            if hasAsked, !joins { refreshAgain = true }
+            return await refreshing.task.value
+        }
+        let account = uid
+        let task = Task {
+            repeat {
+                (hasAsked, refreshAgain) = (false, false)
+                await fetch()
+            } while refreshAgain && account == uid
+            if refreshing?.uid == account { refreshing = nil }
+        }
+        refreshing = (account, task)
+        await task.value
+    }
+
+    private func fetch() async {
         let account = uid
         await flush()
         await sendDeletions()
+        guard account == uid else { return }
         do {
             guard try await load() else { return }
             // The website can delete workouts since this answer.
@@ -123,10 +152,17 @@ final class WorkoutStore {
 
     /// False when somebody else signed in meanwhile.
     private func load() async throws -> Bool {
-        let requested = queueChanges, account = uid
-        let answer = try await request("GET", Self.api + "/bootstrap", nil)
-        guard account == uid else { return false }
-        merge(answer, mayChangeQueue: requested == queueChanges)
+        let account = uid
+        hasAsked = true
+        for attempt in 1...3 {
+            let requested = queueChanges, known = changes
+            let answer = try await request("GET", Self.api + "/bootstrap", nil)
+            guard account == uid else { return false }
+            // Something was moved, skipped or saved in the meantime.
+            if changes != known, attempt < 3 { continue }
+            merge(answer, mayChangeQueue: requested == queueChanges)
+            break
+        }
         return true
     }
 
@@ -135,7 +171,7 @@ final class WorkoutStore {
         for deletion in deletions { next.remove(deletion.session, counts: !deletion.isSent) }
         for weight in queue.weights { next.setWeight(weight.kg, on: weight.date) }
         data = next
-        disk?.save(next)
+        keepData()
         guard mayChangeQueue else { return }
         let server = answer.active_session.isNull ? nil : withPrevious(WorkoutSession(answer.active_session), next)
         let open = queue.logs.firstIndex { $0.closing == nil }
@@ -171,7 +207,7 @@ final class WorkoutStore {
             guard path.status == .satisfied else { return }
             Task { @MainActor in
                 let store = WorkoutStore.shared
-                if store.isOffline || store.sync == .waiting { await store.refresh() }
+                if store.isOffline || store.sync == .waiting { await store.refresh(joins: true) }
             }
         }
         monitor.start(queue: .global(qos: .utility))
@@ -241,7 +277,13 @@ final class WorkoutStore {
     var unsentWorkouts: [WorkoutSession] { queue.logs.filter { $0.closing == .finish }.map(\.session).reversed() }
     var settings: WorkoutSettings { data?.profile.settings ?? WorkoutSettings(.null) }
     /// Completed workouts, newest first.
-    var history: [WorkoutSession] { unsentWorkouts + (data?.history ?? []) }
+    var history: [WorkoutSession] {
+        let unsent = unsentWorkouts, sent = data?.history ?? []
+        guard !unsent.isEmpty else { return sent }
+        // When only the answer to finishing one got lost, the website has it already.
+        let ids = Set(unsent.map(\.id))
+        return unsent + sent.filter { !ids.contains($0.id) }
+    }
 
     var occurrences: [WorkoutOccurrence] {
         guard let data else { return [] }
@@ -280,9 +322,9 @@ final class WorkoutStore {
 
     // MARK: Coach
 
-    private struct ResultStamp: Equatable { var loadedAt: Date?; var unsent: [String]; var archive: Int; var finished: String?; var deleted: Int }
+    private struct ResultStamp: Equatable { var loadedAt: Date?; var unsent: [String]; var archive: Int; var archivedAt: Date; var finished: String?; var deleted: Int }
 
-    private var resultStamp: ResultStamp { ResultStamp(loadedAt: data?.loadedAt, unsent: unsentWorkouts.map(\.id), archive: archive.count, finished: finished?.id, deleted: deletions.count) }
+    private var resultStamp: ResultStamp { ResultStamp(loadedAt: data?.loadedAt, unsent: unsentWorkouts.map(\.id), archive: archive.count, archivedAt: archivedAt, finished: finished?.id, deleted: deletions.count) }
 
     /// Everything that is known, newest first. The workout that was just finished counts, also while it is being sent.
     var fullHistory: [WorkoutSession] {
@@ -300,15 +342,16 @@ final class WorkoutStore {
         return found
     }
 
-    /// The weights to choose from. For machines these come from what was used on them.
-    func loads(for type: String) -> [Double] {
+    /// The weights to choose from. For a machine these come from what was used for this exercise: every machine has steps of its own.
+    func loads(for type: String, exerciseID: String) -> [Double] {
         guard let data else { return [] }
         guard type == WorkoutGymLoad.machine.rawValue else { return data.loads(for: type) }
         let stamp = resultStamp
-        if let machine, machine.stamp == stamp { return machine.loads }
-        let logged = fullHistory.flatMap(\.exercises).filter { (data.exercise($0.exerciseID)?.loadType ?? $0.loadType) == type }.flatMap(\.sets).filter(\.completed).map(\.kg)
+        if stacks?.stamp != stamp { stacks = (stamp, [:]) }
+        if let known = stacks?.values[exerciseID] { return known }
+        let logged = fullHistory.flatMap(\.exercises).filter { $0.exerciseID == exerciseID }.flatMap(\.sets).filter(\.completed).map(\.kg)
         let loads = WorkoutGymLoad.stack(logged) ?? data.loads(for: type)
-        machine = (stamp, loads)
+        stacks?.values[exerciseID] = loads
         return loads
     }
 
@@ -347,11 +390,11 @@ final class WorkoutStore {
         var session = session
         if session.date.isEmpty { session.date = Format.dayKey(.now) }
         guard let result = WorkoutResult(entry, in: session), let data else { return nil }
-        return WorkoutCoach.tip(comparable(entry.exerciseID, rules.range(entry)) + [result], sets: max(entry.targetSets, 1), loads: loads(for: entry.loadType), range: rules.range(entry), rules: rules)
+        return WorkoutCoach.tip(comparable(entry.exerciseID, rules.range(entry)) + [result], sets: max(entry.targetSets, 1), loads: loads(for: entry.loadType, exerciseID: entry.exerciseID), range: rules.range(entry), rules: rules)
     }
     private func tip(for exerciseID: String, sets: Int, range: ClosedRange<Int>, loadType: String) -> WorkoutTip? {
         guard let data else { return nil }
-        return WorkoutCoach.tip(comparable(exerciseID, range), sets: sets, loads: loads(for: loadType), range: range, rules: rules)
+        return WorkoutCoach.tip(comparable(exerciseID, range), sets: sets, loads: loads(for: loadType, exerciseID: exerciseID), range: range, rules: rules)
     }
     /// With the ranges of the routines, a heavy and a light day of one exercise are two separate lines.
     private func comparable(_ exerciseID: String, _ range: ClosedRange<Int>) -> [WorkoutResult] {
@@ -361,9 +404,9 @@ final class WorkoutStore {
         return same.isEmpty ? all : same
     }
 
-    /// Gets older workouts, at most once an hour.
-    func loadArchive() async {
-        guard data != nil, Date.now.timeIntervalSince(archivedAt) > 3600 else { return }
+    /// Gets older workouts, at most twice a day unless somebody asks for it. The latest thirty come with every answer.
+    func loadArchive(isAsked: Bool = false) async {
+        guard data != nil, isAsked || abs(archivedAt.timeIntervalSinceNow) > 12 * 3600 else { return }
         let account = uid
         guard let sessions = try? await loadHistory(), account == uid else { return }
         archivedAt = .now
@@ -466,9 +509,15 @@ final class WorkoutStore {
 
     // MARK: Sending the queue
 
+    /// Waits until the typing or tapping stops for a moment, so a note does not go to the website letter by letter.
     private func flushSoon() {
-        Task {
+        waiting?.cancel()
+        // A button on the lock screen comes here too, and then iOS would put the app back to sleep before this is over.
+        let time = UIApplication.shared.applicationState == .active ? nil : BackgroundTime("workout")
+        waiting = Task {
+            defer { time?.end() }
             try? await Task.sleep(for: .milliseconds(700))
+            guard !Task.isCancelled else { return }
             await flush()
         }
     }
@@ -541,6 +590,8 @@ final class WorkoutStore {
                 // Already gone or finished elsewhere: there is nothing left to discard.
                 let error = APIError.from(error)
                 guard error.status == 404 || (error.status == 409 && error.code != "account_deletion_in_progress") else { throw error }
+                // It was finished and then deleted here, and only the answer to the first got lost. The website has it as a finished one.
+                if error.status == 409, log.session.status == .completed { hide(log.session) }
             }
             queue.logs.removeAll { $0.id == log.id }
             saveQueue()
@@ -549,11 +600,14 @@ final class WorkoutStore {
         var body = log.body
         body["base_revision"] = JSONValue(log.session.revision)
         let print = WorkoutLog.fingerprint(body)
-        update(log.id) { $0.unanswered = ($0.unanswered + [print]).suffix(5) }
+        // All of them, until an answer comes: the website can have the first one, and a minute without a connection adds many.
+        update(log.id) { if !$0.unanswered.contains(print) { $0.unanswered.append(print) } }
         do {
             if log.closing == .finish {
                 let answer = try await request("POST", path + "/finish", body)
                 let session = WorkoutSession(answer.session), wasDeleted = queue.logs.first { $0.id == log.id }?.closing != .finish
+                // It was finished on the website before, and the answer is that version. What was logged here may not disappear without a word.
+                if !wasDeleted, Self.done(session) != Self.done(log.session) { return update(log.id) { $0.conflict = .closed } }
                 queue.logs.removeAll { $0.id == log.id }
                 saveQueue()
                 // Deleted while it was being sent.
@@ -584,6 +638,12 @@ final class WorkoutStore {
         do {
             let answer = try await request("POST", Self.api + "/sessions", start)
             let server = WorkoutSession(answer.session)
+            // Another workout is open on the website, and this one was discarded. Then there is nothing left to decide.
+            if answer.resumed.bool, let current = queue.logs.first(where: { $0.id == log.id }), current.closing == .discard, !current.matches(server) {
+                queue.logs.removeAll { $0.id == log.id }
+                saveQueue()
+                return
+            }
             update(log.id) { log in
                 guard !answer.resumed.bool || log.matches(server) else { log.conflict = .otherOpen(server); return }
                 if finished?.id == log.session.id { finished?.id = server.id }
@@ -605,6 +665,13 @@ final class WorkoutStore {
             let error = APIError.from(error)
             guard error.status == 404 || (error.status == 409 && error.code != "account_deletion_in_progress") else { throw error }
             update(log.id) { $0.conflict = .closed }
+        }
+    }
+
+    /// How much was done of each exercise: sets, reps and seconds.
+    private static func done(_ session: WorkoutSession) -> [String: [Int]] {
+        session.exercises.reduce(into: [:]) { totals, entry in
+            for set in entry.sets where set.completed { totals[entry.exerciseID] = zip(totals[entry.exerciseID] ?? [0, 0, 0], [1, set.reps, set.seconds]).map(+) }
         }
     }
 
@@ -647,10 +714,13 @@ final class WorkoutStore {
         queueChanges += 1
         do { try disk?.save(queue) } catch { sync = .failed(loc("This device could not save the workout. Free up some storage.")) }
     }
-    private func saveData() {
+    /// After every change that was made here.
+    private func saveData() { changes += 1; keepData() }
+    private func keepData() {
         if let data { disk?.save(data) }
+        guard self === WorkoutStore.shared else { return }
         TrainingReminders.shared.update()
-        if self === WorkoutStore.shared { TrainingCalendar.shared.update() }
+        TrainingCalendar.shared.update()
     }
 
     // MARK: Conflicts
@@ -921,9 +991,12 @@ final class WorkoutStore {
         saveData()
     }
 
-    /// Up to 100 completed workouts; the start screen only gets the latest 30.
-    func loadHistory() async throws -> [WorkoutSession] {
-        try await request("GET", Self.api + "/sessions?status=completed&limit=100", nil).sessions.array.map(WorkoutSession.init).filter(isKept)
+    /// The last 100 completed workouts, and what came before those as far as this device has it. The start screen only gets the latest 30.
+    private func loadHistory() async throws -> [WorkoutSession] {
+        let sessions = try await request("GET", Self.api + "/sessions?status=completed&limit=100", nil).sessions.array.map(WorkoutSession.init)
+        // The website gives no more than that. Without the older ones here, a year of training would disappear week by week.
+        let known = Set(sessions.map(\.id)), oldest = sessions.map(\.dayDone).min() ?? "", older = sessions.count < 100 ? [] : archive.filter { !known.contains($0.id) && $0.dayDone <= oldest }
+        return (sessions + older).filter(isKept)
     }
 }
 

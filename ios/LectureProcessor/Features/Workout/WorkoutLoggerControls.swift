@@ -235,7 +235,7 @@ struct WorkoutStepper: View {
         .onChange(of: value) { if !focused { text = value } }
         // An empty field with the old value as a hint, so typing replaces it.
         .onChange(of: focused) { _, focused in text = focused ? "" : value }
-        .onChange(of: text) { _, text in if focused, let number = WorkoutFormat.parse(text) { onType(number) } }
+        .onChange(of: text) { _, text in if focused, let number = WorkoutFormat.parse(text) { onType(min(max(number, 0), 100_000)) } }
         .accessibilityElement(children: .contain)
     }
 
@@ -357,6 +357,7 @@ struct WorkoutNotesView: View {
 /// The weights that can be made with the available equipment.
 struct WorkoutLoadGuide: View {
     var name: String
+    var exerciseID: String
     var loadType: String
     @Environment(\.dismiss) private var dismiss
     var body: some View {
@@ -364,7 +365,7 @@ struct WorkoutLoadGuide: View {
             Screen {
                 Text(name).font(.headline).foregroundStyle(Color.ink)
                 FlowLayout {
-                    ForEach(WorkoutStore.shared.loads(for: loadType), id: \.self) { load in
+                    ForEach(WorkoutStore.shared.loads(for: loadType, exerciseID: exerciseID), id: \.self) { load in
                         Text(verbatim: WorkoutFormat.kg(load)).font(.body.weight(.medium).monospacedDigit()).foregroundStyle(Color.ink)
                             .padding(.horizontal, 12).padding(.vertical, 8).background(Color.surface, in: .capsule).overlay(Capsule().strokeBorder(Color.line))
                     }

@@ -44,7 +44,7 @@ final class SpeechListener {
         #if DEBUG
         if let path = UserDefaults.standard.string(forKey: "LPSpeechFile"), AppConfig.usesPreviewServer { return await play(URL(filePath: path)) }
         #endif
-        AudioPlayer.shared.pause()
+        AudioPlayer.shared.makeRoom()
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .allowBluetoothHFP])
@@ -53,14 +53,17 @@ final class SpeechListener {
             let feed = SpeechFeed { [weak self] level in Task { @MainActor [weak self] in self?.hear(level) } }
             feed.request = request
             self.feed = feed
-            let input = engine.inputNode
+            let input = engine.inputNode, format = input.outputFormat(forBus: 0)
+            // During a call the microphone has no format, and iOS closes an app that listens anyway.
+            guard format.sampleRate > 0, format.channelCount > 0 else { throw APIError(message: "") }
             input.removeTap(onBus: 0)
-            input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0), block: feed.block)
+            input.installTap(onBus: 0, bufferSize: 1024, format: format, block: feed.block)
             engine.prepare()
             try engine.start()
         } catch { return fail(loc("The microphone is not available right now.")) }
         state = .listening
         failures = 0
+        AudioRecorder.claim(true)
         ScreenAwake.set("speech", true)
         if isNew {
             interruption = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.pause() } }
@@ -157,6 +160,7 @@ final class SpeechListener {
         task?.finish()
         (request, task, feed) = (nil, nil, nil)
         levels = []
+        AudioRecorder.claim(false)
         ScreenAwake.set("speech", false)
     }
     private func fail(_ message: String) {

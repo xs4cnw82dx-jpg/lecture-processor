@@ -80,7 +80,7 @@ private struct ReauthenticationFields: View {
     var body: some View {
         Section {
             if GoogleSignIn.isAvailable {
-                AsyncButton("Confirm with Google") { try await AuthStore.shared.signInWithGoogle(); Toasts.shared.show(loc("Confirmed. You can continue.")) }
+                AsyncButton("Confirm with Google") { try await AuthStore.shared.reauthenticateWithGoogle(); Toasts.shared.show(loc("Confirmed. You can continue.")) }
             }
             SecureField("Password", text: $password).textContentType(.password)
         } header: { Text("Confirm it is you") } footer: { Text("For your safety, enter your password again.") }
@@ -94,7 +94,8 @@ struct ExportDataView: View {
         ("account_json", "All account data (JSON)"),
     ]
     /// PDF stays off: the server cannot make PDF files in this export yet (append_notes_markdown_to_story gets no runtime).
-    @State private var selected: Set<String> = ["flashcards_csv", "practice_tests_csv", "lecture_notes_docx"]
+    /// The JSON is on, because it is the only one that has the notes of every pack.
+    @State private var selected: Set<String> = ["flashcards_csv", "practice_tests_csv", "lecture_notes_docx", "account_json"]
     @State private var password = ""
     @State private var needsPassword = false
     @State private var status: String?
@@ -107,7 +108,7 @@ struct ExportDataView: View {
                 ForEach(Self.options, id: \.key) { option in
                     Toggle(option.name, isOn: Binding(get: { selected.contains(option.key) }, set: { if $0 { selected.insert(option.key) } else { selected.remove(option.key) } }))
                 }
-            } footer: { Text("You receive one ZIP file. Recordings are not included; download those from the study pack or voice note.") }
+            } footer: { Text("You receive one ZIP file. Word files come with the 40 newest packs and PDF files with the 20 newest; the JSON has the notes of all packs. Recordings are not included; download those from the study pack or voice note.") }
             if needsPassword { ReauthenticationFields(password: $password) }
             Section {
                 Button { Task { await export() } } label: {
@@ -160,7 +161,7 @@ struct DeleteAccountView: View {
         NavigationStack {
             Form { Group {
                 Section {
-                    Banner("This permanently deletes your account, study packs, recordings, plans and books, on this phone and on the website. It cannot be undone.", tone: .danger, icon: "exclamationmark.triangle.fill")
+                    Banner("This permanently deletes your account, study packs, recordings, plans and books on the website. It cannot be undone. Recordings, runs and PDFs that are only on this phone go when you delete the app.", tone: .danger, icon: "exclamationmark.triangle.fill")
                 }
                 .listRowInsets(.init()).listRowBackground(Color.clear)
                 Section("Type DELETE MY ACCOUNT") { TextField(text: $phrase) { Text(verbatim: "DELETE MY ACCOUNT") }.textInputAutocapitalization(.characters).autocorrectionDisabled() }

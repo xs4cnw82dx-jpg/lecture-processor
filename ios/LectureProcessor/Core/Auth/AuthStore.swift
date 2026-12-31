@@ -78,8 +78,16 @@ final class AuthStore {
         if case .unverified = state { try? await sendVerification() }
     }
 
-    func signInWithGoogle() async throws {
-        let token = try await GoogleSignIn.idToken()
+    func signInWithGoogle() async throws { try await signInWithGoogle(token: GoogleSignIn.idToken()) }
+    /// Confirms that it is still the same person, for exporting or deleting the account. Another Google account is refused here,
+    /// because signing in with it would switch the app to that account, or even make a new one.
+    func reauthenticateWithGoogle() async throws {
+        guard let email = account?.email else { return }
+        let token = try await GoogleSignIn.idToken(for: email)
+        guard GoogleSignIn.email(in: token)?.lowercased() == email.lowercased() else { throw APIError(message: loc("That is another Google account. Choose \(email).")) }
+        try await signInWithGoogle(token: token)
+    }
+    private func signInWithGoogle(token: String) async throws {
         try await finish(identity("signInWithIdp", ["postBody": .string("id_token=\(token)&providerId=google.com"),
                                                     "requestUri": "http://localhost", "returnIdpCredential": true, "returnSecureToken": true]))
     }

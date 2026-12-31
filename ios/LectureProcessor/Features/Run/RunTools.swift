@@ -58,15 +58,15 @@ extension AssistantTools {
                 guard (0.5...200).contains(value.distance_km.double) else { throw APIError(message: "distance_km is not possible.") }
                 func pace(_ key: String) throws -> Int? {
                     guard let text = value[key].stringOrNil else { return nil }
-                    let seconds = RunForm.seconds(text)
+                    // "4:57/km" and "4:57 min/km" as well.
+                    let seconds = RunForm.seconds(String(text.trimmed.prefix { $0.isNumber || ":.,".contains($0) }))
                     guard (120...1200).contains(seconds) else { throw APIError(message: "\(key) must be minutes:seconds per kilometre, such as 5:40.") }
                     return seconds
                 }
                 var clock: Int?
                 if let time = value.time.stringOrNil {
-                    let parts = time.split(separator: ":").compactMap { Int($0) }
-                    guard parts.count == 2, (0..<24).contains(parts[0]), (0..<60).contains(parts[1]) else { throw APIError(message: "time must be HH:MM.") }
-                    clock = parts[0] * 60 + parts[1]
+                    guard let (hour, minute) = AssistantTools.clock(time), hour < 24 else { throw APIError(message: "time must be HH:MM.") }
+                    clock = hour * 60 + minute
                 }
                 return RunPlanItem(day: Calendar.current.startOfDay(for: day), kind: RunKind(rawValue: value.kind.string) ?? .easy, km: value.distance_km.double, detail: String(value.what_to_do.string.trimmed.prefix(500)), paceFrom: try pace("pace_from"), paceTo: try pace("pace_to"), clock: clock)
             } catch { problems.append("runs[\(index)]: \(APIError.from(error).message)"); return nil }
@@ -97,8 +97,7 @@ extension AssistantTools {
         guard let day = Format.day(value["date"].string) else { throw APIError(message: "date must be YYYY-MM-DD.") }
         var date = Calendar.current.startOfDay(for: day).addingTimeInterval(12 * 3600)
         if let time = value.time.stringOrNil {
-            let parts = time.split(separator: ":").compactMap { Int($0) }
-            guard parts.count >= 2, (0..<24).contains(parts[0]), (0..<60).contains(parts[1]), let exact = Calendar.current.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: day) else { throw APIError(message: "time \"\(time)\" is not HH:MM.") }
+            guard let (hour, minute) = AssistantTools.clock(time), let exact = Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: day) else { throw APIError(message: "time \"\(time)\" is not HH:MM.") }
             date = exact
         }
         guard date < Date.now.addingTimeInterval(86_400) else { throw APIError(message: "date is in the future. Put planned runs in the running plan with propose_run_plan.") }
@@ -118,7 +117,14 @@ extension AssistantTools {
         run.vo2max = try number("vo2max", 15...95)
         run.recoveryHours = try number("recovery_hours", 0...240)
         run.splits = Self.splits(value.splits.array)
+        // Some screens show the time since the start with every kilometre.
+        if run.splits.count > 2, let last = run.splits.last, abs(last.seconds - seconds) <= max(90, seconds / 10), zip(run.splits, run.splits.dropFirst()).allSatisfy({ $0.seconds < $1.seconds }), run.splits.reduce(0, { $0 + $1.seconds }) > seconds * 3 / 2 {
+            let ends = run.splits.map(\.seconds)
+            for index in run.splits.indices.dropFirst() { run.splits[index].seconds = ends[index] - ends[index - 1] }
+        }
         if !run.splits.isEmpty {
+            let total = run.splits.reduce(0) { $0 + $1.seconds }
+            guard total <= seconds + max(90, seconds / 10) else { throw APIError(message: "The times of the splits add up to \(total) seconds, but duration_seconds is \(seconds). seconds is the time of that split alone.") }
             guard run.splits.allSatisfy({ $0.km > 0 && (100.0...2400).contains($0.pace) }) else { throw APIError(message: "A split has an impossible pace. seconds is the time of that split alone.") }
             let distance = run.splits.reduce(0) { $0 + $1.km }
             guard abs(distance - km) <= max(1.1, km * 0.12) else { throw APIError(message: "The splits add up to \(distance) km, but distance_km is \(km). Include every split, also the last part, or leave splits out.") }
@@ -143,13 +149,14 @@ extension AssistantTools {
         var race = RunRace(name: name, date: date, km: input.distance_km.double)
         if let id = input.race_id.stringOrNil {
             guard let known = RunStore.shared.race(id) else { throw APIError(message: "race_id is unknown. Use an id from get_running, or leave it out for a new race.") }
-            race.id = known.id
+            // Only what is mentioned changes.
+            (race.id, race.goalSeconds, race.notes) = (known.id, input.object.keys.contains("goal_seconds") ? nil : known.goalSeconds, known.notes)
         }
         if let goal = input.goal_seconds.intOrNil {
             guard (120.0...1800).contains(Double(goal) / race.km) else { throw APIError(message: "goal_seconds gives an impossible pace.") }
             race.goalSeconds = goal
         }
-        race.notes = input.notes.string.trimmed
+        if input.object.keys.contains("notes") { race.notes = input.notes.string.trimmed }
         return .init(action: .race(race))
     }
 }

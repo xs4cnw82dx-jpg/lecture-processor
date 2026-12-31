@@ -234,6 +234,7 @@ struct RunPlanEditor: View {
     }
 
     private func save() {
+        let isNew = isNew
         func pace(_ text: String) -> Int? { let value = RunForm.seconds(text); return (120...1200).contains(value) ? value : nil }
         item.day = Calendar.current.startOfDay(for: item.day)
         item.km = distance
@@ -263,13 +264,14 @@ struct RunPlanSetup: View {
     @State private var time = Calendar.current.date(bySettingHour: 8, minute: 0, second: 0, of: .now) ?? .now
     @State private var inCalendar = false
     @State private var newRace: RunRaceDraft?
+    @State private var asksToReplace = false
     @Environment(\.dismiss) private var dismiss
     @Environment(Router.self) private var router
     private var store: RunStore { .shared }
 
     private var race: RunRace? { store.race(raceID) }
     private var items: [RunPlanItem] {
-        RunPlanner.plan(race: race, runs: store.runs, wishes: .init(weekdays: days, longDay: days.contains(longDay) ? longDay : days.max() ?? 7, legDays: Self.legDays, weeklyKm: Double(weeklyKm)), maxHeartRate: store.maxHeartRate, start: start, weeks: weeks)
+        RunPlanner.plan(race: race, others: store.races, runs: store.runs, wishes: .init(weekdays: days, longDay: days.contains(longDay) ? longDay : days.max() ?? 7, legDays: Self.legDays, weeklyKm: Double(weeklyKm)), maxHeartRate: store.maxHeartRate, start: start, weeks: weeks)
     }
     /// Weekdays with leg exercises in the strength plan of the coming week.
     static var legDays: Set<Int> {
@@ -326,8 +328,12 @@ struct RunPlanSetup: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).tint(.ink) }
-                ToolbarItem(placement: .confirmationAction) { Button("Make plan") { make(items) }.disabled(items.isEmpty) }
+                ToolbarItem(placement: .confirmationAction) { Button("Make plan") { if store.coming.isEmpty { make(items) } else { asksToReplace = true } }.disabled(items.isEmpty) }
             }
+            .alert("Replace the runs that are still to come?", isPresented: $asksToReplace) {
+                Button("Replace \(store.coming.count) runs", role: .destructive) { make(items) }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text("Runs you did stay. What you changed in the plan yourself is lost.") }
             .sheet(item: $newRace) { RunRaceEditor(draft: $0) }
             .onAppear {
                 guard days.isEmpty else { return }

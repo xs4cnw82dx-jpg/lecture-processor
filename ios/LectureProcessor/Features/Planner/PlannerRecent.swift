@@ -102,7 +102,7 @@ struct PlannerRecentView: View {
             .multilineTextAlignment(.leading).contentShape(.rect)
         }
         .buttonStyle(.plain).disabled(item == nil)
-        .swipeActions(edge: .trailing) { Button("Delete", systemImage: "trash", role: .destructive) { withAnimation { if let item { PlannerActions.delete(item) } else { log.remove([entry.id]) } } } }
+        .swipeActions(edge: .trailing) { Button("Delete", systemImage: "trash", role: .destructive) { withAnimation { if let item { PlannerActions.delete(item, wholeSeries: true) } else { log.remove([entry.id]) } } } }
         .swipeActions(edge: .leading) { if let item { Button(item.kind == .task ? "Make appointment" : "Make task", systemImage: item.kind == .task ? "calendar" : "circle") { change(entry, item) }.tint(.brandFill) } }
     }
 

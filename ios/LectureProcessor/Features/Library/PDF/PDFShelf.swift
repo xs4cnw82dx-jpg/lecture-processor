@@ -52,6 +52,14 @@ nonisolated struct PDFSnippet: Hashable, Sendable {
     }
 }
 
+/// A PDF that is copied only when it is really shared. A menu makes its share button at once, also when nobody opens it.
+nonisolated struct SharedPDF: Transferable {
+    var id: String
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .pdf) { shared in SentTransferredFile(try await PDFShelf.shared.named(shared.id)) }
+    }
+}
+
 /// Finds words in the text of pages, without looking at capitals and accents. A line break counts as a space.
 nonisolated enum PDFFinder {
     static func flat(_ text: String) -> String {
@@ -61,8 +69,15 @@ nonisolated enum PDFFinder {
     static func ranges(of query: String, in flat: String) -> [Range<String.Index>] {
         let query = query.trimmed
         guard !query.isEmpty else { return [] }
-        var found: [Range<String.Index>] = [], start = flat.startIndex
-        while start < flat.endIndex, let range = flat.range(of: query, options: [.caseInsensitive, .diacriticInsensitive], range: start..<flat.endIndex) { found.append(range); start = range.upperBound }
+        // In a string of Foundation this is ten times faster than in one of Swift, and there are hundreds of pages.
+        let text = NSMutableString(string: flat)
+        var found: [Range<String.Index>] = [], start = 0
+        while start < text.length {
+            let hit = text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive], range: NSRange(location: start, length: text.length - start))
+            guard hit.location != NSNotFound, hit.length > 0 else { break }
+            if let range = Range(hit, in: flat) { found.append(range) }
+            start = NSMaxRange(hit)
+        }
         return found
     }
     /// The first page with the words, and how often they are in the whole text. When they never stand together, a page that has all of them counts.
@@ -107,7 +122,12 @@ final class PDFShelf {
         guard account != uid else { return }
         uid = account
         texts = [:]
-        saved = uid.isEmpty ? Saved() : ToolsStorage.read(Saved.self, from: list) ?? Saved()
+        saved = Saved()
+        guard !uid.isEmpty else { return }
+        if let value = ToolsStorage.read(Saved.self, from: list) { saved = value } else if FileManager.default.fileExists(atPath: list.path) {
+            // Marks and bookmarks are nowhere else, so a list that cannot be read is kept instead of written over.
+            try? FileManager.default.moveItem(at: list, to: home.appending(path: "list-unreadable-\(Int(Date.now.timeIntervalSince1970)).json"))
+        }
     }
     private var home: URL { folder(root.appending(path: uid.fileNameSafe)) }
     private var list: URL { home.appending(path: "list.json") }
@@ -133,18 +153,22 @@ final class PDFShelf {
     @discardableResult
     func add(_ source: URL, packID: String, title: String? = nil, id: String = UUID().uuidString) async throws -> PackPDF {
         guard !uid.isEmpty else { throw APIError(message: loc("Please sign in again.")) }
-        let account = uid, target = url(id)
-        try? FileManager.default.removeItem(at: target)
+        let account = uid, target = url(id), staged = target.deletingPathExtension().appendingPathExtension("new")
         let pages = try await Task.detached {
-            try FileManager.default.copyItem(at: source, to: target)
-            guard let document = PDFDocument(url: target) else { try? FileManager.default.removeItem(at: target); throw APIError(message: loc("This file is not a PDF that can be opened.")) }
-            guard !document.isLocked else { try? FileManager.default.removeItem(at: target); throw APIError(message: loc("This PDF has a password. Save it without one first.")) }
+            // The version that is there stays until the new one turns out to be good.
+            try? FileManager.default.removeItem(at: staged)
+            try FileManager.default.copyItem(at: source, to: staged)
+            guard let document = PDFDocument(url: staged) else { try? FileManager.default.removeItem(at: staged); throw APIError(message: loc("This file is not a PDF that can be opened.")) }
+            guard !document.isLocked else { try? FileManager.default.removeItem(at: staged); throw APIError(message: loc("This PDF has a password. Save it without one first.")) }
             return (0..<document.pageCount).map { PDFFinder.flat(document.page(at: $0)?.string ?? "") }
         }.value
-        guard account == uid else { throw CancellationError() }
+        guard account == uid else { try? FileManager.default.removeItem(at: staged); throw CancellationError() }
+        try? FileManager.default.removeItem(at: target)
+        try FileManager.default.moveItem(at: staged, to: target)
         try? ToolsStorage.write(pages, to: text(id))
         texts[id] = pages
         let file = PackPDF(id: id, packID: packID, title: title ?? source.deletingPathExtension().lastPathComponent, pages: pages.count)
+        saved.files.removeAll { $0.id == id }
         saved.files.append(file)
         save()
         return file
@@ -158,9 +182,13 @@ final class PDFShelf {
     func removeAll(of packID: String) { files(of: packID).map(\.id).forEach(remove) }
 
     /// A copy with a name that people can read, for sharing.
-    func named(_ file: PackPDF) -> URL {
-        let folder = folder(FileManager.default.temporaryDirectory.appending(path: "pdf-" + file.id.fileNameSafe)), target = folder.appending(path: file.title.fileNameSafe + ".pdf")
-        if !FileManager.default.fileExists(atPath: target.path) { try? FileManager.default.copyItem(at: url(file.id), to: target) }
+    func named(_ id: String) throws -> URL {
+        guard let file = file(id) else { throw APIError(message: loc("This file is not a PDF that can be opened.")) }
+        let place = FileManager.default.temporaryDirectory.appending(path: "pdf-" + id.fileNameSafe)
+        // A copy of an earlier time can be another version.
+        try? FileManager.default.removeItem(at: place)
+        let target = folder(place).appending(path: file.title.fileNameSafe + ".pdf")
+        try FileManager.default.copyItem(at: url(id), to: target)
         return target
     }
 
@@ -170,21 +198,24 @@ final class PDFShelf {
     func search(_ query: String, in packIDs: Set<String>? = nil) async -> [PDFHit] {
         let wanted = saved.files.filter { packIDs?.contains($0.packID) ?? true }, known = texts, places = Dictionary(wanted.map { ($0.id, text($0.id)) }, uniquingKeysWith: { first, _ in first }), account = uid
         guard query.trimmed.count >= 2, !wanted.isEmpty else { return [] }
-        let (hits, read) = await Task.detached(priority: .userInitiated) {
-            var read: [String: [String]] = [:], hits: [PDFHit] = []
-            for file in wanted {
-                if Task.isCancelled { break }
-                let pages = known[file.id] ?? places[file.id].flatMap { ToolsStorage.read([String].self, from: $0) } ?? []
-                if known[file.id] == nil { read[file.id] = pages }
-                if let hit = PDFFinder.hit(query, in: pages, fileID: file.id) { hits.append(hit) }
-            }
-            return (hits, read)
-        }.value
+        let (hits, read) = await Self.look(for: query, in: wanted.map(\.id), known: known, places: places)
         if account == uid { texts.merge(read) { old, _ in old } }
         let titles = Dictionary(wanted.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
         // A subject in the title is what people look for first.
         func rank(_ hit: PDFHit) -> Int { hit.count + (titles[hit.fileID]?.localizedStandardContains(query.trimmed) == true ? 10_000 : 0) }
         return hits.sorted { (rank($0), titles[$1.fileID] ?? "") > (rank($1), titles[$0.fileID] ?? "") }
+    }
+
+    /// Away from the main thread, but still part of the search on screen: that one stops with the next letter.
+    @concurrent private nonisolated static func look(for query: String, in ids: [String], known: [String: [String]], places: [String: URL]) async -> ([PDFHit], [String: [String]]) {
+        var read: [String: [String]] = [:], hits: [PDFHit] = []
+        for id in ids {
+            if Task.isCancelled { break }
+            let pages = known[id] ?? places[id].flatMap { ToolsStorage.read([String].self, from: $0) } ?? []
+            if known[id] == nil { read[id] = pages }
+            if let hit = PDFFinder.hit(query, in: pages, fileID: id) { hits.append(hit) }
+        }
+        return (hits, read)
     }
 
     // MARK: From the Mac
@@ -206,8 +237,8 @@ final class PDFShelf {
             // A better version keeps the marks and the place.
             let old = file(row.id.string)
             guard account == uid else { return count }
-            if old != nil { saved.files.removeAll { $0.id == row.id.string }; try? FileManager.default.removeItem(at: margins(row.id.string)) }
-            guard var new = try? await add(place(row), packID: row.pack_id.string, title: row.title.string, id: row.id.string) else { if let old { saved.files.append(old) }; continue }
+            guard var new = try? await add(place(row), packID: row.pack_id.string, title: row.title.string, id: row.id.string) else { continue }
+            if old != nil { try? FileManager.default.removeItem(at: margins(row.id.string)) }
             if let old { (new.addedAt, new.page, new.top, new.openedAt) = (old.addedAt, min(old.page, new.pages - 1), old.top, old.openedAt); (new.bookmarks, new.marks) = (old.bookmarks.filter { $0 < new.pages }, old.marks.filter { $0.page < new.pages }) } else { new.addedAt += Double(index) / 1000 }
             update(new.id) { $0 = new }
             count += 1

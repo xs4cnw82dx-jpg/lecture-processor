@@ -87,9 +87,7 @@ struct VoiceNoteView: View {
                 Menu {
                     Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = note.transcript; Toasts.shared.show(loc("Copied")) }
                     ShareLink(item: "\(note.title)\n\n\(note.transcript)") { Label("Share text", systemImage: "square.and.arrow.up") }
-                    if let file = try? ToolsTextFile.write(note.transcript, name: "\(note.title.fileNameSafe).txt") {
-                        ShareLink(item: file) { Label("Share as text file", systemImage: "doc.plaintext") }
-                    }
+                    ShareLink(item: SharedText(text: note.transcript, name: "\(note.title.fileNameSafe).txt"), preview: SharePreview(note.title)) { Label("Share as text file", systemImage: "doc.plaintext") }
                     if let highlights = note.highlights, !highlights.ranges.isEmpty || !history.undo.isEmpty || !history.redo.isEmpty {
                         Section("Highlights") {
                             Button("Undo", systemImage: "arrow.uturn.backward") { step(from: \.undo, to: \.redo, highlights) }.disabled(history.undo.isEmpty)

@@ -86,7 +86,8 @@ final class LectureDownloads {
                 if error.code == "cancelled" { phase = .idle; return }
                 // A refusal is final; a lost connection is not.
                 if (400..<500).contains(error.status), error.status != 429 { forget() }
-                phase = .failed(job == nil ? error.message : loc("Could not finish the download. Try again to continue it."))
+                // Another reason, such as a full phone, has to be said.
+                phase = .failed(job != nil && error.isConnectionProblem ? loc("Could not finish the download. Try again to continue it.") : error.message)
             }
         }
     }
@@ -114,9 +115,17 @@ final class LectureDownloads {
         }
         guard let job else { return }
         let path = "/api/tools/lecture-download/\(job.id.pathEscaped)"
+        var failures = 0
         while true {
             try Task.checkCancellation()
-            let answer = try await APIClient.shared.json("GET", path)
+            let answer: JSONValue
+            do { answer = try await APIClient.shared.json("GET", path); failures = 0 } catch {
+                // The app was in the background, or the connection was away for a moment. The website goes on meanwhile.
+                failures += 1
+                guard APIError.from(error).isConnectionProblem, failures < 6 else { throw error }
+                try await Task.sleep(for: .seconds(2 * Double(failures)))
+                continue
+            }
             switch answer.status.string {
             case "error":
                 forget()

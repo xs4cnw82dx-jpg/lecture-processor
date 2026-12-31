@@ -30,7 +30,10 @@ final class AdminModel {
             overview = answer
             error = nil
         } catch {
-            guard period == self.period, !APIError.isCancellation(error) else { return }
+            guard period == self.period else { return }
+            // Also when the page was left: the next one shows the same numbers.
+            isLoading = false
+            guard !APIError.isCancellation(error) else { return }
             self.error = .from(error)
         }
         isLoading = false
@@ -117,7 +120,7 @@ private struct AdminHome: View {
         }
         .appBackground()
         .refreshable { await model.load() }
-        .task(id: model.period) { await model.load() }
+        .task(id: model.period) { if model.overview?.window.key.string != model.period.rawValue { await model.load() } }
         #if DEBUG
         .navigationDestination(item: $previewed) { AdminPreview.screen($0, model) }
         .task {

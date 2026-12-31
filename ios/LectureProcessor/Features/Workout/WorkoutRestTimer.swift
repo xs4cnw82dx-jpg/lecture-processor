@@ -70,11 +70,12 @@ final class WorkoutRestTimer {
         countdown?.cancel()
         countdown = Task {
             for second in [3.0, 2, 1] where remaining() > second {
-                try? await Task.sleep(for: .seconds(remaining() - second))
+                // Without a tolerance of its own a sleep of minutes can end seconds late.
+                try? await Task.sleep(for: .seconds(remaining() - second), tolerance: .zero)
                 guard !Task.isCancelled else { return }
                 if UIApplication.shared.applicationState == .active { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
             }
-            try? await Task.sleep(for: .seconds(remaining()))
+            try? await Task.sleep(for: .seconds(remaining()), tolerance: .zero)
             guard !Task.isCancelled else { return }
             endsAt = nil
             save()
@@ -92,7 +93,8 @@ final class WorkoutRestTimer {
     /// A short tone that is audible over music, also with the ringer off.
     func playSound(volume: Double? = nil) {
         let settings = WorkoutStore.shared.settings
-        guard volume != nil || settings.timerSound else { return }
+        // A recording would stop. The phone still vibrates.
+        guard volume != nil || settings.timerSound, !AudioRecorder.isBusy else { return }
         player = try? AVAudioPlayer(data: Self.tone)
         player?.volume = Float(volume ?? settings.timerVolume)
         if !AudioPlayer.shared.isPlaying {

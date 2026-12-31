@@ -88,6 +88,15 @@ final class JobCenter {
         }
     }
 
+    /// Shows a job that ended while the app was closed, as the server knows it.
+    func take(_ id: String, _ value: JSONValue) {
+        guard job(id) == nil else { return }
+        var job = RuntimeJob(id: id, mode: value.mode.string, title: value.study_pack_title.string)
+        job.update(value)
+        jobs.append(job)
+        if job.isActive { poll(id) }
+    }
+
     func dismiss(_ id: String) {
         polls.removeValue(forKey: id)?.cancel()
         jobs.removeAll { $0.id == id }
@@ -102,11 +111,11 @@ final class JobCenter {
     private func poll(_ id: String) {
         guard polls[id] == nil else { return }
         polls[id] = Task { [weak self] in
-            var failures = 0
+            var failures = 0, missing = 0
             while !Task.isCancelled {
                 do {
                     let answer = try await APIClient.shared.json("GET", "/status/\(id.pathEscaped)")
-                    failures = 0
+                    (failures, missing) = (0, 0)
                     guard let self, !Task.isCancelled, var job = self.job(id) else { return }
                     job.update(answer)
                     if job.isComplete, job.packID.isEmpty { job.packID = await PackFinder.find(for: job)?.id ?? "" }
@@ -118,13 +127,29 @@ final class JobCenter {
                     }
                 } catch {
                     let error = APIError.from(error)
-                    if error.code == "cancelled" { return }
+                    // Stopped from outside, or the account changed. Without a task here it can be followed again.
+                    if error.code == "cancelled" { if !Task.isCancelled { self?.polls[id] = nil }; return }
                     failures += 1
-                    // A 404 is often temporary while the server restarts, so it needs several tries.
-                    if error.status == 403 || (error.status == 404 && failures >= 8) {
+                    missing = error.status == 404 ? missing + 1 : 0
+                    // A 404 is often temporary while the server restarts, so it needs several tries. But half an hour after a job ended
+                    // the server forgets it as well, so what it made may already be in the library.
+                    if error.status == 404, missing >= 3 {
+                        guard let self, let job = self.job(id) else { return }
+                        do {
+                            if let pack = try await PackFinder.search(for: job) {
+                                guard !Task.isCancelled, let index = self.jobs.firstIndex(where: { $0.id == id }) else { return }
+                                (self.jobs[index].status, self.jobs[index].packID, self.jobs[index].error) = ("complete", pack.id, "")
+                                // What the server said last was about a job that still ran.
+                                self.jobs[index].payload = .null
+                                self.finish(self.jobs[index])
+                                return
+                            }
+                        } catch { missing -= 1 }
+                    }
+                    if error.status == 403 || missing >= 8 {
                         guard let self, let index = self.jobs.firstIndex(where: { $0.id == id }) else { return }
                         self.jobs[index].status = "error"
-                        self.jobs[index].error = error.message
+                        self.jobs[index].error = error.status == 404 ? loc("The website does not know this job any more. Look in your library before you try again, because it can be finished.") : error.message
                         self.finish(self.jobs[index])
                         return
                     }
@@ -141,7 +166,8 @@ final class JobCenter {
         content.title = job.isComplete ? loc("Processing complete") : loc("Processing failed")
         content.body = job.isComplete ? loc("“\(job.title)” is ready.") : (job.error.isEmpty ? loc("“\(job.title)” did not finish.") : job.error)
         content.sound = .default
-        if !job.packID.isEmpty { content.userInfo = ["pack": job.packID] }
+        // Without a pack the notification opens the job itself, with the reason and a way to try again.
+        content.userInfo = job.packID.isEmpty ? ["job": job.id] : ["pack": job.packID]
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: job.id, content: content, trigger: nil))
         Task { await AppSession.shared.refresh() }
     }

@@ -12,6 +12,19 @@ final class RunStore {
         var maxHeartRate: Int?
         /// Optional, so that files of an earlier version stay readable.
         var plan: RunPlan?
+        /// Where the days in this file belong. A day is kept as the moment it starts, and that is another day further west.
+        var timeZone: String?
+
+        /// The same days in the time zone where the phone is now.
+        func moved(to zone: TimeZone = .current) -> Saved {
+            var value = self
+            value.timeZone = zone.identifier
+            guard let old = timeZone.flatMap(TimeZone.init(identifier:)), old.identifier != zone.identifier else { return value }
+            func day(_ date: Date) -> Date { Format.day(Format.dayKey(date, timeZone: old), timeZone: zone) ?? date }
+            if let items = plan?.items { value.plan?.items = items.map { item in var item = item; item.day = day(item.day); return item } }
+            value.races = races.map { race in var race = race; race.date = day(race.date); return race }
+            return value
+        }
     }
 
     private var saved = Saved()
@@ -19,7 +32,15 @@ final class RunStore {
     @ObservationIgnored private var folder: URL
     @ObservationIgnored private let files = DispatchQueue(label: "run-files", qos: .utility)
 
-    init(folder: URL = URL.applicationSupportDirectory.appending(path: "Runs")) { self.folder = folder }
+    init(folder: URL = URL.applicationSupportDirectory.appending(path: "Runs")) {
+        self.folder = folder
+        NotificationCenter.default.addObserver(forName: .NSSystemTimeZoneDidChange, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.moveTimeZone() } }
+    }
+    func moveTimeZone(to zone: TimeZone = .current) {
+        guard hasAccount, saved.timeZone != zone.identifier else { return }
+        saved = saved.moved(to: zone)
+        save()
+    }
 
     /// Newest first.
     var runs: [RunLog] { saved.runs }
@@ -44,13 +65,24 @@ final class RunStore {
     /// Replaces what is still to come. Runs that were done stay in the plan.
     func setPlan(_ items: [RunPlanItem], raceID: String?, hour: Int? = nil, minute: Int? = nil, today: Date = .now) {
         let first = Calendar.current.startOfDay(for: today), old = saved.plan
-        let done = planned.filter { $0.runID != nil || $0.day < first }
-        takeOut(planned.filter { item in !done.contains { $0.id == item.id } })
+        let done = planned.filter { $0.runID != nil || $0.day < first }, coming = planned.filter { item in !done.contains { $0.id == item.id } }
         // A day that already has a run in the plan does not get a second one.
-        let new = items.filter { item in !done.contains { $0.runID != nil && $0.day == item.day } }
+        let new = items.filter { item in !done.contains { $0.runID != nil && $0.day == item.day } }.map { item in
+            // The same kind of run on the same day keeps its place in the calendar and the time that was chosen for it.
+            guard let known = coming.first(where: { $0.day == item.day && $0.kind == item.kind }) else { return item }
+            var item = item
+            (item.id, item.clock, item.itemID) = (known.id, item.clock ?? known.clock, known.itemID)
+            return item
+        }
+        takeOut(coming.filter { item in !new.contains { $0.id == item.id } })
         var plan = RunPlan(raceID: raceID, items: (done + new).sorted { $0.day < $1.day }, hour: hour ?? old?.hour ?? 8, minute: minute ?? old?.minute ?? 0)
-        for index in plan.items.indices where plan.items[index].runID == nil { plan.items[index].runID = run(for: plan.items[index], in: plan)?.id }
+        // `TrainingCalendar` brings its appointments up to date by itself.
+        if !keepsCalendar {
+            let batch = UUID()
+            for index in plan.items.indices where plan.items[index].itemID != nil && !planned.contains(plan.items[index]) { plan.items[index].itemID = schedule(plan.items[index], plan, batch: batch) }
+        }
         saved.plan = plan
+        matchPlan()
         save()
     }
     /// Whether runs that are still to come are in Apple Calendar.
@@ -66,6 +98,7 @@ final class RunStore {
         plan.items.append(item)
         plan.items.sort { $0.day < $1.day }
         saved.plan = plan
+        matchPlan()
         save()
     }
     func remove(_ item: RunPlanItem) { takeOut([item]); saved.plan?.items.removeAll { $0.id == item.id }; save() }
@@ -122,6 +155,11 @@ final class RunStore {
     }
     /// The race the plan works towards, while it is still to come.
     var planRace: RunRace? { saved.plan?.raceID.flatMap(race).flatMap { $0.daysLeft() >= 0 ? $0 : nil } }
+    /// The race that a new plan works towards: the same as before when it is still in there, and otherwise the last one. Earlier races are on the way.
+    func goal(of items: [RunPlanItem]) -> RunRace? {
+        let days = items.filter { $0.kind == .race }.map(\.day), known = races.filter { race in days.contains { Calendar.current.isDate($0, inSameDayAs: race.date) } }
+        return known.first { $0.id == planRace?.id } ?? known.last ?? planRace ?? races.last
+    }
     func start(on date: Date) {
         guard let plan = saved.plan else { return }
         let coming = coming, change = Self.moved(coming, to: date, race: planRace?.date), batch = UUID()
@@ -168,8 +206,10 @@ final class RunStore {
     }
     /// The run was moved in the calendar.
     func move(_ id: String, to day: Date) {
-        guard let index = saved.plan?.items.firstIndex(where: { $0.id == id }) else { return }
+        guard let index = saved.plan?.items.firstIndex(where: { $0.id == id }), let item = saved.plan?.items[index] else { return }
         saved.plan?.items[index].day = Calendar.current.startOfDay(for: day)
+        // A race has its own card, with the same date.
+        if item.kind == .race, let race = saved.races.firstIndex(where: { Calendar.current.isDate($0.date, inSameDayAs: item.day) }) { saved.races[race].date = Calendar.current.startOfDay(for: day) }
         saved.plan?.items.sort { $0.day < $1.day }
         matchPlan()
         save()
@@ -186,17 +226,19 @@ final class RunStore {
         save()
     }
 
-    /// The logged run that belongs to a planned one: on the same day, and not used for another.
-    private func run(for item: RunPlanItem, in plan: RunPlan) -> RunLog? {
-        saved.runs.first { run in Calendar.current.isDate(run.date, inSameDayAs: item.day) && !plan.items.contains { $0.runID == run.id } }
-    }
+    /// Finds the logged run that belongs to each planned one: on the same day, and not used for another.
     private func matchPlan() {
         guard var plan = saved.plan else { return }
-        for index in plan.items.indices {
-            if let id = plan.items[index].runID, run(id) == nil { plan.items[index].runID = nil }
-            if plan.items[index].runID == nil { plan.items[index].runID = run(for: plan.items[index], in: plan)?.id }
+        let calendar = Calendar.current, days = Dictionary(grouping: saved.runs) { calendar.startOfDay(for: $0.date) }, known = Dictionary(saved.runs.map { ($0.id, calendar.startOfDay(for: $0.date)) }, uniquingKeysWith: { $1 })
+        // A run that was deleted, or that turned out to be on another day, no longer belongs to it.
+        for index in plan.items.indices { if let id = plan.items[index].runID, known[id] != calendar.startOfDay(for: plan.items[index].day) { plan.items[index].runID = nil } }
+        var used = Set(plan.items.compactMap(\.runID))
+        for index in plan.items.indices where plan.items[index].runID == nil {
+            guard let run = days[calendar.startOfDay(for: plan.items[index].day)]?.first(where: { !used.contains($0.id) }) else { continue }
+            plan.items[index].runID = run.id
+            used.insert(run.id)
         }
-        saved.plan = plan
+        if plan != saved.plan { saved.plan = plan }
     }
 
     /// Without an account nothing is saved.
@@ -207,7 +249,7 @@ final class RunStore {
         uid = account
         saved = Saved()
         guard !uid.isEmpty, let data = try? Data(contentsOf: file) else { return }
-        if let value = try? JSONDecoder().decode(Saved.self, from: data) { saved = value } else {
+        if let value = try? JSONDecoder().decode(Saved.self, from: data) { saved = value.moved() } else {
             // Keep a file that cannot be read instead of writing over it.
             try? FileManager.default.moveItem(at: file, to: file.deletingPathExtension().appendingPathExtension("unreadable-\(Int(Date.now.timeIntervalSince1970)).json"))
         }
@@ -225,8 +267,27 @@ final class RunStore {
         return value
     }
     func delete(_ run: RunLog) { saved.runs.removeAll { $0.id == run.id }; matchPlan(); save() }
-    func save(_ race: RunRace) { saved.races.removeAll { $0.id == race.id }; saved.races.append(race); save() }
-    func delete(_ race: RunRace) { saved.races.removeAll { $0.id == race.id }; if saved.plan?.raceID == race.id { deletePlan() }; save() }
+    func save(_ race: RunRace) {
+        let old = self.race(race.id)?.date
+        saved.races.removeAll { $0.id == race.id }
+        saved.races.append(race)
+        // With another date the race in the plan moves too, and its appointment with it.
+        if let old, !Calendar.current.isDate(old, inSameDayAs: race.date), var item = raceItem(on: old) {
+            item.day = Calendar.current.startOfDay(for: race.date)
+            put(item)
+        }
+        save()
+    }
+    /// The training of the plan stays, unless `withPlan` says otherwise. Only the race itself leaves it.
+    func delete(_ race: RunRace, withPlan: Bool = false) {
+        saved.races.removeAll { $0.id == race.id }
+        if withPlan { deletePlan() } else {
+            if saved.plan?.raceID == race.id { saved.plan?.raceID = nil }
+            if !saved.races.contains(where: { Calendar.current.isDate($0.date, inSameDayAs: race.date) }), let item = raceItem(on: race.date) { remove(item) }
+        }
+        save()
+    }
+    private func raceItem(on day: Date) -> RunPlanItem? { planned.first { $0.kind == .race && $0.runID == nil && Calendar.current.isDate($0.day, inSameDayAs: day) } }
 
     private var file: URL {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -234,6 +295,7 @@ final class RunStore {
     }
     private func save() {
         guard !uid.isEmpty else { return }
+        if saved.timeZone == nil { saved.timeZone = TimeZone.current.identifier }
         TrainingReminders.shared.update()
         if self === RunStore.shared { TrainingCalendar.shared.update() }
         let copy = saved, target = file

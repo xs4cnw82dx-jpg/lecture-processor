@@ -54,6 +54,8 @@ nonisolated struct SpokenDateReader {
     private static let parts: [String: DayPart] = ["ochtend": .morning, "morgen": .morning, "voormiddag": .morning, "middag": .afternoon, "namiddag": .afternoon, "avond": .evening, "nacht": .night,
                                                    "ochtends": .morning, "morgens": .morning, "middags": .afternoon, "avonds": .evening, "nachts": .night,
                                                    "morning": .morning, "afternoon": .afternoon, "evening": .evening, "night": .evening]
+    /// After one of these a number is an amount.
+    private static let counted: Set<String> = Set(dutchUnits.keys).union(englishUnits.keys).union(months.keys).union(["procent", "percent", "euro", "euros", "keer", "times", "mensen", "people", "kilometer", "kilometers", "km", "meter", "meters", "graden", "degrees", "herhalingen", "reps", "sets", "jaar", "years", "out"])
     private static let before: Set<String> = ["om", "rond", "tegen", "vanaf", "at", "around", "by", "from", "van", "omstreeks", "tussen", "between"]
     private static let until: Set<String> = ["tot", "until", "till", "til", "to", "through"]
     private static let past: Set<String> = ["gisteren", "eergisteren", "gisteravond", "gistermiddag", "gisterochtend", "yesterday", "geleden", "ago"]
@@ -96,6 +98,7 @@ nonisolated struct SpokenDateReader {
             if clocks.isEmpty {
                 for day in days {
                     if let exact = day.exact { add(exact, hasTime: true, [(day.from, day.to)]); continue }
+                    if sentence[day.from].text == "vannacht" { continue }
                     if let part = day.part {
                         let hour = part == .morning ? 9 : part == .afternoon ? 14 : 19
                         if let start = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day.date) { add(start, hasTime: true, isApproximate: true, isWeekly: day.isWeekly, [(day.from, day.to)]) }
@@ -105,11 +108,14 @@ nonisolated struct SpokenDateReader {
                     openDay = (day, result.count - 1)
                 }
             }
+            var more: [(start: Date, end: Date?, day: Day, of: Int, isBefore: Bool)] = []
             for clock in clocks {
                 // The nearest day in the sentence belongs to this time.
                 let day = days.filter { $0.exact == nil }.min { distance($0, clock) < distance($1, clock) }
                 if let day {
                     if let start = date(day, clock) { add(start, end: end(day, clock, start), hasTime: true, isWeekly: day.isWeekly, [(day.from, day.to), (clock.from, clock.to)].sorted { $0.0 < $1.0 }) }
+                    // "Monday, Wednesday and Friday at 7".
+                    for other in days where other.exact == nil && other.from != day.from && isListed(other, day, days, sentence) && !clocks.contains(where: { distance(other, $0) < distance(other, clock) }) { if let start = date(other, clock) { more.append((start, end(other, clock, start), other, result.count - 1, other.from < day.from)) } }
                 } else {
                     let today = Day(date: calendar.startOfDay(for: reference), from: clock.from, to: clock.to, isToday: true)
                     guard var start = date(today, clock) else { continue }
@@ -125,6 +131,9 @@ nonisolated struct SpokenDateReader {
                 let inside = spans.filter { $0.0 >= first && $0.1 <= last }.map { ($0.0 - first, $0.1 - first) }
                 result[position.index].title = title(Array(sentence[first..<last]), without: inside, source)
             }
+            for item in more.reversed() where item.start > reference && result.indices.contains(item.of) {
+                result.insert(SpokenMoment(start: item.start, end: item.end, hasTime: true, isWeekly: item.day.isWeekly, phrase: phrase([(item.day.from, item.day.to)], sentence, source), title: result[item.of].title), at: item.isBefore ? item.of : item.of + 1)
+            }
         }
         var seen: Set<Date> = []
         return Array(result.filter { seen.insert($0.start).inserted }.prefix(8))
@@ -135,6 +144,13 @@ nonisolated struct SpokenDateReader {
         return (start..<end).last { ["en", "and", "dan", "then", "daarna"].contains(tokens[$0].text) } ?? end
     }
 
+    /// Whether only "and" and other days stand between two days.
+    private func isListed(_ one: Day, _ two: Day, _ days: [Day], _ tokens: [Token]) -> Bool {
+        let (first, last) = one.from < two.from ? (one, two) : (two, one)
+        // "Tuesday in a week" is one day.
+        guard !["over", "in"].contains(tokens[one.from].text), !["over", "in"].contains(tokens[two.from].text) else { return false }
+        return (first.to..<max(first.to, last.from)).allSatisfy { index in ["en", "and", "op", "on"].contains(tokens[index].text) || days.contains { $0.from <= index && index < $0.to } }
+    }
     private func distance(_ day: Day, _ clock: Clock) -> Int { day.to <= clock.from ? clock.from - day.to : max(0, day.from - clock.to) }
 
     private func sentences(_ text: NSString) -> [[Token]] {
@@ -197,6 +213,13 @@ nonisolated struct SpokenDateReader {
         return nil
     }
 
+    /// The same in front of a time: "'s ochtends om 5 uur", "in the morning at 5".
+    private func partBefore(_ tokens: [Token], _ index: Int) -> (DayPart, Int)? {
+        guard let part = Self.parts[word(tokens, index - 1)] else { return nil }
+        if word(tokens, index - 2) == "'s" { return (part, index - 2) }
+        return ["the", "de"].contains(word(tokens, index - 2)) && word(tokens, index - 3) == "in" ? (part, index - 3) : nil
+    }
+
     private func day(_ tokens: [Token], _ index: Int) -> Day? {
         let text = tokens[index].text, previous = word(tokens, index - 1)
         func make(_ date: Date, to: Int, part given: DayPart? = nil, isToday: Bool = false) -> Day {
@@ -213,9 +236,11 @@ nonisolated struct SpokenDateReader {
         case "morgen":
             // "Goede morgen" and "in de morgen" are not tomorrow.
             if ["goede", "goeie", "de", "'s", "elke", "iedere"].contains(previous) { return nil }
+            if word(tokens, index + 1) == "vroeg" { return make(adding(1), to: index + 2, part: .morning) }
             return make(adding(1), to: index + 1)
         case "tomorrow": return make(adding(1), to: index + 1)
-        case "morgenochtend": return make(adding(1), to: index + 1, part: .morning)
+        case "vannacht": return make(calendar.component(.hour, from: reference) < 6 ? today : adding(1), to: index + 1, part: .night)
+        case "morgenvroeg", "morgenochtend": return make(adding(1), to: index + 1, part: .morning)
         case "morgenmiddag": return make(adding(1), to: index + 1, part: .afternoon)
         case "morgenavond": return make(adding(1), to: index + 1, part: .evening)
         case "overmorgen": return make(adding(2), to: index + 1)
@@ -246,6 +271,13 @@ nonisolated struct SpokenDateReader {
             var next = index + 1
             if ["de", "the"].contains(word(tokens, next)) { next += 1 }
             if let explicit = explicit(tokens, next) { return make(explicit.date, to: explicit.to, part: part) }
+            // "Dinsdag over een week" is the Tuesday a week after the first one.
+            if next == index + 1, word(tokens, next) == "over", let later = relative(tokens, next), later.exact == nil, let date = calendar.date(byAdding: .day, value: calendar.dateComponents([.day], from: today, to: later.date).day ?? 0, to: upcoming(weekday)) {
+                return make(date, to: later.to, part: part)
+            }
+            if next == index + 2, let number = ordinal(word(tokens, next)), Int(word(tokens, next)) == nil, let date = calendar.nextDate(after: today.addingTimeInterval(-1), matching: DateComponents(day: number, weekday: weekday), matchingPolicy: .strict) {
+                return make(calendar.startOfDay(for: date), to: next + 1, part: part)
+            }
             if ["volgende", "next"].contains(word(tokens, index + 1)), word(tokens, index + 2) == "week" { return make(inNextWeek(weekday), to: index + 3, part: part) }
             return make(upcoming(weekday), to: index + 1, part: part)
         }
@@ -253,6 +285,11 @@ nonisolated struct SpokenDateReader {
         if ["op", "on"].contains(text), ["de", "the"].contains(word(tokens, index + 1)), let number = ordinal(word(tokens, index + 2)), Int(word(tokens, index + 2)) == nil, Self.months[word(tokens, index + 3)] == nil, word(tokens, index + 3) != "of",
            let date = calendar.nextDate(after: today.addingTimeInterval(-1), matching: DateComponents(day: number), matchingPolicy: .strict) {
             return make(calendar.startOfDay(for: date), to: index + 3)
+        }
+        // The same without "op", when a time follows or nothing: "kapper de 12e om 3 uur".
+        if ["de", "the"].contains(text), let number = ordinal(word(tokens, index + 1)), Int(word(tokens, index + 1)) == nil, tokens.count == index + 2 || Self.before.contains(word(tokens, index + 2)),
+           let date = calendar.nextDate(after: today.addingTimeInterval(-1), matching: DateComponents(day: number), matchingPolicy: .strict) {
+            return make(calendar.startOfDay(for: date), to: index + 2)
         }
         return nil
     }
@@ -293,9 +330,9 @@ nonisolated struct SpokenDateReader {
 
     /// "12 januari 2027", "January 12th", "the 12th of January", "12-1-2027" and "2027-01-12".
     private func explicit(_ tokens: [Token], _ index: Int) -> (date: Date, to: Int)? {
-        let text = word(tokens, index)
-        if let match = text.wholeMatch(of: /(\d{4})-(\d{1,2})-(\d{1,2})/) { return date(Int(match.3)!, Int(match.2)!, Int(match.1)!).map { ($0, index + 1) } }
-        if let match = text.wholeMatch(of: /(\d{1,2})[-\/](\d{1,2})(?:[-\/](\d{2,4}))?/) {
+        let text = word(tokens, index), isNumber = text.first?.isNumber == true
+        if isNumber, let match = text.wholeMatch(of: /(\d{4})-(\d{1,2})-(\d{1,2})/) { return date(Int(match.3)!, Int(match.2)!, Int(match.1)!).map { ($0, index + 1) } }
+        if isNumber, let match = text.wholeMatch(of: /(\d{1,2})[-\/](\d{1,2})(?:[-\/](\d{2,4}))?/) {
             let year = match.3.flatMap { Int($0) }.map { $0 < 100 ? 2000 + $0 : $0 }
             return date(Int(match.1)!, Int(match.2)!, year).map { ($0, index + 1) }
         }
@@ -334,6 +371,7 @@ nonisolated struct SpokenDateReader {
         var result: [Clock] = [], index = 0
         while index < tokens.count {
             guard var clock = clock(tokens, index, days) else { index += 1; continue }
+            if clock.part == nil, let (part, from) = partBefore(tokens, clock.from), !days.contains(where: { $0.from < clock.from && $0.to > from }) { clock.part = part; clock.from = from }
             // "van 3 tot 5", "from three to five"
             var next = clock.to
             // "from nine in the morning till twelve"
@@ -342,7 +380,7 @@ nonisolated struct SpokenDateReader {
             if isBetween || Self.until.contains(word(tokens, next)) {
                 next += 1
                 if word(tokens, next) == "en", word(tokens, next + 1) == "met" { next += 2 }
-                if let end = self.time(tokens, next, isEnd: true) { clock.endHour = end.hour; clock.endMinute = end.minute; clock.endFixed = end.isFixed; clock.part = clock.part == .morning && end.hour <= clock.hour ? nil : clock.part ?? end.part; clock.to = end.to; clock.needsDay = false }
+                if let end = self.time(tokens, next, isEnd: true) { clock.endHour = end.hour; clock.endMinute = end.minute; clock.endFixed = end.isFixed; clock.part = clock.part == .morning && end.hour <= clock.hour ? nil : clock.part ?? end.part; clock.to = end.to; clock.needsDay = false } else if Self.counted.contains(word(tokens, next + 1)) { index = next + 1; continue }
             }
             // "'s middags" or "in the evening" can follow.
             if clock.part == nil, let (part, to) = part(tokens, clock.to) { clock.part = part; clock.to = to }
@@ -407,7 +445,7 @@ nonisolated struct SpokenDateReader {
         case "midnight", "middernacht": return make(24, 0, to: index + 1, fixed: true)
         case "half":
             if word(tokens, index + 1) == "past", let hour = number(word(tokens, index + 2)) { return shifted(hour, 30, to: index + 3) }
-            if let hour = number(word(tokens, index + 1)) { return shifted(hour, -30, to: index + 2) }
+            if !["a", "an"].contains(word(tokens, index + 1)), let hour = number(word(tokens, index + 1)) { return shifted(hour, -30, to: index + 2) }
             return nil
         case "kwart", "quarter":
             guard let hour = number(word(tokens, index + 2)) else { return nil }
@@ -419,7 +457,7 @@ nonisolated struct SpokenDateReader {
         case "a" where word(tokens, index + 1) == "quarter": return time(tokens, index + 1)
         default: break
         }
-        if let match = text.wholeMatch(of: /(\d{1,2})([:.])(\d{2})/) {
+        if text.first?.isNumber == true, let match = text.wholeMatch(of: /(\d{1,2})([:.])(\d{2})/) {
             let hour = Int(match.1)!, minute = Int(match.3)!
             // "3.30" can be a number, "3.30 uur" and "3:30" are times.
             let isClear = match.2 == ":" || ["uur", "am", "pm"].contains(word(tokens, index + 1))
@@ -436,14 +474,14 @@ nonisolated struct SpokenDateReader {
         guard (0...24).contains(value) else { return nil }
         if word(tokens, index + 1) == "uur" || word(tokens, index + 1) == "o'clock" {
             // "15 uur 30"
-            if let minute = Int(word(tokens, index + 2)), (1..<60).contains(minute), Self.dutchUnits[word(tokens, index + 3)] == nil { return make(value, minute, to: index + 3) }
+            if let minute = Int(word(tokens, index + 2)), (1..<60).contains(minute), !Self.counted.contains(word(tokens, index + 3)) { return make(value, minute, to: index + 3) }
             return make(value, 0, to: index + 1, needsDay: word(tokens, index + 1) == "uur")
         }
         if word(tokens, index + 1).wholeMatch(of: /[ap]\.?m\.?/) != nil { return make(value, 0, to: index + 1) }
         // After "om" or "at" a bare number is a time, unless it counts something.
         guard isEnd || Self.before.contains(word(tokens, index - 1)) || ["tot", "until", "till", "to", "met", "ongeveer", "about"].contains(word(tokens, index - 1)) else { return nil }
         let following = word(tokens, index + 1)
-        if Self.dutchUnits[following] != nil || Self.englishUnits[following] != nil || Self.months[following] != nil || ["procent", "percent", "euro", "euros", "keer", "times", "mensen", "people", "kilometer", "km", "graden", "degrees"].contains(following) { return nil }
+        if Self.counted.contains(following) { return nil }
         return make(value, 0, to: index + 1, needsDay: true)
     }
 
@@ -477,7 +515,10 @@ nonisolated struct SpokenDateReader {
         var value = hour(endHour, fixed: clock.endFixed, clock.part ?? day.part)
         if value <= begin, endHour <= 12, !clock.endFixed { value = endHour + 12 }
         guard let end = calendar.date(bySettingHour: value % 24, minute: clock.endMinute, second: 0, of: value >= 24 ? calendar.date(byAdding: .day, value: 1, to: start) ?? start : start) else { return nil }
-        return end > start ? end : nil
+        if end > start { return end }
+        // "From ten till two" at night.
+        guard let morning = calendar.date(byAdding: .day, value: 1, to: start).flatMap({ calendar.date(bySettingHour: endHour % 24, minute: clock.endMinute, second: 0, of: $0) }) else { return nil }
+        return morning.timeIntervalSince(start) <= 12 * 3600 ? morning : nil
     }
 
     // MARK: Text
@@ -500,13 +541,14 @@ nonisolated struct SpokenDateReader {
         var pieces: [String] = [], cursor = tokens[0].range.location
         func take(to end: Int) { if end > cursor { pieces.append(text.substring(with: NSRange(location: cursor, length: end - cursor))) } }
         for span in spans {
-            take(to: tokens[span.0].range.location)
+            let from = span.0 > 0 && ["op", "on"].contains(tokens[span.0 - 1].text) ? span.0 - 1 : span.0
+            take(to: tokens[from].range.location)
             let last = tokens[min(span.1, tokens.count) - 1].range
             cursor = max(cursor, last.location + last.length)
         }
         if let last = tokens.last?.range { take(to: last.location + last.length) }
         var words = pieces.joined(separator: " ").components(separatedBy: .whitespacesAndNewlines).filter { !$0.trimmingCharacters(in: .punctuationCharacters).isEmpty }
-        let fillers = ["herinner me eraan dat ik", "herinner me eraan om", "herinner me eraan", "herinner mij eraan", "vergeet niet om", "vergeet niet", "niet vergeten om", "niet vergeten", "denk eraan om", "denk eraan", "onthoud dat ik", "onthoud dat",
+        let fillers = ["herinner me er aan dat ik", "herinner me er aan om", "herinner me er aan", "herinner me om", "herinner me aan", "me eraan herinneren om", "me herinneren om", "me herinneren aan", "remind me about", "wil ik", "willen we", "i want to", "herinner me eraan dat ik", "herinner me eraan om", "herinner me eraan", "herinner mij eraan", "vergeet niet om", "vergeet niet", "niet vergeten om", "niet vergeten", "denk eraan om", "denk eraan", "onthoud dat ik", "onthoud dat",
                        "ik moet ook nog", "ik moet ook", "ik moet nog", "ik moet", "we moeten", "ik wil", "ik heb", "we hebben", "ik ga", "heb ik", "hebben we", "moet ik", "moeten we", "moet", "is er", "er is", "ga ik", "gaan we", "remind me to", "remind me that", "remember to", "remember that", "don't forget to", "do not forget to",
                        "i also need to", "i also have to", "i have to", "i need to", "i must", "i have", "we have to", "we have", "i will", "there is", "there's", "let's", "oké", "oke", "okay", "ok", "ehm", "eh", "uhm", "uh", "um", "hey", "hi", "hoi", "hé", "hallo", "hello", "can you just", "can you please", "can you", "could you please", "could you", "kun je", "kan je", "wil je", "zou je", "please", "alsjeblieft", "just", "even", "ja", "nou", "nou ja", "well", "dus", "dat", "en", "dan", "and", "so", "then", "op", "on", "de", "het", "the", "te", "a", "an", "een", "to", "om", "daarna"]
         var isChanged = true

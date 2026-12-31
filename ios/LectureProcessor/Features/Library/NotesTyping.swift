@@ -20,6 +20,9 @@ struct NotesTextField: UIViewRepresentable {
         view.alwaysBounceVertical = true
         view.keyboardDismissMode = .interactive
         view.accessibilityLabel = loc("Notes")
+        // Otherwise iOS makes a dash of "---" and curly quotes in code, and those mean something else.
+        view.smartDashesType = .no
+        view.smartQuotesType = .no
         view.text = text
         view.delegate = context.coordinator
         // Back from the preview, writing goes on where it stopped.

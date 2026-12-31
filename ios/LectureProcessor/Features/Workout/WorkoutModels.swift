@@ -105,6 +105,8 @@ nonisolated struct WorkoutEntry: Codable, Hashable, Identifiable {
     var supersetID: String
     var sets: [WorkoutSet]
     var previous: [WorkoutPastSet] = []
+    /// The weight was changed by hand, so no goal takes its place. Only this device knows that.
+    var isWeightChosen: Bool?
 
     init(_ value: JSONValue) {
         exerciseID = value.exercise_id.string
@@ -132,7 +134,8 @@ nonisolated struct WorkoutEntry: Codable, Hashable, Identifiable {
         notes = value.notes.string
         supersetID = value.superset_id.string
         previous = value.previous_sets.array.map(WorkoutPastSet.init)
-        for index in sets.indices { WorkoutEffort.settle(&sets[index], planned: plannedRPE(index)) }
+        // As it was planned and logged then: by the place in the list, with the warm-ups.
+        for index in sets.indices { WorkoutEffort.settle(&sets[index], planned: index == max(targetSets, 1) - 1 || index == sets.count - 1 ? lastRPE : earlyRPE) }
     }
 
     /// A planned exercise as the server turns it into a session (create_session_snapshot).
@@ -177,8 +180,11 @@ nonisolated struct WorkoutEntry: Codable, Hashable, Identifiable {
     }
 
     var usesWeight: Bool { tracking != .duration && tracking != .bodyweight }
-    /// What the plan asks of a set. The last one may be harder.
-    func plannedRPE(_ index: Int) -> Double { index == max(targetSets, 1) - 1 || index == sets.count - 1 ? lastRPE : earlyRPE }
+    /// What the plan asks of a set. The last one may be harder. Warm-ups do not count.
+    func plannedRPE(_ index: Int) -> Double {
+        let place = sets[..<index].count { $0.kind != .warmup }
+        return place == max(targetSets, 1) - 1 || place == sets.count { $0.kind != .warmup } - 1 ? lastRPE : earlyRPE
+    }
     var target: String { tracking == .duration ? loc("\(targetSets) sets") : "\(targetSets) × \(repMin)–\(repMax)" }
     /// Last time's result for the set at this index. Warm-ups are matched with warm-ups.
     func past(for index: Int) -> WorkoutPastSet? {

@@ -105,7 +105,7 @@ struct LibraryView: View {
             let ids = packsToDelete
             Button(ids.count == 1 ? "Delete pack" : "Delete \(ids.count) packs", role: .destructive) { run { try await store.delete(ids); finishEditing(); Toasts.shared.show(ids.count == 1 ? loc("Study pack deleted.") : loc("Study packs deleted.")) } }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("Notes, cards, questions, progress and recordings are removed. This cannot be undone.") }
+        } message: { Text(packsToDelete.contains { !PDFShelf.shared.files(of: $0).isEmpty } ? "Notes, PDFs, cards, questions, progress and recordings are removed. The PDFs with your marks are only on this device. This cannot be undone." : "Notes, cards, questions, progress and recordings are removed. This cannot be undone.") }
         .alert("Delete folder “\(folderToDelete?.name ?? "")”?", isPresented: $confirmsFolder, presenting: folderToDelete) { folder in
             Button("Delete folder", role: .destructive) {
                 run {

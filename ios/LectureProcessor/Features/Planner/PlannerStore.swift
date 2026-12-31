@@ -37,13 +37,17 @@ final class PlannerStore {
     @ObservationIgnored private var pending: Task<Void, Never>?
     @ObservationIgnored private var loading: Task<Void, Never>?
 
+    /// What iOS uses when nothing is chosen. It is read with the lists, because asking iOS takes a while and every row on screen wants to know.
+    private var usualList: String?
+    private var usualCalendar: String?
+
     var needsAccess: Bool { taskAccess == .unknown || eventAccess == .unknown }
     var hasAnyAccess: Bool { taskAccess == .granted || eventAccess == .granted }
     var defaultList: PlannerList? {
-        lists.first { $0.id == chosenList && $0.isWritable } ?? lists.first { $0.id == store.defaultCalendarForNewReminders()?.calendarIdentifier } ?? lists.first(where: \.isWritable)
+        lists.first { $0.id == chosenList && $0.isWritable } ?? lists.first { $0.id == usualList } ?? lists.first(where: \.isWritable)
     }
     var defaultCalendar: PlannerList? {
-        calendars.first { $0.id == chosenCalendar && $0.isWritable } ?? calendars.first { $0.id == store.defaultCalendarForNewEvents?.calendarIdentifier } ?? calendars.first(where: \.isWritable)
+        calendars.first { $0.id == chosenCalendar && $0.isWritable } ?? calendars.first { $0.id == usualCalendar } ?? calendars.first(where: \.isWritable)
     }
 
     private init() {
@@ -114,7 +118,11 @@ final class PlannerStore {
 
     private func loadTasks() async {
         guard taskAccess == .granted else { (tasks, doneTasks, lists) = ([], [], []); arrange(); return }
-        lists = store.calendars(for: .reminder).map(Self.list).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        // The first question to Reminders opens a connection. That takes a while, and the app is just starting.
+        nonisolated(unsafe) let source = store
+        let (usual, all) = await Task.detached(priority: .userInitiated) { (source.defaultCalendarForNewReminders()?.calendarIdentifier, source.calendars(for: .reminder).map(Self.list)) }.value
+        usualList = usual
+        lists = all.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         let today = Calendar.current.startOfDay(for: .now)
         async let open = fetch(store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: nil))
         async let done = fetch(store.predicateForCompletedReminders(withCompletionDateStarting: today, ending: nil, calendars: nil))
@@ -131,6 +139,7 @@ final class PlannerStore {
     private func loadEvents() async {
         guard eventAccess == .granted else { (events, calendars, objects) = ([], [], [:]); arrange(); return }
         let all = store.calendars(for: .event)
+        usualCalendar = store.defaultCalendarForNewEvents?.calendarIdentifier
         calendars = all.map(Self.list).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         let visible = all.filter { !hiddenCalendars.contains($0.calendarIdentifier) }
         guard !visible.isEmpty else { (events, objects) = ([], [:]); arrange(); return }
@@ -173,6 +182,12 @@ final class PlannerStore {
         }
     }
 
+    /// Tasks that were completed since a day, the last one first.
+    func completed(since day: Date) async -> [PlannerItem] {
+        guard taskAccess == .granted else { return [] }
+        return await fetch(store.predicateForCompletedReminders(withCompletionDateStarting: day, ending: nil, calendars: nil)).sorted { ($0.doneAt ?? .distantPast) > ($1.doneAt ?? .distantPast) }
+    }
+
     /// Appointments and open tasks on a day, in the order of the day.
     func items(on day: Date) -> [PlannerItem] { days[Calendar.current.startOfDay(for: day)] ?? [] }
 
@@ -192,12 +207,12 @@ final class PlannerStore {
         var result: [Date: [PlannerItem]] = [:]
         for item in events + tasks {
             guard let start = item.start else { continue }
-            var day = calendar.startOfDay(for: start), count = 0
+            // A long period can have begun before what is loaded.
+            var day = item.kind == .event ? max(calendar.startOfDay(for: start), calendar.startOfDay(for: loaded.start)) : calendar.startOfDay(for: start)
             repeat {
                 result[day, default: []].append(item)
-                count += 1
                 day = calendar.date(byAdding: .day, value: 1, to: day) ?? .distantFuture
-            } while count < 90 && item.kind == .event && item.isOn(day)
+            } while day <= loaded.end && item.kind == .event && item.isOn(day)
         }
         days = result.mapValues { $0.sorted(by: PlannerItem.order) }
     }
@@ -263,7 +278,6 @@ final class PlannerStore {
         if let original = draft.original, original.kind != draft.kind {
             var copy = draft
             copy.original = nil
-            copy.listID = nil
             let id = try save(copy)
             try delete(original, wholeSeries: true)
             return id
@@ -276,7 +290,8 @@ final class PlannerStore {
     private func saveTask(_ draft: PlannerDraft) throws -> String {
         guard taskAccess == .granted else { throw APIError(code: "access", message: loc("Allow access to Reminders in Settings to add this.")) }
         let reminder = draft.original.flatMap { store.calendarItem(withIdentifier: $0.sourceID) as? EKReminder } ?? EKReminder(eventStore: store)
-        let list = draft.listID ?? draft.listName.flatMap { name in lists.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?.id } ?? defaultList?.id
+        // The same as the card shows. A calendar that was chosen while this was still an appointment does not fit a task.
+        let list = target(of: draft)?.id
         guard let calendar = list.flatMap(store.calendar) ?? store.defaultCalendarForNewReminders() else { throw APIError(message: loc("There is no list in Reminders yet. Open Reminders and make one first.")) }
         if reminder.calendar != calendar { reminder.calendar = calendar }
         reminder.title = draft.title.trimmed
@@ -301,7 +316,7 @@ final class PlannerStore {
         guard eventAccess == .granted else { throw APIError(code: "access", message: loc("Allow access to Calendars in Settings to add this.")) }
         guard let start = draft.start else { throw APIError(message: loc("Choose a date first.")) }
         let event = draft.original.flatMap { objects[$0.id] ?? store.event(withIdentifier: $0.sourceID) } ?? EKEvent(eventStore: store)
-        let target = draft.listID ?? draft.listName.flatMap { name in calendars.first { $0.name.caseInsensitiveCompare(name) == .orderedSame && $0.isWritable }?.id } ?? defaultCalendar?.id
+        let target = target(of: draft)?.id
         guard let calendar = target.flatMap(store.calendar) ?? store.defaultCalendarForNewEvents else { throw APIError(message: loc("There is no calendar to add this to. Open Calendar and make one first.")) }
         if event.calendar != calendar { event.calendar = calendar }
         event.title = draft.title.trimmed
@@ -317,7 +332,8 @@ final class PlannerStore {
             }
             event.location = draft.place?.name
         }
-        if draft.original == nil || draft.original?.alerts != draft.alerts {
+        // A notification of a whole day counts from nine in the morning, so it moves when a time is added.
+        if draft.original == nil || draft.original?.alerts != draft.alerts || draft.original?.hasTime != draft.hasTime {
             event.alarms?.forEach(event.removeAlarm)
             for date in Self.alarmDates(draft) { event.addAlarm(EKAlarm(relativeOffset: date.timeIntervalSince(start))) }
         }
@@ -398,12 +414,19 @@ final class PlannerStore {
         return await Task.detached(priority: .utility) {
             store.events(matching: store.predicateForEvents(withStart: start, end: start.addingTimeInterval(420 * 86_400), calendars: nil)).compactMap { event in
                 guard let address = event.url?.absoluteString, address.hasPrefix(Self.trainingAddress), event.status != .canceled else { return nil }
-                return .init(key: String(address.dropFirst(Self.trainingAddress.count)), id: event.calendarItemIdentifier, day: Format.dayKey(event.startDate ?? .now))
+                return .init(key: String(address.dropFirst(Self.trainingAddress.count)), id: event.calendarItemIdentifier, day: Self.day(event), clock: Self.clock(event))
             }
         }.value
     }
     /// One that has no address yet.
-    func trainingEvent(_ id: String, key: String) -> TrainingCalendar.Found? { (store.calendarItem(withIdentifier: id) as? EKEvent).map { .init(key: key, id: id, day: Format.dayKey($0.startDate ?? .now)) } }
+    func trainingEvent(_ id: String, key: String) -> TrainingCalendar.Found? { (store.calendarItem(withIdentifier: id) as? EKEvent).map { .init(key: key, id: id, day: Self.day($0)) } }
+    /// The day where the appointment was made. Early in the morning in Amsterdam it is still the day before in New York, and that is not a move.
+    private nonisolated static func day(_ event: EKEvent) -> String { Format.dayKey(event.startDate ?? .now, timeZone: event.isAllDay ? .current : event.timeZone ?? .current) }
+    private nonisolated static func clock(_ event: EKEvent) -> Int? {
+        guard !event.isAllDay, let start = event.startDate else { return nil }
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: start)
+        return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+    }
     func hasCalendar(_ id: String) -> Bool { store.calendar(withIdentifier: id) != nil }
 
     /// Adds or changes one. With `before` only what is different in the plan changes, so what was changed in the calendar stays. `commitTraining` keeps it.

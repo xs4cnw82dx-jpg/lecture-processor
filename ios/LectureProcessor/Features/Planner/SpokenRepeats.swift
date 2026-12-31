@@ -52,9 +52,11 @@ nonisolated enum SpokenRepeats {
     private static let unclear = regex(#"(?<![\p{L}\d])"# + lead + gap + every + "(?:" + gap + #"(?!time|keer)\p{L}{1,8})?(?=\s*(?:[.;…]|$))"#)
     private static func regex(_ pattern: String) -> NSRegularExpression? { try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) }
 
+    nonisolated(unsafe) private static let partAfterDay = /\b((?:every|each)(?: single)?(?:(?:,| and|, and)? (?:mon|tues|wednes|thurs|fri|satur|sun)day)+) (morning|afternoon|evening|night)\b/.ignoresCase()
     /// The text with a sign in the place of everything that was said about repeating.
     static func marked(_ text: String) -> String {
-        var result = text
+        // "Every Monday morning at 5": the part of the day stays.
+        var result = text.replacing(partAfterDay) { "\($0.1) in the \($0.2)" }
         for (kind, regex) in known {
             for match in regex.matches(in: result, range: NSRange(result.startIndex..., in: result)).reversed() {
                 guard let range = Range(match.range, in: result), let core = Range(match.range(at: 1), in: result), let found = read(kind, result[core].lowercased()) else { continue }

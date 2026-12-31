@@ -79,7 +79,8 @@ nonisolated enum RunPlanner {
         return Paces(easy: round5(easy - 5)...round5(easy + 25), tempo: round5(tempo), interval: round5(tempo * 0.94), race: goal.map { Int($0.rounded()) })
     }
 
-    static func plan(race: RunRace?, runs: [RunLog], wishes: Wishes, maxHeartRate: Int?, today: Date = .now, start: Date? = nil, weeks requested: Int = 8) -> [RunPlanItem] {
+    /// - Parameter others: Races that stay in the plan on the way to `race`.
+    static func plan(race: RunRace?, others: [RunRace] = [], runs: [RunLog], wishes: Wishes, maxHeartRate: Int?, today: Date = .now, start: Date? = nil, weeks requested: Int = 8) -> [RunPlanItem] {
         var calendar = Calendar(identifier: .iso8601)
         calendar.timeZone = .current
         let first = calendar.startOfDay(for: max(start ?? today, today))
@@ -130,7 +131,20 @@ nonisolated enum RunPlanner {
             for day in easyDays { items.append(RunPlanItem(day: date(day), kind: .easy, km: half(isRaceWeek ? min(max(rest / Double(easyDays.count), 3), isFar ? 8 : 6) : max(rest / Double(easyDays.count), 4)), detail: isRaceWeek ? loc("Short and relaxed") : loc("At a pace where you can talk"), paceFrom: paces.easy.lowerBound, paceTo: paces.easy.upperBound)) }
             if isRaceWeek, let race, let raceDay { items.append(RunPlanItem(day: raceDay, kind: .race, km: race.km, detail: race.name, paceFrom: paces.race)) }
         }
-        return items.filter { $0.day >= first }.sorted { $0.day < $1.day }
+        items = items.filter { $0.day >= first }
+        for other in others.sorted(by: { $0.date < $1.date }) where other.id != race?.id {
+            let day = calendar.startOfDay(for: other.date)
+            guard let raceDay, day >= first, day < raceDay else { continue }
+            func distance(_ item: RunPlanItem) -> Int { calendar.dateComponents([.day], from: day, to: item.day).day ?? 0 }
+            // No training on the day itself and around it, and nothing hard or long just before or in the days after: four for a half marathon, a week for a marathon.
+            let recovery = max(3, Int((other.km / 6).rounded()))
+            items.removeAll { (-1...1).contains(distance($0)) && $0.kind != .race }
+            for index in items.indices where (-3...recovery).contains(distance(items[index])) && items[index].kind != .race {
+                items[index] = RunPlanItem(day: items[index].day, kind: .easy, km: min(items[index].km, 8), detail: loc("Short and relaxed"), paceFrom: paces.easy.lowerBound, paceTo: paces.easy.upperBound)
+            }
+            items.append(RunPlanItem(day: day, kind: .race, km: other.km, detail: other.name, paceFrom: other.goalSeconds.map { Int((Double($0) / other.km).rounded()) }))
+        }
+        return items.sorted { $0.day < $1.day }
     }
 
     /// The day for tempo or intervals: away from the long run and not right after heavy legs.

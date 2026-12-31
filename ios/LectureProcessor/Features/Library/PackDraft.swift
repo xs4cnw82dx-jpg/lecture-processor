@@ -123,8 +123,11 @@ nonisolated struct PackContent: Codable, Hashable, Sendable {
 
     /// The website's page stops responding on an empty list item or heading that ends in one space.
     static func safeNotes(_ notes: String) -> String {
-        notes.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
-            .map { $0.wholeMatch(of: /(\s*(?:#{1,6}|[-*+]|\d+[.)]))\s/).map { String($0.1) } ?? $0 }.joined(separator: "\n")
+        notes.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n").map { line in
+            // Few lines are that short, and the pattern takes longer than all the rest.
+            guard line.utf8.count < 40, line.last?.isWhitespace == true else { return line }
+            return line.wholeMatch(of: /(\s*(?:#{1,6}|[-*+]|\d+[.)]))\s/).map { String($0.1) } ?? line
+        }.joined(separator: "\n")
     }
 
     /// How the server rewrites the front of a card (study_generation.normalize_flashcard_front).
@@ -327,6 +330,12 @@ final class PackDraft {
         return content.cards.filter(\.isComplete).count { !seen.insert("\($0.front.trimmed.lowercased())\n\($0.back.trimmed.lowercased())").inserted }
     }
 
+    /// Questions the server removes because another one asks the same, also when the options are different.
+    var duplicateQuestions: Int {
+        var seen = Set<String>()
+        return content.questions.filter { !$0.isBlank && $0.problem == nil }.count { !seen.insert($0.question.trimmed.lowercased()).inserted }
+    }
+
     func removeIncomplete() {
         content.cards.removeAll { !$0.isComplete }
         content.questions.removeAll { $0.problem != nil }
@@ -370,8 +379,9 @@ final class PackDraft {
         if content.title.trimmed.isEmpty { body["title"] = .string(loc("Untitled pack")) }
         let answer = try await APIClient.shared.json("POST", "/api/study-packs", body: body, timeout: 120)
         guard let id = answer.study_pack_id.stringOrNil else { throw APIError(message: loc("The server sent an invalid answer.")) }
-        keeping?.cancel()
-        LibraryCache.removeDraft(draftName, account: account)
+        // Closing the editor keeps the draft once more, so nothing may count as unsaved any longer.
+        baseline = content
+        keepNow()
         await LibraryStore.shared.reload()
         return id
     }
@@ -390,6 +400,9 @@ final class PackDraft {
         var next = fresh
         let kept = content.changes(from: baseline)
         for field in kept { next.take(field, from: content) }
+        // The server leaves out what has no text on both sides. In a draft it is still being written.
+        if !kept.contains(.cards) { next.cards += content.cards.filter { !$0.isBlank && !$0.isComplete } }
+        if !kept.contains(.questions) { next.questions += content.questions.filter { !$0.isBlank && $0.problem != nil } }
         if kept.contains(.cards) || kept.contains(.questions) { next.findOrigins(in: fresh) }
         use(after)
         content = next

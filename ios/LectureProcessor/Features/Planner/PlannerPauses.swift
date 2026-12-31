@@ -95,7 +95,9 @@ extension PlannerReader {
 
     /// Days that have a name instead of a number, when they say when something is.
     nonisolated static func namedDays(_ text: String) -> String {
+        // The full stop of "dr." does not end a sentence.
         var result = text.replacingOccurrences(of: "’", with: "'")
+        if let regex = RegexCache.shared(#"\b(drs?|mrs?|ms|prof|mevr|dhr|st)\.(?=\s)"#) { result = regex.stringByReplacingMatches(in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "$1") }
         for (name, date) in [("new year's eve|oudejaarsavond|oudejaarsdag|oudjaar", "31 december"), ("new year's day|nieuwjaarsdag|nieuwjaar", "1 januari"), ("christmas eve|kerstavond", "24 december"), ("christmas day|christmas|eerste kerstdag", "25 december"), ("boxing day|tweede kerstdag", "26 december")] {
             guard let regex = RegexCache.shared(#"(^\s*|[.…\n]\s*|(?<!\p{L})(?:on|for|at|op|met|voor|event|appointment|afspraak) )(?:the |de )?(?:"# + name + #")(?!\p{L})"#) else { continue }
             result = regex.stringByReplacingMatches(in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "$1 " + date)

@@ -177,7 +177,7 @@ private struct WorkoutDeleteSessionAlert: ViewModifier {
                 onDeleted()
             }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("“\($0.title)” of \(WorkoutFormat.date($0.date)) is removed for good, with everything you logged in it.") }
+        } message: { Text("“\($0.title)” of \(WorkoutFormat.date($0.dayDone)) is removed for good, with everything you logged in it.") }
     }
 }
 

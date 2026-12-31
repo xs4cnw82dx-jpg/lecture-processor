@@ -90,6 +90,12 @@ final class Router {
         PlannerSheets.shared.sheet = nil
         isShowingFocus = true
     }
+    /// From the lock screen. Nothing may lie over the tabs, because the logging screen cannot open behind it.
+    private func openTraining() {
+        (PlannerSheets.shared.sheet, AssistantDesk.shared.job, isShowingFocus, isShowingAssistant) = (nil, nil, false, false)
+        show(.training)
+        if WorkoutStore.shared.active != nil { WorkoutStore.shared.showsLogger = true }
+    }
     /// Shows a tab from its start, or with one screen on top.
     func show(_ tab: AppTab, _ route: Route? = nil) {
         paths[tab] = route.map { [$0] } ?? []
@@ -125,7 +131,7 @@ final class Router {
         case "plan", "calendar", "stats": show(.study, .plan)
         case "buy_credits": show(.more, .credits)
         case "dashboard": show(.today)
-        case "training" where url.scheme == "lectureprocessor": show(.training); if WorkoutStore.shared.active != nil { WorkoutStore.shared.showsLogger = true }
+        case "training" where url.scheme == "lectureprocessor": openTraining()
         case "assistant" where url.scheme == "lectureprocessor": show(.today); openAssistant(from: .today)
         case "voice-add" where url.scheme == "lectureprocessor": show(.today); PlannerSheets.shared.sheet = .voice
         case "focus" where url.scheme == "lectureprocessor": openFocus()

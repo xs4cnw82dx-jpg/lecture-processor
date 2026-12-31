@@ -22,6 +22,10 @@ nonisolated enum JSONValue: Codable, Hashable, Sendable, ExpressibleByStringLite
         else { self = .object(try container.decode([String: JSONValue].self)) }
     }
 
+    /// Reads an answer away from the main thread, because a full study history or training log takes a fifth of a second.
+    @concurrent
+    static func read(_ data: Data) async -> JSONValue { data.isEmpty ? .null : (try? JSONDecoder().decode(JSONValue.self, from: data)) ?? .null }
+
     func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
         switch self {

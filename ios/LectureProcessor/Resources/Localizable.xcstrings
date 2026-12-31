@@ -2748,6 +2748,16 @@
         }
       }
     },
+    "A pack keeps one question for each text, also when the options are different. Add a word to keep both.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een pakket bewaart één vraag per tekst, ook als de antwoorden verschillen. Voeg een woord toe om ze allebei te houden."
+          }
+        }
+      }
+    },
     "A plan puts your routines on fixed days, for as many weeks as you want.": {
       "localizations": {
         "nl": {
@@ -4638,6 +4648,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Andere routine"
+          }
+        }
+      }
+    },
+    "Another upload of this kind is still busy. Try again when it is done.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er is nog zo’n upload bezig. Probeer het opnieuw als die klaar is."
           }
         }
       }
@@ -7254,16 +7274,6 @@
         }
       }
     },
-    "Complete set %lld": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Set %lld afronden"
-          }
-        }
-      }
-    },
     "Completed": {
       "localizations": {
         "nl": {
@@ -8620,6 +8630,16 @@
         }
       }
     },
+    "Delete race and running plan": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wedstrijd en loopschema verwijderen"
+          }
+        }
+      }
+    },
     "Delete recording": {
       "localizations": {
         "nl": {
@@ -8766,6 +8786,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deze vraag verwijderen?"
+          }
+        }
+      }
+    },
+    "Delete this race?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze wedstrijd verwijderen?"
           }
         }
       }
@@ -14476,6 +14506,16 @@
         }
       }
     },
+    "Looking for the last upload…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De vorige upload opzoeken…"
+          }
+        }
+      }
+    },
     "Lower back": {
       "localizations": {
         "nl": {
@@ -14866,6 +14906,16 @@
         }
       }
     },
+    "Mark %@ as not done": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ als niet gedaan markeren"
+          }
+        }
+      }
+    },
     "Mark as heard": {
       "localizations": {
         "nl": {
@@ -14882,16 +14932,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Markeer passages in het transcript met codes"
-          }
-        }
-      }
-    },
-    "Mark set %lld as not done": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Set %lld als niet gedaan markeren"
           }
         }
       }
@@ -17138,6 +17178,16 @@
         }
       }
     },
+    "Notes, PDFs, cards, questions, progress and recordings are removed. The PDFs with your marks are only on this device. This cannot be undone.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notities, pdf’s, kaarten, vragen, voortgang en opnamen worden verwijderd. De pdf’s met je markeringen staan alleen op dit apparaat. Dit kan niet ongedaan worden gemaakt."
+          }
+        }
+      }
+    },
     "Notes, Word": {
       "localizations": {
         "nl": {
@@ -17768,16 +17818,6 @@
         }
       }
     },
-    "Open Create and choose Lecture notes when you have slides and a recording of the same lecture.": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open Maken en kies Collegeaantekeningen als je dia’s en een opname van hetzelfde college hebt."
-          }
-        }
-      }
-    },
     "Open Network and filter on index.m3u8. Reload the page and press play again if nothing appears.": {
       "localizations": {
         "nl": {
@@ -17788,22 +17828,32 @@
         }
       }
     },
-    "Open Plan, choose your packs, set an exam date and tell when you can study.": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open Planning, kies je pakketten, stel een tentamendatum in en geef aan wanneer je kunt studeren."
-          }
-        }
-      }
-    },
     "Open Settings": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Instellingen openen"
+          }
+        }
+      }
+    },
+    "Open Study and then Study plan, choose your packs, set an exam date and tell when you can study.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Studie en dan Studieplanning, kies je pakketten, stel een tentamendatum in en geef aan wanneer je kunt studeren."
+          }
+        }
+      }
+    },
+    "Open Study, tap the plus and choose Lecture notes when you have slides and a recording of the same lecture.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Studie, tik op de plus en kies Collegeaantekeningen als je dia’s en een opname van hetzelfde college hebt."
           }
         }
       }
@@ -17914,6 +17964,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Studieplanning openen"
+          }
+        }
+      }
+    },
+    "Open the app to go on. What you recorded is kept.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open de app om door te gaan. Wat je hebt opgenomen, blijft bewaard."
           }
         }
       }
@@ -20186,16 +20246,6 @@
         }
       }
     },
-    "RIR set %lld": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RIR set %lld"
-          }
-        }
-      }
-    },
     "Race": {
       "localizations": {
         "nl": {
@@ -20606,12 +20656,12 @@
         }
       }
     },
-    "Recordings you make in the app stay in Files, in the folder Lectures, until you delete them.": {
+    "Recordings you make in the app stay in Files, in the folder Management, until you delete them.": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opnamen die je in de app maakt staan in Bestanden, in de map Lectures, tot je ze verwijdert."
+            "value": "Opnamen die je in de app maakt, blijven in Bestanden staan, in de map Management, tot je ze verwijdert."
           }
         }
       }
@@ -21196,6 +21246,16 @@
         }
       }
     },
+    "Replace %lld runs": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld lopen vervangen"
+          }
+        }
+      }
+    },
     "Replace draft": {
       "localizations": {
         "nl": {
@@ -21266,12 +21326,32 @@
         }
       }
     },
+    "Replace the runs that are still to come?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De lopen die nog komen vervangen?"
+          }
+        }
+      }
+    },
     "Replace this link?": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Deze link vervangen?"
+          }
+        }
+      }
+    },
+    "Replace what is in the form?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vervangen wat er in het formulier staat?"
           }
         }
       }
@@ -22012,6 +22092,16 @@
         }
       }
     },
+    "Row %lld: this question is in the file already.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rij %lld: deze vraag staat al in het bestand."
+          }
+        }
+      }
+    },
     "Rows": {
       "localizations": {
         "nl": {
@@ -22162,6 +22252,16 @@
         }
       }
     },
+    "Runs you did stay. What you changed in the plan yourself is lost.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lopen die je hebt gedaan blijven staan. Wat je zelf in het schema hebt veranderd, gaat verloren."
+          }
+        }
+      }
+    },
     "Same as my account (%@)": {
       "localizations": {
         "nl": {
@@ -22298,6 +22398,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Focustijd opslaan"
+          }
+        }
+      }
+    },
+    "Save only the first of each": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alleen de eerste bewaren"
           }
         }
       }
@@ -24000,6 +24110,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sommige onderdelen zijn niet compleet"
+          }
+        }
+      }
+    },
+    "Some questions have the same text": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sommige vragen hebben dezelfde tekst"
+          }
+        }
+      }
+    },
+    "Some questions have the same text. Only the first of each is saved, so make the texts different.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sommige vragen hebben dezelfde tekst. Alleen de eerste daarvan wordt bewaard, dus maak de teksten verschillend."
           }
         }
       }
@@ -25790,6 +25920,16 @@
         }
       }
     },
+    "That is another Google account. Choose %@.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dat is een ander Google-account. Kies %@."
+          }
+        }
+      }
+    },
     "The AI draft is ready, with ^[%lld code](inflect: true) and ^[%lld quotation](inflect: true).": {
       "localizations": {
         "en": {
@@ -25892,6 +26032,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "De app kopieert de opdracht met wat er nodig is uit je planning, studie of training."
+          }
+        }
+      }
+    },
+    "The app could not check whether your last upload arrived. Try again when you have a connection, so nothing is made twice.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De app kon niet nagaan of je vorige upload is aangekomen. Probeer het opnieuw als je verbinding hebt, zodat niets dubbel wordt gemaakt."
           }
         }
       }
@@ -26038,6 +26188,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "De audio van deze notitie is niet meer beschikbaar. Het transcript blijft."
+          }
+        }
+      }
+    },
+    "The audio of this note is not on this phone. Put the file with spoken notes on it again.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De audio van deze notitie staat niet op deze telefoon. Zet het bestand met gesproken notities er opnieuw op."
           }
         }
       }
@@ -26924,6 +27084,16 @@
         }
       }
     },
+    "The website does not know this job any more. Look in your library before you try again, because it can be finished.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De website kent deze opdracht niet meer. Kijk in je bibliotheek voordat je het opnieuw probeert, want hij kan klaar zijn."
+          }
+        }
+      }
+    },
     "The website needs an update first": {
       "localizations": {
         "nl": {
@@ -27454,6 +27624,16 @@
         }
       }
     },
+    "This is the job itself. Copy the answer, and then paste that.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit is de opdracht zelf. Kopieer het antwoord en plak dat."
+          }
+        }
+      }
+    },
     "This is too much for one message. Send less at once.": {
       "localizations": {
         "nl": {
@@ -27724,12 +27904,12 @@
         }
       }
     },
-    "This permanently deletes your account, study packs, recordings, plans and books, on this phone and on the website. It cannot be undone.": {
+    "This permanently deletes your account, study packs, recordings, plans and books on the website. It cannot be undone. Recordings, runs and PDFs that are only on this phone go when you delete the app.": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dit verwijdert je account, studiepakketten, opnamen, planningen en boeken definitief, op deze telefoon en op de website. Het kan niet ongedaan worden gemaakt."
+            "value": "Dit verwijdert je account, studiepakketten, opnamen, planningen en boeken op de website definitief. Dit kan niet ongedaan worden gemaakt. Opnamen, lopen en pdf’s die alleen op deze telefoon staan, verdwijnen als je de app verwijdert."
           }
         }
       }
@@ -29566,6 +29746,16 @@
         }
       }
     },
+    "Waiting for a connection. The upload goes on by itself.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wacht op verbinding. Het uploaden gaat vanzelf verder."
+          }
+        }
+      }
+    },
     "Waiting for a connection…": {
       "localizations": {
         "nl": {
@@ -30524,6 +30714,16 @@
         }
       }
     },
+    "You are filling in the same form for something else. Its title and files are removed.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je vult hetzelfde formulier in voor iets anders. De titel en bestanden daarvan worden verwijderd."
+          }
+        }
+      }
+    },
     "You are offline": {
       "localizations": {
         "nl": {
@@ -30684,12 +30884,12 @@
         }
       }
     },
-    "You receive one ZIP file. Recordings are not included; download those from the study pack or voice note.": {
+    "You receive one ZIP file. Word files come with the 40 newest packs and PDF files with the 20 newest; the JSON has the notes of all packs. Recordings are not included; download those from the study pack or voice note.": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Je krijgt één ZIP-bestand. Opnamen zitten er niet in; download die bij het studiepakket of de spraaknotitie."
+            "value": "Je krijgt één ZIP-bestand. Van de 40 nieuwste pakketten zitten er Word-bestanden in en van de 20 nieuwste pdf’s; in de JSON staan de notities van alle pakketten. Opnamen zitten er niet in; download die bij het studiepakket of de spraaknotitie."
           }
         }
       }
@@ -30830,6 +31030,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Je bestanden en instellingen zijn op deze telefoon bewaard."
+          }
+        }
+      }
+    },
+    "Your files are still being sent. That goes on when the app is closed, so you do not have to start again.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je bestanden worden nog verstuurd. Dat gaat door als de app dicht is, dus je hoeft niet opnieuw te beginnen."
           }
         }
       }
@@ -31120,6 +31330,16 @@
         }
       }
     },
+    "Your recording is paused": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je opname staat op pauze"
+          }
+        }
+      }
+    },
     "Your results are ready": {
       "localizations": {
         "nl": {
@@ -31136,6 +31356,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Je hardloopschema staat klaar"
+          }
+        }
+      }
+    },
+    "Your running plan stays as it is.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je loopschema blijft zoals het is."
+          }
+        }
+      }
+    },
+    "Your running plan works towards this race. The training in it stays, unless you delete that too.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je loopschema werkt naar deze wedstrijd toe. De trainingen erin blijven staan, tenzij je die ook verwijdert."
           }
         }
       }
@@ -31266,6 +31506,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Je studiesessie begint nu."
+          }
+        }
+      }
+    },
+    "Your study session starts tomorrow at %@.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je studiesessie begint morgen om %@."
           }
         }
       }

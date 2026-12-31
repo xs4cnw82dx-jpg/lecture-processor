@@ -22,7 +22,13 @@ nonisolated enum StudyDay {
         return utc.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
     }
     static func key(_ date: Date) -> String { Format.dayKey(date, timeZone: .gmt) }
-    static func isValid(_ day: String) -> Bool { day.wholeMatch(of: /\d{4}-\d{2}-\d{2}/) != nil }
+    /// Runs for every card at every load, and a regular expression takes a thousand times longer.
+    static func isValid(_ day: String) -> Bool {
+        let bytes = day.utf8
+        guard bytes.count == 10 else { return false }
+        for (index, byte) in bytes.enumerated() where index == 4 || index == 7 ? byte != UInt8(ascii: "-") : !(UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte) { return false }
+        return true
+    }
 
     static func adding(_ days: Int, to day: String) -> String {
         date(day).flatMap { utc.date(byAdding: .day, value: days, to: $0) }.map(key) ?? ""
@@ -93,7 +99,14 @@ nonisolated struct CardCounters: Hashable, Sendable {
 
 nonisolated enum StudyDevice {
     static let legacy = "legacy"
-    static func isValid(_ id: String) -> Bool { id.wholeMatch(of: /[A-Za-z0-9_\-]{1,80}/) != nil }
+    static func isValid(_ id: String) -> Bool {
+        (1...80).contains(id.utf8.count) && id.utf8.allSatisfy { byte in
+            switch byte {
+            case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "_"), UInt8(ascii: "-"): true
+            default: false
+            }
+        }
+    }
 }
 
 /// The stored progress of one card (`fc_3`) or question (`q_3`).

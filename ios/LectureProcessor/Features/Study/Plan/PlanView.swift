@@ -20,7 +20,6 @@ struct PlanView: View {
     @State private var sheet: Sheet?
     @State private var error: APIError?
     @Environment(Router.self) private var router
-    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Screen(spacing: 20) {
@@ -51,7 +50,7 @@ struct PlanView: View {
         .toolbar { toolbar }
         .refreshable { await store.load() }
         .task { await store.load(); openLaunchSheet() }
-        .onChange(of: scenePhase) { old, phase in if phase == .active, old == .background { Task { await store.load() } } }
+        .onReturn { await store.load() }
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .editor(let session, let day): PlanSessionEditor(session: session, day: day)

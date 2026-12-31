@@ -33,7 +33,8 @@ struct PlanGoalView: View {
     }
 
     private func prepare() async {
-        if !store.isLoaded { await store.load() }
+        // The short answer has only the packs of the plan, and a pack that was just made is in neither.
+        if !store.hasAllPacks || packIDs.contains(where: { store.pack($0) == nil }) { await store.load() }
         model.prepare(goalID: goalID, packIDs: packIDs)
         #if DEBUG
         // Lets a screenshot start at a later step: -LPGoalStep 1, 2 or 3.

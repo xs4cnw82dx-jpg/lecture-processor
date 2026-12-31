@@ -8,7 +8,8 @@ enum GoogleSignIn {
     static var isAvailable: Bool { AppConfig.googleClientID != nil }
     private static var current: ASWebAuthenticationSession?
 
-    static func idToken() async throws -> String {
+    /// - Parameter email: The account that Google should offer first.
+    static func idToken(for email: String? = nil) async throws -> String {
         guard let clientID = AppConfig.googleClientID else { throw APIError(message: loc("Google sign-in is not set up in this app.")) }
         let scheme = clientID.split(separator: ".").reversed().joined(separator: ".")
         let redirect = "\(scheme):/oauth2redirect"
@@ -19,7 +20,7 @@ enum GoogleSignIn {
             .init(name: "response_type", value: "code"), .init(name: "scope", value: "openid email profile"),
             .init(name: "code_challenge", value: encode(Data(SHA256.hash(data: Data(verifier.utf8))))),
             .init(name: "code_challenge_method", value: "S256"), .init(name: "state", value: state),
-        ]
+        ] + (email.map { [.init(name: "login_hint", value: $0)] } ?? [])
         let callback = try await authenticate(url.url!, scheme: scheme)
         let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
         guard items.first(where: { $0.name == "state" })?.value == state, let code = items.first(where: { $0.name == "code" })?.value else {
@@ -39,6 +40,15 @@ enum GoogleSignIn {
             throw APIError(message: loc("Google sign-in did not finish. Please try again."))
         }
         return token
+    }
+
+    /// The address in a token of Google, which is readable for everybody.
+    nonisolated static func email(in token: String) -> String? {
+        let parts = token.split(separator: ".")
+        guard parts.count == 3 else { return nil }
+        var text = parts[1].replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        while text.count % 4 != 0 { text += "=" }
+        return Data(base64Encoded: text).flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }?.email.stringOrNil
     }
 
     private static func authenticate(_ url: URL, scheme: String) async throws -> URL {

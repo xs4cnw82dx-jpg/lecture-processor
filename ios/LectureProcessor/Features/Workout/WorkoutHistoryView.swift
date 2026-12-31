@@ -2,16 +2,12 @@ import SwiftUI
 
 /// Completed workouts, newest first.
 struct WorkoutHistoryView: View {
-    @State private var loaded: [WorkoutSession]?
     @State private var search = ""
     @State private var deleting: WorkoutSession?
     private var store: WorkoutStore { .shared }
 
     private var sessions: [WorkoutSession] {
-        let known = store.history
-        let ids = Set(known.map(\.id))
-        // `loaded` can still have one that was deleted a moment ago.
-        let deleted = Set(store.deletions.map(\.session.id)), all = known + (loaded ?? []).filter { !ids.contains($0.id) && !deleted.contains($0.id) }
+        let all = store.fullHistory
         return search.isEmpty ? all : all.filter { ([$0.title] + $0.exercises.map(\.name)).joined(separator: " ").localizedStandardContains(search) }
     }
     private var months: [(key: String, sessions: [WorkoutSession])] {
@@ -42,12 +38,10 @@ struct WorkoutHistoryView: View {
         }
         .navigationTitle("History")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await load() }
-        .refreshable { await load() }
+        .task { await store.loadArchive() }
+        .refreshable { await store.refresh(); await store.loadArchive(isAsked: true) }
         .workoutDeleteSession($deleting)
     }
-
-    private func load() async { if let sessions = try? await store.loadHistory() { loaded = sessions } }
 }
 
 struct WorkoutSessionRow: View {

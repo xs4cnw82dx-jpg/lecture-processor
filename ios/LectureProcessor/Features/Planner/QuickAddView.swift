@@ -1,17 +1,44 @@
 import SwiftUI
 
+/// Takes over what a typed line says, except for what was chosen by hand.
+nonisolated struct QuickAddReading {
+    enum Part: Hashable { case date, place, priority, list, kind }
+    /// The day, or the time in a timeline, from which the screen was opened. It counts as long as the text names no other.
+    var base: PlannerDraft
+    /// Chosen by hand, so typing on does not change it.
+    var fixed: Set<Part> = []
+
+    /// Every letter reads the whole line again, because halfway it can say something else: "om 1" is on its way to "om 16:00".
+    func draft(_ text: String, from draft: PlannerDraft, reader: PlannerReader) -> PlannerDraft {
+        let found = reader.single(from: text, on: base.start)
+        var next = draft
+        next.title = found.title
+        next.source = text
+        next.alerts = found.alerts
+        if !fixed.contains(.date) {
+            (next.start, next.end, next.hasTime) = found.start == nil ? (base.start, base.end, base.hasTime) : (found.start, found.end, found.hasTime)
+            next.repeats = found.repeats
+        }
+        if !fixed.contains(.place) { next.place = found.place }
+        if !fixed.contains(.priority) { next.priority = found.priority }
+        if !fixed.contains(.list) { next.listName = found.listName }
+        if !fixed.contains(.kind) { next.kind = found.kind == .event ? .event : PlannerReader.kind(next) }
+        return next
+    }
+}
+
 /// One line is enough: "Rapport schrijven morgen 14:00 p1 #werk". What is recognised appears as a chip that can be changed or removed.
 struct QuickAddView: View {
-    private enum Part: Hashable { case date, place, priority, list, kind }
     private enum Panel: Identifiable { case date, place; var id: Self { self } }
 
     @State private var text = ""
     @State private var draft: PlannerDraft
-    /// Chosen by hand, so typing on does not change it.
-    @State private var fixed: Set<Part> = []
+    @State private var reading: QuickAddReading
     @State private var panel: Panel?
     @State private var error: APIError?
     @State private var added = 0
+    /// Where the last one went. A toast would lie behind this sheet.
+    @State private var confirmation = ""
     @State private var height: CGFloat = 196
     @FocusState private var isFocused: Bool
     @Environment(\.dismiss) private var dismiss
@@ -21,7 +48,7 @@ struct QuickAddView: View {
     init(_ draft: PlannerDraft) {
         start = draft
         _draft = State(initialValue: draft)
-        _fixed = State(initialValue: draft.start == nil ? [] : [.date])
+        _reading = State(initialValue: QuickAddReading(base: draft))
     }
 
     private var list: PlannerList? {
@@ -39,20 +66,24 @@ struct QuickAddView: View {
                     .onChange(of: text) { _, value in
                         // Return adds, also in a field with several lines.
                         if value.contains("\n") { text = value.replacingOccurrences(of: "\n", with: " "); add(); return }
+                        if !value.isEmpty { confirmation = "" }
                         read(value)
                     }
+                if !confirmation.isEmpty { Label { Text(verbatim: confirmation).lineLimit(1) } icon: { Image(systemName: "checkmark.circle.fill") }.font(.subheadline).foregroundStyle(Tone.success.ink).transition(.opacity) }
                 if isChanged { Label { Text(verbatim: draft.title).lineLimit(1) } icon: { Image(systemName: draft.kind == .task ? "circle" : "calendar") }.font(.subheadline).foregroundStyle(Color.muted).transition(.opacity) }
             }
             .padding(.top, 22)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    chip(draft.start == nil ? loc("Date") : PlannerText.when(draft.start, draft.end, hasTime: draft.hasTime), draft.repeats == nil ? "calendar" : "repeat", color: draft.start.map { PlannerText.color($0, hasTime: draft.hasTime) }, clear: draft.start == nil ? nil : { fixed.insert(.date); draft.move(to: nil, hasTime: false) }) { panel = .date }
+                    chip(draft.start == nil ? loc("Date") : PlannerText.when(draft.start, draft.end, hasTime: draft.hasTime), draft.repeats == nil ? "calendar" : "repeat", color: draft.start.map { PlannerText.color($0, hasTime: draft.hasTime) }, clear: draft.start == nil ? nil : { clearDate() }) { panel = .date }
+                    // What was said about notifications has left the title, so it has to be visible here.
+                    if let alerts = draft.alerts { chipLabel(alerts.isEmpty ? loc("No notification") : PlannerAlert.names(alerts, isShort: true), alerts.isEmpty ? "bell.slash" : "bell", color: .inkSoft) }
                     if draft.kind == .task {
-                        Menu { Picker("Priority", selection: Binding(get: { draft.priority }, set: { draft.priority = $0; fixed.insert(.priority) })) { ForEach(PlannerPriority.allCases) { Label($0.name, systemImage: $0 == .none ? "flag" : "flag.fill").tag($0) } } } label: {
+                        Menu { Picker("Priority", selection: Binding(get: { draft.priority }, set: { draft.priority = $0; reading.fixed.insert(.priority) })) { ForEach(PlannerPriority.allCases) { Label($0.name, systemImage: $0 == .none ? "flag" : "flag.fill").tag($0) } } } label: {
                             chipLabel(draft.priority == .none ? loc("Priority") : "P\(draft.priority.rawValue)", draft.priority == .none ? "flag" : "flag.fill", color: draft.priority == .none ? nil : draft.priority.color)
                         }
                     }
-                    chip(draft.place?.name.components(separatedBy: "\n")[0] ?? loc("Place"), "mappin.and.ellipse", color: draft.place == nil ? nil : .inkSoft, clear: draft.place == nil ? nil : { draft.place = nil; fixed.insert(.place) }) { panel = .place }
+                    chip(draft.place?.name.components(separatedBy: "\n")[0] ?? loc("Place"), "mappin.and.ellipse", color: draft.place == nil ? nil : .inkSoft, clear: draft.place == nil ? nil : { draft.place = nil; reading.fixed.insert(.place) }) { panel = .place }
                     Menu {
                         Picker("Kind", selection: Binding(get: { draft.kind }, set: setKind)) {
                             Label("Task", systemImage: "checkmark.circle").tag(PlannerItem.Kind.task)
@@ -66,7 +97,7 @@ struct QuickAddView: View {
             Divider().padding(.horizontal, -18)
             HStack(spacing: 12) {
                 Menu {
-                    Picker("List", selection: Binding(get: { list?.id ?? "" }, set: { draft.listID = $0; draft.listName = nil; fixed.insert(.list) })) { ForEach((draft.kind == .task ? store.lists : store.calendars).filter(\.isWritable)) { Text(verbatim: $0.name).tag($0.id) } }
+                    Picker("List", selection: Binding(get: { list?.id ?? "" }, set: { draft.listID = $0; draft.listName = nil; reading.fixed.insert(.list) })) { ForEach((draft.kind == .task ? store.lists : store.calendars).filter(\.isWritable)) { Text(verbatim: $0.name).tag($0.id) } }
                 } label: {
                     HStack(spacing: 8) {
                         Circle().fill(list?.color ?? .muted).frame(width: 10, height: 10)
@@ -98,8 +129,8 @@ struct QuickAddView: View {
         .onAppear { isFocused = true }
         .sheet(item: $panel, onDismiss: { isFocused = true }) { panel in
             switch panel {
-            case .date: PlannerDateSheet(draft: Binding(get: { draft }, set: { draft = $0; fixed.insert(.date) }))
-            case .place: PlannerPlaceSheet(place: Binding(get: { draft.place }, set: { draft.place = $0; fixed.insert(.place) }))
+            case .date: PlannerDateSheet(draft: Binding(get: { draft }, set: { draft = $0; reading.fixed.insert(.date) }))
+            case .place: PlannerPlaceSheet(place: Binding(get: { draft.place }, set: { draft.place = $0; reading.fixed.insert(.place) }))
             }
         }
         .errorAlert($error)
@@ -119,27 +150,19 @@ struct QuickAddView: View {
     private func chipLabel(_ text: String, _ icon: String, color: Color?) -> some View { chipText(text, icon, color).padding(.horizontal, 12).overlay(Capsule().strokeBorder(Color.line)) }
 
     private func setKind(_ kind: PlannerItem.Kind) {
-        fixed.insert(.kind)
+        reading.fixed.insert(.kind)
         draft.kind = kind
         draft.listID = nil
-        if kind == .event, draft.start == nil { draft.move(to: Calendar.current.dateInterval(of: .hour, for: .now)?.end, hasTime: true); fixed.insert(.date) }
+        if kind == .event, draft.start == nil { draft.move(to: Calendar.current.dateInterval(of: .hour, for: .now)?.end, hasTime: true); reading.fixed.insert(.date) }
     }
 
-    /// Takes over what the text says, except for what was chosen by hand.
-    private func read(_ value: String) {
-        let found = store.reader.single(from: value)
-        var next = draft
-        next.title = found.title
-        next.source = value
-        if !fixed.contains(.date) || (found.start != nil && start.start != nil && draft.start == start.start) {
-            (next.start, next.end, next.hasTime, next.repeats) = (found.start ?? start.start, found.end, found.hasTime, found.repeats)
-        }
-        if !fixed.contains(.place) { next.place = found.place }
-        if !fixed.contains(.priority) { next.priority = found.priority }
-        next.alerts = found.alerts
-        if !fixed.contains(.list) { next.listName = found.listName }
-        if !fixed.contains(.kind) { next.kind = found.kind == .event ? .event : PlannerReader.kind(next) }
-        draft = next
+    private func read(_ value: String) { draft = reading.draft(value, from: draft, reader: store.reader) }
+
+    /// Takes the date away. One that was typed stays away; without the day of the list, a date that is typed after this still counts.
+    private func clearDate() {
+        if store.reader.single(from: text).start != nil { reading.fixed.insert(.date) }
+        reading.base.move(to: nil, hasTime: false)
+        draft.move(to: nil, hasTime: false)
     }
 
     private func add() {
@@ -147,12 +170,14 @@ struct QuickAddView: View {
         do {
             try store.save(draft, from: .typed)
             added += 1
-            Toasts.shared.show(draft.start == nil ? loc("Added") : loc("Added for \(PlannerText.when(draft.start, nil, hasTime: draft.hasTime).lowercasedFirst)"))
+            let message = draft.start == nil ? loc("Added") : loc("Added for \(PlannerText.inSentence(PlannerText.when(draft.start, nil, hasTime: draft.hasTime)))")
+            Toasts.shared.show(message)
             // Stay open: the next one is often right behind it.
             text = ""
+            withAnimation(.snappy) { confirmation = message }
             draft = start
             draft.id = UUID()
-            fixed = start.start == nil ? [] : [.date]
+            reading = QuickAddReading(base: start)
         } catch { self.error = .from(error) }
     }
 }

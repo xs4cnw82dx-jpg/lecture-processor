@@ -189,7 +189,8 @@ struct BatchDetailView: View {
     // MARK: Rows
 
     private func results(_ batch: BatchSummary) -> some View {
-        let rows = batch.payload.rows.array
+        // Read once: the names come from a file.
+        let rows = batch.payload.rows.array, names = names
         return VStack(alignment: .leading, spacing: 12) {
             SectionTitle("Results") { if batch.completed > 0 { Text("\(batch.completed) ready").foregroundStyle(Color.muted) } }
             if rows.isEmpty { Text("The items appear here when the batch has been prepared.").font(.subheadline).foregroundStyle(Color.muted) }

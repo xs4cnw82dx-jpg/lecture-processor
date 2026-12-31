@@ -45,12 +45,14 @@ nonisolated struct FocusLink: Codable, Equatable, Sendable {
     var itemID: String
     var title: String
     var start: Date?
-    /// When the appointment is over. Nil when the usual length is used.
+    /// When the appointment is over.
     var end: Date?
+    /// The user chose another length than the time that is left. Optional, so that files of an earlier version stay readable.
+    var usesUsualLength: Bool?
 
-    /// Seconds until the end, in whole minutes. Nil when there is hardly any time left.
+    /// Seconds until the end, in whole minutes. Nil when there is hardly any time left, or when the usual length is used.
     func seconds(at now: Date) -> Double? {
-        guard let end else { return nil }
+        guard let end, usesUsualLength != true else { return nil }
         let minutes = (end.timeIntervalSince(max(now, start ?? now)) / 60).rounded()
         return minutes >= 3 ? min(minutes, 360) * 60 : nil
     }
@@ -102,6 +104,8 @@ nonisolated struct FocusRun: Codable, Equatable, Sendable {
     var startedAt: Date
     private(set) var accumulated = 0.0
     private(set) var runningSince: Date?
+    /// When it was paused last. Time that stood still overnight does not belong to the next day.
+    private(set) var pausedAt: Date?
 
     init(mode: FocusMode, phase: FocusPhase, planned: Double, at date: Date) {
         self.mode = mode
@@ -125,9 +129,12 @@ nonisolated struct FocusRun: Codable, Equatable, Sendable {
 
     mutating func pause(at date: Date) {
         accumulated = elapsed(at: date)
+        if runningSince != nil { pausedAt = date }
         runningSince = nil
     }
     mutating func resume(at date: Date) { if runningSince == nil { runningSince = date } }
+    /// When the time that counts ended: now, or at the pause.
+    func lastMoment(at date: Date) -> Date { isPaused ? pausedAt ?? date : date }
 }
 
 /// The order of focus and breaks.
@@ -173,6 +180,13 @@ nonisolated struct FocusStatistics: Sendable {
             guard record.end >= interval.start, record.start < interval.end else { return total }
             return total + portions(record, by: .day).reduce(0) { $0 + (interval.start <= $1.start && $1.start < interval.end ? $1.seconds : 0) }
         }
+    }
+
+    /// The days that count for an average: from the first record on, and not the ones that are still to come.
+    func days(in interval: DateInterval, since first: Date?, now: Date) -> Int {
+        // A past period ends at midnight, and that belongs to the day before.
+        let start = max(interval.start, first.map { calendar.startOfDay(for: $0) } ?? now), end = min(interval.end, now).addingTimeInterval(-1)
+        return end > start ? (calendar.dateComponents([.day], from: calendar.startOfDay(for: start), to: calendar.startOfDay(for: end)).day ?? 0) + 1 : 1
     }
 
     /// Time per label in the period, most first.

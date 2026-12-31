@@ -59,7 +59,7 @@ final class FocusStore {
     }
     func follow(_ link: FocusLink) { (saved.link, saved.subject, saved.ignored) = (link, nil, nil); save() }
     /// The usual length instead of the time of the appointment.
-    func dropLinkTime() { guard saved.link?.end != nil else { return }; saved.link?.end = nil; save() }
+    func dropLinkTime() { guard saved.link?.end != nil, saved.link?.usesUsualLength != true else { return }; saved.link?.usesUsualLength = true; save() }
     /// Takes over what the calendar says now. What was chosen by hand stays, and a running timer is left alone.
     func followCalendar(_ items: [PlannerItem], now: Date = .now) {
         guard saved.run == nil else { return }
@@ -91,6 +91,7 @@ final class FocusStore {
         }
         settle()
         schedule()
+        updateScreen()
     }
 
     private var file: URL {
@@ -129,7 +130,7 @@ final class FocusStore {
         guard let run = saved.run else { return false }
         let seconds = run.elapsed(at: date)
         let keeps = keep && run.phase == .focus && seconds >= Self.minimum
-        if keeps { add(run, seconds: seconds, end: date, isComplete: false) }
+        if keeps { add(run, seconds: seconds, end: run.lastMoment(at: date), isComplete: false) }
         if run.phase.isBreak { saved.cycle.finish(run.phase, roundsBeforeLongBreak: saved.settings.roundsBeforeLongBreak) }
         saved.run = nil
         changed()
@@ -155,12 +156,24 @@ final class FocusStore {
             // Only when someone is there: time that nobody spent must not end up in the history.
             else if run.phase.isBreak, saved.settings.startsFocus, date.timeIntervalSince(end) < 5 { begin(.focus, at: end) }
         }
+        freshen(at: date)
         guard didFinish else { return }
         finishedCount += 1
         changed()
     }
+    /// The rounds of yesterday are over in the morning, and a break that nobody took is not still to come.
+    private func freshen(at date: Date) {
+        guard saved.run == nil, saved.cycle != FocusCycle() else { return }
+        guard let last = saved.records.map(\.end).max(), Calendar.current.isDate(last, inSameDayAs: date) || date.timeIntervalSince(last) < 4 * 3600 else { saved.cycle = FocusCycle(); save(); return }
+        let next = saved.cycle.next
+        guard next.isBreak, date.timeIntervalSince(last) > saved.settings.seconds(next) + 1800 else { return }
+        saved.cycle.finish(next, roundsBeforeLongBreak: saved.settings.roundsBeforeLongBreak)
+        save()
+    }
 
     private func begin(_ phase: FocusPhase, at date: Date) {
+        // A round that starts by itself can come after the appointment. The time then belongs to nothing or to the next one.
+        if phase == .focus, let end = saved.link?.end, end <= date { saved.link = nil }
         saved.run = FocusRun(mode: saved.mode, phase: phase, planned: saved.mode == .stopwatch ? 0 : phase == .focus ? saved.link?.seconds(at: date) ?? saved.settings.seconds(phase) : saved.settings.seconds(phase), at: date)
         changed()
     }
@@ -184,7 +197,9 @@ final class FocusStore {
         center.removePendingNotificationRequests(withIdentifiers: ["focus-1", "focus-2"])
         guard let run = saved.run, let end = run.endsAt, end > .now else { return }
         waiting = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(max(0, end.timeIntervalSinceNow) + 0.05))
+            // Without a tolerance of its own a long sleep can end many seconds late, and then the next round would not start.
+            // The extra second leaves the notification its moment, because `settle` takes it back.
+            try? await Task.sleep(for: .seconds(max(0, end.timeIntervalSinceNow) + 1), tolerance: .zero)
             if !Task.isCancelled { self?.settle() }
         }
         notify("focus-1", at: end, phase: run.phase)
@@ -241,7 +256,7 @@ final class FocusStore {
     func recordsWithRun(at date: Date) -> [FocusRecord] {
         guard let run, run.phase == .focus else { return records }
         let seconds = run.elapsed(at: date)
-        return seconds < 1 ? records : records + [FocusRecord(id: "run", start: run.startedAt, end: max(date, run.startedAt.addingTimeInterval(1)), seconds: seconds, source: .stopwatch, labelID: saved.labelID)]
+        return seconds < 1 ? records : records + [FocusRecord(id: "run", start: run.startedAt, end: max(run.lastMoment(at: date), run.startedAt.addingTimeInterval(1)), seconds: seconds, source: .stopwatch, labelID: saved.labelID)]
     }
     func today(at date: Date) -> Double {
         let calendar = Calendar.current

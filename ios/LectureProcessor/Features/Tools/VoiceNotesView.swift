@@ -50,7 +50,13 @@ struct VoiceNotesView: View {
         .toolbar { toolbar }
         .safeAreaInset(edge: .bottom) { if folderID == nil { VoiceRecordBar(importing: importing, record: { recording = true }, pick: { picking = true }) } }
         .refreshable { await store.refresh(); store.work() }
-        .task { shelf.activate(); shelf.follow(); store.activate(); await store.refresh(); store.work(); if folderID == nil { openForPreview() } }
+        .task {
+            shelf.activate(); shelf.follow(); store.activate()
+            // A folder shows the same list, so opening one does not get every transcript again.
+            if folderID == nil || store.refreshedAt.timeIntervalSinceNow < -60 { await store.refresh() }
+            store.work()
+            if folderID == nil { openForPreview() }
+        }
         .sheet(isPresented: $recording) { VoiceRecorderView() }
         .sheet(isPresented: $showSettings) { VoiceSettingsView() }
         .fileImporter(isPresented: $picking, allowedContentTypes: ToolsAudio.types) { result in Task { await importFile(result) } }

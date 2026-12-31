@@ -190,7 +190,11 @@ extension CreateCenter {
         for batch in batches where batch.status == "complete" { deleteSent(batch.id) }
         for id in storage.keys(prefix: Self.sentKey("")) where !id.hasPrefix("submission-") {
             var status = jobs.job(id)?.status
-            if status == nil { status = try? await APIClient.shared.json("GET", "/status/\(id.pathEscaped)", timeout: 20).status.string }
+            if status == nil, let answer = try? await APIClient.shared.json("GET", "/status/\(id.pathEscaped)", timeout: 20) {
+                status = answer.status.string
+                // It failed while the app was closed. Its files are still here, and only its card leads to them.
+                if status == "error" { jobs.take(id, answer) }
+            }
             if status == "complete" { deleteSent(id) }
         }
     }

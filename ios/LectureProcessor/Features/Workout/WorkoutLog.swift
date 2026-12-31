@@ -124,12 +124,19 @@ nonisolated struct WorkoutDisk {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
-    func loadData() -> WorkoutData? { (try? Data(contentsOf: dataURL)).flatMap { try? JSONDecoder().decode(WorkoutData.self, from: $0) } }
-    func save(_ data: WorkoutData) { try? JSONEncoder().encode(data).write(to: dataURL, options: .atomic) }
+    /// The copies of the website are written away from the main thread and in order, because a full log takes a tenth of a second. Reading waits for that.
+    /// The queue is not a copy: it is written at once.
+    private static let copies = DispatchQueue(label: "workout-files", qos: .utility)
+    private func write(_ value: some Encodable & Sendable, to url: URL) { Self.copies.async { try? JSONEncoder().encode(value).write(to: url, options: .atomic) } }
+
+    func loadData() -> WorkoutData? { Self.copies.sync { (try? Data(contentsOf: dataURL)).flatMap { try? JSONDecoder().decode(WorkoutData.self, from: $0) } } }
+    func save(_ data: WorkoutData) { write(data, to: dataURL) }
 
     private var archiveURL: URL { folder.appending(path: "archive.json") }
-    func loadArchive() -> [WorkoutSession] { (try? Data(contentsOf: archiveURL)).flatMap { try? JSONDecoder().decode([WorkoutSession].self, from: $0) } ?? [] }
-    func save(archive: [WorkoutSession]) { try? JSONEncoder().encode(archive).write(to: archiveURL, options: .atomic) }
+    func loadArchive() -> [WorkoutSession] { Self.copies.sync { (try? Data(contentsOf: archiveURL)).flatMap { try? JSONDecoder().decode([WorkoutSession].self, from: $0) } ?? [] } }
+    func save(archive: [WorkoutSession]) { write(archive, to: archiveURL) }
+    /// When the older workouts were written last.
+    var archivedAt: Date? { Self.copies.sync { (try? FileManager.default.attributesOfItem(atPath: archiveURL.path))?[.modificationDate] as? Date } }
 
     private var deletionsURL: URL { folder.appending(path: "deleted.json") }
     func loadDeletions() -> [WorkoutDeletion] { (try? Data(contentsOf: deletionsURL)).flatMap { try? JSONDecoder().decode([WorkoutDeletion].self, from: $0) } ?? [] }

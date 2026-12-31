@@ -156,16 +156,27 @@ nonisolated struct PlannerReader {
         return text.isEmpty || text.count < 25 && RegexCache.shared(#"^(?:daar|er|there|dat is|it's|it is|dat|this|that|dit|het|be there|er zijn|daar zijn|zijn|that's|this is|dit is|the event|the appointment|de afspraak)(?: (?:zijn|is|be))?$"#)?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
     }
 
+    /// "Tomorrow", "On Monday at 9" and "can you" say nothing yet, so "I need to" goes on.
+    private static func isOpening(_ text: Substring) -> Bool {
+        let last = String(text.split { ".!?;…\n".contains($0) }.last ?? ""), words = last.lowercased().split { !$0.isLetter && !$0.isNumber && $0 != "'" }.map(String.init)
+        guard words.count < 8 else { return false }
+        if [["can", "you"], ["could", "you"], ["please"], ["can", "you", "please"], ["kun", "je"], ["today"], ["vandaag"]].contains(words) { return true }
+        return SpokenDateReader(reference: .now).moments(in: last).first?.title.isEmpty == true
+    }
+
     /// Splits on punctuation and on the words with which people start the next thing.
     static func clauses(_ text: String) -> [String] {
         var clean = text.replacingOccurrences(of: "’", with: "'")
         let starters = #"(?:oh ja|o ja|verder|daarnaast|daarna|vervolgens|tot slot|ook nog|en ook|en dan|en nog|also|and also|and then|after that|finally|next)?,?\s*(?:en\s+|and\s+)?(?:ik moet|we moeten|ik wil|ik ga|ik heb|vergeet niet|niet vergeten|herinner me|denk eraan|i need to|i have to|i must|i also need to|i also have to|i want to|we need to|we have to|remind me|don't forget|remember to)"#
         if let regex = RegexCache.shared(#"(?<=[\p{L}\d]),?\s+(?="# + starters + #"\b)"#) {
-            clean = regex.stringByReplacingMatches(in: clean, range: NSRange(clean.startIndex..., in: clean), withTemplate: "\n")
+            for match in regex.matches(in: clean, range: NSRange(clean.startIndex..., in: clean)).reversed() {
+                guard let range = Range(match.range, in: clean), !isOpening(clean[..<range.lowerBound]) else { continue }
+                clean.replaceSubrange(range, with: "\n")
+            }
         }
         // "… en vrijdag heb ik de tandarts", "… en elke maandag het vuilnis".
         let day = #"(?:op )?(?:(?:volgende week |komende |aanstaande )?(?:maandag|dinsdag|woensdag|donderdag|vrijdag|zaterdag|zondag)|morgen|overmorgen|vandaag|volgende week|daarna|dan|verder|ook)(?:avond|middag|ochtend)?(?: om [\p{L}\d:.]+(?: [\p{L}]+)? uur)?"#
-        if let regex = RegexCache.shared(#"(?<=[\p{L}\d]),?\s+(?:en\s+)?(?=(?:"# + day + #"\s+(?:moet ik|heb ik|moeten we|hebben we|wil ik|ga ik|gaan we))\b)|(?<=[\p{L}\d]),?\s+(?:en|and)\s+(?=(?:elke|iedere|elk|ieder|every)\b)"#) {
+        if let regex = RegexCache.shared(#"(?<=[\p{L}\d])(?<!volgende week)(?<!komende)(?<!aanstaande),?\s+(?:en\s+)?(?=(?:"# + day + #"\s+(?:moet ik|heb ik|moeten we|hebben we|wil ik|ga ik|gaan we))\b)|(?<=[\p{L}\d]),?\s+(?:en|and)\s+(?=(?:elke|iedere|elk|ieder|every)\b)"#) {
             clean = regex.stringByReplacingMatches(in: clean, range: NSRange(clean.startIndex..., in: clean), withTemplate: "\n")
         }
         clean = splitDays(clean)
@@ -198,7 +209,7 @@ nonisolated struct PlannerReader {
                 let named = word.matches(in: before, range: NSRange(before.startIndex..., in: before))
                 // Something has to be planned before it: a day and at least two other words, or no day at all.
                 let others = before.split(separator: " ").count - named.reduce(0) { $0 + (before as NSString).substring(with: $1.range).split(separator: " ").count }
-                if others >= 2 { result.replaceSubrange(range, with: "\n") }
+                if others >= 2, !isOpening(line[..<range.lowerBound]) { result.replaceSubrange(range, with: "\n") }
             }
             return result
         }.joined(separator: "\n")
@@ -217,6 +228,25 @@ nonisolated struct PlannerReader {
         return draft
     }
 
+    /// The same, for who adds to a day of a list or timeline. That day counts when the words name a time but no day: "kapper om 16:00".
+    func single(from text: String, on day: Date?) -> PlannerDraft {
+        let now = single(from: text), calendar = Calendar.current
+        guard let day, let start = now.start, now.hasTime, now.repeats == nil, !calendar.isDate(day, inSameDayAs: reference), !Self.namesDay(text) else { return now }
+        // Read again as if that day begins, so that nothing has passed yet.
+        var reader = self
+        reader.reference = calendar.startOfDay(for: day)
+        let there = reader.single(from: text)
+        guard let moment = there.start, calendar.isDate(moment, inSameDayAs: day) else { return now }
+        // "In an hour" is about now, and is another time there. Three o'clock can be read as 3:00 or 15:00.
+        func minutes(_ date: Date) -> Int { calendar.component(.hour, from: date) * 60 + calendar.component(.minute, from: date) }
+        return (minutes(moment) - minutes(start)) % 720 == 0 ? there : now
+    }
+
+    // Made once: a pattern that stands in a function is read again for every item and every word.
+    nonisolated(unsafe) private static let loosePreposition = /[ ,]+(?:before|by|uiterlijk|voor|until|tot|on|op)$/.ignoresCase(), called = /^(?:called|named|titled|genaamd) (?=\S)/.ignoresCase()
+    nonisolated(unsafe) private static let goingTo = /^(?:for |voor )?(?:that )?(?:i'm|i am|we're|we are) (?:going to|gonna)(?: the| a)? (?=\S)/.ignoresCase(), ikGa = /^(?:dat )?(?:ik|we|wij) (?:ga|gaan) (?=\S)/.ignoresCase()
+    nonisolated(unsafe) private static let datIk = /^dat (?:ik|we|wij) (.+) (?:ga|gaan|heb|hebben|moet|moeten)$/.ignoresCase(), naar = /^[Nn]aar (de|het) (?=\p{L})/, te = #/ te (?=\p{L}+$)/#
+
     func draft(from text: String) -> PlannerDraft {
         var draft = PlannerDraft(), rest = " " + text.replacingOccurrences(of: "’", with: "'") + " "
         let often = SpokenRepeats.take(&rest)
@@ -228,8 +258,9 @@ nonisolated struct PlannerReader {
         if often != nil { _ = take(#"^\s*(?:please )?(?:repeat|herhaal)(?: (?:the|de|het))? (?=\p{L})"#, &rest) }
         // What repeats can also start later today or tomorrow, so its time is read from midnight.
         let reader = SpokenDateReader(reference: draft.repeats == nil ? reference : Calendar.current.startOfDay(for: reference)), length = duration(&rest)
-        if let moment = reader.moments(in: rest).first {
-            rest = moment.title.isEmpty ? "" : moment.title
+        let found = reader.moments(in: rest)
+        if let moment = found.first {
+            rest = moment.title.isEmpty ? found.map(\.title).max { $0.count < $1.count } ?? "" : moment.title
             apply(moment, to: &draft)
         } else {
             if take(#"(?<!\p{L})(?:vandaag|today)(?!\p{L})"#, &rest) != nil { draft.start = Calendar.current.startOfDay(for: reference) }
@@ -245,13 +276,9 @@ nonisolated struct PlannerReader {
         let withPlace = rest
         draft.place = place(&rest).map { PlannerPlace(name: $0) }
         // "Write the report before Friday" is not called "Write the report before".
-        let title = reader.plainTitle(rest).replacing(/[ ,]+(?:before|by|uiterlijk|voor|until|tot|on|op)$/.ignoresCase(), with: "")
-            .replacing(/^(?:called|named|titled|genaamd) (?=\S)/.ignoresCase(), with: "")
-            // "That I'm going to gourmet with my family", "dat ik naar oma ga".
-            .replacing(/^(?:for |voor )?(?:that )?(?:i'm|i am|we're|we are) (?:going to|gonna)(?: the| a)? (?=\S)/.ignoresCase(), with: "")
-            .replacing(/^(?:dat )?(?:ik|we|wij) (?:ga|gaan) (?=\S)/.ignoresCase(), with: "")
-            .replacing(/^dat (?:ik|we|wij) (.+) (?:ga|gaan|heb|hebben|moet|moeten)$/.ignoresCase()) { String($0.1) }
-        draft.title = title.count > 1 ? title.replacing(/^[Nn]aar (de|het) (?=\p{L})/, with: "").replacing(#/ te (?=\p{L}+$)/#, with: " ").capitalizedFirst : reader.plainTitle(withPlace).capitalizedFirst
+        // "That I'm going to gourmet with my family", "dat ik naar oma ga".
+        let title = reader.plainTitle(rest).replacing(Self.loosePreposition, with: "").replacing(Self.called, with: "").replacing(Self.goingTo, with: "").replacing(Self.ikGa, with: "").replacing(Self.datIk) { String($0.1) }
+        draft.title = title.count > 1 ? title.replacing(Self.naar, with: "").replacing(Self.te, with: " ").capitalizedFirst : reader.plainTitle(withPlace).capitalizedFirst
         if draft.title.isEmpty, let place = draft.place { draft.title = place.name }
         draft.kind = Self.kind(draft)
         return draft
@@ -382,7 +409,6 @@ nonisolated struct PlannerReader {
         if let range = text.range(of: #"(?<!\p{L})(?:elke|iedere|every) (?=(?:ochtend|middag|avond|morning|afternoon|evening|night)(?!\p{L}))"#, options: [.regularExpression, .caseInsensitive]) {
             let isDutch = text[range].lowercased().first != "e" || text[range].lowercased().hasPrefix("el")
             text.replaceSubrange(range, with: isDutch ? " van" : " this ")
-            text = text.replacingOccurrences(of: "vanochtend", with: "morgenochtend").replacingOccurrences(of: "vanmiddag", with: "morgenmiddag").replacingOccurrences(of: "vanavond", with: "morgenavond")
             return .init(frequency: .daily)
         }
         if take(#"(?<!\p{L})(?:elke dag|iedere dag|dagelijks|every day|daily)(?!\p{L})"#, &text) != nil { return .init(frequency: .daily) }
@@ -406,6 +432,7 @@ nonisolated struct PlannerReader {
             let minutes: Int? = switch value {
             case "drie kwartier": 45
             case "een kwartier": 15
+            case "an hour and a half": 90
             case "anderhalf", "anderhalve": isHours ? 90 : nil
             case "een half", "half a", "half an": isHours ? 30 : nil
             default: if unit.isEmpty { nil } else if let half = Double(value.replacingOccurrences(of: ",", with: ".")) { Int(half * (isHours ? 60 : 1)) } else { number(value).map { $0 * (isHours ? 60 : 1) } }

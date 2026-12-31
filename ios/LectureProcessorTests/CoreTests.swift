@@ -67,6 +67,8 @@ struct FormatTests {
         #expect(Format.dayKey(date, timeZone: zone) == "2026-12-29")
         #expect(Format.day("2026-12-29", timeZone: zone).map { Format.dayKey($0, timeZone: zone) } == "2026-12-29")
         #expect(Format.day("nonsense") == nil)
+        // Day first is not the year 4, and there is no month 13.
+        #expect(Format.day("04-01-2027") == nil && Format.day("2027-13-01") == nil && Format.day("2027-1-4", timeZone: zone).map { Format.dayKey($0, timeZone: zone) } == "2027-01-04")
     }
 
     @Test func durations() {
@@ -78,6 +80,41 @@ struct FormatTests {
     @Test func pathsAndFileNames() {
         #expect("a/b c?".pathEscaped == "a%2Fb%20c%3F")
         #expect("Les 4: pijn/zenuw".fileNameSafe == "Les 4- pijn-zenuw")
+    }
+}
+
+struct FileTests {
+    /// What was picked or exported a while ago goes, and what is in use stays.
+    @Test func oldTemporaryFilesGo() async throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString), old = folder.appending(path: "picked-1"), new = folder.appending(path: "picked-2")
+        for place in [old, new] {
+            try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: place.appending(path: "lecture.mp3"))
+        }
+        try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(-2 * 86_400)], ofItemAtPath: old.path)
+        await TemporaryFiles.clean(folder)
+        #expect(!FileManager.default.fileExists(atPath: old.path) && FileManager.default.fileExists(atPath: new.appending(path: "lecture.mp3").path))
+    }
+
+    @Test func answersAreReadAsTheyWere() async {
+        #expect(await JSONValue.read(Data(#"{"a":[1,true,null,"x",0.1]}"#.utf8)) == ["a": [1, true, nil, "x", 0.1]])
+        #expect(await JSONValue.read(Data()) == .null)
+        #expect(await JSONValue.read(Data("<html>".utf8)) == .null)
+    }
+}
+
+/// Slides and recordings that belong together, by their names.
+struct BatchMatchingTests {
+    private func pairs(_ left: [String], _ right: [String]) -> [String] {
+        BatchMatching.pair(left.map { .init(name: $0) }, right.map { .init(name: $0) }).map { pair in "\(pair.left.map { left[$0] } ?? "-") + \(pair.right.map { right[$0] } ?? "-")\(pair.certain ? "" : " ?")" }
+    }
+
+    @Test func theTimeInTheNameOfARecordingSaysNothing() {
+        #expect(pairs(["Week 1 Heart.pdf", "Week 2 Lungs.pdf"], ["Lungs 2026-12-31 14.02.11.aac", "Heart 2026-12-30 09.01.02.aac"]) == ["Week 1 Heart.pdf + Heart 2026-12-30 09.01.02.aac", "Week 2 Lungs.pdf + Lungs 2026-12-31 14.02.11.aac"])
+    }
+    @Test func theOrderOfNumbersCounts() {
+        #expect(pairs(["Lecture 1.2.pdf", "Lecture 2.1.pdf"], ["Lecture 2.1.mp3", "Lecture 1.2.mp3"]) == ["Lecture 1.2.pdf + Lecture 1.2.mp3", "Lecture 2.1.pdf + Lecture 2.1.mp3"])
+        #expect(!BatchMatching.score("Lecture 1.2.pdf", "Lecture 2.1.mp3").certain && BatchMatching.score("Lecture 1.2.pdf", "Lecture 1.2.mp3").certain)
     }
 }
 

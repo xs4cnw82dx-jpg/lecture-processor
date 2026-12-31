@@ -221,6 +221,8 @@ struct PlannerDateSheet: View {
     @Binding var draft: PlannerDraft
     @State private var text = ""
     @State private var copy: PlannerDraft
+    /// What it was before typing began. Every letter is read from here, because halfway the text can say something else.
+    @State private var base: PlannerDraft?
     @Environment(\.dismiss) private var dismiss
 
     init(draft: Binding<PlannerDraft>) {
@@ -233,7 +235,7 @@ struct PlannerDateSheet: View {
             ScrollView {
                 VStack(spacing: 14) {
                     TextField("Type a date: Friday 3 pm", text: $text).padding(.horizontal, 14).frame(minHeight: 46).background(Color.surfaceSoft, in: .rect(cornerRadius: 12)).submitLabel(.done).onSubmit(finish)
-                        .onChange(of: text) { _, value in read(value) }
+                        .onChange(of: text) { old, value in if old.isEmpty { base = copy }; read(value) }
                     VStack(spacing: 0) {
                         let days = PlannerDay.shortcuts()
                         ForEach(days, id: \.name) { day in
@@ -335,10 +337,13 @@ struct PlannerDateSheet: View {
         withAnimation(.snappy) { copy.move(to: isOn ? Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: day) : day, hasTime: isOn) }
     }
     private func read(_ value: String) {
-        let found = PlannerReader().draft(from: value)
+        guard let base else { return }
+        let found = PlannerReader().single(from: value, on: base.start)
+        copy = base
         guard let start = found.start else { return }
-        copy.move(to: start, hasTime: found.hasTime)
-        copy.end = found.end
+        // Another day keeps the time, and another time keeps the length.
+        if found.hasTime { copy.move(to: start, hasTime: true) } else { copy.setDay(start) }
+        if let end = found.end { copy.end = end }
         if let rule = found.repeats { copy.repeats = rule }
     }
     private func finish() { draft = copy; dismiss() }

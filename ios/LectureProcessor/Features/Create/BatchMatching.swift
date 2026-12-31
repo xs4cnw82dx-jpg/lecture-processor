@@ -28,9 +28,17 @@ nonisolated enum BatchMatching {
         return result
     }
 
+    /// A recording made in this app ends with the date and time. Those numbers say nothing about the lecture.
+    private static func bare(_ name: String) -> String { name.replacingOccurrences(of: #" \d{4}-\d{2}-\d{2} \d{2}\.\d{2}\.\d{2}(?=\.| \(\d+\)\.|$)"#, with: "", options: .regularExpression) }
+    /// Whether the numbers of one name stand in the same order in the other: "1.2" is not "2.1".
+    private static func follows(_ a: String, _ b: String) -> Bool {
+        let first = tokens(bare(a)).compactMap(Int.init), second = tokens(bare(b)).compactMap(Int.init), (short, long) = first.count <= second.count ? (first, second) : (second, first)
+        return (0...(long.count - short.count)).contains { Array(long[$0..<($0 + short.count)]) == short }
+    }
+
     /// Splits a name into words about the subject and numbers.
     private static func subject(_ name: String) -> (words: Set<String>, numbers: Set<Int>) {
-        let all = tokens(name)
+        let all = tokens(bare(name))
         return (Set(all.filter { Int($0) == nil && !roleWords.contains($0) }), Set(all.compactMap(Int.init)))
     }
 
@@ -47,8 +55,8 @@ nonisolated enum BatchMatching {
         let words = overlap(left.words, right.words), numbers = overlap(left.numbers, right.numbers)
         if left.numbers.isEmpty || right.numbers.isEmpty { return (words * 0.9, words >= 0.5) }
         guard numbers > 0 else { return (words * 0.5 - 0.5, false) }
-        let agree = left.numbers.isSubset(of: right.numbers) || right.numbers.isSubset(of: left.numbers)
-        let value = left.words.isEmpty && right.words.isEmpty ? numbers : 0.5 * words + 0.5 * numbers
+        let agree = follows(a, b)
+        let value = (left.words.isEmpty && right.words.isEmpty ? numbers : 0.5 * words + 0.5 * numbers) + (agree ? 0.1 : -0.1)
         return (value, agree && (words > 0 || left.words.isEmpty || right.words.isEmpty))
     }
 

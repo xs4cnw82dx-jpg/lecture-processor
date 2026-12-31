@@ -5,6 +5,8 @@ struct JobResultView: View {
     var jobID: String
     @State private var loaded: RuntimeJob?
     @State private var error: APIError?
+    @State private var failure: APIError?
+    @State private var replacing: RuntimeJob?
     @State private var packID: String?
     @State private var center = CreateCenter.current()
     @Environment(JobCenter.self) private var jobs
@@ -22,7 +24,7 @@ struct JobResultView: View {
                 LoadState(value: job, error: error, retry: load) { job in
                     if job.isActive { JobProgress(job: job) }
                     else if job.isComplete { JobResult(job: job, packID: packID) }
-                    else { JobFailure(job: job, canRetry: CreateMode(rawValue: job.mode) != nil && center.sentForm(jobID) != nil, retry: { retry(job) }) }
+                    else { JobFailure(job: job, canRetry: CreateMode(rawValue: job.mode) != nil && center.sentForm(jobID) != nil, retry: { tryAgain(job) }) }
                 }
             }
         }
@@ -38,6 +40,18 @@ struct JobResultView: View {
             #endif
         }
         .sensoryFeedback(.success, trigger: job?.isComplete) { old, new in old == false && new == true }
+        .alert("Replace what is in the form?", isPresented: Binding(get: { replacing != nil }, set: { if !$0 { replacing = nil } }), presenting: replacing) { job in
+            Button("Replace", role: .destructive) { retry(job) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in Text("You are filling in the same form for something else. Its title and files are removed.") }
+        .errorAlert($failure)
+    }
+
+    /// The files go back in the form, which can hold the next lecture by now.
+    private func tryAgain(_ job: RuntimeJob) {
+        guard let mode = CreateMode(rawValue: job.mode) else { return }
+        let form = center.form(mode)
+        if form.upload != nil { failure = APIError(message: loc("Another upload of this kind is still busy. Try again when it is done.")) } else if form.isEmpty { retry(job) } else { replacing = job }
     }
 
     /// For a job that the app no longer follows, for example after a restart.
@@ -241,12 +255,13 @@ private struct JobResult: View {
             switch shown {
             case .flashcards: CreateFlashcardPreview(cards: payload.flashcards.array)
             case .questions: CreateQuizPreview(questions: payload.test_questions.array)
-            default: MarkdownView(text(shown)).id(shown).card()
+            default: if !text(shown).isEmpty { MarkdownView(text(shown)).id(shown).card() }
             }
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                if exporter.isBusy { ProgressView() } else { downloads }
+                // The server forgets a result after half an hour. Everything is in the pack then.
+                if exporter.isBusy { ProgressView() } else if !payload.isNull { downloads }
             }
         }
         .modifier(CreateExports(exporter: exporter))

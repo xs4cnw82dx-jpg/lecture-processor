@@ -100,6 +100,33 @@ import UIKit
         #expect(shelf.files.isEmpty)
     }
 
+    /// The version that is there stays until the new one turns out to be good.
+    @Test func aBrokenNewVersionLeavesTheOldOne() async throws {
+        let (shelf, root) = shelf(), broken = URL.temporaryDirectory.appending(path: UUID().uuidString + ".pdf")
+        defer { try? FileManager.default.removeItem(at: root) }
+        shelf.load("someone")
+        try Data("geen pdf".utf8).write(to: broken)
+        let file = try await shelf.add(try make(["Het hart"]), packID: "p", title: "Hart", id: "one")
+        shelf.update(file.id) { $0.bookmarks = [0] }
+        await #expect(throws: APIError.self) { try await shelf.add(broken, packID: "p", id: "one") }
+        #expect(shelf.file("one")?.bookmarks == [0] && PDFDocument(url: shelf.url("one"))?.pageCount == 1)
+        #expect(await shelf.search("hart").map(\.fileID) == ["one"])
+    }
+    /// Marks and bookmarks are nowhere else, so a list that cannot be read is put aside.
+    @Test func aDamagedListIsKept() async throws {
+        let (shelf, root) = shelf()
+        defer { try? FileManager.default.removeItem(at: root) }
+        shelf.load("someone")
+        _ = try await shelf.add(try make(["Het hart"]), packID: "p", id: "one")
+        let list = try #require(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL }.first { $0.lastPathComponent == "list.json" })
+        try Data("{".utf8).write(to: list)
+        let again = PDFShelf(root: root)
+        again.load("someone")
+        #expect(again.files.isEmpty)
+        let names = try FileManager.default.contentsOfDirectory(atPath: list.deletingLastPathComponent().path)
+        #expect(names.contains { $0.hasPrefix("list-unreadable-") } && names.contains { $0.hasPrefix("one") || $0 == "files" })
+    }
+
     /// Opens a real PDF in the viewer: search, going to a result, marking and coming back to the same page.
     @Test func readsSearchesAndRemembers() async throws {
         let shelf = PDFShelf.shared

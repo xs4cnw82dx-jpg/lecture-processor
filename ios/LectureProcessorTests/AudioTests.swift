@@ -32,6 +32,68 @@ struct AudioTests {
         #expect(MIMEType.of(url) == "audio/aac")
     }
 
+    /// iOS closes the file at an interruption, so the recording goes on in another one.
+    @Test func recordingGoesOnAfterACall() async throws {
+        func post(_ type: AVAudioSession.InterruptionType) { NotificationCenter.default.post(name: AVAudioSession.interruptionNotification, object: nil, userInfo: [AVAudioSessionInterruptionTypeKey: type.rawValue]) }
+        let recorder = AudioRecorder(), before = Set(try files())
+        try await recorder.start(name: "Test")
+        try await Task.sleep(for: .seconds(2))
+        post(.began)
+        #expect(recorder.state == .paused)
+        try await Task.sleep(for: .milliseconds(300))
+        post(.ended)
+        #expect(recorder.state == .recording)
+        try await Task.sleep(for: .seconds(2))
+        #expect(recorder.elapsed > 3)
+        // Paused by hand, it waits for the user.
+        recorder.pause()
+        post(.began)
+        post(.ended)
+        #expect(recorder.state == .paused)
+        recorder.resume()
+        try await Task.sleep(for: .seconds(1))
+        let url = try #require(recorder.finish()), new = Set(try files().map(\.lastPathComponent)).subtracting(before.map(\.lastPathComponent))
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(new == [url.lastPathComponent])
+        #expect(try await length(url) > 4)
+        #expect(!AudioRecorder.isBusy)
+    }
+
+    /// The lock screen and the beep of the rest timer must not take the microphone away.
+    @Test func nothingPlaysDuringARecording() async throws {
+        let old = try await record(1)
+        AudioPlayer.shared.load(old, id: "test", title: "Test")
+        defer { AudioPlayer.shared.stop(); try? FileManager.default.removeItem(at: old) }
+        let recorder = AudioRecorder()
+        try await recorder.start(name: "Test")
+        AudioPlayer.shared.play()
+        WorkoutRestTimer.shared.playSound(volume: 0.1)
+        #expect(!AudioPlayer.shared.isPlaying)
+        try await Task.sleep(for: .seconds(2))
+        #expect(recorder.state == .recording && recorder.elapsed > 1)
+        recorder.discard()
+        AudioPlayer.shared.play()
+        #expect(AudioPlayer.shared.isPlaying)
+    }
+
+    @Test func aSpokenNoteGoesOnAfterAnotherAppSpoke() async throws {
+        let url = try await record(3)
+        defer { AudioPlayer.shared.stop(); try? FileManager.default.removeItem(at: url) }
+        func post(_ type: AVAudioSession.InterruptionType, resumes: Bool = false) {
+            NotificationCenter.default.post(name: AVAudioSession.interruptionNotification, object: nil, userInfo: [AVAudioSessionInterruptionTypeKey: type.rawValue, AVAudioSessionInterruptionOptionKey: resumes ? AVAudioSession.InterruptionOptions.shouldResume.rawValue : 0])
+        }
+        AudioPlayer.shared.load(url, id: "test", title: "Test")
+        AudioPlayer.shared.play()
+        post(.began)
+        #expect(!AudioPlayer.shared.isPlaying)
+        post(.ended, resumes: true)
+        #expect(AudioPlayer.shared.isPlaying)
+        AudioPlayer.shared.pause()
+        post(.began)
+        post(.ended, resumes: true)
+        #expect(!AudioPlayer.shared.isPlaying)
+    }
+
     @Test func playerFinishesLoadingAndKnowsTheLength() async throws {
         let url = try await record(2)
         defer { AudioPlayer.shared.stop(); try? FileManager.default.removeItem(at: url) }

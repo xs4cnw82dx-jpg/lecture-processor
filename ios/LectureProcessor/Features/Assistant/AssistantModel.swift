@@ -100,8 +100,8 @@ final class AssistantModel {
         isRunning = true
         work = Task {
             // iOS gives a little time to finish when the app goes to the background.
-            let time = UIApplication.shared.beginBackgroundTask(withName: "assistant")
-            defer { UIApplication.shared.endBackgroundTask(time) }
+            let time = BackgroundTime("assistant")
+            defer { time.end() }
             do { try await loop(client) } catch {
                 let error = APIError.from(error)
                 if error.code != "cancelled", !Task.isCancelled { entries.append(Entry(content: .problem(error.message, canRetry: ![400, 401, 403, 404].contains(error.status)))) }

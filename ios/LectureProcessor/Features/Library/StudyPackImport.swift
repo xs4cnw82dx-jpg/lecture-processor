@@ -18,6 +18,8 @@ final class StudyPackImport {
     private var incoming: URL { root.appending(path: "packs-incoming.json") }
     private var file: URL { root.appending(path: "packs-\(uid.fileNameSafe).json") }
     private var ledger: URL { root.appending(path: "packs-\(uid.fileNameSafe)-made.json") }
+    /// What was sent last. When its answer never came, because the app was closed or the connection broke, the website can have it already.
+    private var askedFile: URL { root.appending(path: "packs-\(uid.fileNameSafe)-asked.json") }
 
     var packs: [JSONValue] { waiting?.packs.array ?? [] }
     var isStarted: Bool { !made.isEmpty }
@@ -32,7 +34,7 @@ final class StudyPackImport {
         guard !uid.isEmpty, progress == nil else { return }
         if FileManager.default.fileExists(atPath: incoming.path) {
             // A new file takes the place of the one that waited.
-            for old in [file, ledger] { try? FileManager.default.removeItem(at: old) }
+            for old in [file, ledger, askedFile] { try? FileManager.default.removeItem(at: old) }
             try? FileManager.default.moveItem(at: incoming, to: file)
             (waiting, made) = (nil, [:])
         }
@@ -49,7 +51,7 @@ final class StudyPackImport {
         }
     }
     func discard() {
-        for old in [file, ledger] { try? FileManager.default.removeItem(at: old) }
+        for old in [file, ledger, askedFile] { try? FileManager.default.removeItem(at: old) }
         (waiting, made) = (nil, [:])
     }
 
@@ -64,21 +66,37 @@ final class StudyPackImport {
             try? ToolsStorage.write(made, to: ledger)
             progress = (made.count, folders.count + packs.count)
         }
+        /// Makes one, unless it is on the website already because only the answer got lost.
+        func make(_ key: String, find: (LibraryStore) -> String?, send: () async throws -> String) async throws {
+            if ToolsStorage.read([String].self, from: askedFile)?.first == key {
+                await LibraryStore.shared.reload()
+                if let error = LibraryStore.shared.error { throw error }
+                if let id = find(.shared) { return try remember(key, id) }
+            }
+            try? ToolsStorage.write([key], to: askedFile)
+            try remember(key, try await send())
+        }
         // Folders are in the file from the top down.
         for folder in folders where made["folder-" + folder.id.string] == nil {
             var body: JSONValue = ["name": folder.name]
             if let parent = folder.parent_id.stringOrNil { guard let id = made["folder-" + parent] else { continue }; body["parent_folder_id"] = .string(id) }
-            let id = try await APIClient.shared.json("POST", "/api/study-folders", body: body).folder_id.string
-            guard !id.isEmpty else { throw APIError(message: loc("The website did not make a folder. Try again in a moment.")) }
-            try remember("folder-" + folder.id.string, id)
+            let name = folder.name.string, parent = body.parent_folder_id.string
+            try await make("folder-" + folder.id.string, find: { store in store.folders.first { $0.name == name && $0.parentID == parent && !made.values.contains($0.id) }?.id }) {
+                let id = try await APIClient.shared.json("POST", "/api/study-folders", body: body).folder_id.string
+                guard !id.isEmpty else { throw APIError(message: loc("The website did not make a folder. Try again in a moment.")) }
+                return id
+            }
         }
         for pack in packs where made["pack-" + pack.id.string] == nil {
             var body: JSONValue = ["title": pack.title, "flashcards": pack.flashcards, "test_questions": pack.test_questions]
             for key in ["course", "subject", "semester", "block"] { if let text = pack[key].stringOrNil { body[key] = .string(text) } }
             if let folder = pack.folder_id.stringOrNil, let id = made["folder-" + folder] { body["folder_id"] = .string(id) }
-            let id = try await APIClient.shared.json("POST", "/api/study-packs", body: body, timeout: 60).study_pack_id.string
-            guard !id.isEmpty else { throw APIError(message: loc("The website did not make a pack. Try again in a moment.")) }
-            try remember("pack-" + pack.id.string, id)
+            let title = pack.title.string, folder = body.folder_id.string
+            try await make("pack-" + pack.id.string, find: { store in store.packs.first { $0.title == title && $0.folderID == folder && !made.values.contains($0.id) }?.id }) {
+                let id = try await APIClient.shared.json("POST", "/api/study-packs", body: body, timeout: 60).study_pack_id.string
+                guard !id.isEmpty else { throw APIError(message: loc("The website did not make a pack. Try again in a moment.")) }
+                return id
+            }
         }
         // The spoken note about the same subject opens its pack.
         for pack in packs { if let note = pack.note_id.stringOrNil, let id = made["pack-" + pack.id.string] { VoiceShelf.shared.link(note, packID: id) } }

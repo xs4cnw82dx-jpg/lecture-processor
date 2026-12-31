@@ -54,8 +54,9 @@ struct FocusView: View {
             await PlannerStore.shared.load()
             while !Task.isCancelled { withAnimation { store.followCalendar(PlannerStore.shared.items(on: .now)) }; try? await Task.sleep(for: .seconds(20)) }
         }
-        .onChange(of: store.settings.focusMinutes) { store.dropLinkTime() }
         .onDisappear { ScreenAwake.set("focus-full", false) }
+        // This screen lies over the one that shows messages.
+        .overlay { ToastOverlay() }
         .onChange(of: isDark) { _, value in ScreenAwake.set("focus-full", value) }
         .onChange(of: scenePhase) { _, phase in if phase == .active { store.settle() } }
         .accessibilityAction(.escape) { if isDark { toggle() } else { dismiss() } }

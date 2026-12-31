@@ -18,7 +18,11 @@ Pages that turn sideways use `PageTurner`, not a paging `ScrollView`: that one s
 
 `Features/Run` keeps runs and races in one file per account (`RunStore`). `RunPlanner` makes the running plan without AI and has no state; the plan is saved in `RunStore`, which also links runs to Apple Calendar and marks a planned run when one is logged on that day. `RunCoach` calculates load, drift, easy share and race estimates, and `RunTools` is what the assistant reads and proposes; it refuses numbers that cannot be right.
 
-`App/ActivityCenter` follows `FocusStore` and the open workout, and starts, updates and ends the Live Activities. The clocks there count by themselves. Buttons on the lock screen are `LiveActivityIntent`s in `Shared`, which run in the app. The widget gets translated texts, because it does not know the language of the app.
+`TrainingCalendar` keeps planned workouts and runs in Apple Calendar. A list that shows appointments as well leaves out what `isListed`, so nothing stands there twice.
+
+`WorkoutStore.refresh()` is for after a change: its answer is always from after that change. Screens that open use `activate()`, which shares a request that is already on its way.
+
+`App/ActivityCenter` follows `FocusStore` and the open workout, and starts, updates and ends the Live Activities. The clocks there count by themselves. Buttons on the lock screen are `LiveActivityIntent`s in `Shared`, which run in the app. iOS does not always run them in the order of the taps, so a button says itself what it is about. The widget gets translated texts, because it does not know the language of the app.
 
 ## Contract first
 
@@ -32,7 +36,9 @@ Read the website's own code before writing Swift: the template in `templates/`, 
 - `Router` (environment): `open(.route)`, `show(tab, route)`, `pop()`. Use `NavigationLink(value: Route.x)` for links.
 - `Screen { }`, `.card()`, `SectionTitle`, `Badge`, `IconTile`, `StatTile`, `Banner`, `EmptyState`, `LoadState`, `FlowLayout`, `AsyncButton`, `.buttonStyle(.primary)` and `.secondary`, `CreditCostView`, `Toasts.shared.show`, `.errorAlert`.
 - `MarkdownView`, `Markdown.parse`, `RemoteImage` (authenticated pictures), `ImageViewer`.
-- `AudioPlayer.shared` with `AudioPlayerBar`, `RecorderSheet` and `AudioRecorder`.
+- `AudioPlayer.shared` with `AudioPlayerBar`, `RecorderSheet` and `AudioRecorder`. While `AudioRecorder.isBusy`, nothing may play or change the audio session, because that ends the recording.
+- `.onReturn { }` runs when the app comes back after it was away. Do not look for `.background` in `scenePhase`: `.inactive` comes in between, so such code never runs. Pushing and popping screens is not a return.
+- `BackgroundTime` for work that has to finish after the user leaves the app.
 - `PickedFile`, `FilePickerRow`, `ExportButton`, `ShareSheet`, `CameraPicker`, `UTType.slides`, `UTType.recordings`.
 - `Format` for dates, durations, sizes and money. Colours: `.canvas`, `.surface`, `.surfaceSoft`, `.ink`, `.inkSoft`, `.muted`, `.line`, `.brand`, `.brandFill`, `.brandSoft`, and `Tone`.
 

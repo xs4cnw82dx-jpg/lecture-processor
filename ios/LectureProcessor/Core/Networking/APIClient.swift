@@ -85,8 +85,7 @@ final class APIClient {
 
     func json(_ method: String = "GET", _ path: String, query: [String: String?] = [:], body: JSONValue? = nil,
               headers: [String: String] = [:], timeout: TimeInterval? = nil) async throws -> JSONValue {
-        let response = try await send(method, path, query: query, body: body, headers: headers, timeout: timeout)
-        return response.data.isEmpty ? .null : ((try? JSONDecoder().decode(JSONValue.self, from: response.data)) ?? .null)
+        await JSONValue.read(try await send(method, path, query: query, body: body, headers: headers, timeout: timeout).data)
     }
 
     @discardableResult
@@ -156,7 +155,7 @@ final class APIClient {
             request.setValue("multipart/form-data; boundary=\(body.boundary)", forHTTPHeaderField: "Content-Type")
             return try await UploadSession.shared.upload(request, from: body.url, progress: progress)
         }
-        return (try? JSONDecoder().decode(JSONValue.self, from: response.data)) ?? .null
+        return await JSONValue.read(response.data)
     }
 
     /// Sends raw bytes, for routes that do not take a form.

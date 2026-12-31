@@ -349,12 +349,12 @@ nonisolated private extension NotesDocument {
             var first: Unicode.Scalar? { isBlank ? nil : scalars[start] }
             var trimmed: String { NotesDocument.trim(scalars[...]) }
 
-            /// The rest after a marker of `length` characters: needs white space and then at least one character.
+            /// The rest after a marker of `length` characters, which needs white space. Without text after that it is an empty item, as on the website.
             func rest(after length: Int) -> String? {
                 var index = start + length
                 guard index < scalars.count, NotesDocument.isSpace(scalars[index]) else { return nil }
                 while index < scalars.count, NotesDocument.isSpace(scalars[index]) { index += 1 }
-                if index == scalars.count { index -= 1; if index <= start + length { return nil } }
+                if index == scalars.count { return "" }
                 return String(String.UnicodeScalarView(scalars[index...]))
             }
             private func hasSpace(after length: Int) -> Bool { start + length < scalars.count && NotesDocument.isSpace(scalars[start + length]) }

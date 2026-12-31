@@ -4,6 +4,15 @@ import Foundation
 nonisolated struct WorkoutSetRef: Hashable {
     var entry: UUID
     var set: String
+
+    init(entry: UUID, set: String) { self.entry = entry; self.set = set }
+    /// As text, for a button on the lock screen.
+    init?(text: String) {
+        let parts = text.split(separator: "/", maxSplits: 1)
+        guard parts.count == 2, let entry = UUID(uuidString: String(parts[0])) else { return nil }
+        self.init(entry: entry, set: String(parts[1]))
+    }
+    var text: String { entry.uuidString + "/" + set }
 }
 
 /// The rules of logging: what a set starts with and which set comes after it.

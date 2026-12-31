@@ -6,7 +6,6 @@ struct StudyHubView: View {
     @State private var showsGoal = false
     @Environment(Router.self) private var router
     @Environment(JobCenter.self) private var jobs
-    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Screen(spacing: 24) {
@@ -29,7 +28,7 @@ struct StudyHubView: View {
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("New study material", systemImage: "plus") { router.open(.createHub) }.tint(.ink) } }
         .refreshable { await model.load() }
         .task(id: jobs.finishedCount) { await model.load() }
-        .onChange(of: scenePhase) { old, phase in if phase == .active, old == .background { Task { await model.load() } } }
+        .onReturn { await model.returned() }
         .sheet(isPresented: $showsGoal) { DailyGoalSheet() }
     }
 
@@ -96,7 +95,7 @@ private struct StudyTodayCard: View {
         if let today, !today.left.isEmpty { work(today) } else if let next = plan.upcoming, !next.packID.isEmpty {
             hero(today?.items.isEmpty == false || model.answeredToday > 0 ? loc("Done for today") : loc("Nothing planned today"), next.title,
                  "\(PlanText.day(next.date, today: plan.today)) \(next.time) · \(StudyText.work(next))", next.hasRun ? "Continue session" : "Start it now", isQuiet: true) { PlanStore.start(next, router) }
-        } else if let pack = model.planPack ?? model.packs?.first(where: { $0.cards > 0 }) {
+        } else if let pack = model.planPack {
             hero(loc("Continue"), pack.title, StudyText.material(cards: pack.cards, questions: pack.questions), "Study this pack") {
                 router.open(.study(StudyRequest(packIDs: [pack.id], mode: pack.cards > 0 ? .flashcards : .test)))
             }

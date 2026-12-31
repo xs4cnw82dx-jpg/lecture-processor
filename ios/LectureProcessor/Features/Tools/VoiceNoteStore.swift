@@ -12,6 +12,8 @@ final class VoiceNoteStore {
     private(set) var notes: [VoiceNote] = []
     private(set) var recordings: [VoiceRecording] = []
     private(set) var loaded = false
+    /// When the website answered last.
+    @ObservationIgnored private(set) var refreshedAt = Date.distantPast
     private(set) var loadError: APIError?
     private(set) var isOnline = true
     /// 0...1 for the recording that is being sent.
@@ -73,7 +75,7 @@ final class VoiceNoteStore {
         wakeUp?.cancel()
         worker = nil
         uid = account
-        (notes, recordings, toolJobs, loaded, loadError) = ([], [], [:], false, nil)
+        (notes, recordings, toolJobs, loaded, loadError, refreshedAt) = ([], [], [:], false, nil, .distantPast)
         guard !uid.isEmpty else { return }
         settings = read(VoiceSettings.self, "voice-settings") ?? VoiceSettings()
         recordings = read([VoiceRecording].self, "voice-recordings") ?? []
@@ -99,6 +101,7 @@ final class VoiceNoteStore {
             guard account == uid else { return }
             notes = result
             loaded = true
+            refreshedAt = .now
             loadError = nil
             save(notes, "voice-notes")
         } catch {
@@ -178,6 +181,8 @@ final class VoiceNoteStore {
         try? FileManager.default.removeItem(at: item.url)
         recordings.removeAll { $0.id == id }
         saveRecordings()
+        // Stops sending it, or it would still become a note.
+        if item.state == .uploading { worker?.cancel() }
     }
 
     func deleteFinishedRecordings() { finishedRecordings.map(\.id).forEach(deleteRecording) }
@@ -194,7 +199,7 @@ final class VoiceNoteStore {
             }
             guard account == uid else { return }
             worker = nil
-            scheduleWakeUp()
+            if Task.isCancelled { work() } else { scheduleWakeUp() }
         }
     }
 
@@ -342,6 +347,8 @@ final class VoiceNoteStore {
         guard let active = (try? await APIClient.shared.json("GET", "/api/runtime-jobs/active"))?.jobs.array else { return }
         await refresh()
         guard account == uid, loadError == nil else { return }
+        // iOS goes on with an upload after the app was closed, so it can still be on its way. Then the next round looks again.
+        if await UploadSession.shared.isStillSending(to: "/api/voice-notes") { return }
         for item in interrupted {
             if let job = active.first(where: { $0.mode.string == "voice-note" && $0.study_pack_title.string == item.title && $0.started_at.double >= item.uploadStartedAt - 30 })?.job_id.stringOrNil {
                 update(item.id) { $0.jobID = job; $0.state = .transcribing; $0.retryAt = 0 }
