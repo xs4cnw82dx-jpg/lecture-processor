@@ -5299,6 +5299,7 @@ function renderCodingTranscript() {
     });
   });
 }
+// Offsets count characters, as the server does. In a JavaScript string an emoji counts as two, so go through Array.from.
 function getOffsetInsideCodingSpan(span, node, offset) {
   if (!span || !node) return 0;
   var range = document.createRange();
@@ -5308,7 +5309,7 @@ function getOffsetInsideCodingSpan(span, node, offset) {
   } catch (e) {
     return 0;
   }
-  return range.toString().length;
+  return Array.from(range.toString()).length;
 }
 function getCodingSelectionOffsets() {
   var selection = window.getSelection ? window.getSelection() : null;
@@ -5330,7 +5331,7 @@ function getCodingSelectionOffsets() {
     end = tmp;
   }
   if (end <= start) return null;
-  return { start_offset: start, end_offset: end, text: (codingState.transcript || '').slice(start, end).trim() };
+  return { start_offset: start, end_offset: end, text: Array.from(codingState.transcript || '').slice(start, end).join('').trim() };
 }
 function captureCodingSelection(options) {
   var settings = options || {};
