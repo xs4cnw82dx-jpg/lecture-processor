@@ -41,13 +41,13 @@ struct CardRow: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(verbatim: "\(number)").font(.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(Color.muted).frame(minWidth: 20, alignment: .leading)
-                Text(verbatim: card.front).font(.body.weight(.semibold)).foregroundStyle(Color.ink).frame(maxWidth: .infinity, alignment: .leading)
+                Text(Markdown.card(card.front)).font(.body.weight(.semibold)).foregroundStyle(Color.ink).frame(maxWidth: .infinity, alignment: .leading)
                 if level == "mastered" { Image(systemName: "checkmark.seal.fill").foregroundStyle(Tone.success.ink).accessibilityLabel("Mastered") }
             }
             if hidesAnswer, !revealed {
                 Text("Show answer").font(.subheadline.weight(.medium)).foregroundStyle(Color.brand).padding(.leading, 30)
             } else {
-                Text(verbatim: card.back).font(.body).foregroundStyle(Color.inkSoft).padding(.leading, 30)
+                Text(Markdown.card(card.back)).font(.body).foregroundStyle(Color.inkSoft).padding(.leading, 30)
                 if !card.imageIDs.isEmpty { CardPictures(packID: packID, ids: card.imageIDs).padding(.leading, 30) }
             }
         }
@@ -70,14 +70,14 @@ struct QuestionRow: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(verbatim: "\(number)").font(.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(Color.muted).frame(minWidth: 20, alignment: .leading)
-                Text(verbatim: question.question).font(.body.weight(.semibold)).foregroundStyle(Color.ink)
+                Text(Markdown.card(question.question)).font(.body.weight(.semibold)).foregroundStyle(Color.ink)
             }
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(question.options.enumerated()), id: \.offset) { index, option in
                     let correct = showsAnswer && option == question.answer
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(verbatim: ["A", "B", "C", "D"].indices.contains(index) ? ["A", "B", "C", "D"][index] : "").font(.subheadline.weight(.semibold)).foregroundStyle(correct ? Tone.success.ink : .muted).frame(width: 16, alignment: .leading)
-                        Text(verbatim: option).font(.subheadline.weight(correct ? .semibold : .regular)).foregroundStyle(correct ? Tone.success.ink : .inkSoft)
+                        Text(Markdown.card(option)).font(.subheadline.weight(correct ? .semibold : .regular)).foregroundStyle(correct ? Tone.success.ink : .inkSoft)
                         if correct { Spacer(minLength: 0); Image(systemName: "checkmark").font(.footnote.bold()).foregroundStyle(Tone.success.ink).accessibilityLabel("Correct answer") }
                     }
                     .padding(.vertical, correct ? 6 : 0)
@@ -85,7 +85,7 @@ struct QuestionRow: View {
                     .background(correct ? Tone.success.soft : .clear, in: .rect(cornerRadius: 8))
                     .padding(.horizontal, correct ? -8 : 0)
                 }
-                if showsAnswer, !question.explanation.isEmpty { Text(verbatim: question.explanation).font(.footnote).foregroundStyle(Color.muted).padding(.top, 2) }
+                if showsAnswer, !question.explanation.isEmpty { Text(Markdown.card(question.explanation)).font(.footnote).foregroundStyle(Color.muted).padding(.top, 2) }
                 if !showsAnswer { Text("Show answer").font(.subheadline.weight(.medium)).foregroundStyle(Color.brand) }
             }
             .padding(.leading, 30)

@@ -109,7 +109,7 @@ struct InterviewCodingView: View {
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
-            if model.canUndo { AsyncUndoButton(model: model, error: $error) }
+            if model.canUndo { AsyncUndoButton(model: model, error: $error).tint(.ink) }
             if exporting || model.isWorking { ProgressView() } else {
                 Menu {
                     Button("Run AI coding", systemImage: "sparkles") { confirmRun = true }
@@ -119,7 +119,7 @@ struct InterviewCodingView: View {
                     Divider()
                     Button("Reset coding", systemImage: "arrow.counterclockwise", role: .destructive) { confirmReset = true }
                         .disabled(model.quotes.isEmpty && model.run?.isDraft != true || model.run.map { $0.isPending || $0.isAccepting } ?? false)
-                } label: { Image(systemName: "ellipsis.circle") }
+                } label: { Image(systemName: "ellipsis") }.tint(.ink)
                 .accessibilityLabel("More")
             }
         }
@@ -177,7 +177,7 @@ struct InterviewCodingView: View {
                 ForEach(model.tree, id: \.code.id) { item in
                     Button { sheet = .code(item.code, parentID: item.code.parentID) } label: { CodingCodeRow(code: item.code, depth: item.depth, count: counts[item.code.id, default: 0]) }
                         .swipeActions {
-                            Button("Delete", systemImage: "trash", role: .destructive) { deletingCode = item.code }.tint(Tone.danger.ink)
+                            Button("Delete", systemImage: "trash", role: .destructive) { deletingCode = item.code }.tint(.deleteFill)
                             Button("Quotations", systemImage: "text.quote") { show(item.code) }.tint(.brandFill)
                         }
                         .contextMenu {
@@ -204,7 +204,7 @@ struct InterviewCodingView: View {
                 ForEach(model.shownQuotes) { quote in
                     Button { sheet = .quote(quote) } label: { CodingQuoteRow(quote: quote, model: model) }
                         .listRowBackground(Color.surface)
-                        .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { delete(quote) }.tint(Tone.danger.ink) }
+                        .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { delete(quote) }.tint(.deleteFill) }
                         .swipeActions(edge: .leading) { Button("Show in transcript", systemImage: "text.viewfinder") { show(quote) }.tint(.brandFill) }
                         .contextMenu {
                             Button("Show in transcript", systemImage: "text.viewfinder") { show(quote) }

@@ -113,7 +113,7 @@ struct VoiceAddView: View {
         VStack(spacing: 10) {
             if let problem = listener.error {
                 Text(verbatim: problem.message).font(.headline).foregroundStyle(Color.ink).multilineTextAlignment(.center)
-                Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }.buttonStyle(.borderedProminent).tint(.brandFill)
+                Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }.buttonStyle(.primaryCompact)
             } else {
                 Text("For example").font(.subheadline.weight(.medium)).foregroundStyle(Color.muted)
                 VoiceExample()

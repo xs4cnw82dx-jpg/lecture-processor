@@ -265,17 +265,11 @@ final class FocusStore {
     }
 
     /// One line per record, for a spreadsheet.
-    func csv() -> String {
+    var spreadsheet: SpreadsheetText {
         let format = Date.ISO8601FormatStyle(timeZone: .current)
-        func quoted(_ text: String) -> String {
-            // A leading =, +, - or @ would become a formula.
-            let safe = text.first.map { "=+-@\t\r".contains($0) } == true ? "'" + text : text
-            return "\"" + safe.replacingOccurrences(of: "\"", with: "\"\"") + "\""
-        }
-        let rows = records.sorted { $0.start < $1.start }.map { record in
-            [record.start.formatted(format), record.end.formatted(format), String(Int((record.seconds / 60).rounded())), FocusText.name(label(record.labelID)), record.source.rawValue, record.note].map(quoted).joined(separator: ",")
-        }
-        return "\u{FEFF}" + (["Start,End,Minutes,Label,Type,Note"] + rows).joined(separator: "\r\n") + "\r\n"
+        return SpreadsheetText(header: ["Start", "End", "Minutes", "Label", "Type", "Note"], rows: records.sorted { $0.start < $1.start }.map { record in
+            [record.start.formatted(format), record.end.formatted(format), String(Int((record.seconds / 60).rounded())), FocusText.name(label(record.labelID)), record.source.rawValue, record.note]
+        })
     }
 
     #if DEBUG

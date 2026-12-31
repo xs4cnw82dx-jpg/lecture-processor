@@ -346,6 +346,8 @@ nonisolated struct PlannerReader {
 
     /// Something with a time is an appointment, unless it is clearly something to do: "remind me", "call the bank at ten".
     static func kind(_ draft: PlannerDraft) -> PlannerItem.Kind {
+        // A holiday or an internship: whole days, one after the other.
+        if draft.start != nil, !draft.hasTime, draft.end != nil { return .event }
         guard draft.start != nil, draft.hasTime else { return .task }
         if draft.end != nil || draft.place != nil { return .event }
         let source = draft.source.lowercased(), words = Set((draft.title + " " + source).lowercased().split { !$0.isLetter && $0 != "'" }.map(String.init))

@@ -52,6 +52,7 @@ struct PDFReaderView: View {
             if let query, model.isOpen, words.isEmpty { words = query; isSearching = true; model.search(query) }
             applyDebugState()
         }
+        .staysOnWhileReading(model.isOpen)
         .onDisappear { model.remember() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in model.remember() }
         .onChange(of: model.wanted) { _, text in if let text { model.wanted = nil; words = text; isSearching = true; model.search(text) } }
@@ -73,8 +74,8 @@ struct PDFReaderView: View {
             Button("Go") { if let number = Int(pageText.trimmed) { model.go(to: number - 1) } }
             Button("Cancel", role: .cancel) {}
         }
-        .alert("Remove this PDF?", isPresented: $asksRemove) {
-            Button("Remove", role: .destructive) { router.pop(); shelf.remove(fileID) }
+        .alert("Delete this PDF?", isPresented: $asksRemove) {
+            Button("Delete", role: .destructive) { router.pop(); shelf.remove(fileID) }
             Button("Cancel", role: .cancel) {}
         } message: { Text("The PDF, your marks and your bookmarks are removed from this device.") }
         .sensoryFeedback(.selection, trigger: file?.bookmarks)
@@ -94,8 +95,9 @@ struct PDFReaderView: View {
                         if !isFromPack(file) { Button("Open study pack", systemImage: "books.vertical") { router.open(.pack(file.packID)) } }
                         ShareLink(item: SharedPDF(id: file.id), preview: SharePreview(file.title)) { Label("Share PDF", systemImage: "square.and.arrow.up") }
                     }
-                    Section { Button("Remove PDF", systemImage: "trash", role: .destructive) { asksRemove = true } }
+                    Section { Button("Delete PDF", systemImage: "trash", role: .destructive) { asksRemove = true } }
                 }
+                .tint(.ink).toggleStyle(.automatic)
             }
         }
     }
@@ -221,7 +223,7 @@ struct PDFContentsSheet: View {
             }
             .navigationTitle(file?.title ?? "")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
         .onAppear { if model.headings.isEmpty { pane = .pages } }
@@ -282,7 +284,7 @@ struct PDFContentsSheet: View {
                     Section("Bookmarks") {
                         ForEach(bookmarks, id: \.self) { index in
                             row(index) { Label { Text(verbatim: model.headings.last { $0.page <= index }?.title ?? loc("Page \(index + 1)")).foregroundStyle(Color.ink).lineLimit(2) } icon: { Image(systemName: "bookmark.fill").foregroundStyle(Color.brand) } } action: { model.go(to: index) }
-                                .swipeActions { Button("Remove", systemImage: "trash", role: .destructive) { model.toggleBookmark(index) } }
+                                .swipeActions { Button("Remove", systemImage: "trash", role: .destructive) { model.toggleBookmark(index) }.tint(.deleteFill) }
                         }
                     }
                     .listRowBackground(Color.surface)
@@ -292,7 +294,7 @@ struct PDFContentsSheet: View {
                         ForEach(marks) { mark in
                             row(mark.page) { HStack(alignment: .top, spacing: 10) { RoundedRectangle(cornerRadius: 2).fill(Color(mark.color.ink)).frame(width: 5); Text(verbatim: mark.text).font(.subheadline).foregroundStyle(Color.ink).multilineTextAlignment(.leading) } } action: { model.go(to: mark.page, top: mark.rects.first.map { Double($0.maxY) + 90 }) }
                                 .swipeActions {
-                                    Button("Remove", systemImage: "trash", role: .destructive) { withAnimation { model.remove(mark) } }
+                                    Button("Remove", systemImage: "trash", role: .destructive) { withAnimation { model.remove(mark) } }.tint(.deleteFill)
                                     Button("Flashcard", systemImage: "rectangle.on.rectangle.angled") { dismiss(); model.cardText = mark.text }.tint(.brandFill)
                                 }
                         }
@@ -372,7 +374,7 @@ struct PDFResultsSheet: View {
             }
             .navigationTitle(Text(verbatim: "“\(words.trimmed)”"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
         .onAppear { if model.matches.isEmpty { isEverywhere = true } }
@@ -425,8 +427,8 @@ struct PDFCardSheet: View {
             .navigationTitle("New flashcard")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { AsyncButton("Add") { try await add() }.disabled(front.trimmed.isEmpty || back.trimmed.isEmpty) }
+                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { AsyncButton("Add") { try await add() }.tint(.brandFill).disabled(front.trimmed.isEmpty || back.trimmed.isEmpty) }
             }
         }
         .onAppear { back = text; isTyping = true }
@@ -473,7 +475,7 @@ struct PackPDFList: View {
                         .contextMenu {
                             Button("Rename", systemImage: "pencil") { name = file.title; renaming = file }
                             ShareLink(item: SharedPDF(id: file.id), preview: SharePreview(file.title)) { Label("Share PDF", systemImage: "square.and.arrow.up") }
-                            Button("Remove PDF", systemImage: "trash", role: .destructive) { removing = file }
+                            Button("Delete PDF", systemImage: "trash", role: .destructive) { removing = file }
                         }
                 }
             }
@@ -482,8 +484,8 @@ struct PackPDFList: View {
                 Button("Save") { if !name.trimmed.isEmpty { shelf.update(file.id) { $0.title = name.trimmed } } }
                 Button("Cancel", role: .cancel) {}
             }
-            .alert("Remove this PDF?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { file in
-                Button("Remove", role: .destructive) { withAnimation { shelf.remove(file.id) } }
+            .alert("Delete this PDF?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { file in
+                Button("Delete", role: .destructive) { withAnimation { shelf.remove(file.id) } }
                 Button("Cancel", role: .cancel) {}
             } message: { _ in Text("The PDF, your marks and your bookmarks are removed from this device.") }
         }

@@ -428,6 +428,37 @@ struct PlannerItemTests {
         let learn = await open(.learn)
         #expect(Set(learn.learn.steps.compactMap { learn.card($0.id)?.front }) == Set(list[5..<25]))
     }
+
+    /// Twenty at a time: the next round has other cards, also in a random order, until none is left.
+    @Test func aLimitGoesOnWithTheNextCards() async throws {
+        let store = StudyProgressStore.shared, id = "test-next-round"
+        store.activate()
+        let cards: [JSONValue] = (0..<50).map { ["front": .string("Card \($0)"), "back": .string("Answer \($0)")] }, pack: JSONValue = ["study_pack_id": .string(id), "title": "Test", "content_revision": "1", "flashcards": .array(cards)]
+        SessionPackLoader.keep(pack, in: store.cache)
+        let kept: StudySettings? = store.files.read("settings")
+        defer { store.forget(id); store.files.remove("place-\(id)-flashcards"); if let kept { store.files.write("settings") { kept } } else { store.files.remove("settings") } }
+        var settings = StudySettings()
+        (settings.limit, settings.slots) = (20, ReviewPreset.random.slots)
+        store.files.write("settings") { [settings] in settings }
+        let model = StudySessionModel(StudyRequest(packIDs: [id], mode: .flashcards))
+        await model.load()
+        func round(_ action: ReviewAction = .good) -> Set<String> {
+            let cards = Set(model.flashcards.order)
+            for _ in cards { model.rate(action) }
+            return cards
+        }
+        let first = round()
+        #expect(first.count == 20 && model.itemsLeft == 30)
+        model.begin(.flashcards, fresh: true, goesOn: true)
+        let second = round()
+        #expect(second.count == 20 && second.isDisjoint(with: first) && model.itemsLeft == 10)
+        // What was not known comes back in the round after it.
+        model.begin(.flashcards, fresh: true, goesOn: true)
+        let third = round(.retry)
+        #expect(third.count == 10 && model.itemsLeft == 10)
+        model.begin(.flashcards, fresh: true, goesOn: true)
+        #expect(round() == third && model.itemsLeft == 0)
+    }
 }
 
 struct SpeechTextTests {
@@ -551,7 +582,7 @@ struct PlannerCardTests {
     /// "Added for tomorrow 14:00", but a weekday keeps its capital in English.
     @Test func daysInsideASentence() {
         let english = Locale(identifier: "en_GB"), dutch = Locale(identifier: "nl_NL")
-        #expect(["Tomorrow 14:00", "Monday 16:00", "Saturday", "1 Jan"].map { PlannerText.inSentence($0, locale: english) } == ["tomorrow 14:00", "Monday 16:00", "Saturday", "1 Jan"])
-        #expect(["Morgen 14:00", "Maandag 16:00", "Zaterdag", "1 jan"].map { PlannerText.inSentence($0, locale: dutch) } == ["morgen 14:00", "maandag 16:00", "zaterdag", "1 jan"])
+        #expect(["Tomorrow 14:00", "Monday 16:00", "Saturday", "1 Jan", "Mon 4 – Fri 8 Jan"].map { PlannerText.inSentence($0, locale: english) } == ["tomorrow 14:00", "Monday 16:00", "Saturday", "1 Jan", "Mon 4 – Fri 8 Jan"])
+        #expect(["Morgen 14:00", "Maandag 16:00", "Zaterdag", "1 jan", "ma 4 – vr 8 jan"].map { PlannerText.inSentence($0, locale: dutch) } == ["morgen 14:00", "maandag 16:00", "zaterdag", "1 jan", "ma 4 – vr 8 jan"])
     }
 }

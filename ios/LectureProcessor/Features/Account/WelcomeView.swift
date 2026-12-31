@@ -41,7 +41,7 @@ struct WelcomeView: View {
             }
             .navigationTitle("Study material language")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Later", action: onLater) } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Later", action: onLater).tint(.ink) } }
         }
         .interactiveDismissDisabled()
     }

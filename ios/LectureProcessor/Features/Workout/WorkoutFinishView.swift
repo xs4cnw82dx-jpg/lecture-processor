@@ -5,10 +5,20 @@ struct WorkoutFinishView: View {
     /// Closes the logging screen too.
     var onDiscard: () -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var minutes = (WorkoutStore.shared.active?.elapsed() ?? 0) / 60
-    @State private var changedDuration = false
+    /// Set when the workout was left open after the last set.
+    private let lastSet: (date: Date, seconds: Int)?
+    @State private var minutes: Int
+    @State private var changedDuration: Bool
     @State private var confirmsDiscard = false
     private var store: WorkoutStore { .shared }
+
+    init(onDiscard: @escaping () -> Void) {
+        self.onDiscard = onDiscard
+        let log = WorkoutStore.shared.active
+        lastSet = log.flatMap { WorkoutFlow.untilLastSet($0) }
+        _minutes = State(initialValue: (lastSet?.seconds ?? log?.elapsed() ?? 0) / 60)
+        _changedDuration = State(initialValue: lastSet != nil)
+    }
 
     var body: some View {
         NavigationStack {
@@ -27,6 +37,12 @@ struct WorkoutFinishView: View {
                     }
                     .font(.subheadline).foregroundStyle(choice == .save ? Color.muted : Tone.warning.ink)
                     VStack(spacing: 0) {
+                        if let lastSet {
+                            end("Until your last set", at: lastSet.date, seconds: lastSet.seconds)
+                            Divider()
+                            end("Until now", at: .now, seconds: log.elapsed())
+                            Divider()
+                        }
                         Stepper(value: Binding(get: { minutes }, set: { minutes = $0; changedDuration = true }), in: 0...2880, step: 1) {
                             HStack { Text("Duration").foregroundStyle(Color.ink); Spacer(); Text(verbatim: minutes == 0 ? "< 1 min" : WorkoutFormat.hours(minutes * 60)).foregroundStyle(Color.muted).monospacedDigit() }
                         }
@@ -59,13 +75,33 @@ struct WorkoutFinishView: View {
             }
             .navigationTitle("Finish workout")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Keep training", systemImage: "xmark") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton("Keep training") { dismiss() } } }
             .alert("Discard this workout?", isPresented: $confirmsDiscard) {
                 Button("Discard workout", role: .destructive, action: onDiscard)
                 Button("Cancel", role: .cancel) {}
             } message: { Text("The sets you logged are removed.") }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([lastSet == nil ? .medium : .fraction(0.75), .large])
+    }
+
+    /// One of the two moments at which the workout can have ended.
+    private func end(_ title: LocalizedStringKey, at date: Date, seconds: Int) -> some View {
+        let isChosen = minutes == seconds / 60
+        return Button { minutes = seconds / 60; changedDuration = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: isChosen ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(isChosen ? Color.brand : .muted)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).foregroundStyle(Color.ink)
+                    Text(verbatim: PlannerText.time(date)).font(.footnote).foregroundStyle(Color.muted)
+                }
+                Spacer(minLength: 0)
+                // Whole minutes, like the duration below.
+                Text(verbatim: WorkoutFormat.hours(seconds / 60 * 60)).foregroundStyle(Color.ink)
+            }
+            .monospacedDigit().frame(minHeight: 56).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 }
 
@@ -96,7 +132,7 @@ struct WorkoutSummaryView: View {
                 Button("Done") { dismiss() }.buttonStyle(WorkoutMainButtonStyle()).workoutBottomBar()
             }
             .toolbar {
-                if store.finishedIsSent { ToolbarItem(placement: .topBarTrailing) { Button("Share workout", systemImage: "square.and.arrow.up") { shares = true } } }
+                if store.finishedIsSent { ToolbarItem(placement: .topBarTrailing) { Button("Share workout", systemImage: "square.and.arrow.up") { shares = true }.tint(.ink) } }
             }
             .workoutShare($shares, kind: "workout", sourceID: session.id)
             .sensoryFeedback(.success, trigger: session.records.count) { $1 > $0 }

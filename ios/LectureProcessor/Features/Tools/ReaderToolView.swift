@@ -41,6 +41,7 @@ struct ReaderToolView: View {
             }
         }
         .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
         .errorAlert($model.error)
         .sensoryFeedback(.success, trigger: run.phase) { $1 == .done }
         .onAppear { run.isVisible = true }

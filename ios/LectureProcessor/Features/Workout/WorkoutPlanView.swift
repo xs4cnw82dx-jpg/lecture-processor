@@ -17,7 +17,7 @@ struct WorkoutPlanView: View {
         Group {
             if let cycle = store.cycle { plan(cycle) } else {
                 EmptyState("No training plan", message: "A plan puts your routines on fixed days, for as many weeks as you want.", icon: "calendar") {
-                    Button("Make a training plan") { makesNew = true }.buttonStyle(.borderedProminent)
+                    Button("Make a training plan") { makesNew = true }.buttonStyle(.primaryCompact)
                 }
             }
         }
@@ -91,13 +91,13 @@ struct WorkoutPlanView: View {
         .refreshable { await store.refresh() }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button("Edit") { if store.can("custom_plan") { edits = true } else { needsUpdate = true } }
+                Button("Edit") { if store.can("custom_plan") { edits = true } else { needsUpdate = true } }.tint(.ink)
                 Menu("Options", systemImage: "ellipsis") {
                     Button("In my calendar", systemImage: "calendar.badge.plus") { showsCalendar = true }
                     Button("Change start date", systemImage: "calendar") { movesStart = true }
                     Button("New training plan", systemImage: "calendar.badge.plus") { makesNew = true }
                     Button("Stop plan", systemImage: "stop.circle", role: .destructive) { if store.can("custom_plan") { confirmsStop = true } else { needsUpdate = true } }
-                }
+                }.tint(.ink)
             }
         }
         .alert("Stop this plan?", isPresented: $confirmsStop) {
@@ -157,7 +157,7 @@ struct WorkoutNewPlanView: View {
             .buttonStyle(WorkoutPressStyle())
             .navigationTitle("New training plan")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } } }
         }
     }
 

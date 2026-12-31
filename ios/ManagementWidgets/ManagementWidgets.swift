@@ -102,10 +102,14 @@ struct WorkoutActivityWidget: Widget {
                     if isResting {
                         ActionButton(intent: WorkoutMoreRestIntent(), icon: "goforward.30", label: "Rest 30 seconds longer")
                         ActionButton(intent: WorkoutSkipRestIntent(), icon: "forward.end.fill", label: "Skip the rest", isMain: true)
-                    } else if state.done < state.total { WorkoutSetButton(state: state, size: 50) } else { Text(verbatim: state.finished).font(.subheadline.weight(.semibold)).foregroundStyle(rest) }
+                    } else if state.done < state.total {
+                        WorkoutRepsButton(state: state, change: -1)
+                        WorkoutRepsButton(state: state, change: 1)
+                        WorkoutSetButton(state: state, size: 50)
+                    } else { Text(verbatim: state.finished).font(.subheadline.weight(.semibold)).foregroundStyle(rest) }
                 }
                 .frame(minHeight: 50)
-                if isResting, let title = state.effortTitle { WorkoutEffortButtons(title: title, state: state) } else if isResting, let end = state.restEnd, let start = state.restStart { ProgressView(timerInterval: start...max(end, start.addingTimeInterval(1)), countsDown: true, label: { EmptyView() }, currentValueLabel: { EmptyView() }).tint(rest) } else { ProgressView(value: Double(state.done), total: Double(max(1, state.total))).tint(accent) }
+                if state.timedSince == nil, let title = state.effortTitle { WorkoutEffortButtons(title: title, state: state) } else if isResting, let end = state.restEnd, let start = state.restStart { ProgressView(timerInterval: start...max(end, start.addingTimeInterval(1)), countsDown: true, label: { EmptyView() }, currentValueLabel: { EmptyView() }).tint(rest) } else { ProgressView(value: Double(state.done), total: Double(max(1, state.total))).tint(accent) }
             }
             .padding(16)
             .foregroundStyle(.white)
@@ -117,7 +121,7 @@ struct WorkoutActivityWidget: Widget {
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) { VStack(alignment: .leading, spacing: 2) { Text(verbatim: state.exercise).font(.headline).lineLimit(1); Text(verbatim: "\(state.set) · \(state.target)").font(.caption).foregroundStyle(.secondary).lineLimit(1) }.padding(.leading, 6) }
                 DynamicIslandExpandedRegion(.trailing) { WorkoutRestText(state: state).font(.title.monospacedDigit()).multilineTextAlignment(.trailing) }
-                DynamicIslandExpandedRegion(.bottom) { if state.restEnd == nil || context.isStale { if state.done < state.total { WorkoutSetButton(state: state) } } else { ActionButton(intent: WorkoutSkipRestIntent(), icon: "forward.end.fill", label: "Skip the rest", isMain: true) } }
+                DynamicIslandExpandedRegion(.bottom) { if state.restEnd == nil || context.isStale { if state.done < state.total { HStack(spacing: 16) { WorkoutRepsButton(state: state, change: -1); WorkoutSetButton(state: state); WorkoutRepsButton(state: state, change: 1) } } } else { ActionButton(intent: WorkoutSkipRestIntent(), icon: "forward.end.fill", label: "Skip the rest", isMain: true) } }
             } compactLeading: { Image(systemName: "dumbbell.fill").foregroundStyle(accent) } compactTrailing: { WorkoutRestText(state: state).monospacedDigit().multilineTextAlignment(.trailing).frame(maxWidth: 48) } minimal: { Image(systemName: "dumbbell.fill").foregroundStyle(accent) }
                 .widgetURL(URL(string: "lectureprocessor://training"))
         }
@@ -130,6 +134,14 @@ private struct WorkoutSetButton: View {
     var body: some View {
         let intent = WorkoutSetIntent(set: state.setRef ?? "")
         if state.needsTime { ActionButton(intent: intent, icon: "stopwatch", label: "Start stopwatch", isMain: true, size: size) } else { ActionButton(intent: intent, icon: "checkmark", label: "Complete the set", isMain: true, size: size) }
+    }
+}
+/// One rep more or less than the set shows, before it is completed.
+private struct WorkoutRepsButton: View {
+    var state: WorkoutActivityAttributes.ContentState
+    var change: Int
+    var body: some View {
+        if state.hasReps == true, let set = state.setRef { ActionButton(intent: WorkoutRepsIntent(change: change, set: set), icon: change < 0 ? "minus" : "plus", label: change < 0 ? "One rep less" : "One rep more", size: 44) }
     }
 }
 /// One tap says how many reps were left in the last set. The estimate has an outline, the answer is filled.

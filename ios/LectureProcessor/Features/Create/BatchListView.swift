@@ -95,7 +95,7 @@ struct BatchListView: View {
                 ForEach(visible) { batch in
                     NavigationLink(value: Route.batchDetail(batch.id, instant: batch.instant)) { row(batch) }
                         .listRowBackground(Color.surface)
-                        .swipeActions { if batch.isDone { archiveButton(batch).tint(batch.archived ? .brand : .gray) } }
+                        .swipeActions { if batch.isDone { archiveButton(batch).tint(.archiveFill) } }
                         .contextMenu {
                             if batch.canDownload { Button("Download ZIP", systemImage: "square.and.arrow.down") { exporter.run { try await APIClient.shared.download(batch.apiPath + "/download.zip") } } }
                             if let folder = batch.payload.folder_id.stringOrNil, batch.completed > 0 { Button("Open in library", systemImage: "folder") { router.show(.study, .folder(folder)) } }
@@ -164,10 +164,10 @@ struct BatchListView: View {
 
     @ViewBuilder private func empty(_ items: [BatchSummary]) -> some View {
         if items.isEmpty {
-            EmptyState("No batches yet", message: "Process several lectures at once and follow them here.", icon: "square.stack.3d.up") { newBatch.buttonStyle(.borderedProminent) }
+            EmptyState("No batches yet", message: "Process several lectures at once and follow them here.", icon: "square.stack.3d.up") { newBatch.buttonStyle(.primaryCompact) }
         } else if isFiltered {
             EmptyState("No matches", message: "Choose another view or clear the filters.", icon: "line.3.horizontal.decrease.circle") {
-                Button("Clear filters") { mode = nil; instant = nil }.buttonStyle(.borderedProminent)
+                Button("Clear filters") { mode = nil; instant = nil }.buttonStyle(.primaryCompact)
             }
         } else {
             switch filter {
@@ -183,7 +183,7 @@ struct BatchListView: View {
 
     private var filterMenu: some ToolbarContent {
         ToolbarItem(placement: .secondaryAction) {
-            Menu("Filters", systemImage: isFiltered ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle") {
+            Menu("Filters", systemImage: isFiltered ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease") {
                 Picker("Mode", selection: $mode) {
                     Text("All modes").tag(BatchMode?.none)
                     ForEach(BatchMode.allCases) { Text(verbatim: $0.title).tag(BatchMode?.some($0)) }
@@ -194,11 +194,11 @@ struct BatchListView: View {
                     Text("Instant").tag(Bool?.some(true))
                 }
                 if isFiltered { Button("Clear filters", systemImage: "xmark") { mode = nil; instant = nil } }
-            }
+            }.tint(.ink)
         }
     }
 
-    private var newBatchMenu: some ToolbarContent { ToolbarItem(placement: .primaryAction) { newBatch } }
+    private var newBatchMenu: some ToolbarContent { ToolbarItem(placement: .primaryAction) { newBatch.tint(.ink) } }
 
     private var newBatch: some View {
         Menu("New batch", systemImage: "plus") {

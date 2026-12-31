@@ -78,6 +78,6 @@ struct TrainingTimeRow: View {
 extension View {
     /// The calendar settings as a sheet, for the menus of the plans.
     func trainingCalendarSheet(_ isShown: Binding<Bool>) -> some View {
-        sheet(isPresented: isShown) { NavigationStack { TrainingCalendarView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { isShown.wrappedValue = false } } } } }
+        sheet(isPresented: isShown) { NavigationStack { TrainingCalendarView().toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { isShown.wrappedValue = false } } } } }
     }
 }

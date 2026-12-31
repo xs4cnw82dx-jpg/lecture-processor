@@ -21,7 +21,7 @@ struct VoiceRecorderView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { if recorder.state == .idle { dismiss() } else { recorder.pause(); confirmDiscard = true } }
+                        CloseButton("Cancel") { if recorder.state == .idle { dismiss() } else { recorder.pause(); confirmDiscard = true } }
                     }
                 }
                 .alert("Discard this recording?", isPresented: $confirmDiscard) {
@@ -80,7 +80,7 @@ struct VoiceRecorderView: View {
         ContentUnavailableView {
             Label("Cannot record", systemImage: "mic.slash")
         } description: { Text(error.message) } actions: {
-            Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }.buttonStyle(.borderedProminent)
+            Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }.buttonStyle(.primaryCompact)
             Button("Try again") { failure = nil; Task { await start() } }
         }
     }

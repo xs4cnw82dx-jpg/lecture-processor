@@ -42,7 +42,7 @@ struct MatchView: View {
         let card = model.card(cell.cardID)
         let text = (cell.isFront ? card?.front : card?.back) ?? ""
         return Button { tap(cell.id) } label: {
-            Text(verbatim: text)
+            Text(Markdown.card(text))
                 .font(.subheadline.weight(cell.isFront ? .semibold : .regular))
                 .minimumScaleFactor(0.6)
                 .multilineTextAlignment(.center)

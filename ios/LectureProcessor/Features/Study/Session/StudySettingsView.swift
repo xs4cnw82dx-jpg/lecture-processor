@@ -42,7 +42,7 @@ struct StudySettingsView: View {
             .appBackground()
             .navigationTitle("Study settings")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } } }
             .errorAlert($error)
         }
         .onAppear { before = model.settings; onlyDueBefore = model.onlyDue }

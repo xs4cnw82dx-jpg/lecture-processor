@@ -305,12 +305,11 @@ private struct BatchRowEditor: View {
                         }
                     }
                 }
-                Button("Remove from the batch", systemImage: "trash", role: .destructive) { dismiss(); batch.remove(row) }
-                    .buttonStyle(.secondary(.danger))
+                DeleteButton("Remove from the batch") { dismiss(); batch.remove(row) }
             }
             .navigationTitle(batch.label(row))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } } }
         }
         .onAppear { if row.guessed == true { row.guessed = false } }
     }

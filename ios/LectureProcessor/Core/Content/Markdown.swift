@@ -47,6 +47,23 @@ nonisolated enum Markdown {
 
     static func plain(_ text: String) -> String { String(inline(text).characters) }
 
+    /// The text of a card or question as it was written, with only **these words** in bold. Other signs stay, because a formula
+    /// such as V = s*v*t needs them.
+    static func card(_ text: String) -> AttributedString {
+        guard text.contains("**") else { return AttributedString(text) }
+        var result = AttributedString(), rest = text[...]
+        while let found = rest.firstMatch(of: /\*\*(?=\S)([^\n]*?\S)\*\*/) {
+            result += AttributedString(rest[..<found.range.lowerBound])
+            var bold = AttributedString(found.1)
+            bold.inlinePresentationIntent = .stronglyEmphasized
+            result += bold
+            rest = rest[found.range.upperBound...]
+        }
+        return result + AttributedString(rest)
+    }
+    /// The same for VoiceOver.
+    static func spoken(_ text: String) -> String { String(card(text).characters) }
+
     static func headings(_ blocks: [MarkdownBlock]) -> [(block: MarkdownBlock, level: Int, text: String)] {
         blocks.compactMap { block in if case .heading(let level, let text) = block.kind { (block, level, plain(text)) } else { nil } }
     }

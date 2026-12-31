@@ -158,7 +158,7 @@ final class WorkoutLogger {
         }
         // First the next set, because the notification of the rest names it.
         select(next)
-        if WorkoutFlow.rests(after: ref, before: next, in: session) { rest.start(entry.restSeconds) } else { rest.stop() }
+        if WorkoutFlow.rests(after: ref, before: next, in: session) { rest.start(store.rules.rest(after: entry.sets[index].kind, usual: entry.restSeconds)) } else { rest.stop() }
     }
 
     /// The set that was completed last.
@@ -199,16 +199,23 @@ final class WorkoutLogger {
         setKg(WorkoutMath.step(filled(entry, index).kg, up: up, loads: store.loads(for: entry.loadType, exerciseID: entry.exerciseID)), ref)
     }
     func setReps(_ reps: Int, _ ref: WorkoutSetRef) { change(ref) { $0.reps = min(max(reps, 1), 1000) } }
+    /// More or fewer reps than the set shows now.
+    func changeReps(by change: Int, _ ref: WorkoutSetRef) {
+        guard let (entry, index) = position(ref), entry.tracking != .duration else { return }
+        setReps(filled(entry, index).reps + change, ref)
+    }
     func setSeconds(_ seconds: Int, _ ref: WorkoutSetRef) { change(ref) { $0.seconds = min(max(seconds, 0), 86_400) } }
     /// The set to ask the reps in reserve of on the logging screen. One that is being corrected there asks for itself.
     var asked: (ref: WorkoutSetRef, entry: WorkoutEntry, index: Int)? {
         if let selected, let (chosen, place) = position(selected), chosen.sets[place].completed { return nil }
-        return askedOutside
+        // Here only during the rest and until the next exercise has begun, because the set that comes needs the room.
+        guard let asked = askedOutside else { return nil }
+        return rest.isRunning || (selected?.entry != asked.ref.entry && asked.entry.sets[asked.index].isOwnEffort != true) ? asked : nil
     }
-    /// The same for the lock screen: the set that was done last, during the rest and until the next exercise has begun.
+    /// The same for the lock screen, where the question stays until the next set is done: the rest can be over before the phone is in hand.
     var askedOutside: (ref: WorkoutSetRef, entry: WorkoutEntry, index: Int)? {
         guard store.settings.rpe, let latest, let (entry, index) = position(latest), WorkoutEffort.counts(entry.sets[index], entry.tracking) else { return nil }
-        return rest.isRunning || (selected?.entry != latest.entry && entry.sets[index].isOwnEffort != true) ? (latest, entry, index) : nil
+        return (latest, entry, index)
     }
     /// The answer of the user. The same one again takes it back to the estimate.
     func setLeft(_ left: Int, _ ref: WorkoutSetRef) {

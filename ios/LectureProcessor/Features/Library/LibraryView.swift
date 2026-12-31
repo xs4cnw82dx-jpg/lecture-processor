@@ -38,7 +38,7 @@ struct LibraryView: View {
     private var folders: [LibraryFolder] {
         if searching {
             let inside = folder.map { store.descendants(of: $0.id) }
-            return store.folders.filter { (inside?.contains($0.id) ?? isRoot) && ([$0.name] + $0.details).joined(separator: " ").localizedStandardContains(query.trimmed) }
+            return store.folders.filter { (inside?.contains($0.id) ?? isRoot) && ([$0.name] + $0.details).haveWords(of: query) }
         }
         return scope == .unorganized ? [] : store.subfolders(of: scope.parentID)
     }
@@ -80,7 +80,7 @@ struct LibraryView: View {
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: isRoot ? PDFShelf.shared.files.isEmpty ? "Search title, course or subject" : "Search packs and in PDFs" : "Search in this folder")
         .overlay { emptyState }
         .navigationTitle(title)
-        .navigationBarTitleDisplayMode(isRoot ? .large : .inline)
+        .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(editing)
         .toolbar { toolbar }
         .toolbar(editing ? .hidden : .automatic, for: .tabBar)
@@ -223,11 +223,11 @@ struct LibraryView: View {
                     NavigationLink(value: Route.folder(folder.id)) { FolderRow(folder: folder, parents: store.ancestors(of: folder), showsPath: searching, count: inside.count, due: inside.reduce(0) { $0 + (due[$1.id] ?? 0) }, pinned: store.pinnedFolderIDs.contains(folder.id)) }
                         .contextMenu { folderActions(folder) }
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            Button("Delete", systemImage: "trash") { askToDelete(folder) }.tint(.red)
+                            Button("Delete", systemImage: "trash") { askToDelete(folder) }.tint(.deleteFill)
                             Button("Edit", systemImage: "pencil") { sheet = .folder(folder, parent: folder.parentID) }.tint(.brandFill)
                         }
                         .swipeActions(edge: .leading) {
-                            Button(store.pinnedFolderIDs.contains(folder.id) ? "Unpin" : "Pin", systemImage: store.pinnedFolderIDs.contains(folder.id) ? "pin.slash" : "pin") { withAnimation { store.togglePin(folder.id) } }.tint(.orange)
+                            Button(store.pinnedFolderIDs.contains(folder.id) ? "Unpin" : "Pin", systemImage: store.pinnedFolderIDs.contains(folder.id) ? "pin.slash" : "pin") { withAnimation { store.togglePin(folder.id) } }.tint(.laterFill)
                         }
                 }
                 if limit < folders.count { Button("Show all \(folders.count) folders") { withAnimation(.snappy) { showsAllFolders = true } } }
@@ -285,8 +285,8 @@ struct LibraryView: View {
             NavigationLink(value: Route.pack(pack.id)) { PackRow(pack: pack, planned: store.plannedIDs.contains(pack.id), due: due[pack.id] ?? 0, place: showsFolder ?? (isRoot || searching) ? store.folder(pack.folderID).map { (store.ancestors(of: $0) + [$0]).map(\.name).joined(separator: " › ") } : nil) }
                 .contextMenu { packActions(pack) }
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                    Button("Delete", systemImage: "trash") { askToDelete([pack.id]) }.tint(.red)
-                    Button("Move", systemImage: "folder") { sheet = .move([pack.id]) }.tint(.indigo)
+                    Button("Delete", systemImage: "trash") { askToDelete([pack.id]) }.tint(.deleteFill)
+                    Button("Move", systemImage: "folder") { sheet = .move([pack.id]) }.tint(.brandFill)
                 }
                 .swipeActions(edge: .leading) {
                     if pack.cardCount + pack.questionCount > 0 { Button("Learn", systemImage: "graduationcap") { study(pack, .learn) }.tint(.brandFill) }
@@ -346,9 +346,9 @@ struct LibraryView: View {
         if editing {
             ToolbarItem(placement: .topBarLeading) {
                 let all = Set((packs + nestedPacks).map(\.id))
-                Button(selection == all ? "Deselect all" : "Select all") { selection = selection == all ? [] : all }
+                Button(selection == all ? "Deselect all" : "Select all") { selection = selection == all ? [] : all }.tint(.ink)
             }
-            ToolbarItem(placement: .topBarTrailing) { Button("Done", action: finishEditing).fontWeight(.semibold) }
+            ToolbarItem(placement: .topBarTrailing) { ConfirmButton(action: finishEditing) }
             ToolbarItemGroup(placement: .bottomBar) {
                 Button("Move", systemImage: "folder") { sheet = .move(Array(selection)) }.disabled(selection.isEmpty || busy)
                 Spacer()
@@ -364,14 +364,14 @@ struct LibraryView: View {
                     }
                     Section { Button(isRoot ? "New folder" : "New subfolder", systemImage: "folder.badge.plus") { sheet = .folder(nil, parent: scope.parentID) } }
                     Section { Button("Open share link", systemImage: "link") { sheet = .openLink } }
-                }
+                }.tint(.ink)
                 // Deleting or moving on a slow connection.
                 if busy { ProgressView().accessibilityLabel("Saving…") }
-                Menu("More", systemImage: "ellipsis.circle") {
+                Menu("More", systemImage: "ellipsis") {
                     Button("Select packs", systemImage: "checkmark.circle") { withAnimation { editMode = .active } }.disabled(packs.isEmpty && nestedPacks.isEmpty)
                     if let folder { folderActions(folder) }
                     if scope == .voiceNotes { Button("Open Voice notes", systemImage: "mic") { router.show(.more, .voiceNotes) } }
-                }
+                }.tint(.ink)
             }
         }
     }
@@ -416,13 +416,13 @@ struct LibraryView: View {
                 }
             } else {
                 switch scope {
-                case .interviews: EmptyState("No interviews yet", message: "Transcribe a recording to code and quote it here.", icon: LibraryMode.interview.icon) { Button("Transcribe an interview") { router.show(.study, .create(.interview)) }.buttonStyle(.borderedProminent) }
-                case .voiceNotes: EmptyState("No voice notes yet", message: "Record a thought and get it back as text.", icon: LibraryMode.voiceNote.icon) { Button("Open Voice notes") { router.show(.more, .voiceNotes) }.buttonStyle(.borderedProminent) }
+                case .interviews: EmptyState("No interviews yet", message: "Transcribe a recording to code and quote it here.", icon: LibraryMode.interview.icon) { Button("Transcribe an interview") { router.show(.study, .create(.interview)) }.buttonStyle(.primaryCompact) }
+                case .voiceNotes: EmptyState("No voice notes yet", message: "Record a thought and get it back as text.", icon: LibraryMode.voiceNote.icon) { Button("Open Voice notes") { router.show(.more, .voiceNotes) }.buttonStyle(.primaryCompact) }
                 case .unorganized: EmptyState("Everything is in a folder", message: "Packs without a folder show here.", icon: "tray")
                 case .folder where folder == nil && !lastName.isEmpty: EmptyView() // Closing after it was deleted.
                 case .folder where folder == nil: EmptyState("This folder is gone", message: "It was deleted. Its packs are in Unorganized.", icon: "folder.badge.questionmark")
                 case .all, .folder: EmptyState("This folder is empty", message: "Add a new pack, or move packs here from the library.", icon: "folder") {
-                    Button("New study pack") { sheet = .newPack(scope.packFolderID) }.buttonStyle(.borderedProminent)
+                    Button("New study pack") { sheet = .newPack(scope.packFolderID) }.buttonStyle(.primaryCompact)
                     Button("New subfolder") { sheet = .folder(nil, parent: scope.parentID) }
                 }
                 }

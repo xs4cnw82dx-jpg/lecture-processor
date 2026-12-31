@@ -25,6 +25,9 @@ struct VoiceFolderRow: View {
 /// A spoken note with how far it was heard.
 struct ListenNoteRow: View {
     var note: ListenNote
+    /// Where the words of a search are said.
+    var sentence: ListenText.Sentence?
+    var search = ""
     private var isPlaying: Bool { VoiceShelf.shared.isPlaying(note) }
     private var detail: String { note.isDone || note.position < 3 ? VoiceText.length(note.seconds) : loc("\(VoiceText.length(note.seconds - note.position)) left") }
     var body: some View {
@@ -44,7 +47,13 @@ struct ListenNoteRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: note.title).font(.headline).foregroundStyle(Color.ink).lineLimit(2)
                 if !note.about.isEmpty { Text(verbatim: note.about).font(.subheadline).foregroundStyle(Color.muted).lineLimit(2) }
-                Text(verbatim: detail).font(.caption.monospacedDigit()).foregroundStyle(Color.muted)
+                if let sentence {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(verbatim: Format.duration(sentence.start)).fontWeight(.semibold).monospacedDigit().foregroundStyle(Color.brand)
+                        Text(sentence.text.marking(search)).foregroundStyle(Color.muted)
+                    }
+                    .font(.subheadline).padding(.top, 2)
+                } else { Text(verbatim: detail).font(.caption.monospacedDigit()).foregroundStyle(Color.muted) }
             }
             .accessibilityElement(children: .combine)
             .accessibilityValue(note.isDone ? Text("Heard") : Text(""))
@@ -88,7 +97,7 @@ struct VoiceFolderPicker: View {
             .appBackground()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } } }
             .alert("New folder", isPresented: $asksName) {
                 TextField("Name", text: $name)
                 Button("Make and choose") { if !name.trimmed.isEmpty { pick(shelf.addFolder(name, in: nil).id) } }

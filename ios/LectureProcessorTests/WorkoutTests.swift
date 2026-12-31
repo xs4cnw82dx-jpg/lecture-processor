@@ -16,6 +16,35 @@ private func session(_ entries: WorkoutEntry...) -> WorkoutSession {
 }
 
 struct WorkoutFlowTests {
+    /// The phone went in the bag after the last set and came out an hour later.
+    @Test func aForgottenWorkoutEndsWithItsLastSet() throws {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        func log(lastSet minutes: Double) -> WorkoutLog {
+            var one = session(entry("a", sets: 2), entry("b", sets: 1))
+            one.startedAt = start.formatted(.iso8601)
+            for (exercise, set, minute) in [(0, 0, 3.0), (1, 0, minutes), (0, 1, 6)] {
+                one.exercises[exercise].sets[set].completed = true
+                one.exercises[exercise].sets[set].completedAt = start.addingTimeInterval(minute * 60).formatted(.iso8601)
+            }
+            var log = WorkoutLog(session: one)
+            log.session.elapsedSeconds = 0
+            log.runningSince = start
+            return log
+        }
+        let later = start.addingTimeInterval(100 * 60), found = try #require(WorkoutFlow.untilLastSet(log(lastSet: 40), now: later))
+        #expect(found.date == start.addingTimeInterval(40 * 60) && found.seconds == 2400)
+        // Under ten minutes a workout is not saved.
+        #expect(WorkoutFlow.untilLastSet(log(lastSet: 4), now: later) == nil)
+        // Still at it, or only just done.
+        #expect(WorkoutFlow.untilLastSet(log(lastSet: 95), now: later) == nil)
+        #expect(WorkoutFlow.untilLastSet(WorkoutLog(session: session(entry("a"))), now: later) == nil)
+        // A pause of twenty minutes on the way does not count.
+        var paused = log(lastSet: 40)
+        paused.setPaused(true, at: start.addingTimeInterval(10 * 60))
+        paused.setPaused(false, at: start.addingTimeInterval(30 * 60))
+        #expect(WorkoutFlow.untilLastSet(paused, now: later)?.seconds == 1200)
+    }
+
     @Test func anOpenSetStartsWithLastTime() {
         var row = entry("Row", previous: [past(10, 10, "warmup"), past(22, 12), past(22, 11)])
         #expect(WorkoutFlow.filled(row, 0, planned: [20]).kg == 22)
@@ -291,6 +320,47 @@ struct WorkoutWeekTests {
         #expect(logger.inHand?.index == 1 && WorkoutLogger.inHandText.hasPrefix(loc("\("a"), set \(2)")))
         // On the logging screen the set that is corrected asks for itself, but the lock screen does not show that one.
         #expect(logger.asked == nil && logger.askedOutside?.ref == first)
+        WorkoutRestTimer.shared.stop()
+    }
+
+    /// Minus and plus begin at the number that is shown, and count for the set they were next to.
+    @Test func theLockScreenChangesTheReps() async throws {
+        let (store, _, _) = await start(Self.plan)
+        let logger = WorkoutLogger(store: store), first = try #require(logger.selected)
+        logger.takeOver()
+        for _ in 0..<2 { logger.changeReps(by: -1, first) }
+        #expect(logger.filled(try #require(logger.entry(first.entry)), 0).reps == 9 && store.active?.session.hasLoggedSets == false)
+        logger.complete(first)
+        #expect(store.active?.session.exercises[0].sets.map(\.reps) == [9, 0])
+        // This tap was delivered after the check mark.
+        logger.changeReps(by: 1, first)
+        #expect(store.active?.session.exercises[0].sets.map(\.reps) == [10, 0])
+        WorkoutRestTimer.shared.stop()
+    }
+
+    /// The rest is over before the phone is in hand. The app needs the room for the next set, the lock screen still asks.
+    @Test func theLockScreenAsksUntilTheNextSet() async throws {
+        let (store, _, _) = await start(Self.plan)
+        let logger = WorkoutLogger(store: store), first = try #require(logger.selected)
+        logger.takeOver()
+        logger.complete(first)
+        #expect(logger.asked?.ref == first && logger.askedOutside?.ref == first)
+        WorkoutRestTimer.shared.stop()
+        #expect(logger.asked == nil && logger.askedOutside?.ref == first)
+        let second = try #require(logger.selected)
+        logger.complete(second)
+        #expect(logger.askedOutside?.ref == second)
+        WorkoutRestTimer.shared.stop()
+    }
+
+    @Test func aWarmUpNeedsLessRest() async throws {
+        let (store, _, _) = await start(Self.plan)
+        let logger = WorkoutLogger(store: store), id = try #require(logger.focus)
+        logger.addWarmups(id)
+        logger.complete(try #require(logger.selected))
+        #expect(WorkoutRestTimer.shared.total == 60)
+        logger.complete(try #require(logger.selected))
+        #expect(WorkoutRestTimer.shared.total == 90)
         WorkoutRestTimer.shared.stop()
     }
 

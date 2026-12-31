@@ -33,16 +33,16 @@ struct VoiceSettingsView: View {
                 Section {
                     LabeledContent("Recordings", value: "\(store.finishedRecordings.count)")
                     LabeledContent("Space used", value: Format.bytes(store.storedBytes))
-                    if !store.finishedRecordings.isEmpty { Button("Delete transcribed audio", role: .destructive) { confirmDelete = true } }
                 } header: { Text("Audio on this device") } footer: {
                     Text("Recordings stay here after transcription, because copies on the server are temporary. You also find them in the Files app.")
                 }
+                if !store.finishedRecordings.isEmpty { Section { DeleteButton("Delete transcribed audio") { confirmDelete = true } } }
                 Section { CreditCostView(actions: ["voice_note"]) } header: { Text("Cost per transcript") } footer: { Text("Recording and saving on this device are free.") }
             }.listRowBackground(Color.surface) }
             .appBackground()
             .navigationTitle("Voice note settings")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } } }
             .alert("Delete the audio of transcribed notes?", isPresented: $confirmDelete) {
                 Button("Delete audio", role: .destructive) { store.deleteFinishedRecordings() }
                 Button("Cancel", role: .cancel) {}

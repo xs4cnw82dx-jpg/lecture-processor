@@ -1,6 +1,26 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%lld reps left": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld herhalingen over"
+          }
+        }
+      }
+    },
+    "4 or more reps left": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4 of meer herhalingen over"
+          }
+        }
+      }
+    },
     "Complete the set": {
       "localizations": {
         "nl": {
@@ -17,6 +37,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Afronden"
+          }
+        }
+      }
+    },
+    "One rep less": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eén herhaling minder"
+          }
+        }
+      }
+    },
+    "One rep more": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eén herhaling meer"
           }
         }
       }

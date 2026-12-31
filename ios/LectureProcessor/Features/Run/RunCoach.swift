@@ -65,7 +65,7 @@ nonisolated enum RunCoach {
 
     /// The time for a distance that the best run of the last eight weeks points to (Riegel). An easy run gives a slow estimate, so it is a lower limit of what is possible.
     static func prediction(_ km: Double, from runs: [RunLog], today: Date = .now) -> (seconds: Int, run: RunLog)? {
-        runs.filter { let days = today.timeIntervalSince($0.date) / 86_400; return days >= 0 && days < 56 && $0.km >= max(3, km / 4) && $0.km <= km * 4 }
+        runs.filter { let days = today.timeIntervalSince($0.date) / 86_400; return $0.isMeasured && days >= 0 && days < 56 && $0.km >= max(3, km / 4) && $0.km <= km * 4 }
             .map { (Int((Double($0.seconds) * pow(km / $0.km, 1.06)).rounded()), $0) }.min { $0.0 < $1.0 }
     }
 

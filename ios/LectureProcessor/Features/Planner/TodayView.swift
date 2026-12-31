@@ -124,11 +124,11 @@ struct TodayView: View {
     private func row(_ item: PlannerItem, showsDay: Bool = false, _ now: Date) -> some View {
         // A planned workout or run opens the training. Holding it gives the menu to change it.
         PlannerRow(item: item, showsDay: showsDay, now: now, onOpen: item.training.map { training in { router.show(.training, training.hasPrefix("run-") ? .runPlan : nil) } })
-            .swipeActions(edge: .leading) { if item.kind == .task { Button("Complete", systemImage: "checkmark") { withAnimation { PlannerActions.complete(item) } }.tint(Color(light: 0x0F8A4B, dark: 0x2C9A5E)) } }
+            .swipeActions(edge: .leading) { if item.kind == .task { Button("Complete", systemImage: "checkmark") { withAnimation { PlannerActions.complete(item) } }.tint(.doneFill) } }
             .swipeActions(edge: .trailing) {
                 if item.list.isWritable, item.kind == .task || !item.isRepeating {
-                    Button("Tomorrow", systemImage: "sun.max") { withAnimation { PlannerActions.move([item], to: Calendar.current.date(byAdding: .day, value: 1, to: now) ?? now) } }.tint(Color(light: 0xB86A00, dark: 0xC77A12))
-                    Button("Delete", systemImage: "trash") { withAnimation { PlannerActions.delete(item) } }.tint(Color(light: 0xB42318, dark: 0xC2414D))
+                    Button("Tomorrow", systemImage: "sun.max") { withAnimation { PlannerActions.move([item], to: Calendar.current.date(byAdding: .day, value: 1, to: now) ?? now) } }.tint(.laterFill)
+                    Button("Delete", systemImage: "trash") { withAnimation { PlannerActions.delete(item) } }.tint(.deleteFill)
                 }
             }
     }

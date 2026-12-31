@@ -1,0 +1,96 @@
+import Foundation
+import Testing
+@testable import LectureProcessor
+
+/// Things that go on for days, said on Wednesday 30 December 2026 at 10:00.
+struct PeriodTests {
+    private static let now = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 30, hour: 10))!
+    private var reader: PlannerReader { PlannerReader(reference: Self.now, lists: ["Werk"], calendars: ["Persoonlijk"]) }
+    private func text(_ draft: PlannerDraft) -> String {
+        func clock(_ date: Date) -> String { let parts = Calendar.current.dateComponents([.hour, .minute], from: date); return String(format: "%02d:%02d", parts.hour!, parts.minute!) }
+        var parts = [draft.kind.rawValue, draft.title]
+        if let start = draft.start {
+            parts.append(draft.hasTime ? Format.dayKey(start) + " " + clock(start) + (draft.end.map { "-" + clock($0) } ?? "") : [start, draft.end].compactMap { $0.map { Format.dayKey($0) } }.joined(separator: " to "))
+        }
+        if let place = draft.place { parts.append("@" + place.name) }
+        if let rule = draft.repeats { parts.append("\(rule.frequency.rawValue)") }
+        return parts.joined(separator: " | ")
+    }
+
+    @Test(arguments: [
+        ("Vakantie van 4 tot 8 januari", "event | Vakantie | 2027-01-04 to 2027-01-08"),
+        ("vakantie van 4 t/m 8 januari", "event | Vakantie | 2027-01-04 to 2027-01-08"),
+        ("vakantie van 4 tot en met 8 januari", "event | Vakantie | 2027-01-04 to 2027-01-08"),
+        ("vakantie 4 tot 8 januari", "event | Vakantie | 2027-01-04 to 2027-01-08"),
+        ("vakantie 4-8 januari", "event | Vakantie | 2027-01-04 to 2027-01-08"),
+        ("vakantie 4 – 8 januari", "event | Vakantie | 2027-01-04 to 2027-01-08"),
+        ("van vier tot acht januari vakantie", "event | Vakantie | 2027-01-04 to 2027-01-08"),
+        ("Van de 4e tot de 8e januari vakantie", "event | Vakantie | 2027-01-04 to 2027-01-08"),
+        ("ik heb van 4 tot en met 8 januari stage in Utrecht", "event | Stage | 2027-01-04 to 2027-01-08 | @Utrecht"),
+        ("vakantie van maandag 4 tot vrijdag 8 januari", "event | Vakantie | 2027-01-04 to 2027-01-08"),
+        ("vakantie van maandag 4 januari tot en met vrijdag 8 januari", "event | Vakantie | 2027-01-04 to 2027-01-08"),
+        // It began the day before yesterday.
+        ("logeren van 28 december tot 3 januari", "event | Logeren | 2026-12-28 to 2027-01-03"),
+        ("logeren van 28 tot 3 januari", "event | Logeren | 2026-12-28 to 2027-01-03"),
+        ("vakantie van 26 februari tot 7 maart", "event | Vakantie | 2027-02-26 to 2027-03-07"),
+        ("vakantie van 4-1 tot 8-1", "event | Vakantie | 2027-01-04 to 2027-01-08"),
+        ("vakantie van maandag tot vrijdag", "event | Vakantie | 2027-01-04 to 2027-01-08"),
+        ("vakantie van maandag tot en met vrijdag", "event | Vakantie | 2027-01-04 to 2027-01-08"),
+        ("festival van donderdag tot zondag", "event | Festival | 2026-12-31 to 2027-01-03"),
+        ("van morgen tot vrijdag bij oma logeren", "event | Bij oma logeren | 2026-12-31 to 2027-01-01"),
+        ("vakantie van volgende week maandag tot en met woensdag", "event | Vakantie | 2027-01-04 to 2027-01-06"),
+    ]) func readsDutchPeriods(_ said: String, _ expected: String) {
+        #expect(reader.drafts(in: said).map(text) == [expected])
+        // Typed it is the same.
+        #expect(text(reader.single(from: said)) == expected)
+    }
+
+    @Test(arguments: [
+        ("Holiday from 4 to 8 January", "event | Holiday | 2027-01-04 to 2027-01-08"),
+        ("Holiday from January 4 to 8", "event | Holiday | 2027-01-04 to 2027-01-08"),
+        ("Holiday January 4-8", "event | Holiday | 2027-01-04 to 2027-01-08"),
+        ("Holiday January 4th through 8th", "event | Holiday | 2027-01-04 to 2027-01-08"),
+        ("Holiday 4–8 January", "event | Holiday | 2027-01-04 to 2027-01-08"),
+        ("Holiday from the 4th to the 8th of January", "event | Holiday | 2027-01-04 to 2027-01-08"),
+        ("Holiday from December 28 to January 3", "event | Holiday | 2026-12-28 to 2027-01-03"),
+        ("Holiday from Monday to Friday", "event | Holiday | 2027-01-04 to 2027-01-08"),
+        ("Holiday from Monday until Thursday", "event | Holiday | 2027-01-04 to 2027-01-07"),
+        ("Festival from Friday through Sunday", "event | Festival | 2027-01-01 to 2027-01-03"),
+        ("Conference from January 28 to 2", "event | Conference | 2027-01-28 to 2027-02-02"),
+    ]) func readsEnglishPeriods(_ said: String, _ expected: String) {
+        #expect(reader.drafts(in: said).map(text) == [expected])
+        #expect(text(reader.single(from: said)) == expected)
+    }
+
+    @Test func readsTwoPeriods() {
+        #expect(reader.drafts(in: "Vakantie van 4 tot 8 januari en van 11 tot 13 januari cursus in Utrecht").map(text) == ["event | Vakantie | 2027-01-04 to 2027-01-08", "event | Cursus | 2027-01-11 to 2027-01-13 | @Utrecht"])
+        // Both begin on Monday.
+        #expect(reader.drafts(in: "Vakantie van 4 tot 8 januari en van maandag tot woensdag cursus").map(text) == ["event | Vakantie | 2027-01-04 to 2027-01-08", "event | Cursus | 2027-01-04 to 2027-01-06"])
+        #expect(reader.drafts(in: "Holiday from 4 to 8 January and internship from January 11 to 22").map(text) == ["event | Holiday | 2027-01-04 to 2027-01-08", "event | Internship | 2027-01-11 to 2027-01-22"])
+        #expect(reader.drafts(in: "Ik heb van 4 tot 8 januari vakantie. Ik moet morgen melk kopen").map(text) == ["event | Vakantie | 2027-01-04 to 2027-01-08", "task | Melk kopen | 2026-12-31"])
+    }
+
+    /// The website can miss that something goes on for days, and the phone then knows it.
+    @Test func keepsThePeriodWhenTheServerAnswers() throws {
+        let heard = reader.drafts(in: "vakantie van 4 tot 8 januari")
+        let short = try #require(PlannerExtractor.draft(["title": "Vakantie", "kind": "task", "date": "2027-01-04"])), whole = try #require(PlannerExtractor.draft(["title": "Vakantie", "kind": "event", "date": "2027-01-04", "end_date": "2027-01-08"]))
+        #expect(PlannerReader.keep(of: heard, in: [short]).map(text) == ["event | Vakantie | 2027-01-04 to 2027-01-08"])
+        #expect(PlannerReader.keep(of: heard, in: [whole]).map(text) == ["event | Vakantie | 2027-01-04 to 2027-01-08"])
+    }
+
+    /// Two numbers are hours when no month follows, and a day with a time stays an appointment on that day.
+    @Test(arguments: [
+        ("werken op 8 januari van 4 tot 8", "event | Werken | 2027-01-08 16:00-20:00"),
+        ("vrijdag van 4 tot 8 werken", "event | Werken | 2027-01-01 16:00-20:00"),
+        ("morgen van 9 tot 11 college", "event | College | 2026-12-31 09:00-11:00"),
+        ("college 8 januari 9-11 uur", "event | College | 2027-01-08 09:00-11:00"),
+        ("Meeting on January 8 from 4 to 6", "event | Meeting | 2027-01-08 16:00-18:00"),
+        ("Meeting January 8 4 to 6 pm", "event | Meeting | 2027-01-08 16:00-18:00"),
+        ("verslag inleveren voor 8 januari", "task | Verslag inleveren | 2027-01-08"),
+        ("verslag schrijven tot vrijdag", "task | Verslag schrijven | 2027-01-01"),
+        ("van maandag tot vrijdag om 9 uur stage", "event | Stage | 2026-12-31 09:00 | weekdays"),
+        ("elke maandag tot vrijdag medicijnen innemen", "task | Medicijnen innemen | 2026-12-30 | weekdays"),
+        ("Gym Monday to Friday at 7 am", "event | Gym | 2026-12-31 07:00 | weekdays"),
+        ("maandag en vrijdag sporten", "task | Sporten | 2027-01-04"),
+    ]) func leavesTimesAndRepeatsAlone(_ said: String, _ expected: String) { #expect(reader.drafts(in: said).first.map(text) == expected) }
+}

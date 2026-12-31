@@ -30,6 +30,13 @@ extension Color {
     nonisolated static let brand = Color(light: 0x2558D9, dark: 0x8AADFF)
     /// Fill for prominent buttons. White text is readable on it in both appearances.
     nonisolated static let brandFill = Color(light: 0x2558D9, dark: 0x3C6CE4)
+    // What a swipe does decides its colour, the same in every list. They are dark enough for the white icon; the ink of a
+    // `Tone` is for text and too pale for that in dark mode.
+    nonisolated static let deleteFill = Color(light: 0xB42318, dark: 0xC2414D)
+    nonisolated static let archiveFill = Color(light: 0x5F6B84, dark: 0x5F6B84)
+    nonisolated static let doneFill = Color(light: 0x0F8A4B, dark: 0x2C9A5E)
+    /// Later, and pinned to the top.
+    nonisolated static let laterFill = Color(light: 0xB86A00, dark: 0xC77A12)
     nonisolated static let brandSoft = Color(light: 0xE9EFFF, dark: 0x2A3550)
 }
 

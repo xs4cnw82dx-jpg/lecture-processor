@@ -249,7 +249,7 @@ struct BatchDetailView: View {
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             if exporter.isBusy { ProgressView() } else if let batch, batch.isDone {
-                Menu("Batch options", systemImage: "ellipsis.circle") {
+                Menu("Batch options", systemImage: "ellipsis") {
                     Button(batch.archived ? "Restore batch" : "Archive batch", systemImage: batch.archived ? "tray.and.arrow.up" : "archivebox") {
                         Task {
                             do {
@@ -259,7 +259,7 @@ struct BatchDetailView: View {
                             } catch { Toasts.shared.show(error) }
                         }
                     }
-                }
+                }.tint(.ink)
             }
         }
     }

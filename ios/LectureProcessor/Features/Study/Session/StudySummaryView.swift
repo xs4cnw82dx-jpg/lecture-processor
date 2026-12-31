@@ -106,9 +106,9 @@ struct StudySummaryView: View {
     }
     private func missedRow(_ front: String, _ back: String, _ explanation: String?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: front).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
-            Text(verbatim: back).font(.subheadline).foregroundStyle(Tone.success.ink)
-            if let explanation, !explanation.isEmpty { Text(verbatim: explanation).font(.footnote).foregroundStyle(Color.muted) }
+            Text(Markdown.card(front)).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
+            Text(Markdown.card(back)).font(.subheadline).foregroundStyle(Tone.success.ink)
+            if let explanation, !explanation.isEmpty { Text(Markdown.card(explanation)).font(.footnote).foregroundStyle(Color.muted) }
         }
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -122,10 +122,15 @@ struct StudySummaryView: View {
                 Button("Continue later", action: close).buttonStyle(.secondary)
             }
         } else {
-            if !summary.missed.isEmpty { Button("Repeat \(summary.missed.count) missed") { model.repeatMissed() }.buttonStyle(.primary) }
+            let left = model.itemsLeft, next = min(left, model.batch)
+            if next > 0 { Button { model.begin(model.mode, fresh: true, goesOn: true) } label: { Text("Next \(next) · \(left) left") }.buttonStyle(.primary) }
+            if !summary.missed.isEmpty {
+                let missed = Button("Repeat \(summary.missed.count) missed") { model.repeatMissed() }
+                if next > 0 { missed.buttonStyle(.secondary) } else { missed.buttonStyle(.primary) }
+            }
             HStack(spacing: 10) {
-                if model.mode != .notes, !model.isDueReview { Button("Study again") { model.begin(model.mode, fresh: true) }.buttonStyle(.secondary) }
-                if summary.missed.isEmpty { Button("Done", action: close).buttonStyle(.primary) } else { Button("Done", action: close).buttonStyle(.secondary) }
+                if model.mode != .notes, !model.isDueReview, next == 0 { Button("Study again") { model.begin(model.mode, fresh: true) }.buttonStyle(.secondary) }
+                if summary.missed.isEmpty, next == 0 { Button("Done", action: close).buttonStyle(.primary) } else { Button("Done", action: close).buttonStyle(.secondary) }
             }
         }
     }

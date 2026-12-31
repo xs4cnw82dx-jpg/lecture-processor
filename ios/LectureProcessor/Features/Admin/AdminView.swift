@@ -63,6 +63,7 @@ struct AdminView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.canvas)
         .navigationTitle("Admin")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

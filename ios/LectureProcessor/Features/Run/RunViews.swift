@@ -39,6 +39,7 @@ struct RunHomeCard: View {
 
 struct RunsView: View {
     @State private var showsAdd = false
+    @State private var exported: SharedFile?
     @State private var race: RunRaceDraft?
     @State private var asksHeartRate = false
     @State private var heartRate = ""
@@ -55,7 +56,7 @@ struct RunsView: View {
             ForEach(store.races.prefix(2)) { raceCard($0) }
             RunNextCard()
             if runs.isEmpty {
-                EmptyState("No runs yet", message: "Choose screenshots of a run, and Claude or ChatGPT reads the distance, pace and heart rate.", icon: "figure.run") { Button { showsAdd = true } label: { Label("Add run", systemImage: "plus").padding(.horizontal, 28) }.buttonStyle(.primary).fixedSize().padding(.top, 8) }
+                EmptyState("No runs yet", message: "Choose screenshots of a run, and Claude or ChatGPT reads the distance, pace and heart rate.", icon: "figure.run") { Button("Add run", systemImage: "plus") { showsAdd = true }.buttonStyle(.primaryCompact) }
             } else {
                 week(runs)
                 if runs.count > 1 { trend(runs) }
@@ -78,22 +79,28 @@ struct RunsView: View {
         .navigationTitle("Running")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { Button("Add run", systemImage: "plus") { showsAdd = true } }
+            ToolbarItem(placement: .topBarTrailing) { Button("Add run", systemImage: "plus") { showsAdd = true }.tint(.ink) }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("More", systemImage: "ellipsis") {
                     Button("Ask for advice", systemImage: "sparkles") { ask() }
                     Button("Add race", systemImage: "flag.checkered") { race = RunRaceDraft() }
+                    if !runs.isEmpty { Button("Export runs as CSV", systemImage: "square.and.arrow.up", action: export) }
                     Button { heartRate = store.maxHeartRate.map(String.init) ?? ""; asksHeartRate = true } label: { Label("Maximum heart rate", systemImage: "heart"); if let rate = store.maxHeartRate { Text(verbatim: "\(rate)") } }
-                }
+                }.tint(.ink)
             }
         }
         .sheet(isPresented: $showsAdd) { RunAddSheet() }
+        .sheet(item: $exported) { ShareSheet(items: [$0.url]).presentationDetents([.medium, .large]) }
         .sheet(item: $race) { RunRaceEditor(draft: $0) }
         .alert("Maximum heart rate", isPresented: $asksHeartRate) {
             TextField("For example 195", text: $heartRate).keyboardType(.numberPad)
             Button("Save") { store.maxHeartRate = Int(heartRate).flatMap { (140...230).contains($0) ? $0 : nil } }
             Button("Cancel", role: .cancel) {}
         } message: { Text("Strava shows it under Heart Rate Zones. The app uses it to see how easy your runs are.") }
+    }
+
+    private func export() {
+        do { exported = SharedFile(url: try store.spreadsheet().file(named: loc("Runs"))) } catch { Toasts.shared.show(error) }
     }
 
     private func ask() {
@@ -189,7 +196,7 @@ struct RunsView: View {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(verbatim: "\(RunFormat.km(run.km)) · \(run.kind.name)").font(.body.weight(.medium)).foregroundStyle(Color.ink)
-                                Text(verbatim: RunFormat.day(run.date)).font(.footnote).foregroundStyle(Color.muted)
+                                Text(verbatim: RunFormat.day(run.date) + (run.isMeasured ? "" : " · " + loc("As planned").lowercasedFirst)).font(.footnote).foregroundStyle(Color.muted)
                             }
                             Spacer(minLength: 0)
                             VStack(alignment: .trailing, spacing: 2) {
@@ -224,7 +231,7 @@ enum RunMeasure: String, CaseIterable, Identifiable {
     }
     func value(_ run: RunLog) -> Double? {
         switch self {
-        case .pace: run.pace
+        case .pace: run.isMeasured ? run.pace : nil
         case .heartRate: run.heartRate.map(Double.init)
         case .efficiency: RunCoach.efficiency(run)
         }
@@ -294,6 +301,7 @@ struct RunDetailView: View {
                     Text(verbatim: RunFormat.km(run.km)).font(.largeTitle.bold()).foregroundStyle(Color.ink)
                     Text(verbatim: "\(run.kind.name) · \(run.date.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute().locale(AppLanguage.current)))").font(.subheadline).foregroundStyle(Color.muted)
                 }
+                if !run.isMeasured { Banner("These are the numbers of your plan. Screenshots of this run replace them.", tone: .neutral, icon: "calendar.badge.checkmark") }
                 WorkoutFacts(facts: [("Time", Format.duration(Double(run.seconds))), ("Pace", RunFormat.pace(run.pace)), ("Heart rate", run.heartRate.map(String.init) ?? "–")])
                 let insights = RunCoach.insights(run, among: store.runs, maxHeartRate: store.maxHeartRate)
                 if !insights.isEmpty {
@@ -315,7 +323,7 @@ struct RunDetailView: View {
                     Menu("More", systemImage: "ellipsis") {
                         Button("Edit", systemImage: "pencil") { isEditing = true }
                         Button("Delete", systemImage: "trash", role: .destructive) { delete(run) }
-                    }
+                    }.tint(.ink)
                 }
             }
             .sheet(isPresented: $isEditing) { RunEditor(run) }

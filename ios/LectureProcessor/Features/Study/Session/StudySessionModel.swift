@@ -193,7 +193,8 @@ final class StudySessionModel {
     }
 
     /// Builds the queue of a mode. A saved place continues unless `fresh` is set.
-    func begin(_ mode: StudyMode, fresh: Bool = false, only ids: [String]? = nil) {
+    /// - Parameter goesOn: The session after one with a limit, so without what is known by now.
+    func begin(_ mode: StudyMode, fresh: Bool = false, only ids: [String]? = nil, goesOn: Bool = false) {
         settle()
         self.mode = mode
         summary = Summary()
@@ -202,7 +203,7 @@ final class StudySessionModel {
         planned?.isReadingNotes = mode == .notes
         switch mode {
         case .flashcards:
-            flashcards = (fresh || ids != nil ? nil : saved(FlashcardDeck.self) { $0.order }.flatMap { followsSettings($0.order) ? $0 : nil }) ?? newFlashcards(ids ?? cardQueue())
+            flashcards = (fresh || ids != nil ? nil : saved(FlashcardDeck.self) { $0.order }.flatMap { followsSettings($0.order) ? $0 : nil }) ?? newFlashcards(ids ?? cardQueue(onlyOpen: goesOn))
             guard !flashcards.order.isEmpty else { return stop(isDueReview ? .caughtUp : .noCards) }
         case .test:
             var order = ids ?? questionQueue()
@@ -210,7 +211,7 @@ final class StudySessionModel {
             test = (fresh || ids != nil ? nil : saved(TestDeck.self) { $0.order }) ?? TestDeck(order: order)
             guard !test.order.isEmpty else { return stop(.noQuestions) }
         case .write:
-            let order = ids ?? cardQueue()
+            let order = ids ?? cardQueue(onlyOpen: goesOn)
             write = (fresh || ids != nil ? nil : saved(WriteDeck.self) { $0.order }.flatMap { followsSettings($0.order) ? $0 : nil }) ?? WriteDeck(order: order, swapped: swapped(order))
             guard !write.order.isEmpty else { return stop(isDueReview ? .caughtUp : .noCards) }
         case .match:
@@ -223,7 +224,7 @@ final class StudySessionModel {
         case .learn:
             skippedNotes = false
             if planned == nil {
-                let size = settings.limit == 0 ? 20 : settings.limit, order = cardQueue(limit: size)
+                let size = batch, order = cardQueue(limit: size, onlyOpen: goesOn)
                 let answers = Set(cards.values.map(\.back).filter { !$0.isEmpty })
                 learn = LearnDeck(cards: order, questions: Array(questionQueue().shuffled().prefix(max(3, size / 2))), canChoose: answers.count >= 3)
                 guard !learn.steps.isEmpty else { return stop(isDueReview ? .caughtUp : .noCards) }
@@ -246,8 +247,21 @@ final class StudySessionModel {
         settings.swapSides ? Set(order) : settings.randomSwap ? Set(order.filter { _ in Bool.random() }) : []
     }
 
+    /// How many cards or questions one session takes, 0 for all. Learn goes in rounds of twenty by itself.
+    var batch: Int { settings.limit == 0 && mode == .learn ? 20 : settings.limit }
+    /// What a session with a limit leaves for the next one: the cards that are still due, or the ones that are new or not known yet.
+    var itemsLeft: Int {
+        guard planned == nil, batch > 0 else { return 0 }
+        switch mode {
+        case .flashcards, .write, .learn: return isDueReview ? cardQueue(limit: 0).count : cards.values.count { StudyQueue.needsAttention(state($0), today: store.today) }
+        case .test: return questions.values.count { StudyQueue.needsAttention(store.state($0.packID, $0.cardID), today: store.today) }
+        case .match, .notes: return 0
+        }
+    }
+
     /// Cards for this session, in the chosen order.
-    private func cardQueue(limit: Int? = nil) -> [String] {
+    /// - Parameter onlyOpen: Leaves out what is known and not due.
+    private func cardQueue(limit: Int? = nil, onlyOpen: Bool = false) -> [String] {
         let today = store.today
         var ids = packs.flatMap(\.cards).map(\.id).filter { cards[$0] != nil }
         if let planned {
@@ -256,6 +270,7 @@ final class StudySessionModel {
         } else if isDueReview {
             ids = ids.filter { id in cards[id].flatMap(state).map { !$0.counters.isEmpty && $0.isDue(on: today) } ?? false }
         }
+        if onlyOpen { ids = ids.filter { StudyQueue.needsAttention(cards[$0].flatMap(state), today: today) } }
         let limit = planned == nil ? limit ?? settings.limit : 0
         if settings.isListOrder { return StudyQueue.listed(ids, limit: limit, today: today) { [cards] in cards[$0].flatMap(self.state) } }
         let order = StudyQueue.ordered(ids, slots: settings.slots, today: today) { [cards] in cards[$0].flatMap(self.state) }
@@ -384,7 +399,8 @@ final class StudySessionModel {
     var writeAnswer: String { card(write.current).map { write.swapped.contains($0.id) ? $0.front : $0.back } ?? "" }
     func checkWriting() {
         guard write.verdict == nil, !write.draft.trimmed.isEmpty else { return }
-        finishWriting(StudyQueue.isCorrect(write.draft, expected: writeAnswer, settings) ? .correct : .wrong)
+        // Nobody types the stars around bold words.
+        finishWriting(StudyQueue.isCorrect(write.draft, expected: Markdown.spoken(writeAnswer), settings) ? .correct : .wrong)
     }
     func revealWriting() { finishWriting(.revealed) }
     private func finishWriting(_ verdict: WriteDeck.Verdict) {

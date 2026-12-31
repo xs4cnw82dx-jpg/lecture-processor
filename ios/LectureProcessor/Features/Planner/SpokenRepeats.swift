@@ -28,7 +28,7 @@ nonisolated enum SpokenRepeats {
     private enum Kind: CaseIterable { case weekdays, second, many, weekend, days, month, unit, word, once, plural }
     private static func pattern(_ kind: Kind) -> String {
         switch kind {
-        case .weekdays: "(?:" + every + single + gap + #"(?:weekday|workday|working day|werkdag)|(?:on )?(?:weekdays|workdays)|(?:op )?werkdagen|doordeweeks|(?:"# + every + gap + #")?(?:monday (?:to|through|till|until) friday|maandag (?:tot en met|t/m|tot) vrijdag))"#
+        case .weekdays: "(?:" + every + single + gap + #"(?:weekday|workday|working day|werkdag)|(?:on )?(?:weekdays|workdays)|(?:op )?werkdagen|doordeweeks|(?:"# + every + gap + #")?(?:(?:from |van )?(?:monday (?:to|through|till|until) friday|maandag (?:tot en met|t/m|tot) vrijdag)))"#
         case .second: "(?:" + every + gap + #"(?:other|second|andere|tweede)"# + gap + "(?:" + week + "|day|dag|month|maand|year|jaar|" + dayList + ")|om de (?:week|dag|maand)|om het jaar|bi-?weekly|fortnightly|tweewekelijks)" + on
         case .many: "(?:" + every + "|om de)" + gap + number + gap + "(?:" + week + "|days?|dagen|months?|maanden|years?|jaar)" + on
         case .weekend: every + single + gap + "weekend"
@@ -60,6 +60,8 @@ nonisolated enum SpokenRepeats {
         for (kind, regex) in known {
             for match in regex.matches(in: result, range: NSRange(result.startIndex..., in: result)).reversed() {
                 guard let range = Range(match.range, in: result), let core = Range(match.range(at: 1), in: result), let found = read(kind, result[core].lowercased()) else { continue }
+                // "Vakantie van maandag tot vrijdag" goes on for days. With a time, or with "every", it happens on each of them.
+                if kind == .weekdays, result[core].firstMatch(of: /^(?:from |van )?(?:monday|maandag)/.ignoresCase()) != nil, !namesTime(sentence(around: core, in: result)) { continue }
                 result.replaceSubrange(range, with: " " + sign(found) + " ")
             }
         }
@@ -68,6 +70,14 @@ nonisolated enum SpokenRepeats {
         }
         return result
     }
+
+    private static func sentence(around range: Range<String.Index>, in text: String) -> Substring {
+        let ends: Set<Character> = [".", "!", "?", ";", "\n"]
+        let from = text[..<range.lowerBound].lastIndex(where: ends.contains).map(text.index(after:)) ?? text.startIndex
+        return text[from..<(text[range.upperBound...].firstIndex(where: ends.contains) ?? text.endIndex)]
+    }
+    private static let clock = regex(#"\d{1,2}[:.]\d{2}|\d{1,2} ?(?:uur|u|am|pm|a\.m|p\.m|o'clock)(?!\p{L})|\d{1,2} ?(?:-|–|tot|to|till|until) ?\d{1,2}(?! ?\p{L}{3})|(?<!\p{L})(?:om|at|rond|around|vanaf|by) (?:half |kwart |quarter |a quarter )?(?:\d{1,2}|"# + numbers.keys.sorted { $0.count > $1.count }.joined(separator: "|") + #")(?!\p{L})|(?<!\p{L})(?:uur|o'clock|half|kwart|quarter)(?!\p{L})"#)
+    private static func namesTime(_ text: Substring) -> Bool { clock?.firstMatch(in: String(text), range: NSRange(text.startIndex..., in: String(text))) != nil }
 
     private static func read(_ kind: Kind, _ said: String) -> Found? {
         let words = said.split { !$0.isLetter && !$0.isNumber }.map(String.init), days = days(words)

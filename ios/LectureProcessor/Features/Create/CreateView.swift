@@ -51,6 +51,7 @@ struct CreateView: View {
         .modifier(CreateDemoScroll())
         #endif
         .navigationTitle(mode.title)
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
             if !form.isEmpty, form.upload == nil {
@@ -136,7 +137,7 @@ struct CreateDocumentPicker: View {
                 HStack(spacing: 12) { ProgressView().frame(width: 40, height: 40); Text("Adding the file…").font(.subheadline); Spacer() }
             } else if let file {
                 CreateFileRow(icon: "checkmark", name: file.name, detail: Format.bytes(file.size)) {
-                    Menu("File options", systemImage: "ellipsis.circle") {
+                    Menu("File options", systemImage: "ellipsis") {
                         Button("Replace", systemImage: "arrow.triangle.2.circlepath") { picking = true }
                         Button("Remove", systemImage: "trash", role: .destructive, action: remove)
                     }

@@ -99,7 +99,8 @@ nonisolated enum StudyQueue {
         let chosen = Set((active + items.filter { !activeSet.contains($0) }).prefix(limit))
         return items.filter(chosen.contains)
     }
-    private static func needsAttention(_ state: CardState?, today: String) -> Bool {
+    /// New, due, or not known yet.
+    static func needsAttention(_ state: CardState?, today: String) -> Bool {
         guard let state, state.isEngaged else { return true }
         return state.isDue(on: today) || [.retry, .hard, .remaster].contains(CardStatus(state, today: today))
     }

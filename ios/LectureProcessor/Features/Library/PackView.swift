@@ -69,6 +69,7 @@ struct PackView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { if let pack = model.pack { bottomBar(pack) } }
         .navigationBarTitleDisplayMode(.inline)
         .navigationTitle(model.pack?.summary.displayTitle ?? "")
+        .staysOnWhileReading(model.pack.map { current($0) == .notes && !model.document.isEmpty } ?? false)
         .toolbar { toolbar }
         .toolbar(.hidden, for: .tabBar)
         .refreshable { await model.load() }
@@ -95,8 +96,8 @@ struct PackView: View {
         } message: { Text(isInPlan ? "All cards and questions become new again, and the pack leaves your study plan. The pack itself and your streak stay. This cannot be undone." : "All cards and questions become new again. The pack itself and your streak stay. This cannot be undone.") }
         .overlay { if isResetting { ProgressView("Resetting…").padding(24).background(.regularMaterial, in: .rect(cornerRadius: 18)) } }
         .disabled(isResetting)
-        .alert("Clear all highlights?", isPresented: $confirmsClear) {
-            Button("Clear highlights", role: .destructive) { model.clearHighlights() }
+        .alert("Remove all highlights?", isPresented: $confirmsClear) {
+            Button("Remove all highlights", role: .destructive) { model.clearHighlights() }
             Button("Cancel", role: .cancel) {}
         } message: { Text("You can undo this while the pack stays open.") }
         .errorAlert($failure)
@@ -207,7 +208,7 @@ struct PackView: View {
                 Button { write(pack, from: 0) } label: { Label("Write notes of your own", systemImage: "square.and.pencil") }.buttonStyle(.secondary)
             } else if model.document.isEmpty {
                 EmptyState("No notes yet", message: "What you write here stays with this pack.", icon: "text.book.closed") {
-                    Button("Write notes") { write(pack, from: 0) }.buttonStyle(.borderedProminent).controlSize(.large)
+                    Button("Write notes") { write(pack, from: 0) }.buttonStyle(.primaryCompact)
                     Button("Add PDF") { picksPDF = true }.controlSize(.large)
                 }
             } else {
@@ -302,7 +303,7 @@ struct PackView: View {
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
             if let pack = model.pack {
-                Menu("More", systemImage: "ellipsis.circle") {
+                Menu("More", systemImage: "ellipsis") {
                     Section {
                         Button("Edit pack", systemImage: "square.and.pencil") { editorStart = .details }
                         Button("Add PDF", systemImage: "doc.badge.plus") { picksPDF = true }
@@ -323,7 +324,7 @@ struct PackView: View {
                         if !pack.cards.isEmpty || !pack.questions.isEmpty { Button("Reset pack", systemImage: "arrow.counterclockwise") { confirmsReset = true } }
                         Button("Delete pack", systemImage: "trash", role: .destructive) { confirmsDelete = true }
                     }
-                }
+                }.tint(.ink)
             }
         }
     }
@@ -380,7 +381,7 @@ struct PackView: View {
                 BarButton("Undo", icon: "arrow.uturn.backward") { model.undo() }.disabled(model.undoStack.isEmpty)
                 Menu {
                     Button("Redo", systemImage: "arrow.uturn.forward") { model.redo() }.disabled(model.redoStack.isEmpty)
-                    Button("Clear all highlights", systemImage: "trash", role: .destructive) { confirmsClear = true }.disabled(model.highlights.isEmpty)
+                    Button("Remove all highlights", systemImage: "eraser", role: .destructive) { confirmsClear = true }.disabled(model.highlights.isEmpty)
                 } label: { Image(systemName: "ellipsis").font(.title3).frame(width: 40, height: 44).contentShape(.rect) }
                 .accessibilityLabel("More")
                 Button { withAnimation(.snappy) { marker = nil } } label: { Text("Done").font(.headline).padding(.leading, 4).frame(minHeight: 44).contentShape(.rect) }
@@ -586,7 +587,7 @@ struct BarButton: View {
     var action: () -> Void
     init(_ title: LocalizedStringKey, icon: String, action: @escaping () -> Void) { self.title = title; self.icon = icon; self.action = action }
     var body: some View {
-        Button(action: action) { Label(title, systemImage: icon).labelStyle(.iconOnly).font(.title3).frame(width: 46, height: 46).contentShape(.rect) }
+        Button(action: action) { Label(title, systemImage: icon).labelStyle(.iconOnly).font(.title3).frame(width: 46, height: 46).contentShape(.rect) }.tint(.ink)
     }
 }
 
@@ -633,7 +634,7 @@ private struct NotesOutline: View {
             .appBackground()
             .navigationTitle("Contents")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
     }

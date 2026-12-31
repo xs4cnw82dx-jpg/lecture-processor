@@ -32,6 +32,7 @@ struct LectureDownloaderView: View {
             if !model.items.isEmpty { downloads.id("downloads") }
         }
         .navigationTitle("Lecture downloader")
+        .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showHelp) { LectureDownloadHelp().presentationDetents([.medium, .large]) }
         .quickLookPreview($preview)
         .alert("Delete this download?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { item in
@@ -179,7 +180,7 @@ private struct LectureDownloadHelp: View {
             }
             .navigationTitle("Find the playlist address")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } } }
         }
     }
 }

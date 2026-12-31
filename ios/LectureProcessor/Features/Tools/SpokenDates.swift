@@ -28,7 +28,7 @@ nonisolated struct SpokenDateReader {
 
     private struct Token { var text: String; var range: NSRange; var isBreak: Bool }
     private enum DayPart { case morning, afternoon, evening, night }
-    private struct Day { var date: Date; var part: DayPart?; var from: Int; var to: Int; var isToday = false; var exact: Date?; var isWeekly = false }
+    private struct Day { var date: Date; var part: DayPart?; var from: Int; var to: Int; var isToday = false; var exact: Date?; var isWeekly = false; /** The last day of something that goes on for days. */ var last: Date? }
     private struct Clock { var hour: Int; var minute: Int; var isFixed: Bool; var part: DayPart?; var from: Int; var to: Int; var endHour: Int?; var endMinute = 0; var endFixed = false; var needsDay = false }
 
     private static let numbers: [String: Int] = {
@@ -69,7 +69,13 @@ nonisolated struct SpokenDateReader {
         for sentence in sentences(source) {
             guard !sentence.contains(where: { Self.past.contains($0.text) }) else { openDay = nil; continue }
             var days = days(in: sentence)
-            var clocks = clocks(in: sentence, days: days)
+            let periods = joined(days, in: sentence)
+            var clocks = clocks(in: sentence, days: periods ?? days)
+            if let periods {
+                clocks.removeAll { clock in periods.contains { $0.last != nil && $0.from < clock.to && clock.from < $0.to } }
+                // "From Monday to Friday at nine" is about a time on each day.
+                if clocks.isEmpty { days = periods } else { clocks = self.clocks(in: sentence, days: days) }
+            }
             days.removeAll { day in clocks.contains { $0.from <= day.from && $0.to >= day.to } }
             clocks.removeAll { clock in days.contains { $0.exact != nil && $0.from <= clock.from && clock.to <= $0.to } }
             clocks.removeAll { $0.needsDay && days.isEmpty }
@@ -89,7 +95,7 @@ nonisolated struct SpokenDateReader {
             let spans = (days.map { ($0.from, $0.to) } + clocks.map { ($0.from, $0.to) }).sorted { $0.0 < $1.0 }
             var positions: [(index: Int, from: Int, to: Int)] = []
             func add(_ start: Date, end: Date? = nil, hasTime: Bool, isApproximate: Bool = false, isWeekly: Bool = false, _ used: [(Int, Int)]) {
-                guard start > reference || (end ?? .distantPast) > reference || (!hasTime && start >= calendar.startOfDay(for: reference)) else { return }
+                guard start > reference || (end ?? .distantPast) > reference || (!hasTime && (end ?? start) >= calendar.startOfDay(for: reference)) else { return }
                 result.append(SpokenMoment(start: start, end: end, hasTime: hasTime, isApproximate: isApproximate, isWeekly: isWeekly, phrase: phrase(used, sentence, source), title: ""))
                 // A day that belongs to more times counts for the first one only.
                 let own = used.filter { span in !positions.contains { $0.to >= span.1 } }
@@ -102,6 +108,9 @@ nonisolated struct SpokenDateReader {
                     if let part = day.part {
                         let hour = part == .morning ? 9 : part == .afternoon ? 14 : 19
                         if let start = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day.date) { add(start, hasTime: true, isApproximate: true, isWeekly: day.isWeekly, [(day.from, day.to)]) }
+                    } else if let last = day.last {
+                        add(day.date, end: last, hasTime: false, [(day.from, day.to)])
+                        continue
                     } else if !day.isToday {
                         add(day.date, hasTime: false, isWeekly: day.isWeekly, [(day.from, day.to)])
                     } else { continue }
@@ -135,8 +144,8 @@ nonisolated struct SpokenDateReader {
                 result.insert(SpokenMoment(start: item.start, end: item.end, hasTime: true, isWeekly: item.day.isWeekly, phrase: phrase([(item.day.from, item.day.to)], sentence, source), title: result[item.of].title), at: item.isBefore ? item.of : item.of + 1)
             }
         }
-        var seen: Set<Date> = []
-        return Array(result.filter { seen.insert($0.start).inserted }.prefix(8))
+        var seen: Set<DateInterval> = []
+        return Array(result.filter { seen.insert(DateInterval(start: $0.start, end: $0.hasTime ? $0.start : max($0.start, $0.end ?? $0.start))).inserted }.prefix(8))
     }
 
     private func border(_ tokens: [Token], after start: Int, before end: Int) -> Int {
@@ -162,7 +171,7 @@ nonisolated struct SpokenDateReader {
             // "9-11", "9:00–11:00": a range, not the ninth of November.
             if word.contains("-"), let hours = word.wholeMatch(of: /(\d{1,2})-(\d{1,2})/), let from = Int(hours.1), let to = Int(hours.2), from < to, to <= 24, Self.isRange(before: result.last?.last?.text, after: text.substring(from: match.range.location + match.range.length)) {
                 let middle = NSRange(location: match.range.location, length: hours.1.count), rest = NSRange(location: match.range.location + hours.1.count + 1, length: hours.2.count)
-                if result.last?.last.map({ Self.before.contains($0.text) }) != true { result[result.count - 1].append(Token(text: "van", range: NSRange(location: middle.location, length: 0), isBreak: false)) }
+                if result.last?.last.map({ Self.before.contains($0.text) || Self.months[$0.text] != nil }) != true { result[result.count - 1].append(Token(text: "van", range: NSRange(location: middle.location, length: 0), isBreak: false)) }
                 result[result.count - 1] += [Token(text: String(hours.1), range: middle, isBreak: false), Token(text: "tot", range: NSRange(location: rest.location - 1, length: 1), isBreak: false), Token(text: String(hours.2), range: rest, isBreak: false)]
                 continue
             }
@@ -181,8 +190,11 @@ nonisolated struct SpokenDateReader {
     private static func isRange(before word: String?, after rest: String) -> Bool {
         if let word, ["van", "from", "tussen", "between", "om", "at", "rond"].contains(word) { return true }
         if rest.prefixMatch(of: /\s*(?:uur|u\b|am\b|pm\b|a\.m|p\.m|o'clock)/) != nil { return true }
+        // Or days: "4-8 januari".
+        if let word = rest.prefixMatch(of: /\s*(\p{L}+)/), months[word.1.lowercased()] != nil { return true }
         // After a day a second date makes no sense: "tomorrow 9-11".
-        return word.map { ["morgen", "overmorgen", "vandaag", "tomorrow", "today", "tonight", "vanavond", "vanmiddag"].contains($0) || weekdays[$0] != nil } ?? false
+        // "January 4-8" are days.
+        return word.map { ["morgen", "overmorgen", "vandaag", "tomorrow", "today", "tonight", "vanavond", "vanmiddag"].contains($0) || weekdays[$0] != nil || months[$0] != nil } ?? false
     }
 
     // MARK: Days
@@ -193,6 +205,66 @@ nonisolated struct SpokenDateReader {
             if let day = day(tokens, index) { result.append(day); index = max(day.to, index + 1) } else { index += 1 }
         }
         return result
+    }
+
+    // MARK: Periods
+
+    /// The days with every "van 4 tot 8 januari", "from Monday until Friday" or "January 4 to 8" as one. The last day counts
+    /// too, as people mean it. Nil when there is no such period.
+    private func joined(_ days: [Day], in tokens: [Token]) -> [Day]? {
+        let whole = days.filter { $0.exact == nil && $0.part == nil && !$0.isWeekly }
+        var result = days, isFound = false
+        func join(_ first: Date?, _ last: Date?, _ from: Int, _ to: Int) {
+            guard let first, let last, let (first, last) = inOrder(first, last) else { return }
+            let start = ["de", "the"].contains(word(tokens, from - 1)) ? from - 1 : from
+            let from = ["van", "from", "vanaf"].contains(word(tokens, start - 1)) ? start - 1 : from
+            result.removeAll { $0.from < to && from < $0.to }
+            result.append(Day(date: first, from: from, to: to, last: last))
+            isFound = true
+        }
+        for last in whole {
+            guard let end = joint(tokens, endingAt: ["de", "the"].contains(word(tokens, last.from - 1)) ? last.from - 1 : last.from), end > 0 else { continue }
+            if let first = whole.first(where: { $0.to == end }) { join(first.date, last.date, first.from, last.to) } else if let number = dayNumber(word(tokens, end - 1)), namesMonth(last, tokens) {
+                // "28 tot 3 januari" begins in the month before. "Maandag 4 tot vrijdag 8 januari" names the weekday too.
+                let isBefore = number > calendar.component(.day, from: last.date), weekday = whole.first { $0.to == end - 1 }
+                join(day(number, inMonthOf: last.date, adding: isBefore ? -1 : 0), last.date, weekday?.from ?? end - 1, last.to)
+            }
+        }
+        // English can name the month first: "January 4 to 8".
+        for first in whole where Self.months[tokens[first.from].text] != nil && !result.contains(where: { $0.last != nil && $0.from <= first.from && first.from < $0.to }) {
+            guard var next = joint(tokens, startingAt: first.to) else { continue }
+            if word(tokens, next) == "the" { next += 1 }
+            guard let number = dayNumber(word(tokens, next)), !["uur", "am", "pm", "a.m", "p.m", "a.m.", "p.m.", "o'clock"].contains(word(tokens, next + 1)) else { continue }
+            join(first.date, day(number, inMonthOf: first.date, adding: number < calendar.component(.day, from: first.date) ? 1 : 0), first.from, next + 1)
+        }
+        return isFound ? result.sorted { $0.from < $1.from } : nil
+    }
+    private func namesMonth(_ day: Day, _ tokens: [Token]) -> Bool {
+        tokens[day.from..<min(day.to, tokens.count)].contains { Self.months[$0.text] != nil || $0.text.contains { "-/".contains($0) } }
+    }
+    private func dayNumber(_ text: String) -> Int? { ordinal(text) ?? Self.numbers[text].flatMap { text.count > 2 && (1...31).contains($0) ? $0 : nil } }
+    private func day(_ number: Int, inMonthOf date: Date, adding months: Int) -> Date? {
+        guard let first = calendar.dateInterval(of: .month, for: date)?.start, let month = calendar.date(byAdding: .month, value: months, to: first), let found = calendar.date(byAdding: .day, value: number - 1, to: month) else { return nil }
+        return calendar.isDate(found, equalTo: month, toGranularity: .month) ? found : nil
+    }
+    /// The nearest period with these two ends: of weekdays the first that is still to come, and one that has already begun counts too.
+    private func inOrder(_ first: Date, _ last: Date) -> (Date, Date)? {
+        var first = first, last = last
+        if last <= first {
+            // "Van maandag tot vrijdag", said on a Thursday. Of dates the first one has passed: "van 28 december tot 3 januari".
+            if (calendar.dateComponents([.day], from: last, to: first).day ?? 0) < 7 { last = calendar.date(byAdding: .day, value: 7, to: last) ?? last } else { first = calendar.date(byAdding: .year, value: -1, to: first) ?? first }
+        }
+        let length = calendar.dateComponents([.day], from: first, to: last).day ?? 0
+        return (1...366).contains(length) ? (first, last) : nil
+    }
+    private static let joints = [["up", "to", "and", "including"], ["to", "and", "including"], ["until", "and", "including"], ["tot", "en", "met"], ["up", "to"], ["t", "m"], ["tot"], ["until"], ["till"], ["til"], ["through"], ["thru"], ["to"]]
+    /// Where "tot", "t/m" or "until" begins that stands right before this word.
+    private func joint(_ tokens: [Token], endingAt index: Int) -> Int? {
+        Self.joints.first { words in words.indices.allSatisfy { word(tokens, index - words.count + $0) == words[$0] } }.map { index - $0.count }
+    }
+    /// The word after it.
+    private func joint(_ tokens: [Token], startingAt index: Int) -> Int? {
+        Self.joints.first { words in words.indices.allSatisfy { word(tokens, index + $0) == words[$0] } }.map { index + $0.count }
     }
 
     private func word(_ tokens: [Token], _ index: Int) -> String { tokens.indices.contains(index) ? tokens[index].text : "" }

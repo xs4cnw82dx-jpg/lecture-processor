@@ -39,7 +39,7 @@ struct SpokenMomentSheet: View {
             }
             .navigationTitle(entries.count == 1 ? "Add this moment?" : "Add these moments?")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Not now") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Not now") { dismiss() }.tint(.ink) } }
             .safeAreaInset(edge: .bottom) {
                 AsyncButton(action: add) { Text(chosen.count == 1 ? "Add 1 item" : "Add \(chosen.count) items") }
                     .buttonStyle(.primary).disabled(chosen.isEmpty).padding(.horizontal, 16).padding(.vertical, 10).background(.bar)
@@ -108,7 +108,7 @@ struct SpokenMomentCard: View {
     private func when(_ moment: SpokenMoment) -> String {
         let style = Date.FormatStyle.dateTime.weekday(.wide).day().month(.wide).locale(AppLanguage.current)
         let day = moment.start.formatted(style)
-        guard moment.hasTime else { return day }
+        guard moment.hasTime else { return PlannerText.period(moment.start, moment.end) ?? day }
         let time = moment.end.map { (moment.start..<$0).formatted(.interval.hour().minute().locale(AppLanguage.current)) } ?? moment.start.formatted(.dateTime.hour().minute().locale(AppLanguage.current))
         return moment.isWeekly ? loc("\(day), \(time), every week") : "\(day), \(time)"
     }

@@ -26,7 +26,7 @@ nonisolated struct ListenNote: Codable, Hashable, Identifiable, Sendable {
     /// Where it goes on. One that was stopped in its first or last words starts from the beginning.
     var start: Double { position > 3 && (seconds == 0 || position < seconds - 12) ? position : 0 }
 
-    func matches(_ query: String) -> Bool { query.isEmpty || title.localizedStandardContains(query) || about.localizedStandardContains(query) }
+    func matches(_ query: String) -> Bool { [title, about].haveWords(of: query) }
 }
 
 /// What is said, by paragraph, with the moment each sentence begins.
@@ -34,6 +34,12 @@ nonisolated struct ListenText: Codable, Hashable, Sendable {
     nonisolated struct Sentence: Codable, Hashable, Sendable { var start: Double; var text: String }
     var paragraphs: [[Sentence]] = []
     var plain: String { paragraphs.map { $0.map(\.text).joined(separator: " ") }.joined(separator: "\n\n") }
+    /// The first sentence in which all words are said, or else the first one about them in a paragraph that has them all.
+    func find(_ search: String) -> Sentence? {
+        if let sentence = paragraphs.lazy.joined().first(where: { $0.text.hasWords(of: search) }) { return sentence }
+        let words = search.searchWords
+        return paragraphs.first { $0.map(\.text).haveWords(of: search) }?.first { sentence in words.contains { sentence.text.localizedStandardContains($0) } }
+    }
     /// The paragraph and sentence at a moment.
     func place(at time: Double) -> (paragraph: Int, sentence: Int)? {
         for (index, sentences) in paragraphs.enumerated().reversed() where (sentences.first?.start ?? .infinity) <= time {
@@ -76,6 +82,7 @@ final class VoiceShelf {
     func load(_ account: String) {
         guard account != uid else { return }
         uid = account
+        texts = [:]
         saved = uid.isEmpty ? Saved() : ToolsStorage.read(Saved.self, from: file) ?? Saved()
     }
     private var home: URL {
@@ -97,6 +104,26 @@ final class VoiceShelf {
     }
     func audio(_ note: ListenNote) -> URL { folder(named: "audio").appending(path: note.file) }
     func text(_ note: ListenNote) -> ListenText { ToolsStorage.read(ListenText.self, from: folder(named: "text").appending(path: note.id.fileNameSafe + ".json")) ?? ListenText() }
+
+    /// What is said in each note. Read once, at the first search.
+    @ObservationIgnored private var texts: [String: ListenText] = [:]
+    /// Where the words of a search are said, by note.
+    func find(_ search: String) async -> [String: ListenText.Sentence] {
+        let folder = folder(named: "text"), account = uid
+        let (found, all) = await Self.find(search, in: saved.notes.map(\.id), folder: folder, known: texts)
+        if account == uid { texts = all }
+        return found
+    }
+    @concurrent private static func find(_ search: String, in ids: [String], folder: URL, known: [String: ListenText]) async -> (found: [String: ListenText.Sentence], texts: [String: ListenText]) {
+        var found: [String: ListenText.Sentence] = [:], texts = known
+        for id in ids {
+            if Task.isCancelled { break }
+            let text = texts[id] ?? ToolsStorage.read(ListenText.self, from: folder.appending(path: id.fileNameSafe + ".json")) ?? ListenText()
+            texts[id] = text
+            found[id] = text.find(search)
+        }
+        return (found, texts)
+    }
 
     func note(_ id: String) -> ListenNote? { saved.notes.first { $0.id == id } }
     func folder(_ id: String) -> VoiceFolder? { saved.folders.first { $0.id == id } }
@@ -157,6 +184,7 @@ final class VoiceShelf {
         if AudioPlayer.shared.sourceID == Self.playerPrefix + note.id { AudioPlayer.shared.stop() }
         try? FileManager.default.removeItem(at: audio(note))
         try? FileManager.default.removeItem(at: folder(named: "text").appending(path: note.id.fileNameSafe + ".json"))
+        texts[note.id] = nil
         saved.notes.removeAll { $0.id == note.id }
         saved.places[note.id] = nil
         save()
@@ -193,15 +221,17 @@ final class VoiceShelf {
 
     // MARK: Playing
 
-    func play(_ note: ListenNote) {
+    /// Goes on where it stopped, or begins at a sentence.
+    func play(_ note: ListenNote, from sentence: Double? = nil) {
         let player = AudioPlayer.shared
         // The audio is not in the backup, so on another phone only the list came along.
         guard FileManager.default.fileExists(atPath: audio(note).path) else { return Toasts.shared.show(loc("The audio of this note is not on this phone. Put the file with spoken notes on it again."), error: true) }
         if player.sourceID != Self.playerPrefix + note.id {
             player.stop()
             player.load(audio(note), id: Self.playerPrefix + note.id, title: note.title)
-            if note.start > 0 { player.seek(to: note.start) }
+            if sentence == nil, note.start > 0 { player.seek(to: note.start) }
         }
+        if let sentence { player.seek(to: sentence) }
         follow()
         player.play()
     }
@@ -210,6 +240,14 @@ final class VoiceShelf {
         let player = AudioPlayer.shared
         player.onTick = { [weak self] id, time, duration in self?.remember(id, time, duration) }
         player.onEnd = { [weak self] id in self?.ended(id) }
+        player.onStep = { [weak self] id, isForward in self?.step(from: id, isForward: isForward) ?? false }
+    }
+    /// Two or three presses on a headset: the note after or before this one in the folder. Each goes on where it stopped.
+    /// Returns false for another recording, which has no neighbours.
+    func step(from playerID: String, isForward: Bool) -> Bool {
+        guard playerID.hasPrefix(Self.playerPrefix), let note = note(String(playerID.dropFirst(Self.playerPrefix.count))) else { return false }
+        if let other = isForward ? next(after: note) : previous(before: note) { play(other) }
+        return true
     }
     func remember(_ playerID: String, _ time: Double, _ duration: Double) {
         guard playerID.hasPrefix(Self.playerPrefix), let index = saved.notes.firstIndex(where: { $0.id == playerID.dropFirst(Self.playerPrefix.count) }), abs(saved.notes[index].position - time) >= 1 else { return }
@@ -223,9 +261,11 @@ final class VoiceShelf {
         update(note.id) { $0.isDone = true; $0.position = 0 }
         if goesOn, let next = next(after: note) { play(next) }
     }
-    func next(after note: ListenNote) -> ListenNote? {
+    func next(after note: ListenNote) -> ListenNote? { neighbour(of: note, 1) }
+    func previous(before note: ListenNote) -> ListenNote? { neighbour(of: note, -1) }
+    private func neighbour(of note: ListenNote, _ step: Int) -> ListenNote? {
         let list = notes(in: place(of: note.id))
-        return list.firstIndex { $0.id == note.id }.flatMap { list.indices.contains($0 + 1) ? list[$0 + 1] : nil }
+        return list.firstIndex { $0.id == note.id }.flatMap { list.indices.contains($0 + step) ? list[$0 + step] : nil }
     }
     /// The first note of a folder that was not heard yet, or else the first one.
     /// Pauses this note when it plays, and plays it otherwise.
@@ -259,6 +299,7 @@ final class VoiceShelf {
             try? FileManager.default.removeItem(at: target)
             do { try FileManager.default.moveItem(at: source.appending(path: "audio").appending(path: row.file.string), to: target) } catch { continue }
             try? ToolsStorage.write(ListenText(paragraphs: row.paragraphs.array.map { $0.array.map { .init(start: $0.array.first?.double ?? 0, text: $0.array.last?.string ?? "") } }), to: texts.appending(path: note.id.fileNameSafe + ".json"))
+            self.texts[note.id] = nil
             if let index = saved.notes.firstIndex(where: { $0.id == note.id }) {
                 // A better version of a note that is here. What was heard and where it stands stay.
                 (note.position, note.isDone, note.packID, note.createdAt) = (min(saved.notes[index].position, max(0, note.seconds - 15)), saved.notes[index].isDone, saved.notes[index].packID, saved.notes[index].createdAt)

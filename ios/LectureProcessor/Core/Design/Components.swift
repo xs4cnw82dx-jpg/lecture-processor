@@ -5,13 +5,16 @@ import SwiftUI
 /// The main action of a screen: full width and easy to reach with a thumb.
 struct PrimaryButtonStyle: ButtonStyle {
     var tone: Tone = .brand
+    /// As wide as its text, for an empty page.
+    var isCompact = false
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline)
             .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: 50)
-            .background(tone == .danger ? Color(light: 0xB42318, dark: 0xC2414D) : .brandFill, in: .rect(cornerRadius: 14))
+            .padding(.horizontal, isCompact ? 24 : 0)
+            .frame(maxWidth: isCompact ? nil : .infinity, minHeight: 50)
+            .background(tone == .danger ? Color.deleteFill : .brandFill, in: .rect(cornerRadius: 14))
             .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.45)
             .contentShape(.rect)
     }
@@ -34,10 +37,58 @@ struct SecondaryButtonStyle: ButtonStyle {
 extension ButtonStyle where Self == PrimaryButtonStyle {
     static var primary: PrimaryButtonStyle { .init() }
     static func primary(_ tone: Tone) -> PrimaryButtonStyle { .init(tone: tone) }
+    static var primaryCompact: PrimaryButtonStyle { .init(isCompact: true) }
 }
 extension ButtonStyle where Self == SecondaryButtonStyle {
     static var secondary: SecondaryButtonStyle { .init() }
     static func secondary(_ tone: Tone) -> SecondaryButtonStyle { .init(tone: tone) }
+}
+
+/// Switches in the blue of the main buttons: a white knob does not stand out on the paler blue that texts have in dark mode.
+/// The shape is left to iOS, because a switch in a menu is a check mark. There `.toggleStyle(.automatic)` keeps its icon white.
+struct BrandToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View { Toggle(configuration).toggleStyle(.automatic).tint(.brandFill) }
+}
+
+/// Closes a sheet. VoiceOver says the title: "Cancel" when changes are dropped.
+struct CloseButton: View {
+    private let title: LocalizedStringKey
+    private let action: () -> Void
+    init(_ title: LocalizedStringKey = "Close", action: @escaping () -> Void) { (self.title, self.action) = (title, action) }
+    var body: some View { Button(title, systemImage: "xmark", action: action).labelStyle(.iconOnly).tint(.ink) }
+}
+
+/// Saves or finishes a sheet. Only a button that says more than that, such as "Import", keeps its word at the top.
+struct ConfirmButton: View {
+    private let title: LocalizedStringKey
+    private let isBusy: Bool
+    private let action: () -> Void
+    init(_ title: LocalizedStringKey = "Done", isBusy: Bool = false, action: @escaping () -> Void) { (self.title, self.isBusy, self.action) = (title, isBusy, action) }
+    var body: some View {
+        if isBusy { ProgressView().accessibilityLabel("Saving…") } else { Button(title, systemImage: "checkmark", action: action).labelStyle(.iconOnly).tint(.brandFill) }
+    }
+}
+
+/// The same for an action that takes a moment or can fail.
+struct AsyncConfirmButton: View {
+    private let title: LocalizedStringKey
+    private let action: () async throws -> Void
+    init(_ title: LocalizedStringKey, action: @escaping () async throws -> Void) { (self.title, self.action) = (title, action) }
+    var body: some View { AsyncButton(action: action) { Label(title, systemImage: "checkmark") }.labelStyle(.iconOnly).tint(.brandFill) }
+}
+
+/// Deletes what a form is about, or takes it out. It stands at the bottom and its title says what goes.
+struct DeleteButton: View {
+    private let title: LocalizedStringKey
+    private let action: () -> Void
+    init(_ title: LocalizedStringKey, action: @escaping () -> Void) { (self.title, self.action) = (title, action) }
+    var body: some View {
+        // A label in a form would put the icon far from the word.
+        Button(role: .destructive, action: action) { HStack(spacing: 8) { Image(systemName: "trash").accessibilityHidden(true); Text(title) } }
+            .buttonStyle(.secondary(.danger))
+            // In a form it takes the place of a row.
+            .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+    }
 }
 
 /// Runs an async action, shows progress on the button and reports errors in an alert.
@@ -248,8 +299,7 @@ struct EmptyState<Actions: View>: View {
         self.title = title; self.message = message; self.icon = icon; self.actions = actions()
     }
     var body: some View {
-        // White button text needs the darker fill in dark mode.
-        ContentUnavailableView { Label(title, systemImage: icon) } description: { Text(message) } actions: { Group { actions }.tint(.brandFill) }
+        ContentUnavailableView { Label(title, systemImage: icon) } description: { Text(message) } actions: { VStack(spacing: 14) { actions }.padding(.top, 8) }
     }
 }
 
@@ -264,7 +314,7 @@ struct LoadState<Value, Content: View>: View {
             ContentUnavailableView {
                 Label(error.isOffline ? "You are offline" : "Could not load this", systemImage: error.isOffline ? "wifi.slash" : "exclamationmark.triangle")
             } description: { Text(error.message) } actions: {
-                AsyncButton("Try again") { await retry() }.buttonStyle(.borderedProminent).tint(.brandFill)
+                AsyncButton("Try again") { await retry() }.buttonStyle(.primaryCompact)
             }
         } else {
             ProgressView().controlSize(.large).frame(maxWidth: .infinity, minHeight: 240).accessibilityLabel("Loading")
@@ -334,7 +384,7 @@ final class Toasts {
         AccessibilityNotification.Announcement(message).post()
         hide?.cancel()
         hide = Task {
-            try? await Task.sleep(for: .seconds(action != nil ? 3.5 : error ? 4 : 2))
+            try? await Task.sleep(for: .seconds(action != nil ? 5 : error ? 4 : 2))
             if !Task.isCancelled { withAnimation(.snappy) { self.message = nil } }
         }
     }

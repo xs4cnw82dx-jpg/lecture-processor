@@ -66,7 +66,7 @@ struct WorkoutConflictView: View {
             }
             .navigationTitle("Choose a version")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Later") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Later") { dismiss() }.tint(.ink) } }
             .alert("Delete the version on this device?", isPresented: $confirmsDelete) {
                 Button("Delete", role: .destructive) { Task { await store.useTheirs(log); dismiss() } }
                 Button("Cancel", role: .cancel) {}

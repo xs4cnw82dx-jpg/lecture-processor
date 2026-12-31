@@ -25,6 +25,7 @@ struct LectureProcessorApp: App {
                 .environment(\.locale, session.language.locale)
                 .preferredColorScheme(session.colorScheme)
                 .tint(.brand)
+                .toggleStyle(BrandToggleStyle())
                 .onOpenURL { router.open($0) }
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .active, auth.isSignedIn else { return }

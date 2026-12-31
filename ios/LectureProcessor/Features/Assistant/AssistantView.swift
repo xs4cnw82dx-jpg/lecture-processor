@@ -44,7 +44,7 @@ struct AssistantView: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).tint(.ink) }
+        ToolbarItem(placement: .cancellationAction) { CloseButton { dismiss() } }
         ToolbarItem(placement: .principal) {
             Menu {
                 Picker("Provider", selection: $model.provider) { ForEach(AssistantProvider.allCases) { Text(verbatim: $0.name).tag($0) } }

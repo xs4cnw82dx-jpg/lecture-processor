@@ -70,6 +70,8 @@ extension PlannerReader {
             var draft = draft
             guard let heard = same ?? (known.count == found.count ? known[index] : nil) else { return draft }
             draft.alerts = draft.alerts ?? heard.alerts
+            // The website can miss that it goes on for days.
+            if !draft.hasTime, draft.end == nil, !heard.hasTime, heard.end != nil { (draft.start, draft.end, draft.kind) = (heard.start, heard.end, .event) }
             // The phone reads repeating from fixed words, and knows several weekdays.
             if let rule = heard.repeats {
                 draft.repeats = rule

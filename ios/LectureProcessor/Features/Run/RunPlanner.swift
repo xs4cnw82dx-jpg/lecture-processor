@@ -62,7 +62,7 @@ nonisolated enum RunPlanner {
     struct Paces: Hashable { var easy: ClosedRange<Int>; var tempo: Int; var interval: Int; var race: Int? }
 
     static func paces(_ runs: [RunLog], race: RunRace?, maxHeartRate: Int?, today: Date = .now) -> Paces {
-        let recent = runs.filter { today.timeIntervalSince($0.date) < 60 * 86_400 && $0.km >= 3 }
+        let recent = runs.filter { $0.isMeasured && today.timeIntervalSince($0.date) < 60 * 86_400 && $0.km >= 3 }
         let calm = recent.filter { run in maxHeartRate.flatMap { top in run.heartRate.map { Double($0) <= Double(top) * 0.8 } } ?? [.easy, .long].contains(run.kind) }.map(\.pace).sorted()
         let ten = RunCoach.prediction(10, from: runs, today: today).map { Double($0.seconds) / 10 }
         let goal = race.flatMap { race in race.goalSeconds.map { Double($0) / race.km } }

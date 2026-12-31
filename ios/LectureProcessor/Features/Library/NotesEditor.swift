@@ -35,14 +35,14 @@ struct NotesEditor: View {
             .navigationTitle("Notes")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { if text == original { dismiss() } else { confirmsCancel = true } } }
+                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { if text == original { dismiss() } else { confirmsCancel = true } } }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(previews ? "Edit" : "Preview", systemImage: previews ? "pencil" : "eye") {
                         typing.hideKeyboard()
                         withAnimation { previews.toggle() }
-                    }
+                    }.tint(.ink)
                 }
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.semibold) }
+                ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } }
             }
             .alert("Discard your changes?", isPresented: $confirmsCancel) {
                 Button("Discard changes", role: .destructive) { text = original ?? text; dismiss() }
@@ -180,7 +180,7 @@ struct PackConflictSheet: View {
             }
             .navigationTitle("Review changes")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Keep editing") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Keep editing") { dismiss() }.tint(.ink) } }
             .safeAreaInset(edge: .bottom) { Button("Save this version") { let fields = mine; dismiss(); save(fields) }.buttonStyle(.primary).padding(16).background(.bar) }
         }
         .interactiveDismissDisabled()

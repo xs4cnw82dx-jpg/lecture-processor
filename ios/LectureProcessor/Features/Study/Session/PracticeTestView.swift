@@ -74,7 +74,7 @@ struct ChoicePanel: View {
                 .font(.subheadline.weight(.bold))
                 .frame(width: 32, height: 32)
                 .background(tone == nil ? Color.surfaceSoft : Color.clear, in: .circle)
-                Text(verbatim: option).font(.body).foregroundStyle(tone?.ink ?? Color.ink).multilineTextAlignment(.leading)
+                Text(Markdown.card(option)).font(.body).foregroundStyle(tone?.ink ?? Color.ink).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
             }
             .padding(12)
@@ -93,7 +93,7 @@ struct ChoicePanel: View {
         let isCorrect = chosen == answer
         return VStack(alignment: .leading, spacing: 6) {
             Label(isCorrect ? "Correct" : "Not correct", systemImage: isCorrect ? "checkmark.circle.fill" : "xmark.circle.fill").font(.headline).foregroundStyle((isCorrect ? Tone.success : .danger).ink)
-            if !explanation.isEmpty { Text(verbatim: explanation).font(.subheadline).foregroundStyle(Color.ink) }
+            if !explanation.isEmpty { Text(Markdown.card(explanation)).font(.subheadline).foregroundStyle(Color.ink) }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)

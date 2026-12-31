@@ -34,7 +34,7 @@ nonisolated struct VoiceNote: Identifiable, Codable, Hashable, Sendable {
     }
 
     func matches(_ query: String) -> Bool {
-        query.isEmpty || title.localizedStandardContains(query) || transcript.localizedStandardContains(query) || tags.contains { $0.localizedStandardContains(query) }
+        ([title, transcript] + tags).haveWords(of: query)
     }
 
     /// Trims, removes doubles and applies the server's limits.

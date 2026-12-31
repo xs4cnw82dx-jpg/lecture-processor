@@ -17,6 +17,9 @@ struct VoiceNotesView: View {
     @State private var moving: Moving?
     @State private var removing: ListenNote?
     @State private var search = ""
+    /// Where the words of the search are said, by spoken note.
+    @State private var said: [String: ListenText.Sentence] = [:]
+    @State private var isListening = false
     @State private var filter = Filter.all
     @State private var tag = ""
     @State private var recording = false
@@ -48,6 +51,16 @@ struct VoiceNotesView: View {
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Title, transcript or tag")
         .toolbar { toolbar }
+        .task(id: search) {
+            guard search.trimmed.count > 1, !shelf.notes.isEmpty else { said = [:]; isListening = false; return }
+            isListening = true
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+            let found = await shelf.find(search)
+            guard !Task.isCancelled else { return }
+            withAnimation(.snappy) { said = found }
+            isListening = false
+        }
         .safeAreaInset(edge: .bottom) { if folderID == nil { VoiceRecordBar(importing: importing, record: { recording = true }, pick: { picking = true }) } }
         .refreshable { await store.refresh(); store.work() }
         .task {
@@ -78,7 +91,7 @@ struct VoiceNotesView: View {
         guard !search.trimmed.isEmpty else { return shelf.notes(in: folderID) }
         // Searching looks in the folders below as well.
         let tree = folderID.map(shelf.tree)
-        return shelf.notes.filter { note in note.matches(search.trimmed) && (tree == nil || shelf.place(of: note.id).map { tree!.contains($0) } == true) }.sorted { ($0.order, $0.title) < ($1.order, $1.title) }
+        return shelf.notes.filter { note in (note.matches(search.trimmed) || said[note.id] != nil) && (tree == nil || shelf.place(of: note.id).map { tree!.contains($0) } == true) }.sorted { ($0.order, $0.title) < ($1.order, $1.title) }
     }
 
     @ViewBuilder private var foldersSection: some View {
@@ -120,14 +133,20 @@ struct VoiceNotesView: View {
                         .listRowBackground(Color.surface)
                 }
                 ForEach(notes) { note in
-                    NavigationLink(value: Route.listenNote(note.id)) { ListenNoteRow(note: note) }
+                    Group {
+                        if !search.trimmed.isEmpty, let sentence = said[note.id] {
+                            // The note begins where the words are said.
+                            Button { shelf.play(note, from: sentence.start); router.open(.listenNote(note.id)) } label: { ListenNoteRow(note: note, sentence: sentence, search: search) }.buttonStyle(.plain)
+                                .accessibilityHint("Plays the note from this sentence")
+                        } else { NavigationLink(value: Route.listenNote(note.id)) { ListenNoteRow(note: note) } }
+                    }
                         .listRowBackground(Color.surface)
                         .swipeActions {
-                            Button("Delete", systemImage: "trash", role: .destructive) { removing = note }.tint(Tone.danger.ink)
+                            Button("Delete", systemImage: "trash", role: .destructive) { removing = note }.tint(.deleteFill)
                             Button("Move", systemImage: "folder") { moving = .note(note.id) }.tint(.brandFill)
                         }
                         .swipeActions(edge: .leading) {
-                            if !note.isDone { Button("Heard", systemImage: "checkmark") { shelf.setDone(note.id, true) }.tint(Tone.success.ink) }
+                            if !note.isDone { Button("Heard", systemImage: "checkmark") { shelf.setDone(note.id, true) }.tint(.doneFill) }
                             if shelf.isStarted(note) { Button("Reset", systemImage: "arrow.counterclockwise") { shelf.reset([note.id]) }.tint(.brandFill) }
                         }
                         .contextMenu {
@@ -155,7 +174,7 @@ struct VoiceNotesView: View {
 
     // MARK: Data
 
-    private var queue: [VoiceRecording] { store.pending.filter { search.isEmpty || $0.title.localizedStandardContains(search) } }
+    private var queue: [VoiceRecording] { store.pending.filter { $0.title.hasWords(of: search) } }
     private var shown: [VoiceNote] {
         store.visibleNotes.filter { note in
             guard note.archived == (filter == .archived), filter != .pinned || note.pinned, tag.isEmpty || note.tags.contains(tag) else { return false }
@@ -190,7 +209,7 @@ struct VoiceNotesView: View {
         Section {
             ForEach(queue) { item in
                 VoiceQueueRow(item: item, store: store)
-                    .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { discarding = item }.tint(Tone.danger.ink) }
+                    .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { discarding = item }.tint(.deleteFill) }
                     .contextMenu {
                         if item.state == .failed || item.retryAt > 0 { Button("Try again", systemImage: "arrow.clockwise") { store.retry(item.id) } }
                         ShareLink(item: item.url) { Label("Share audio", systemImage: "square.and.arrow.up") }
@@ -213,11 +232,11 @@ struct VoiceNotesView: View {
         NavigationLink(value: Route.voiceNote(note.id)) { VoiceNoteRow(note: note, seconds: seconds(note)) }
             .listRowBackground(Color.surface)
             .swipeActions(edge: .leading) {
-                Button(note.pinned ? "Unpin" : "Pin", systemImage: note.pinned ? "pin.slash" : "pin") { pin(note) }.tint(.brandFill)
+                Button(note.pinned ? "Unpin" : "Pin", systemImage: note.pinned ? "pin.slash" : "pin") { pin(note) }.tint(.laterFill)
             }
             .swipeActions {
-                Button("Delete", systemImage: "trash", role: .destructive) { deleting = note }.tint(Tone.danger.ink)
-                Button(note.archived ? "Restore" : "Archive", systemImage: note.archived ? "tray.and.arrow.up" : "archivebox") { archive(note) }.tint(Color(light: 0x5F6B84, dark: 0x5F6B84))
+                Button("Delete", systemImage: "trash", role: .destructive) { deleting = note }.tint(.deleteFill)
+                Button(note.archived ? "Restore" : "Archive", systemImage: note.archived ? "tray.and.arrow.up" : "archivebox") { archive(note) }.tint(.archiveFill)
             }
             .contextMenu {
                 Button(note.pinned ? "Unpin" : "Pin", systemImage: note.pinned ? "pin.slash" : "pin") { pin(note) }
@@ -236,7 +255,7 @@ struct VoiceNotesView: View {
             if folderID != nil, search.isEmpty, filter == .all, tag.isEmpty { EmptyState("This folder is empty", message: "Hold a note in the list and choose Move to folder.", icon: "folder") }
             else if !store.loaded, store.loadError == nil, filter != .pending { ProgressView().controlSize(.large).accessibilityLabel("Loading") }
             else if !store.loaded, let error = store.loadError, !error.isOffline { LoadState<Never?, EmptyView>(value: nil, error: error, retry: store.refresh) { _ in EmptyView() } }
-            else if !search.isEmpty { ContentUnavailableView.search(text: search) }
+            else if !search.isEmpty { if !isListening { ContentUnavailableView.search(text: search) } }
             else {
                 switch filter {
                 case .all:
@@ -266,7 +285,7 @@ struct VoiceNotesView: View {
                     }
                     .pickerStyle(.menu)
                 }
-            } label: { Image(systemName: filter == .all && tag.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill") }
+            } label: { Image(systemName: filter == .all && tag.isEmpty ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill") }.tint(.ink)
             .accessibilityLabel("Filter")
         }
         ToolbarItem(placement: .topBarTrailing) {
@@ -279,7 +298,7 @@ struct VoiceNotesView: View {
                     if shelf.hasStarted(in: folderID) { Button("Reset all players", systemImage: "arrow.counterclockwise") { shelf.reset(shelf.ids(inside: folderID)) } }
                     Button("Delete folder", systemImage: "trash", role: .destructive) { asksDeleteFolder = true }
                 } else { Button("Settings", systemImage: "gearshape") { showSettings = true } }
-            }
+            }.tint(.ink)
         }
     }
 

@@ -10,6 +10,15 @@ nonisolated struct WorkoutRules: Codable, Hashable {
     var extends = true
     /// Fills in the goal, instead of last time's result.
     var fillsIn = true
+    /// Seconds after a warm-up set, 0 for as long as after the others. Optional, so rules saved by an earlier version can be read.
+    var warmupRest: Int?
+
+    /// A light set needs no full rest. Never longer than the exercise itself asks.
+    func rest(after kind: WorkoutSetKind, usual: Int) -> Int {
+        let own = warmupRest ?? Self.usualWarmupRest
+        return kind == .warmup && own > 0 ? min(own, usual) : usual
+    }
+    static let usualWarmupRest = 60
 
     private static let key = "workoutRules"
     static var saved: WorkoutRules { UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(WorkoutRules.self, from: $0) } ?? WorkoutRules() }
@@ -138,9 +147,8 @@ nonisolated enum WorkoutCoach {
 
     /// Seconds of rest before each set, from the moments the sets were checked off. Nil when that says nothing, for example when all sets were checked at once.
     static func rests(_ sets: [WorkoutSet]) -> [Int?] {
-        func moment(_ set: WorkoutSet) -> Date? { set.completed ? try? Date(set.completedAt.prefix(19) + "Z", strategy: .iso8601) : nil }
         return sets.indices.map { index in
-            guard index > 0, sets[index].kind != .drop, sets[index].kind != .warmup, sets[index - 1].kind != .warmup, let start = moment(sets[index - 1]), let end = moment(sets[index]) else { return nil }
+            guard index > 0, sets[index].kind != .drop, sets[index].kind != .warmup, sets[index - 1].kind != .warmup, let start = sets[index - 1].doneAt, let end = sets[index].doneAt else { return nil }
             // A set itself takes about four seconds for each rep.
             let work = sets[index].seconds > 0 ? sets[index].seconds : sets[index].reps * 4
             let rest = Int(end.timeIntervalSince(start)) - work

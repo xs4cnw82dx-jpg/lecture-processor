@@ -63,7 +63,7 @@ struct ListenNoteView: View {
                     ShareLink(item: shelf.audio(note)) { Label("Share audio", systemImage: "square.and.arrow.up") }
                     ShareLink(item: note.title + "\n\n" + text.plain) { Label("Share text", systemImage: "doc.plaintext") }
                     Button("Delete", systemImage: "trash", role: .destructive) { asksDelete = true }
-                }
+                }.tint(.ink)
             }
         }
     }

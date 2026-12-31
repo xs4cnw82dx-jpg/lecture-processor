@@ -40,7 +40,7 @@ struct CodingQuoteSheet: View {
     private var hasChanges: Bool { quote.map { Set($0.codeIDs) != Set(chosen) || $0.comment != comment.trimmed } ?? !comment.trimmed.isEmpty }
     private var codes: [(code: CodingCode, depth: Int)] {
         guard !search.trimmed.isEmpty else { return model.tree }
-        return model.tree.filter { $0.code.name.localizedStandardContains(search.trimmed) || $0.code.description.localizedStandardContains(search.trimmed) }.map { ($0.code, 0) }
+        return model.tree.filter { [$0.code.name, $0.code.description].haveWords(of: search) }.map { ($0.code, 0) }
     }
     private var canCreate: Bool { !search.trimmed.isEmpty && !model.codes.contains { $0.name.caseInsensitiveCompare(search.trimmed) == .orderedSame } }
 
@@ -86,10 +86,8 @@ struct CodingQuoteSheet: View {
                         .onChange(of: comment) { _, value in if value.count > 1000 { comment = String(value.prefix(1000)) } }
                 }
                 if let quote, let show {
-                    Section {
-                        Button("Show in transcript", systemImage: "text.viewfinder") { dismiss(); show() }
-                        Button("Delete quotation", systemImage: "trash", role: .destructive) { delete(quote) }.foregroundStyle(Tone.danger.ink)
-                    }
+                    Section { Button("Show in transcript", systemImage: "text.viewfinder") { dismiss(); show() } }
+                    Section { DeleteButton("Delete quotation") { delete(quote) } }
                 }
             }.listRowBackground(Color.surface) }
             .scrollDismissesKeyboard(.interactively)
@@ -97,9 +95,9 @@ struct CodingQuoteSheet: View {
             .navigationTitle(show == nil ? "Code passage" : "Quotation")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { if hasChanges { confirmDiscard = true } else { dismiss() } } }
+                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { if hasChanges { confirmDiscard = true } else { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {
-                    if saving { ProgressView() } else { Button(show == nil ? "Apply" : "Save", action: save).disabled(chosen.isEmpty || (quote != nil && !hasChanges)) }
+                    ConfirmButton(show == nil ? "Apply" : "Save", isBusy: saving, action: save).disabled(chosen.isEmpty || (quote != nil && !hasChanges))
                 }
             }
             .alert("Discard your changes?", isPresented: $confirmDiscard) { Button("Discard changes", role: .destructive) { dismiss() }; Button("Cancel", role: .cancel) {} }
@@ -222,17 +220,17 @@ struct CodingCodeSheet: View {
                         if model.codes.count > 1 {
                             NavigationLink { mergeList(code) } label: { Label("Merge into another code", systemImage: "arrow.triangle.merge").foregroundStyle(Color.brand) }
                         }
-                        Button("Delete code", systemImage: "trash", role: .destructive) { confirmDelete = true }.foregroundStyle(Tone.danger.ink)
                     } footer: { Text("Quotations with this code in this interview: \(count)") }
+                    Section { DeleteButton("Delete code") { confirmDelete = true } }
                 }
             }.listRowBackground(Color.surface) }
             .appBackground()
             .navigationTitle(code == nil ? "New code" : "Edit code")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { if hasChanges { confirmDiscard = true } else { dismiss() } } }
+                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { if hasChanges { confirmDiscard = true } else { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {
-                    if saving { ProgressView() } else { Button("Save") { run { try await model.saveCode(code?.id, name: name.trimmed, description: description.trimmed, color: color, parentID: parentID) } }.disabled(name.trimmed.isEmpty || !hasChanges) }
+                    ConfirmButton("Save", isBusy: saving) { run { try await model.saveCode(code?.id, name: name.trimmed, description: description.trimmed, color: color, parentID: parentID) } }.disabled(name.trimmed.isEmpty || !hasChanges)
                 }
             }
             .alert("Discard your changes?", isPresented: $confirmDiscard) { Button("Discard changes", role: .destructive) { dismiss() }; Button("Cancel", role: .cancel) {} }
@@ -256,6 +254,7 @@ struct CodingCodeSheet: View {
         }
         .appBackground()
         .navigationTitle("Merge into")
+        .navigationBarTitleDisplayMode(.inline)
         .alert("Merge codes?", isPresented: Binding(get: { mergeTarget != nil }, set: { if !$0 { mergeTarget = nil } }), presenting: mergeTarget) { target in
             Button("Merge into “\(target.name)”", role: .destructive) { run { try await model.merge(code.id, into: target.id) } }
             Button("Cancel", role: .cancel) {}
@@ -283,7 +282,7 @@ struct CodingDraftSheet: View {
             Group { if let run = model.run, run.isDraft || model.isWorking { list(run) } else { EmptyState("No draft", message: "This draft was already applied or rejected.", icon: "sparkles") } }
                 .navigationTitle("AI draft")
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton { dismiss() } } }
                 .alert("Reject this draft?", isPresented: $confirmReject) {
                     Button("Reject draft", role: .destructive) {
                         Task { do { try await model.rejectDraft(); Toasts.shared.show(loc("AI draft rejected")); dismiss() } catch { self.error = .from(error) } }

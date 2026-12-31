@@ -27,7 +27,7 @@ struct PlanCalendarView: View {
             .appBackground()
             .navigationTitle("Calendars")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } } }
             .errorAlert($error)
             .alert("Notifications are off", isPresented: $isDenied) {
                 Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }

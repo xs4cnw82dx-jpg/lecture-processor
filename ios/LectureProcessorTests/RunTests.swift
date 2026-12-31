@@ -189,6 +189,56 @@ struct RunPlanTests {
     private func empty() -> (store: RunStore, folder: URL) { let folder = URL.temporaryDirectory.appending(path: UUID().uuidString); return (RunStore(folder: folder), folder) }
     private func day(_ offset: Int) -> Date { Calendar.current.date(byAdding: .day, value: offset, to: Calendar.current.startOfDay(for: .now))! }
 
+    @Test func aRunCanGoAsPlanned() throws {
+        let store = empty().store, now = day(0).addingTimeInterval(18 * 3600)
+        let item = RunPlanItem(day: day(0), kind: .tempo, km: 10, paceFrom: 300, paceTo: 310, clock: 450)
+        store.setPlan([item, RunPlanItem(day: day(1), kind: .easy, km: 8)], raceID: nil)
+        let run = try #require(store.asPlanned(item, now: now))
+        #expect(run.km == 10 && run.seconds == 3050 && run.kind == .tempo && !run.isMeasured && run.date == day(0).addingTimeInterval(450 * 60))
+        // Before that time today it has just ended.
+        #expect(store.asPlanned(item, now: day(0).addingTimeInterval(6 * 3600))?.date == day(0).addingTimeInterval(6 * 3600 - 3050))
+        store.save(run)
+        #expect(store.planned[0].runID == run.id && !store.canLogAsPlanned(store.planned[0]) && !store.canLogAsPlanned(store.planned[1]))
+        #expect(!store.canLogAsPlanned(RunPlanItem(day: day(-1), kind: .race, km: 10)) && store.canLogAsPlanned(RunPlanItem(day: day(-1), kind: .easy, km: 6)))
+        // The screenshots come later and show a bit less.
+        let measured = store.save(RunLog(date: day(0).addingTimeInterval(17 * 3600), km: 9.1, seconds: 2800, kind: .tempo, heartRate: 160))
+        #expect(store.runs.count == 1 && store.runs[0].km == 9.1 && store.runs[0].seconds == 2800 && store.runs[0].isMeasured && store.planned[0].runID == measured.id)
+    }
+
+    /// Numbers of a plan say nothing about how fast somebody is.
+    @Test func aRunAsPlannedPredictsNothing() throws {
+        let store = empty().store, item = RunPlanItem(day: day(-1), kind: .easy, km: 8)
+        // Without a pace in the plan and without any run there is nothing to go by.
+        #expect(store.asPlanned(item) == nil)
+        store.save(RunLog(date: day(-5), km: 10, seconds: 3600))
+        let run = try #require(store.asPlanned(item))
+        #expect(run.seconds == 2880 && Calendar.current.isDate(run.date, inSameDayAs: day(-1)))
+        let fast = RunLog(date: day(-1), km: 10, seconds: 2400, isAsPlanned: true)
+        #expect(RunCoach.prediction(21.1, from: [fast]) == nil && RunCoach.prediction(21.1, from: [RunLog(date: day(-1), km: 10, seconds: 2400)]) != nil)
+    }
+
+    /// Runs that were saved before there were runs as planned.
+    @Test func readsRunsOfAnEarlierVersion() throws {
+        var saved = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(RunLog(date: day(-1), km: 10, seconds: 3600, isAsPlanned: true))) as? [String: Any])
+        saved["isAsPlanned"] = nil
+        #expect(try JSONDecoder().decode(RunLog.self, from: JSONSerialization.data(withJSONObject: saved)).isMeasured)
+    }
+
+    /// Excel and Numbers read a file by the way numbers are written in a country.
+    @Test func runsGoToASpreadsheet() {
+        let store = empty().store
+        var run = RunLog(date: day(-1).addingTimeInterval(9.5 * 3600), km: 10.42, seconds: 3725, kind: .long, heartRate: 151)
+        run.notes = "Wind; \"hard\""
+        store.save(run)
+        store.save(RunLog(date: day(-3), km: 5, seconds: 1500, isAsPlanned: true))
+        let dutch = store.spreadsheet(locale: Locale(identifier: "nl_NL")).text(locale: Locale(identifier: "nl_NL")), english = store.spreadsheet(locale: Locale(identifier: "en_US")).text(locale: Locale(identifier: "en_US"))
+        let lines = dutch.components(separatedBy: "\r\n")
+        #expect(dutch.hasPrefix("\u{FEFF}\"") && lines.count == 4 && lines[1].hasPrefix("\"\(Format.dayKey(day(-3)))\";"))
+        #expect(lines[2].hasPrefix("\"\(Format.dayKey(day(-1)))\";\"09:30\";\"\(RunKind.long.name)\";\"10,42\";\"1:02:05\";\"0:05:57\";\"151\";") && lines[2].hasSuffix("\"Wind; \"\"hard\"\"\""))
+        #expect(english.contains("\"10.42\",\"1:02:05\""))
+        #expect(lines[1].contains("\"\(loc("Yes"))\"") && !lines[2].contains("\"\(loc("Yes"))\""))
+    }
+
     /// Yesterday's run was logged with the date of today by mistake.
     @Test func aCorrectedDateMarksTheRightRun() {
         let store = empty().store

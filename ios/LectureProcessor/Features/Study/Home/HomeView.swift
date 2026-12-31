@@ -364,7 +364,7 @@ struct DailyGoalSheet: View {
             .frame(maxHeight: .infinity, alignment: .top)
             .navigationTitle("Daily goal")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } } }
             .sensoryFeedback(.selection, trigger: goal)
         }
         .presentationDetents([.height(330), .medium])

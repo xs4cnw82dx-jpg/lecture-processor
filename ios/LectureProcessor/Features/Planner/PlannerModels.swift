@@ -247,13 +247,22 @@ nonisolated enum PlannerText {
     static func times(_ start: Date, _ end: Date?) -> String { end.map { $0 > start ? "\(time(start))–\(time($0))" : time(start) } ?? time(start) }
     static func when(_ start: Date?, _ end: Date?, hasTime: Bool, now: Date = .now) -> String {
         guard let start else { return loc("No date") }
+        if !hasTime, let days = period(start, end) { return days }
         return hasTime ? "\(day(start, now: now)) \(times(start, end))" : day(start, now: now)
+    }
+    /// "Mon 4 – Fri 8 Jan · 5 days", for something that takes more than one whole day.
+    static func period(_ start: Date, _ end: Date?) -> String? {
+        let calendar = Calendar.current
+        guard let end, let nights = calendar.dateComponents([.day], from: calendar.startOfDay(for: start), to: calendar.startOfDay(for: end)).day, nights > 0 else { return nil }
+        let day = Date.FormatStyle.dateTime.weekday(.abbreviated).day().locale(AppLanguage.current), full = day.month(.abbreviated)
+        let first = start.formatted(calendar.isDate(start, equalTo: end, toGranularity: .month) ? day : full)
+        return "\(first) – \(end.formatted(full)) · " + loc("\(nights + 1) days")
     }
     /// The same text inside a sentence: "tomorrow 14:00", but "Monday 16:00", which Dutch writes as "maandag 16:00".
     static func inSentence(_ text: String, locale: Locale = AppLanguage.current) -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = locale
-        return calendar.weekdaySymbols.contains { text.hasPrefix($0) } ? text : text.lowercasedFirst
+        return calendar.shortWeekdaySymbols.contains { text.hasPrefix($0) } ? text : text.lowercasedFirst
     }
     static func minutes(_ minutes: Int) -> String { minutes < 60 ? loc("\(minutes) min") : minutes % 60 == 0 ? loc("\(minutes / 60) h") : loc("\(minutes / 60) h \(minutes % 60) min") }
     /// Late is red, today green, tomorrow orange, this week violet.
