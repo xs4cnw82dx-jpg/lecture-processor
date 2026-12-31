@@ -136,8 +136,8 @@ function initMatchMode() {
   var cells = [];
   picked.forEach(function (entry, i) {
     var c = entry.card || {};
-    cells.push({ id: 'm_' + i, side: 'front', text: c.front || '', pairId: i, cardIdx: entry.idx });
-    cells.push({ id: 'm_' + i, side: 'back', text: c.back || '', pairId: i, cardIdx: entry.idx });
+    cells.push({ side: 'front', text: c.front || '', pairId: i, cardIdx: entry.idx });
+    cells.push({ side: 'back', text: c.back || '', pairId: i, cardIdx: entry.idx });
   });
   // Shuffle cells
   cells.sort(function () { return Math.random() - 0.5; });
@@ -153,8 +153,6 @@ function renderMatchGrid() {
     div.className = 'match-cell';
     div.textContent = cell.text;
     div.dataset.idx = String(idx);
-    div.dataset.pairId = String(cell.pairId);
-    div.dataset.side = cell.side;
     if (cell.matched) { div.classList.add('matched'); div.disabled = true; }
     div.classList.toggle('selected', matchSelected === idx);
     div.setAttribute('aria-pressed', matchSelected === idx ? 'true' : 'false');
@@ -180,7 +178,7 @@ function handleMatchClick(idx) {
     // Second selection — check match
     var firstCell = matchCards[matchSelected];
     var firstEl = matchGridEl.children[matchSelected];
-    if (firstCell.pairId === cell.pairId && firstCell.side !== cell.side) {
+    if (studySessionUtils.pairMatchTiles(matchCards, firstCell, cell)) {
       // Correct match
       firstCell.matched = true; cell.matched = true;
       firstEl.classList.remove('selected'); firstEl.classList.add('matched');

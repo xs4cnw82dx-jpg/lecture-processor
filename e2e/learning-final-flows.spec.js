@@ -105,6 +105,29 @@ test('Match handles wrong pairs, results, history and replay at narrow width', a
   await expect(page.locator('#match-results')).toBeHidden();
   await expect(page.locator('#match-grid .matched')).toHaveCount(0);
 });
+test('Match takes either tile of two cards with the same answer and counts each card once', async({page})=>{
+  const flashcards=[{front:'Quadriceps',back:'Extends the knee'},{front:'Rectus femoris',back:'Extends the knee'},...cards.slice(2)];
+  await page.addInitScript(()=>{ Math.random=()=>0.3; }); // Both rounds get the same board, so together they try both tiles.
+  await installLibrary(page,{packs:[studyPack({flashcards})]});
+  await page.goto('/study?pack_id=flow');
+  await enterMode(page,'match');
+  const tile=name=>page.getByRole('button',{name,exact:true});
+  const correct=()=>page.evaluate(()=>{ const state=JSON.parse(localStorage.getItem('card_state_owner_flow')||'{}'); return Array.from({length:6},(_,index)=>state['fc_'+index]?.correct||0); });
+  for(const [round,order] of [[1,[0,1]],[2,[1,0]]]) {
+    const before=round-1;
+    await tile('Quadriceps').click();
+    await tile('Extends the knee').nth(order[0]).click();
+    await expect(page.locator('#match-grid .matched')).toHaveCount(2);
+    expect(await correct()).toEqual([round,before,before,before,before,before]);
+    await tile('Rectus femoris').click();
+    await tile('Extends the knee').nth(order[1]).click();
+    await expect(page.locator('#match-grid .matched')).toHaveCount(4);
+    for(let i=3;i<=6;i++) { await tile('Movement '+i).click();await tile('Action '+i).click(); }
+    await expect(page.locator('#match-results')).toBeVisible();
+    expect(await correct()).toEqual(Array(6).fill(round));
+    if(round===1) await page.locator('#match-play-again').click();
+  }
+});
 async function codingFixture(page) {
   const transcript='Starting university felt overwhelming. Studying together helped me gain confidence.';
   const codes=[{code_id:'pressure',name:'Study pressure',color:'teal',description:'Experiences of workload'},{code_id:'support',name:'Peer support',color:'blue',description:'Help from classmates'}];

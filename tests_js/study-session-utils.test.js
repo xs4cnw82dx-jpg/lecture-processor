@@ -76,6 +76,74 @@ test('gradeAnswer respects study-session normalization settings', () => {
   );
 });
 
+function matchBoard(cards) {
+  return cards.flatMap(([front, back], index) => [
+    { side: 'front', text: front, pairId: index, cardIdx: index },
+    { side: 'back', text: back, pairId: index, cardIdx: index },
+  ]);
+}
+
+// Chooses two tiles by their place on the board. Returns the card that was matched, or null for a wrong pair.
+function chooseTiles(tiles, first, second) {
+  if (!studySessionUtils.pairMatchTiles(tiles, tiles[first], tiles[second])) return null;
+  assert.equal(tiles[first].cardIdx, tiles[second].cardIdx);
+  tiles[first].matched = tiles[second].matched = true;
+  return tiles[first].cardIdx;
+}
+
+test('a match pair is right with either tile of two equal answers and counts for the card that was asked', () => {
+  const cards = [['Quadriceps', 'Extends the knee'], ['Rectus femoris', 'Extends  the knee '], ['Hamstrings', 'Bends the knee']];
+  for (const [first, second] of [[1, 3], [3, 1]]) {
+    const tiles = matchBoard(cards);
+    assert.equal(chooseTiles(tiles, 0, 5), null);
+    assert.equal(chooseTiles(tiles, 0, first), 0);
+    assert.equal(chooseTiles(tiles, second, 2), 1);
+    assert.equal(chooseTiles(tiles, 4, 5), 2);
+  }
+});
+
+test('a match pair is wrong when no open card has both texts', () => {
+  const tiles = matchBoard([['Knee', 'Hinge'], ['Knee', 'Extends'], ['Elbow', 'Hinge'], ['Sodium', 'Na'], ['Noradrenaline', 'NA']]);
+  assert.equal(chooseTiles(tiles, 0, 2), null, 'two questions');
+  assert.equal(chooseTiles(tiles, 4, 3), null);
+  assert.equal(chooseTiles(tiles, 6, 9), null, 'capitals matter');
+  assert.equal(chooseTiles(tiles, 0, 1), 0);
+  assert.equal(chooseTiles(tiles, 2, 5), null, 'this pair was on one card only, and Elbow still needs its answer');
+  assert.equal(chooseTiles(tiles, 2, 3), 1);
+  assert.equal(chooseTiles(tiles, 4, 5), 2);
+});
+
+test('a match pair is right for a term and its translation on two reversed cards', () => {
+  const tiles = matchBoard([['Heart', 'Hart'], ['Hart', 'Heart']]);
+  assert.equal(chooseTiles(tiles, 0, 2), 0);
+  assert.equal(chooseTiles(tiles, 1, 3), 1);
+});
+
+test('every match board can be finished and counts each card once, however its equal texts are paired', () => {
+  let seed = 7;
+  const random = limit => { seed = (seed * 48271) % 2147483647; return seed % limit; };
+  const text = count => 'abcd'[random(count)];
+  for (let round = 0; round < 400; round += 1) {
+    const texts = 1 + random(4);
+    const cards = Array.from({ length: 1 + random(6) }, () => [text(texts), text(texts)]);
+    const tiles = matchBoard(cards);
+    const counted = [];
+    for (let left = cards.length; left > 0; left -= 1) {
+      const open = tiles.flatMap((tile, index) => (tile.matched ? [] : [index]));
+      const right = open.flatMap(first => open.filter(second => second !== first).map(second => [first, second])).filter(([first, second]) => {
+        const copy = structuredClone(tiles);
+        return studySessionUtils.pairMatchTiles(copy, copy[first], copy[second]);
+      });
+      assert.ok(right.length, `no right pair left: ${JSON.stringify(cards)}`);
+      const [first, second] = right[random(right.length)];
+      const card = chooseTiles(tiles, first, second);
+      assert.deepEqual([tiles[first].text, tiles[second].text].sort(), cards[card].slice().sort());
+      counted.push(card);
+    }
+    assert.deepEqual(counted.sort(), cards.map((_card, index) => index));
+  }
+});
+
 test('getEnabledModes returns only the enabled learn modes', () => {
   assert.deepEqual(
     studySessionUtils.getEnabledModes({ flashcards: true, test: false, write: true, match: false }),

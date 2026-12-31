@@ -284,6 +284,32 @@
     return userNormalized === correctNormalized;
   }
 
+  /* ── Match board ── */
+  // Whether two tiles belong together. Tiles with the same text look the same, so it does not matter which of them is
+  // chosen: a pair is right when a card that is still open has both texts. The chosen tiles then become that card and
+  // the tiles they replace take over their old cards, so the rest of the board can always be finished.
+  function pairMatchTiles(tiles, first, second) {
+    var open = tiles.filter(function (tile) { return !tile.matched; });
+    function otherSide(tile) {
+      return open.find(function (candidate) { return candidate !== tile && candidate.pairId === tile.pairId; });
+    }
+    // Capitals count: Na and NA are different answers.
+    function shownText(tile) { return normalizeAnswer(tile.text, { caseSensitive: true }); }
+    function sameText(left, right) { return !!right && shownText(left) === shownText(right); }
+    function trade(left, right) {
+      ['pairId', 'cardIdx', 'side'].forEach(function (key) {
+        var value = left[key];
+        left[key] = right[key];
+        right[key] = value;
+      });
+    }
+    var match = open.find(function (tile) { return sameText(first, tile) && sameText(second, otherSide(tile)); });
+    if (!match) return false;
+    trade(first, match);
+    trade(second, otherSide(first));
+    return true;
+  }
+
   function getEnabledModes(sessionLessons) {
     var lessons = sessionLessons && typeof sessionLessons === 'object' ? sessionLessons : {};
     var modes = [];
@@ -328,6 +354,7 @@
     hasCardInteraction: hasCardInteraction,
     normalizeAnswer: normalizeAnswer,
     orderCardsByAlgo: orderCardsByAlgo,
+    pairMatchTiles: pairMatchTiles,
     updateQuestionOption: updateQuestionOption,
   };
 
