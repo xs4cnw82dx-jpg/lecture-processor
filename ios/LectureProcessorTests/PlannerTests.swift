@@ -429,6 +429,33 @@ struct PlannerItemTests {
         #expect(Set(learn.learn.steps.compactMap { learn.card($0.id)?.front }) == Set(list[5..<25]))
     }
 
+    /// Thirty questions, twenty at a time. And cards that are typed right but stay hard are done for today.
+    @Test func everyKindOfRoundEnds() async throws {
+        let store = StudyProgressStore.shared, id = "test-rounds"
+        store.activate()
+        let cards: [JSONValue] = (0..<12).map { ["front": .string("Card \($0)"), "back": .string("Answer \($0)")] }
+        let questions: [JSONValue] = (0..<30).map { ["question": .string("Question \($0)"), "options": ["a", "b", "c", "d"], "answer": "a", "explanation": ""] }
+        SessionPackLoader.keep(["study_pack_id": .string(id), "title": "Test", "content_revision": "1", "flashcards": .array(cards), "test_questions": .array(questions)], in: store.cache)
+        let kept: StudySettings? = store.files.read("settings")
+        defer { store.forget(id); store.files.remove("place-\(id)-test"); store.files.remove("place-\(id)-write"); if let kept { store.files.write("settings") { kept } } else { store.files.remove("settings") } }
+        var settings = StudySettings()
+        settings.limit = 20
+        store.files.write("settings") { [settings] in settings }
+        let test = StudySessionModel(StudyRequest(packIDs: [id], mode: .test))
+        await test.load()
+        func round() -> [String] { let ids = test.test.order; for _ in ids { test.answer("a"); test.nextQuestion() }; if case .studying = test.phase { test.conclude() }; return ids }
+        let first = round()
+        #expect(first.count == 20 && test.itemsLeft == 10)
+        test.begin(.test, fresh: true, goesOn: true)
+        let second = round()
+        #expect(second.count == 10 && Set(second).isDisjoint(with: first) && test.itemsLeft == 0)
+
+        for index in 0..<12 { store.review(id, "fc_\(index)", .hard) }
+        let write = StudySessionModel(StudyRequest(packIDs: [id], mode: .flashcards))
+        await write.load()
+        #expect(write.itemsLeft == 0)
+    }
+
     /// Twenty at a time: the next round has other cards, also in a random order, until none is left.
     @Test func aLimitGoesOnWithTheNextCards() async throws {
         let store = StudyProgressStore.shared, id = "test-next-round"

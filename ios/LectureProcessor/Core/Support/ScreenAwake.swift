@@ -46,7 +46,7 @@ private final class TouchObserver: UIGestureRecognizer, UIGestureRecognizerDeleg
 
     func follow(_ onTouch: @escaping () -> Void) {
         self.onTouch = onTouch
-        guard view == nil, let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return }
+        guard view == nil, let window = UIApplication.shared.connectedScenes.compactMap({ scene in (scene as? UIWindowScene).flatMap { $0.keyWindow ?? $0.windows.first } }).first else { return }
         (cancelsTouchesInView, delaysTouchesBegan, delaysTouchesEnded) = (false, false, false)
         delegate = self
         window.addGestureRecognizer(self)

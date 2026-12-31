@@ -230,6 +230,7 @@ struct RunPlanTests {
         let run = try #require(store.asPlanned(item))
         #expect(run.seconds == 2880 && Calendar.current.isDate(run.date, inSameDayAs: day(-1)))
         let fast = RunLog(date: day(-1), km: 10, seconds: 2400, isAsPlanned: true)
+        #expect(RunCoach.efficiency(RunLog(date: day(-1), km: 10, seconds: 2400, heartRate: 150, isAsPlanned: true)) == nil)
         #expect(RunCoach.prediction(21.1, from: [fast]) == nil && RunCoach.prediction(21.1, from: [RunLog(date: day(-1), km: 10, seconds: 2400)]) != nil)
     }
 

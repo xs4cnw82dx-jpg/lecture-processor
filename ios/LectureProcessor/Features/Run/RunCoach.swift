@@ -30,7 +30,8 @@ nonisolated enum RunCoach {
         guard let heartRate, heartRate > 0, seconds > 0, km > 0 else { return nil }
         return km * 1000 / (Double(seconds) / 60 * Double(heartRate))
     }
-    static func efficiency(_ run: RunLog) -> Double? { efficiency(km: run.km, seconds: run.seconds, heartRate: run.heartRate) }
+    /// Nothing for a run with the pace of the plan, also when a heart rate was filled in.
+    static func efficiency(_ run: RunLog) -> Double? { run.isMeasured ? efficiency(km: run.km, seconds: run.seconds, heartRate: run.heartRate) : nil }
 
     /// Whole kilometres after the first one, in which the heart rate is still rising.
     private static func steady(_ run: RunLog) -> [RunSplit] { Array(run.splits.filter { $0.km > 0.9 }.dropFirst()) }

@@ -44,6 +44,10 @@ struct PeriodTests {
         ("vakantie van 14 februari tot zaterdag", "event | Vakantie | 2027-02-14 to 2027-02-20"),
         ("vakantie van maandag tot 2 januari", "event | Vakantie | 2026-12-28 to 2027-01-02"),
         ("ik ben van 4 tot 8 januari in Londen", "event | Londen | 2027-01-04 to 2027-01-08 | @Londen"),
+        ("vakantie van 28 december tot vrijdag", "event | Vakantie | 2026-12-28 to 2027-01-01"),
+        ("weekendje weg van vrijdagmiddag tot zondagavond", "event | Weekendje weg | 2027-01-01 to 2027-01-03"),
+        ("stage van 1 februari tot 30 juni 2028", "event | Stage | 2028-02-01 to 2028-06-30"),
+        ("stage van 1 februari tot 30 juni 9:00-17:00", "event | Stage 9:00-17:00 | 2027-02-01 to 2027-06-30"),
     ]) func readsDutchPeriods(_ said: String, _ expected: String) {
         #expect(reader.drafts(in: said).map(text) == [expected])
         // Typed it is the same.
@@ -64,6 +68,7 @@ struct PeriodTests {
         ("Conference from January 28 to 2", "event | Conference | 2027-01-28 to 2027-02-02"),
         ("Conference March 12 - March 15", "event | Conference | 2027-03-12 to 2027-03-15"),
         ("Conference 12 March - 15 March", "event | Conference | 2027-03-12 to 2027-03-15"),
+        ("Holiday from January 4 until 8", "event | Holiday | 2027-01-04 to 2027-01-08"),
     ]) func readsEnglishPeriods(_ said: String, _ expected: String) {
         #expect(reader.drafts(in: said).map(text) == [expected])
         #expect(text(reader.single(from: said)) == expected)
@@ -75,6 +80,34 @@ struct PeriodTests {
         #expect(reader.drafts(in: "Vakantie van 4 tot 8 januari en van maandag tot woensdag cursus").map(text) == ["event | Vakantie | 2027-01-04 to 2027-01-08", "event | Cursus | 2027-01-04 to 2027-01-06"])
         #expect(reader.drafts(in: "Holiday from 4 to 8 January and internship from January 11 to 22").map(text) == ["event | Holiday | 2027-01-04 to 2027-01-08", "event | Internship | 2027-01-11 to 2027-01-22"])
         #expect(reader.drafts(in: "Ik heb van 4 tot 8 januari vakantie. Ik moet morgen melk kopen").map(text) == ["event | Vakantie | 2027-01-04 to 2027-01-08", "task | Melk kopen | 2026-12-31"])
+    }
+
+    /// A course has the same hours on each of its days. Typed it is one item, so there the hours stay in the title.
+    @Test func everyDayCanHaveATime() {
+        #expect(reader.drafts(in: "cursus van maandag tot woensdag van 9 tot 5 in Utrecht").map(text) == (4...6).map { "event | Cursus | 2027-01-0\($0) 09:00-17:00 | @Utrecht" })
+        #expect(text(reader.single(from: "cursus van maandag tot woensdag van 9 tot 5")) == "event | Cursus van 9 tot 5 | 2027-01-04 to 2027-01-06")
+        #expect(reader.drafts(in: "Vakantie van 4 tot 8 januari, vertrek om 9 uur").map(text) == ["event | Vakantie vertrek om 9 uur | 2027-01-04 to 2027-01-08"])
+        #expect(reader.drafts(in: "van maandag tot woensdag vakantie en vrijdag om 3 uur tandarts").map(text) == ["event | Vakantie | 2027-01-04 to 2027-01-06", "event | Tandarts | 2027-01-01 15:00"])
+        #expect(reader.drafts(in: "Ik moet morgen om 10 uur naar de tandarts en ik heb van maandag tot vrijdag vakantie").map(text) == ["event | Tandarts | 2026-12-31 10:00", "event | Vakantie | 2027-01-04 to 2027-01-08"])
+    }
+
+    /// A task has one date, and what repeats has no length of days.
+    @Test func onlyAppointmentsTakeDays() throws {
+        #expect(reader.drafts(in: "maak een taak verslag schrijven van 4 tot 8 januari").map(text) == ["task | Verslag schrijven | 2027-01-08"])
+        let yoga = try #require(reader.drafts(in: "elke maandag yoga van 4 januari tot 1 maart").first)
+        #expect(yoga.end == nil && yoga.repeats?.frequency == .weekly && yoga.start.map { Format.dayKey($0) } == "2027-01-04")
+        let task = reader.single(from: "vakantie van 4 tot 8 januari").switched(now: Self.now)
+        #expect(text(task) == "task | Vakantie | 2027-01-08")
+        let answer = try #require(PlannerExtractor.draft(["title": "Water geven", "kind": "event", "date": "2027-01-04", "end_date": "2027-01-08", "recurrence": ["frequency": "daily", "interval": 1]]))
+        #expect(answer.end == nil && answer.repeats?.frequency == .daily)
+    }
+
+    /// "Vakantie van 4 tot 15 januari" is not the one till the 8th.
+    @Test func anotherLastDayIsSomethingElse() throws {
+        let short = reader.single(from: "vakantie van 4 tot 8 januari"), long = reader.single(from: "vakantie van 4 tot 15 januari"), list = PlannerList(id: "a", name: "Persoonlijk", account: "", hex: 0, isWritable: true)
+        // The calendar gives the last second of the last day.
+        let kept = PlannerItem(id: "1", sourceID: "1", kind: .event, title: "Vakantie", start: short.start, end: short.end?.addingTimeInterval(86_399), hasTime: false, priority: .none, list: list)
+        #expect(PlannerStore.isTwin(kept, of: short) && !PlannerStore.isTwin(kept, of: long))
     }
 
     /// The website can miss that something goes on for days, and the phone then knows it.
@@ -109,5 +142,18 @@ struct PeriodTests {
         ("8 januari - vrijdag - verslag", "task | Verslag | 2027-01-08"),
         ("Gym from 4 to 8 January 8", "task | Gym from 4 to 8 | 2027-01-08"),
         ("run March 4 to 8 km", "task | Run to 8 km | 2027-03-04"),
+        ("Party January 8 until 2", "task | Party until 2 | 2027-01-08"),
+        ("tandarts 8 januari - 10 uur", "event | Tandarts | 2027-01-08 10:00"),
+        ("opdracht 3 - 12 januari inleveren", "task | Opdracht 3 inleveren | 2027-01-12"),
+        ("les 5 - 8 januari", "task | Les 5 | 2027-01-08"),
+        // Hours on every weekday, in every way people say them.
+        ("stage van maandag tot en met vrijdag van negen tot vijf", "event | Stage | 2026-12-31 09:00-17:00 | weekdays"),
+        ("work Monday to Friday nine to five", "event | Work | 2026-12-31 09:00-17:00 | weekdays"),
+        ("internship from Monday to Friday at noon", "event | Internship | 2026-12-30 12:00 | weekdays"),
+        ("cursus van maandag tot vrijdag 9-12", "event | Cursus | 2026-12-31 09:00-12:00 | weekdays"),
+        ("cursus maandag-vrijdag 9:00-17:00", "event | Cursus | 2026-12-31 09:00-17:00 | weekdays"),
+        ("stage maandag tot vrijdag in de middag", "task | Stage in de middag | 2026-12-30 | weekdays"),
+        ("werken van maandag tot vrijdag elke ochtend", "task | Werken elke ochtend | 2026-12-30 | weekdays"),
+        ("college 8 januari 9-11", "event | College | 2027-01-08 09:00-11:00"),
     ]) func leavesTimesAndRepeatsAlone(_ said: String, _ expected: String) { #expect(reader.drafts(in: said).first.map(text) == expected) }
 }

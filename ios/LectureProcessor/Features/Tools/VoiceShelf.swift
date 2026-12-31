@@ -221,6 +221,9 @@ final class VoiceShelf {
 
     // MARK: Playing
 
+    /// A sentence that was looked up. Until somebody keeps listening for a minute, the note goes on where it stopped before.
+    @ObservationIgnored private var lookup: (id: String, start: Double)?
+
     /// Goes on where it stopped, or begins at a sentence.
     func play(_ note: ListenNote, from sentence: Double? = nil) {
         let player = AudioPlayer.shared
@@ -230,8 +233,12 @@ final class VoiceShelf {
             player.stop()
             player.load(audio(note), id: Self.playerPrefix + note.id, title: note.title)
             if sentence == nil, note.start > 0 { player.seek(to: note.start) }
+            lookup = nil
         }
-        if let sentence { player.seek(to: sentence) }
+        if let sentence {
+            player.seek(to: sentence)
+            lookup = (note.id, sentence)
+        }
         follow()
         player.play()
     }
@@ -251,6 +258,10 @@ final class VoiceShelf {
     }
     func remember(_ playerID: String, _ time: Double, _ duration: Double) {
         guard playerID.hasPrefix(Self.playerPrefix), let index = saved.notes.firstIndex(where: { $0.id == playerID.dropFirst(Self.playerPrefix.count) }), abs(saved.notes[index].position - time) >= 1 else { return }
+        if let lookup, lookup.id == saved.notes[index].id {
+            guard time > lookup.start + 60 || time < lookup.start - 5 else { return }
+            self.lookup = nil
+        }
         saved.notes[index].position = time
         // The last sentence does not have to be heard to the end.
         if duration > 60, time > duration - 12 { saved.notes[index].isDone = true }
@@ -258,6 +269,8 @@ final class VoiceShelf {
     }
     func ended(_ playerID: String) {
         guard playerID.hasPrefix(Self.playerPrefix), let note = note(String(playerID.dropFirst(Self.playerPrefix.count))) else { return }
+        // Only the last minute was looked up, so the rest is not heard.
+        if lookup?.id == note.id { lookup = nil; return }
         update(note.id) { $0.isDone = true; $0.position = 0 }
         if goesOn, let next = next(after: note) { play(next) }
     }

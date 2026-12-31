@@ -177,6 +177,25 @@ struct VoiceShelfTests {
         #expect(await shelf.find("third").mapValues(\.start) == ["b": 5])
     }
 
+    /// Looking something up does not lose the place where listening stopped, until somebody goes on listening from there.
+    @Test func lookingUpASentenceKeepsThePlace() async throws {
+        let (shelf, root) = shelf()
+        defer { AudioPlayer.shared.stop(); try? FileManager.default.removeItem(at: root) }
+        try deliver(shelf, [("a", "b1", 1)])
+        await shelf.takeIncoming()
+        shelf.remember("listen-a", 400, 600)
+        shelf.play(try #require(shelf.note("a")), from: 100)
+        shelf.remember("listen-a", 130, 600)
+        #expect(shelf.note("a")?.position == 400)
+        shelf.remember("listen-a", 161, 600)
+        #expect(shelf.note("a")?.position == 161)
+        // Only the last sentence was looked up: that is not the whole note.
+        shelf.play(try #require(shelf.note("a")), from: 580)
+        shelf.remember("listen-a", 595, 600)
+        shelf.ended("listen-a")
+        #expect(shelf.note("a")?.position == 161 && shelf.note("a")?.isDone == false)
+    }
+
     /// Two presses on a headset is the next note of the folder, three the one before. Other recordings have no neighbours.
     @Test func aHeadsetGoesToTheNextNote() async throws {
         let (shelf, root) = shelf()

@@ -148,6 +148,7 @@ nonisolated struct PlannerReader {
         draft.kind = target.kind
         // An appointment needs a day. Without one it is today, and the card shows that.
         if target.kind == .event, draft.start == nil { draft.start = Calendar.current.startOfDay(for: reference) }
+        draft.keepsOneDay()
     }
     private static func isDutch(_ text: String) -> Bool { !Set(text.lowercased().split { !$0.isLetter }.map(String.init)).isDisjoint(with: ["van", "tot", "een", "zet", "voeg", "afspraak", "morgen", "om", "uur"]) }
 
@@ -257,7 +258,7 @@ nonisolated struct PlannerReader {
         // "Repeat gym every week" is called "Gym".
         if often != nil { _ = take(#"^\s*(?:please )?(?:repeat|herhaal)(?: (?:the|de|het))? (?=\p{L})"#, &rest) }
         // What repeats can also start later today or tomorrow, so its time is read from midnight.
-        let reader = SpokenDateReader(reference: draft.repeats == nil ? reference : Calendar.current.startOfDay(for: reference)), length = duration(&rest)
+        let reader = SpokenDateReader(reference: draft.repeats == nil ? reference : Calendar.current.startOfDay(for: reference), joinsPeriods: draft.repeats == nil, splitsPeriods: false), length = duration(&rest)
         let found = reader.moments(in: rest)
         if let moment = found.first {
             rest = moment.title.isEmpty ? found.map(\.title).max { $0.count < $1.count } ?? "" : moment.title
@@ -496,6 +497,7 @@ enum PlannerExtractor {
         draft.listName = draft.kind == .event ? value.calendar.stringOrNil : value.list.stringOrNil
         if let frequency = value.recurrence.frequency.stringOrNil.flatMap(PlannerRepeat.Frequency.init) { draft.repeats = .init(frequency: frequency, interval: max(1, value.recurrence.interval.intOrNil ?? 1)) }
         if draft.repeats != nil, draft.start == nil { draft.start = Calendar.current.startOfDay(for: .now) }
+        draft.keepsOneDay()
         draft.notes = value.notes.string
         draft.source = value.source.stringOrNil ?? title
         return draft

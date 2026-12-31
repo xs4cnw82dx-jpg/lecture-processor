@@ -347,8 +347,8 @@ struct PlannerDateSheet: View {
         copy = base
         guard let start = found.start else { return }
         // Another day keeps the time, and another time keeps the length.
-        if found.hasTime { copy.move(to: start, hasTime: true) } else { copy.setDay(start) }
-        if let end = found.end { copy.end = end }
+        if found.hasTime { copy.move(to: start, hasTime: true) } else if found.end != nil { copy.move(to: start, hasTime: false) } else { copy.setDay(start) }
+        if let end = found.end { copy.end = end; copy.keepsOneDay() }
         if let rule = found.repeats { copy.repeats = rule }
     }
     private func finish() { draft = copy; dismiss() }

@@ -204,7 +204,13 @@ nonisolated struct PlannerDraft: Identifiable, Hashable, Sendable {
         // What was chosen or said stays. The usual one differs between the two.
         if original != nil { draft.alerts = nil }
         if draft.kind == .event, draft.start == nil { draft.start = Calendar.current.startOfDay(for: now) }
+        draft.keepsOneDay()
         return draft
+    }
+    /// Only an appointment can take several whole days. A task is due on the last one, and what repeats would run into itself.
+    mutating func keepsOneDay() {
+        guard !hasTime, let last = end else { return }
+        if kind == .task { (start, end) = (last, nil) } else if repeats != nil { end = nil }
     }
 
     /// Minutes, for an appointment with a time.
@@ -247,14 +253,22 @@ nonisolated enum PlannerText {
     static func times(_ start: Date, _ end: Date?) -> String { end.map { $0 > start ? "\(time(start))–\(time($0))" : time(start) } ?? time(start) }
     static func when(_ start: Date?, _ end: Date?, hasTime: Bool, now: Date = .now) -> String {
         guard let start else { return loc("No date") }
-        if !hasTime, let days = period(start, end) { return days }
+        if !hasTime, let days = period(start, end, now: now) { return days }
         return hasTime ? "\(day(start, now: now)) \(times(start, end))" : day(start, now: now)
     }
+    /// Nights between the first and the last day, 0 for one day.
+    static func nights(_ start: Date?, _ end: Date?) -> Int {
+        guard let start, let end else { return 0 }
+        return max(0, Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: start), to: Calendar.current.startOfDay(for: end)).day ?? 0)
+    }
     /// "Mon 4 – Fri 8 Jan · 5 days", for something that takes more than one whole day.
-    static func period(_ start: Date, _ end: Date?) -> String? {
+    static func period(_ start: Date, _ end: Date?, now: Date = .now) -> String? {
         let calendar = Calendar.current
-        guard let end, let nights = calendar.dateComponents([.day], from: calendar.startOfDay(for: start), to: calendar.startOfDay(for: end)).day, nights > 0 else { return nil }
-        let day = Date.FormatStyle.dateTime.weekday(.abbreviated).day().locale(AppLanguage.current), full = day.month(.abbreviated)
+        let nights = nights(start, end)
+        guard let end, nights > 0 else { return nil }
+        // Far away the year says more than the weekday.
+        let isFar = abs(calendar.dateComponents([.day], from: now, to: end).day ?? 0) > 300
+        let day = Date.FormatStyle.dateTime.weekday(.abbreviated).day().locale(AppLanguage.current), full = isFar ? day.month(.abbreviated).year() : day.month(.abbreviated)
         let first = start.formatted(calendar.isDate(start, equalTo: end, toGranularity: .month) ? day : full)
         return "\(first) – \(end.formatted(full)) · " + loc("\(nights + 1) days")
     }

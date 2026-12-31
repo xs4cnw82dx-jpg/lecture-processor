@@ -206,7 +206,7 @@ final class StudySessionModel {
             flashcards = (fresh || ids != nil ? nil : saved(FlashcardDeck.self) { $0.order }.flatMap { followsSettings($0.order) ? $0 : nil }) ?? newFlashcards(ids ?? cardQueue(onlyOpen: goesOn))
             guard !flashcards.order.isEmpty else { return stop(isDueReview ? .caughtUp : .noCards) }
         case .test:
-            var order = ids ?? questionQueue()
+            var order = ids ?? questionQueue(onlyOpen: goesOn)
             if settings.shuffleQuestions, ids == nil { order.shuffle() }
             test = (fresh || ids != nil ? nil : saved(TestDeck.self) { $0.order }) ?? TestDeck(order: order)
             guard !test.order.isEmpty else { return stop(.noQuestions) }
@@ -253,8 +253,8 @@ final class StudySessionModel {
     var itemsLeft: Int {
         guard planned == nil, batch > 0 else { return 0 }
         switch mode {
-        case .flashcards, .write, .learn: return isDueReview ? cardQueue(limit: 0).count : cards.values.count { StudyQueue.needsAttention(state($0), today: store.today) }
-        case .test: return questions.values.count { StudyQueue.needsAttention(store.state($0.packID, $0.cardID), today: store.today) }
+        case .flashcards, .write, .learn: return isDueReview ? cardQueue(limit: 0).count : cards.values.count { StudyQueue.isOpen(state($0), today: store.today) }
+        case .test: return questions.values.count { StudyQueue.isOpen(store.state($0.packID, $0.cardID), today: store.today) }
         case .match, .notes: return 0
         }
     }
@@ -270,14 +270,14 @@ final class StudySessionModel {
         } else if isDueReview {
             ids = ids.filter { id in cards[id].flatMap(state).map { !$0.counters.isEmpty && $0.isDue(on: today) } ?? false }
         }
-        if onlyOpen { ids = ids.filter { StudyQueue.needsAttention(cards[$0].flatMap(state), today: today) } }
+        if onlyOpen, !isDueReview { ids = ids.filter { StudyQueue.isOpen(cards[$0].flatMap(state), today: today) } }
         let limit = planned == nil ? limit ?? settings.limit : 0
         if settings.isListOrder { return StudyQueue.listed(ids, limit: limit, today: today) { [cards] in cards[$0].flatMap(self.state) } }
         let order = StudyQueue.ordered(ids, slots: settings.slots, today: today) { [cards] in cards[$0].flatMap(self.state) }
         return limit > 0 ? Array(order.prefix(limit)) : order
     }
-    private func questionQueue() -> [String] {
-        let ids = packs.flatMap(\.questions).map(\.id).filter { questions[$0] != nil }
+    private func questionQueue(onlyOpen: Bool = false) -> [String] {
+        let ids = packs.flatMap(\.questions).map(\.id).filter { id in questions[id].map { !onlyOpen || StudyQueue.isOpen(store.state($0.packID, $0.cardID), today: store.today) } ?? false }
         if let planned {
             let targets = Set(planned.run.pending.filter { $0.kind == .question }.map(\.id))
             return ids.filter { targets.contains(questions[$0]?.cardID ?? "") }

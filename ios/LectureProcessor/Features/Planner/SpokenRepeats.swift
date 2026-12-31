@@ -28,7 +28,7 @@ nonisolated enum SpokenRepeats {
     private enum Kind: CaseIterable { case weekdays, second, many, weekend, days, month, unit, word, once, plural }
     private static func pattern(_ kind: Kind) -> String {
         switch kind {
-        case .weekdays: "(?:" + every + single + gap + #"(?:weekday|workday|working day|werkdag)|(?:on )?(?:weekdays|workdays)|(?:op )?werkdagen|doordeweeks|(?:"# + every + gap + #")?(?:(?:from |van )?(?:monday (?:to|through|till|until) friday|maandag (?:tot en met|t/m|tot) vrijdag)))"#
+        case .weekdays: "(?:" + every + single + gap + #"(?:weekday|workday|working day|werkdag)|(?:on )?(?:weekdays|workdays)|(?:op )?werkdagen|doordeweeks|(?:"# + every + gap + #")?(?:(?:from |van )?(?:monday(?: (?:to|through|till|until) | ?[-–] ?)friday|maandag(?: (?:tot en met|t/m|tot) | ?[-–] ?)vrijdag)))"#
         case .second: "(?:" + every + gap + #"(?:other|second|andere|tweede)"# + gap + "(?:" + week + "|day|dag|month|maand|year|jaar|" + dayList + ")|om de (?:week|dag|maand)|om het jaar|bi-?weekly|fortnightly|tweewekelijks)" + on
         case .many: "(?:" + every + "|om de)" + gap + number + gap + "(?:" + week + "|days?|dagen|months?|maanden|years?|jaar)" + on
         case .weekend: every + single + gap + "weekend"
@@ -62,7 +62,9 @@ nonisolated enum SpokenRepeats {
                 guard let range = Range(match.range, in: result), let core = Range(match.range(at: 1), in: result), let found = read(kind, result[core].lowercased()) else { continue }
                 // "Vakantie van maandag tot vrijdag" goes on for days. With "every", with a time or as something to do it happens on each of them.
                 if kind == .weekdays, result[core].firstMatch(of: /^(?:from |van )?(?:monday|maandag)/.ignoresCase()) != nil, !namesTime(clause(around: core, in: result)), !isToDo(clause(around: core, in: result, cutsAtAnd: true)) { continue }
-                result.replaceSubrange(range, with: " " + sign(found) + " ")
+                // "Cursus van maandag tot vrijdag 9-12": without "van" the numbers would be a date.
+                let rest = NSRange(range.upperBound..., in: result), hasHours = kind == .weekdays && hours?.firstMatch(in: result, options: [], range: rest).map { result[range.upperBound..<(Range($0.range, in: result)?.lowerBound ?? range.upperBound)].allSatisfy(\.isWhitespace) } == true
+                result.replaceSubrange(range, with: " " + sign(found) + (hasHours ? " van " : " "))
             }
         }
         for match in (unclear?.matches(in: result, range: NSRange(result.startIndex..., in: result)) ?? []).reversed() {
@@ -71,26 +73,41 @@ nonisolated enum SpokenRepeats {
         return result
     }
 
-    /// What else the sentence says about these days, up to another day: "van maandag tot vrijdag vrij en zaterdag om 9 uur werken".
-    private static func clause(around range: Range<String.Index>, in text: String, cutsAtAnd: Bool = false) -> String {
-        let ends: Set<Character> = [".", "!", "?", ";", "\n"]
+    /// What else the sentence says about these days. A part with another day is about that day: "van maandag tot vrijdag vrij en zaterdag om 9 uur werken".
+    private static func clause(around range: Range<String.Index>, in text: String, cutsAtAnd: Bool = false) -> (before: String, after: String) {
+        let ends: Set<Character> = [".", "!", "?", ";", "…", "\n"]
         let from = text[..<range.lowerBound].lastIndex(where: ends.contains).map(text.index(after:)) ?? text.startIndex, to = text[range.upperBound...].firstIndex(where: ends.contains) ?? text.endIndex
-        let head = String(text[from..<range.lowerBound]), tail = String(text[range.upperBound..<to]), border = cutsAtAnd ? anotherThing : anotherDay
-        let before = border?.matches(in: head, range: NSRange(head.startIndex..., in: head)).last.flatMap { Range($0.range, in: head) }.map { String(head[$0.upperBound...]) } ?? head
-        let after = border?.firstMatch(in: tail, range: NSRange(tail.startIndex..., in: tail)).flatMap { Range($0.range, in: tail) }.map { String(tail[..<$0.lowerBound]) } ?? tail
-        return before + " " + after
+        var before = String(text[from..<range.lowerBound]), after = String(text[range.upperBound..<to])
+        func places(_ regex: NSRegularExpression?, _ text: String) -> [Range<String.Index>] { (regex?.matches(in: text, range: NSRange(text.startIndex..., in: text)) ?? []).compactMap { Range($0.range, in: text) } }
+        if cutsAtAnd || !places(anotherDay, before).isEmpty {
+            let day = places(anotherDay, before).last?.upperBound ?? before.startIndex
+            before = places(and, before).last { $0.lowerBound >= day }.map { String(before[$0.upperBound...]) } ?? (day == before.startIndex ? before : "")
+        }
+        if cutsAtAnd || !places(anotherDay, after).isEmpty {
+            let day = places(anotherDay, after).first?.lowerBound ?? after.endIndex, cuts = places(and, after).filter { $0.upperBound <= day }
+            after = String(after[..<((cutsAtAnd ? cuts.first : cuts.last)?.lowerBound ?? day)])
+        }
+        return (before, after)
     }
     private static let otherDays = "(?:" + day + "(?:s|en)?|morgen|overmorgen|vandaag|tomorrow|today)"
-    private static let anotherDay = regex(#"(?<!\p{L})"# + otherDays + #"(?!\p{L})"#), anotherThing = regex(#",|(?<!\p{L})(?:en|and|"# + otherDays + #")(?!\p{L})"#)
+    private static let anotherDay = regex(#"(?<!\p{L})"# + otherDays + #"(?!\p{L})"#), and = regex(#",|(?<!\p{L})(?:en|and)(?!\p{L})"#)
     /// "Remind me", "ik moet", or a word such as "innemen" or "sporten".
-    private static func isToDo(_ text: String) -> Bool {
-        toDo?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil || text.lowercased().split { !$0.isLetter }.contains { PlannerReader.chores.contains(String($0)) || habits.contains(String($0)) }
+    private static func isToDo(_ said: (before: String, after: String)) -> Bool {
+        let text = said.before + " " + said.after
+        return toDo?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil || text.lowercased().split { !$0.isLetter }.contains { PlannerReader.chores.contains(String($0)) || habits.contains(String($0)) }
     }
     private static let habits: Set<String> = ["sporten", "gym", "gymmen", "fitness", "trainen", "training", "krachttraining", "workout", "hardlopen", "wandelen", "zwemmen", "fietsen", "yoga", "mediteren", "studeren", "leren", "lezen",
                                               "exercise", "run", "running", "walk", "swim", "swimming", "cycling", "stretching", "meditate", "study", "studying", "read", "reading", "practice", "practise"]
     private static let toDo = regex(#"(?<!\p{L})(?:herinner|vergeet niet|niet vergeten|denk eraan|moet|moeten|remind me|remember to|don't forget|must|have to|need to)(?!\p{L})"#)
-    private static let clock = regex(#"\d{1,2}[:.]\d{2}|\d{1,2} ?(?:uur|u|am|pm|a\.m|p\.m|o'clock)(?!\p{L})|\d{1,2} ?(?:-|–|tot|to|till|until) ?\d{1,2}(?! ?\p{L}{3})|(?<!\p{L})(?:om|at|rond|around|vanaf|by) (?:half |kwart |quarter |a quarter )?(?:\d{1,2}|"# + numbers.keys.sorted { $0.count > $1.count }.joined(separator: "|") + #")(?!\p{L})|(?<!\p{L})(?:uur|o'clock|half|kwart|quarter)(?!\p{L})"#)
-    private static func namesTime(_ text: String) -> Bool { clock?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil }
+    /// Whether these days have a time, as the reader of dates understands it: "van negen tot vijf", "om elf", "9-12", "'s ochtends".
+    private static func namesTime(_ said: (before: String, after: String)) -> Bool {
+        // One day in the place of the five, because "vrijdag negen uur" is a time and "negen uur" can be a length.
+        let text = said.before + " maandag " + said.after, all = NSRange(text.startIndex..., in: text)
+        return partOfDay?.firstMatch(in: text, range: all) != nil || hours?.firstMatch(in: text, range: all) != nil || SpokenDateReader(reference: .now).moments(in: text).contains(where: \.hasTime)
+    }
+    private static let partOfDay = regex(#"(?<!\p{L})(?:'s (?:ochtends|morgens|middags|avonds|nachts)|in (?:the|de) (?:morning|afternoon|evening|ochtend|morgen|middag|avond|nacht)|at night|noon|midnight|middernacht|every|each|elke?|iedere?|daily|dagelijks)(?!\p{L})"#)
+    /// "9-12", but not "9-12 januari".
+    private static let hours = regex(#"(?<![\d-])\d{1,2}(?:[:.]\d{2})? ?[-–] ?\d{1,2}(?:[:.]\d{2})?(?![\d-])(?! ?(?:jan|feb|maart|mrt|mar|apr|mei|may|jun|jul|aug|sep|okt|oct|nov|dec))"#)
 
     private static func read(_ kind: Kind, _ said: String) -> Found? {
         let words = said.split { !$0.isLetter && !$0.isNumber }.map(String.init), days = days(words)
