@@ -405,16 +405,6 @@ function localDateStringFromTimestamp(ts) {
   return y + '-' + m + '-' + day;
 }
 function todayLocalDateString() { return getDateStringInTimezone(Date.now(), progressTimezone); }
-function addDaysToLocalDate(dateString, days) {
-  var source = dateString || todayLocalDateString();
-  if (typeof progressUtils.addDaysToLocalDate === 'function') {
-    return progressUtils.addDaysToLocalDate(source, days) || todayLocalDateString();
-  }
-  var date = new Date(source + 'T00:00:00Z');
-  if (!Number.isFinite(date.getTime())) return todayLocalDateString();
-  date.setUTCDate(date.getUTCDate() + (parseInt(days, 10) || 0));
-  return date.toISOString().slice(0, 10);
-}
 function isDueDate(dateString) {
   var target = String(dateString || '').trim();
   if (!target) return true;
@@ -985,13 +975,14 @@ function applyReviewAction(cardId, action, acknowledged) {
   updateDifficultyToolbar();
   updateLearnCardStatus();
 }
+// Turning a card and typing an answer only add to the counters. They leave updated_at alone, because the schedule of the
+// entry with the newest updated_at wins when devices merge: only a rating may decide it.
 function recordCardExposure(cardId) {
   if (!cardId || !progressRulesReady()) return;
   var state = loadCardState();
   var entry = ensureCardStateEntry(state, cardId);
   entry = progressUtils.incrementCardDeviceCounters(entry, progressSyncDeviceId, { flip_count: 1 });
   entry.level = deriveCardLevelForEntry(entry);
-  entry.updated_at = Date.now();
   state[cardId] = entry;
   saveCardState(state);
   renderMasteryGauge();
@@ -1004,7 +995,6 @@ function recordWriteAttempt(cardId) {
   var entry = ensureCardStateEntry(state, cardId);
   entry = progressUtils.incrementCardDeviceCounters(entry, progressSyncDeviceId, { write_count: 1 });
   entry.level = deriveCardLevelForEntry(entry);
-  entry.updated_at = Date.now();
   state[cardId] = entry;
   saveCardState(state);
   renderMasteryGauge();
@@ -1036,19 +1026,8 @@ function updateDailyGoalDisplays() {
 function recordLearnSessionCompletion() {
   if (learnSessionRecorded) return;
   if (!plannerActivity || !(plannerActivity.metrics.cards_reviewed + plannerActivity.metrics.questions_answered > 0 || (plannerActivity.mode === 'notes' && Date.now() / 1000 - plannerActivity.started_at >= 60))) return;
-  var today = todayLocalDateString();
-  var yesterday = addDaysToLocalDate(today, -1);
-  var data = loadStreakData();
-  if (data.last_study_date !== today) {
-    if (data.last_study_date === yesterday) { data.current_streak = Math.max(1, (data.current_streak || 0) + 1); }
-    else { data.current_streak = 1; }
-    data.last_study_date = today;
-  }
-  if (data.daily_progress_date !== today) {
-    data.daily_progress_date = today;
-    data.daily_progress_count = Math.max(0, parseInt(data.daily_progress_count, 10) || 0);
-  }
-  saveStreakData(data);
+  if (!progressRulesReady()) return;
+  saveStreakData(ensureStudyActivityRecorded());
   learnSessionRecorded = true;
 }
 function countDueCardsInState(state) {
@@ -5299,6 +5278,7 @@ function renderCodingTranscript() {
     });
   });
 }
+// Offsets count characters, as the server does. In a JavaScript string an emoji counts as two, so go through Array.from.
 function getOffsetInsideCodingSpan(span, node, offset) {
   if (!span || !node) return 0;
   var range = document.createRange();
@@ -5308,7 +5288,7 @@ function getOffsetInsideCodingSpan(span, node, offset) {
   } catch (e) {
     return 0;
   }
-  return range.toString().length;
+  return Array.from(range.toString()).length;
 }
 function getCodingSelectionOffsets() {
   var selection = window.getSelection ? window.getSelection() : null;
@@ -5330,7 +5310,7 @@ function getCodingSelectionOffsets() {
     end = tmp;
   }
   if (end <= start) return null;
-  return { start_offset: start, end_offset: end, text: (codingState.transcript || '').slice(start, end).trim() };
+  return { start_offset: start, end_offset: end, text: Array.from(codingState.transcript || '').slice(start, end).join('').trim() };
 }
 function captureCodingSelection(options) {
   var settings = options || {};

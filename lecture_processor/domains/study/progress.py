@@ -714,6 +714,7 @@ def card_state_entry_rank(entry, runtime=None):
 
 
 def merge_card_state_entries(server_entry, incoming_entry, runtime=None):
+    """updated_at is the moment of the last rating, so the newest rating decides the schedule. The counters add up per device."""
     resolved_runtime = _resolve_runtime(runtime)
     cleaned_server = sanitize_card_state_entry(server_entry, runtime=resolved_runtime)
     cleaned_incoming = sanitize_card_state_entry(incoming_entry, runtime=resolved_runtime)

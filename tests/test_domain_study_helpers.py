@@ -195,6 +195,23 @@ def test_a_reset_card_does_not_come_back_from_another_device():
     assert 'reset_at' not in progress.merge_card_state_entries(old, old, runtime=runtime)
 
 
+def test_turning_a_card_on_a_device_with_an_old_copy_keeps_the_newer_review():
+    runtime = SimpleNamespace()
+    old = {'seen': 3, 'correct': 3, 'interval_days': 7, 'last_review_date': '2026-12-24', 'next_review_date': '2026-12-31', 'last_action': 'good',
+           'device_counters': {'laptop': {'seen': 3, 'correct': 3}}, 'updated_at': 1000}
+    # The phone knew the old copy and rated the card. After that the laptop, still with the old copy, only turned it.
+    rated = {'seen': 4, 'correct': 4, 'interval_days': 13, 'last_review_date': '2026-12-31', 'next_review_date': '2027-01-13', 'last_action': 'easy',
+             'difficulty': 'easy', 'device_counters': {**old['device_counters'], 'phone': {'seen': 1, 'correct': 1}}, 'updated_at': 2000}
+    turned = {**old, 'flip_count': 1, 'device_counters': {'laptop': {'seen': 3, 'correct': 3, 'flip_count': 1}}}
+
+    for merged in (progress.merge_card_state_entries(rated, turned, runtime=runtime), progress.merge_card_state_entries(turned, rated, runtime=runtime)):
+        assert (merged['interval_days'], merged['next_review_date'], merged['last_action'], merged['difficulty']) == (13, '2027-01-13', 'easy', 'easy')
+        assert (merged['seen'], merged['flip_count'], merged['updated_at']) == (4, 1, 2000)
+        # The next rating on the laptop is the newest, so that one decides.
+        again = progress.merge_card_state_entries(merged, {**turned, 'interval_days': 1, 'next_review_date': '2026-12-31', 'last_action': 'retry', 'updated_at': 3000}, runtime=runtime)
+        assert (again['interval_days'], again['last_action']) == (1, 'retry')
+
+
 def test_audio_storage_round_trip_and_persist(tmp_path):
     root = tmp_path / 'uploads' / 'study_audio'
     runtime = SimpleNamespace(
