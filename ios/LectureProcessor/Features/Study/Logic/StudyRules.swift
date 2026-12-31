@@ -121,7 +121,7 @@ nonisolated struct CardState: Hashable, Sendable {
     var difficulty = "medium"
     var lastAction: ReviewAction?
     var devices: [String: CardCounters] = [:]
-    /// Milliseconds since 1970.
+    /// The moment of the last rating, in milliseconds since 1970. When devices merge, the newest rating decides when the card comes back.
     var updatedAt = 0.0
     /// When the pack was reset, in milliseconds. Merging keeps only what was learned after the newest reset, so old progress on
     /// another device does not come back.
@@ -167,10 +167,10 @@ nonisolated struct CardState: Hashable, Sendable {
 
     // MARK: Changes
 
-    mutating func count(_ change: CardCounters, device: String, now: Date = .now) {
+    /// Only adds to the counts. `updatedAt` stays, so looking at a card on a device with an old copy cannot undo a newer rating.
+    mutating func count(_ change: CardCounters, device: String) {
         add(change, device: device)
         updateLevel()
-        updatedAt = Self.milliseconds(now)
     }
 
     func reviewed(_ action: ReviewAction, today: String, device: String, now: Date = .now) -> CardState {

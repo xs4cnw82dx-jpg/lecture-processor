@@ -585,6 +585,27 @@ struct LibraryServerTests {
         try await LibraryStore.shared.delete([pack])
     }
 
+    /// A card is turned here while this device does not know yet that it was rated somewhere else.
+    @Test func turningACardKeepsTheRatingOfAnotherDevice() async throws {
+        try await signIn()
+        let progress = StudyProgressStore.shared, pack = try await make(cards: 2)
+        await LibraryStore.shared.reload()
+        progress.review(pack, "fc_0", .good)
+        progress.releaseHeld()
+        await progress.sync()
+        let rated = try #require(progress.state(pack, "fc_0")).reviewed(.easy, today: progress.today, device: "web_laptop")
+        _ = try await api.json("PUT", "/api/study-progress", body: ["card_states": .object([pack: ["fc_0": rated.json]])])
+        progress.count(CardCounters(flips: 1), pack, "fc_0")
+        await progress.sync()
+        await progress.refresh(pack)
+        let server = CardState(try await api.json("GET", "/api/study-progress/packs/" + pack).card_states[pack].fc_0)
+        for card in [server, try #require(progress.state(pack, "fc_0"))] {
+            #expect(card.intervalDays == rated.intervalDays && card.nextReviewDate == rated.nextReviewDate && card.lastAction == .easy)
+            #expect(card.counters.seen == 2 && card.counters.flips == 1)
+        }
+        try await LibraryStore.shared.delete([pack])
+    }
+
     /// Everything that was learned is gone, here and on the server, and the plan goes on with the other pack.
     @Test func aPackCanBeReset() async throws {
         try await signIn()
