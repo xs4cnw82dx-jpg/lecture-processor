@@ -326,10 +326,10 @@ final class AssistantTools {
         func planned(_ value: WorkoutOccurrence) -> JSONValue { ["date": .string(value.date), "name": .string(value.name), "status": .string(value.status.rawValue)] }
         func set(_ value: WorkoutSet, in entry: WorkoutEntry) -> String {
             let load = entry.usesWeight ? "\(value.kg) kg x " : "", amount = entry.tracking == .duration ? "\(value.seconds) s" : "\(value.reps)"
-            return load + amount + (value.rpe > 0 ? " @\(value.rpe)" : "")
+            return load + amount + (WorkoutEffort.left(value.rpe).map { ", \(WorkoutEffort.number($0)) reps left\(value.isOwnEffort == true ? "" : " (estimate)")" } ?? "")
         }
         func entry(_ value: WorkoutEntry) -> JSONValue { ["exercise_id": .string(value.exerciseID), "name": .string(value.name), "sets": JSONValue(value.sets.filter(\.completed).map { set($0, in: value) })] }
-        func session(_ value: WorkoutSession) -> JSONValue { ["date": .string(value.date), "name": .string(value.title), "exercises": .array(value.exercises.map(entry))] }
+        func session(_ value: WorkoutSession) -> JSONValue { ["date": .string(value.dayDone), "name": .string(value.title), "exercises": .array(value.exercises.map(entry))] }
         func exercise(_ value: WorkoutExercise) -> JSONValue { ["exercise_id": .string(value.id), "name": .string(value.name), "muscle": .string(value.muscle), "equipment": .string(value.equipment)] }
         let count = min(max(input.sessions.intOrNil ?? 8, 1), 30)
         var answer: JSONValue = ["week_of_plan": JSONValue(store.week)]

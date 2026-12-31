@@ -13,6 +13,7 @@ struct WorkoutManageView: View {
             Group {
                 Section("Plan and routines") {
                     NavigationLink { WorkoutPlanView() } label: { row("Training plan", "calendar", store.cycle?.progress() ?? loc("None")) }
+                    NavigationLink { RunPlanView() } label: { row("Running plan", "figure.run", RunStore.shared.plan == nil ? loc("None") : loc("\(RunStore.shared.coming.count) to go")) }
                     if let cycle = store.cycle, cycle.plan == nil {
                         Toggle(isOn: Binding(get: { profile?.optionalDay ?? true }, set: setOptionalDay)) {
                             label("Optional fourth workout", "plus.circle")

@@ -111,12 +111,10 @@ nonisolated enum WorkoutFormat {
         let isFar = Format.day(String(day.prefix(10))).map { abs($0.timeIntervalSince(today)) > 300 * 86_400 } ?? false
         return isFar ? date(day, .dateTime.day().month(.abbreviated).year()) : date(day)
     }
-    /// The weight, reps and effort of one set in one line.
-    static func result(kg: Double, reps: Int, rpe: Double, seconds: Int = 0, tracking: WorkoutTracking, showRPE: Bool) -> String {
+    /// The weight and reps of one set in one line.
+    static func result(kg: Double, reps: Int, seconds: Int = 0, tracking: WorkoutTracking) -> String {
         if tracking == .duration { return Format.duration(Double(seconds)) }
-        var text = tracking == .bodyweight ? loc("\(reps) reps") : "\(self.kg(kg)) × \(reps)"
-        if showRPE, rpe > 0 { text += " · RPE \(number(rpe))" }
-        return text
+        return tracking == .bodyweight ? loc("\(reps) reps") : "\(self.kg(kg)) × \(reps)"
     }
     static func parse(_ text: String) -> Double? { Double(text.trimmed.replacingOccurrences(of: ",", with: ".")) }
 }

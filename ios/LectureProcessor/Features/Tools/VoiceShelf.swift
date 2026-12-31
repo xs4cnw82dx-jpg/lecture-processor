@@ -224,6 +224,14 @@ final class VoiceShelf {
         return list.firstIndex { $0.id == note.id }.flatMap { list.indices.contains($0 + 1) ? list[$0 + 1] : nil }
     }
     /// The first note of a folder that was not heard yet, or else the first one.
+    /// Pauses this note when it plays, and plays it otherwise.
+    func toggle(_ note: ListenNote) { if isPlaying(note) { AudioPlayer.shared.pause() } else { play(note) } }
+    func isPlaying(_ note: ListenNote) -> Bool { AudioPlayer.shared.isPlaying && AudioPlayer.shared.sourceID == Self.playerPrefix + note.id }
+    /// What the button of a folder plays: the note that is in the player, or else the first one that was not heard.
+    func upNext(in folderID: String) -> ListenNote? {
+        let loaded = AudioPlayer.shared.sourceID
+        return notes(in: folderID).first { Self.playerPrefix + $0.id == loaded && (!$0.isDone || isPlaying($0)) } ?? first(in: folderID)
+    }
     func first(in folderID: String) -> ListenNote? { let list = notes(in: folderID); return list.first { !$0.isDone } ?? list.first }
 
     // MARK: From the Mac

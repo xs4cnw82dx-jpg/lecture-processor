@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The running plan: where you are, and every workout that is planned. Editing, replacing and stopping it start here.
+/// The current plan: where you are, and every workout and run that is planned. Editing, replacing and stopping it start here.
 struct WorkoutPlanView: View {
     private var store: WorkoutStore { .shared }
     @State private var moving: WorkoutOccurrence?
@@ -10,6 +10,7 @@ struct WorkoutPlanView: View {
     @State private var confirmsStop = false
     @State private var movesStart = false
     @State private var needsUpdate = false
+    @State private var editing: RunPlanItem?
 
     var body: some View {
         Group {
@@ -28,30 +29,53 @@ struct WorkoutPlanView: View {
             if let cycle = store.cycle { NavigationStack { WorkoutPlanEditor(plan: .current(cycle, store.occurrences, week: store.week), cycle: cycle) { edits = false } } }
         }
         .sheet(item: $moving) { WorkoutMoveView(item: $0) }
+        .sheet(item: $editing) { RunPlanEditor(item: $0) }
+        .onChange(of: PlannerStore.shared.events, initial: true) { RunStore.shared.followCalendar() }
         .sheet(isPresented: $movesStart) { if let cycle = store.cycle { WorkoutStartDateView(cycle: cycle) } }
     }
 
+    /// One day of the plan: a strength workout or a run.
+    enum Item: Identifiable {
+        case workout(WorkoutOccurrence), run(RunPlanItem)
+        var id: String { switch self { case .workout(let item): item.id; case .run(let item): "run-" + item.id } }
+        var day: String { switch self { case .workout(let item): item.date; case .run(let item): Format.dayKey(item.day) } }
+    }
+    /// Workouts and runs by week of the plan. Runs before it starts are in week 0.
+    static func weeks(_ occurrences: [WorkoutOccurrence], _ runs: [RunPlanItem], start: String) -> [(week: Int, items: [Item])] {
+        guard let first = Format.day(start) else { return [] }
+        let calendar = Calendar(identifier: .gregorian)
+        func week(_ day: Date) -> Int { max(0, Int((Double(calendar.dateComponents([.day], from: first, to: day).day ?? 0) / 7).rounded(.down)) + 1) }
+        let all = occurrences.map { ($0.week, Item.workout($0)) } + runs.map { (week($0.day), Item.run($0)) }
+        return Dictionary(grouping: all, by: \.0).sorted { $0.key < $1.key }.map { ($0.key, $0.value.map(\.1).sorted { ($0.day, $0.id) < ($1.day, $1.id) }) }
+    }
+
     private func plan(_ cycle: WorkoutCycle) -> some View {
-        let weeks = Dictionary(grouping: store.occurrences, by: \.week).sorted { $0.key < $1.key }, current = store.week, isRunning = cycle.phase() == .running
+        let isRunning = cycle.phase() == .running, current = cycle.phase() == .upcoming ? 0 : store.week
+        let weeks = Self.weeks(store.occurrences, RunStore.shared.planned, start: cycle.startMonday)
         return List {
             Group {
                 Section { header(cycle) }
-                if weeks.contains(where: { $0.key < current }) {
+                if weeks.contains(where: { $0.week < current }) {
                     Section { Button(showsEarlier ? "Hide earlier weeks" : "Show earlier weeks", systemImage: "clock.arrow.circlepath") { withAnimation { showsEarlier.toggle() } }.foregroundStyle(Color.brand).frame(minHeight: 32) }
                 }
-                ForEach(weeks.filter { showsEarlier || $0.key >= current }, id: \.key) { week, items in
+                ForEach(weeks.filter { showsEarlier || $0.week >= current }, id: \.week) { week, items in
                     Section {
                         ForEach(items) { item in
-                            NavigationLink { WorkoutOccurrenceView(occurrenceID: item.id) } label: { WorkoutOccurrenceRow(item: item) }
-                                .navigationLinkIndicatorVisibility(.hidden)
-                                .swipeActions { if item.status == .planned || item.status == .skipped { WorkoutOccurrenceActions(item: item, moving: $moving) } }
+                            switch item {
+                            case .workout(let item):
+                                NavigationLink { WorkoutOccurrenceView(occurrenceID: item.id) } label: { WorkoutOccurrenceRow(item: item) }
+                                    .navigationLinkIndicatorVisibility(.hidden)
+                                    .swipeActions { if item.status == .planned || item.status == .skipped { WorkoutOccurrenceActions(item: item, moving: $moving) } }
+                            case .run(let item):
+                                Button { editing = item } label: { RunInPlanRow(item: item) }.buttonStyle(.plain)
+                            }
                         }
                     } header: {
                         HStack {
-                            Text("Week \(week)")
+                            if week == 0 { Text("Before the plan") } else { Text("Week \(week)") }
                             if isRunning, week == current { Text("This week") }
                             Spacer()
-                            Text(WorkoutMath.phase(items.first?.phase ?? "")).foregroundStyle(Color.muted)
+                            Text(verbatim: summary(items)).foregroundStyle(Color.muted).monospacedDigit()
                         }
                         .foregroundStyle(isRunning && week == current ? Color.brand : Color.muted)
                         .font(.subheadline.weight(.semibold))
@@ -80,8 +104,16 @@ struct WorkoutPlanView: View {
         .alert("The website needs an update first", isPresented: $needsUpdate) { Button("OK", role: .cancel) {} } message: { Text("Changing and stopping a plan is available after an update of the website.") }
     }
 
+    /// "Building up · 24 km"
+    private func summary(_ items: [Item]) -> String {
+        let phase = items.lazy.compactMap { if case .workout(let item) = $0 { item.phase } else { nil } }.first.map { WorkoutMath.phase($0) } ?? ""
+        let km = items.reduce(0) { if case .run(let item) = $1 { $0 + item.km } else { $0 } }
+        return [phase, km > 0 ? RunFormat.km(km, digits: 0) : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
     private func header(_ cycle: WorkoutCycle) -> some View {
         let done = store.occurrences.count { !$0.optional && $0.status == .completed }, required = store.occurrences.count { !$0.optional && $0.status != .skipped }
+        let runs = RunStore.shared.planned
         return VStack(alignment: .leading, spacing: 10) {
             Text(verbatim: cycle.title).font(.title2.bold()).foregroundStyle(Color.ink)
             ProgressView(value: cycle.phase() == .upcoming ? 0 : Double(min(store.week, cycle.weekCount)), total: Double(cycle.weekCount)).tint(.brand).accessibilityHidden(true)
@@ -92,6 +124,7 @@ struct WorkoutPlanView: View {
             }
             .font(.subheadline.weight(.medium)).foregroundStyle(Color.ink)
             Text("\(done) of \(required) workouts done").font(.subheadline).foregroundStyle(Color.muted)
+            if !runs.isEmpty { Text("\(runs.count { $0.runID != nil }) of \(runs.count) runs done").font(.subheadline).foregroundStyle(Color.muted) }
             if cycle.phase() == .upcoming { Button("Change start date", systemImage: "calendar") { movesStart = true }.font(.subheadline.weight(.medium)).foregroundStyle(Color.brand).buttonStyle(.borderless).frame(minHeight: 32) }
         }
         .padding(.vertical, 6)

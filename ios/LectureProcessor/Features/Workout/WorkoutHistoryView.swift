@@ -15,7 +15,7 @@ struct WorkoutHistoryView: View {
         return search.isEmpty ? all : all.filter { ([$0.title] + $0.exercises.map(\.name)).joined(separator: " ").localizedStandardContains(search) }
     }
     private var months: [(key: String, sessions: [WorkoutSession])] {
-        Dictionary(grouping: sessions) { String($0.date.prefix(7)) }.sorted { $0.key > $1.key }.map { ($0.key, $0.value.sorted { ($0.date, $0.finishedAt) > ($1.date, $1.finishedAt) }) }
+        Dictionary(grouping: sessions.map { (day: $0.dayDone, session: $0) }) { String($0.day.prefix(7)) }.sorted { $0.key > $1.key }.map { ($0.key, $0.value.sorted { ($0.day, $0.session.finishedAt) > ($1.day, $1.session.finishedAt) }.map(\.session)) }
     }
 
     var body: some View {
@@ -55,7 +55,7 @@ struct WorkoutSessionRow: View {
     var isUnsent = false
     var body: some View {
         HStack(spacing: 14) {
-            WorkoutDateTile(day: session.date)
+            WorkoutDateTile(day: session.dayDone)
             VStack(alignment: .leading, spacing: 2) {
                 Text(session.title).font(.body.weight(.medium)).foregroundStyle(Color.ink)
                 Text([loc("\(WorkoutMath.completedSets(session)) sets"), WorkoutFormat.kg(WorkoutMath.volume(session), digits: 0), WorkoutFormat.hours(session.elapsedSeconds)].joined(separator: " · "))
@@ -81,15 +81,16 @@ struct WorkoutSessionView: View {
         Screen {
             VStack(alignment: .leading, spacing: 4) {
                 Text(session.title).font(.title2.bold()).foregroundStyle(Color.ink)
-                Text([WorkoutFormat.date(session.date, .dateTime.weekday(.wide).day().month(.wide).year()), session.week > 0 ? loc("Week \(session.week)") : ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                Text([WorkoutFormat.date(session.dayDone, .dateTime.weekday(.wide).day().month(.wide).year()), session.week > 0 ? loc("Week \(session.week)") : ""].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.subheadline).foregroundStyle(Color.muted)
             }
             WorkoutSessionTiles(session: session)
             if !session.notes.isEmpty { Text(session.notes).foregroundStyle(Color.inkSoft).card() }
             if !session.records.isEmpty { WorkoutRecordList(records: session.records) }
+            WorkoutMuscleSection(load: MuscleLoad([session]))
             ForEach(session.exercises) { exercise($0) }
         }
-        .navigationTitle(WorkoutFormat.date(session.date))
+        .navigationTitle(WorkoutFormat.date(session.dayDone))
         .navigationBarTitleDisplayMode(.inline)
         .workoutShare($shares, kind: "workout", sourceID: session.id)
         .workoutDeleteSession($deleting) { dismiss() }
@@ -135,7 +136,8 @@ struct WorkoutSetTable: View {
             ForEach(Array(sets.enumerated()), id: \.element.id) { index, set in
                 HStack(spacing: 10) {
                     Text(verbatim: "\(index + 1)").foregroundStyle(Color.muted).frame(minWidth: 18, alignment: .leading)
-                    Text(WorkoutFormat.result(kg: set.kg, reps: set.reps, rpe: set.rpe, seconds: set.seconds, tracking: tracking, showRPE: true)).foregroundStyle(Color.ink)
+                    Text(WorkoutFormat.result(kg: set.kg, reps: set.reps, seconds: set.seconds, tracking: tracking)).foregroundStyle(Color.ink)
+                    if let effort = WorkoutEffort.text(set), WorkoutEffort.counts(set, tracking) { Text(verbatim: effort).font(.footnote).foregroundStyle(Color.muted) }
                     Spacer(minLength: 0)
                     if set.kind != .normal { Text(set.kind.name).font(.footnote).foregroundStyle(Color.muted) }
                     if let rest = rests[index] { Label(WorkoutFormat.rest(rest), systemImage: "timer").labelStyle(WorkoutRestLabelStyle()).font(.footnote).foregroundStyle(Color.muted).accessibilityLabel("Rest before this set: \(WorkoutFormat.rest(rest))") }

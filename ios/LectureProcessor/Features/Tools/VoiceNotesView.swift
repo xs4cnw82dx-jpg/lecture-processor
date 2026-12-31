@@ -96,8 +96,21 @@ struct VoiceNotesView: View {
         let notes = spoken
         if !notes.isEmpty {
             Section {
-                if let folderID, search.isEmpty, notes.count > 1, let first = shelf.first(in: folderID) {
-                    Button { shelf.play(first) } label: { Label(first.position > 3 ? "Go on listening" : "Play in order", systemImage: "play.circle.fill").font(.headline).foregroundStyle(Color.brand).frame(minHeight: 36) }
+                if let folderID, search.isEmpty, notes.count > 1, let next = shelf.upNext(in: folderID) {
+                    let isPlaying = shelf.isPlaying(next)
+                    Button { shelf.toggle(next) } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: isPlaying ? "pause.circle.fill" : "play.circle.fill").font(.system(size: 36)).contentTransition(.symbolEffect(.replace)).frame(width: 38, height: 38)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(isPlaying ? "Pause" : next.position > 3 ? "Go on listening" : "Play in order").font(.headline)
+                                if isPlaying || next.position > 3 { Text(verbatim: next.title).font(.subheadline).foregroundStyle(Color.muted).lineLimit(1) }
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundStyle(Color.brand).frame(minHeight: 44).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .sensoryFeedback(.selection, trigger: isPlaying)
                         .listRowBackground(Color.surface)
                 }
                 ForEach(notes) { note in
@@ -112,7 +125,7 @@ struct VoiceNotesView: View {
                             if shelf.isStarted(note) { Button("Reset", systemImage: "arrow.counterclockwise") { shelf.reset([note.id]) }.tint(.brandFill) }
                         }
                         .contextMenu {
-                            Button("Play", systemImage: "play.fill") { shelf.play(note) }
+                            Button(shelf.isPlaying(note) ? "Pause" : "Play", systemImage: shelf.isPlaying(note) ? "pause.fill" : "play.fill") { shelf.toggle(note) }
                             if shelf.isStarted(note) { Button("Reset player", systemImage: "arrow.counterclockwise") { shelf.reset([note.id]) } }
                             Button("Move to folder", systemImage: "folder") { moving = .note(note.id) }
                             if let pack = note.packID { Button("Open study pack", systemImage: "books.vertical") { router.open(.pack(pack)) } }

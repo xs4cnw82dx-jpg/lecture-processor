@@ -307,7 +307,7 @@ struct WorkoutPlanItemEditor: View {
                     }
                     Section {
                         if exercise?.tracking != .bodyweight, exercise?.tracking != .duration {
-                            let loads = WorkoutStore.shared.data?.loads(for: exercise?.loadType ?? item.loadType) ?? []
+                            let loads = WorkoutStore.shared.loads(for: exercise?.loadType ?? item.loadType)
                             Stepper { value("Start weight", WorkoutFormat.kg(item.startKg)) } onIncrement: { item.startKg = WorkoutMath.step(item.startKg, up: true, loads: loads) } onDecrement: { item.startKg = WorkoutMath.step(item.startKg, up: false, loads: loads) }
                         }
                         Picker("Rest", selection: $item.restSeconds) { ForEach(WorkoutRestOptions.including(item.restSeconds), id: \.self) { Text(WorkoutFormat.rest($0)).tag($0) } }

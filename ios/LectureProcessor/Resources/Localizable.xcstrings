@@ -22,6 +22,16 @@
         }
       }
     },
+    "%@ RIR": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ RIR"
+          }
+        }
+      }
+    },
     "%@ This is the copy from %@.": {
       "localizations": {
         "en": {
@@ -818,6 +828,16 @@
         }
       }
     },
+    "%lld as secondary": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld als hulpspier"
+          }
+        }
+      }
+    },
     "%lld cards": {
       "localizations": {
         "nl": {
@@ -1450,6 +1470,22 @@
         }
       }
     },
+    "%lld of %lld runs done": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$lld of %2$lld runs done"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld van %lld runs gedaan"
+          }
+        }
+      }
+    },
     "%lld of %lld sets": {
       "localizations": {
         "en": {
@@ -1482,6 +1518,22 @@
         }
       }
     },
+    "%lld of %lld workouts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$lld of %2$lld workouts"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld van %lld trainingen"
+          }
+        }
+      }
+    },
     "%lld of %lld workouts done": {
       "localizations": {
         "en": {
@@ -1494,6 +1546,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld van %lld trainingen gedaan"
+          }
+        }
+      }
+    },
+    "%lld or more reps left": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld of meer herhalingen over"
           }
         }
       }
@@ -1570,6 +1632,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld reps"
+          }
+        }
+      }
+    },
+    "%lld reps left": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld herhalingen over"
           }
         }
       }
@@ -1814,6 +1886,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld stonden er al"
+          }
+        }
+      }
+    },
+    "%lld workouts": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld trainingen"
           }
         }
       }
@@ -2268,6 +2350,16 @@
         }
       }
     },
+    "12 weeks": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "12 weken"
+          }
+        }
+      }
+    },
     "15 seconds less rest": {
       "localizations": {
         "nl": {
@@ -2412,6 +2504,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "30 dagen"
+          }
+        }
+      }
+    },
+    "4 weeks": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4 weken"
           }
         }
       }
@@ -2858,6 +2960,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nog ongeveer %1$lld trainingen tot %2$@."
+          }
+        }
+      }
+    },
+    "Abs": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buikspieren"
           }
         }
       }
@@ -3798,6 +3910,16 @@
         }
       }
     },
+    "Adductors": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adductoren"
+          }
+        }
+      }
+    },
     "Adjust my running plan": {
       "localizations": {
         "nl": {
@@ -3910,6 +4032,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Akkoord"
+          }
+        }
+      }
+    },
+    "Aim for %@ RIR": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Streef naar %@ RIR"
           }
         }
       }
@@ -5390,6 +5522,16 @@
         }
       }
     },
+    "Before the plan": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vóór het plan"
+          }
+        }
+      }
+    },
     "Begin with its four workouts and change what you want.": {
       "localizations": {
         "nl": {
@@ -5400,18 +5542,12 @@
         }
       }
     },
-    "Best %@, %lld reps": {
+    "Best %@": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Best %1$@, %2$lld reps"
-          }
-        },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beste %@, %lld herhalingen"
+            "value": "Beste %@"
           }
         }
       }
@@ -5432,6 +5568,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Beste tijd"
+          }
+        }
+      }
+    },
+    "Biceps": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biceps"
           }
         }
       }
@@ -5778,6 +5924,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Calorieën"
+          }
+        }
+      }
+    },
+    "Calves": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kuiten"
           }
         }
       }
@@ -6204,6 +6360,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Controleert maximaal 250 studiepakketten. Aantekeningen, kaarten en opgeslagen audiogegevens blijven gelijk."
+          }
+        }
+      }
+    },
+    "Chest": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borst"
           }
         }
       }
@@ -9614,16 +9780,6 @@
         }
       }
     },
-    "Effort (RPE)": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inspanning (RPE)"
-          }
-        }
-      }
-    },
     "Email": {
       "localizations": {
         "nl": {
@@ -9820,6 +9976,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gesch. 1RM"
+          }
+        }
+      }
+    },
+    "Estimate": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schatting"
           }
         }
       }
@@ -11200,6 +11366,16 @@
         }
       }
     },
+    "Forearms": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onderarmen"
+          }
+        }
+      }
+    },
     "Forgot password?": {
       "localizations": {
         "nl": {
@@ -11266,16 +11442,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Van"
-          }
-        }
-      }
-    },
-    "From 1 to 10 for every set": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Van 1 tot 10 voor elke set"
           }
         }
       }
@@ -11366,6 +11532,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Voor- en achterkant zijn verplicht."
+          }
+        }
+      }
+    },
+    "Front delts": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voorste schouder"
           }
         }
       }
@@ -11546,6 +11722,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Geef het sjabloon en je studiemateriaal aan de AI-assistent die je al gebruikt. Vraag om de rijen in te vullen en de kolomnamen te houden. Controleer de antwoorden voordat je het bestand hier importeert."
+          }
+        }
+      }
+    },
+    "Glutes": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bilspieren"
           }
         }
       }
@@ -11896,6 +12082,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Voor de halve prijs. Resultaten kunnen tot 24 uur duren. Maximaal 100 onderdelen."
+          }
+        }
+      }
+    },
+    "Hamstrings": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hamstrings"
           }
         }
       }
@@ -12276,6 +12472,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hoe lang van tevoren"
+          }
+        }
+      }
+    },
+    "How many reps you had left. The app estimates it, and you can correct it.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hoeveel herhalingen je nog over had. De app schat het en jij kunt het verbeteren."
           }
         }
       }
@@ -13624,6 +13830,16 @@
         }
       }
     },
+    "Lats": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brede rugspier"
+          }
+        }
+      }
+    },
     "Learn": {
       "localizations": {
         "nl": {
@@ -14004,12 +14220,12 @@
         }
       }
     },
-    "Log effort (RPE)": {
+    "Log reps in reserve (RIR)": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Inspanning noteren (RPE)"
+            "value": "Herhalingen in reserve invoeren (RIR)"
           }
         }
       }
@@ -14216,6 +14432,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vrije tijd gezocht"
+          }
+        }
+      }
+    },
+    "Lower back": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onderrug"
           }
         }
       }
@@ -15220,6 +15446,36 @@
         }
       }
     },
+    "Muscles": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spieren"
+          }
+        }
+      }
+    },
+    "Muscles you train": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spieren die je traint"
+          }
+        }
+      }
+    },
+    "Muscles you trained": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spieren die je hebt getraind"
+          }
+        }
+      }
+    },
     "My calendar": {
       "localizations": {
         "nl": {
@@ -16126,6 +16382,16 @@
         }
       }
     },
+    "No muscles trained yet": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nog geen spieren getraind"
+          }
+        }
+      }
+    },
     "No new schedule can be made for the other packs of “%@”. Take this pack out of that goal in the study plan first.": {
       "localizations": {
         "nl": {
@@ -16552,6 +16818,16 @@
         }
       }
     },
+    "No workouts in this week.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geen trainingen in deze week."
+          }
+        }
+      }
+    },
     "No workouts yet": {
       "localizations": {
         "nl": {
@@ -16748,6 +17024,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Niet hetzelfde als op de kaart"
+          }
+        }
+      }
+    },
+    "Not trained": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niet getraind"
           }
         }
       }
@@ -17098,6 +17384,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "OK"
+          }
+        }
+      }
+    },
+    "Obliques": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schuine buikspieren"
           }
         }
       }
@@ -18378,6 +18674,16 @@
         }
       }
     },
+    "Pause %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ pauzeren"
+          }
+        }
+      }
+    },
     "Pause the clock": {
       "localizations": {
         "nl": {
@@ -18464,6 +18770,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Per dag"
+          }
+        }
+      }
+    },
+    "Per week": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per week"
           }
         }
       }
@@ -18784,6 +19100,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Afspelen"
+          }
+        }
+      }
+    },
+    "Play %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ afspelen"
           }
         }
       }
@@ -19150,6 +19476,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Prijzen versie %@, geldig op %@."
+          }
+        }
+      }
+    },
+    "Primary muscles": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primaire spieren"
+          }
+        }
+      }
+    },
+    "Primary muscles, with their sets: %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primaire spieren, met hun sets: %@"
           }
         }
       }
@@ -19534,6 +19880,16 @@
         }
       }
     },
+    "Quads": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quadriceps"
+          }
+        }
+      }
+    },
     "Question": {
       "localizations": {
         "nl": {
@@ -19720,6 +20076,36 @@
         }
       }
     },
+    "RIR": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RIR"
+          }
+        }
+      }
+    },
+    "RIR set %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RIR set %@"
+          }
+        }
+      }
+    },
+    "RIR set %lld": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RIR set %lld"
+          }
+        }
+      }
+    },
     "Race": {
       "localizations": {
         "nl": {
@@ -19896,6 +20282,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Klaar om te leren"
+          }
+        }
+      }
+    },
+    "Rear delts": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Achterste schouder"
           }
         }
       }
@@ -20826,6 +21222,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eerst gaan de herhalingen omhoog. Haalt elke set het maximum, dan gaat het gewicht omhoog."
+          }
+        }
+      }
+    },
+    "Reps in reserve: how many you had left, on average over your sets. Muscles grow best with 0 to 3 left.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Herhalingen in reserve: hoeveel je er nog over had, gemiddeld over je sets. Spieren groeien het best met 0 tot 3 over."
+          }
+        }
+      }
+    },
+    "Reps left?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nog over?"
           }
         }
       }
@@ -22226,6 +22642,26 @@
         }
       }
     },
+    "Secondary muscles": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Secundaire spieren"
+          }
+        }
+      }
+    },
+    "Secondary muscles: %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Secundaire spieren: %@"
+          }
+        }
+      }
+    },
     "Sections": {
       "localizations": {
         "nl": {
@@ -22613,26 +23049,6 @@
       }
     },
     "Sets in a week": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sets per week"
-          }
-        }
-      }
-    },
-    "Sets in week %lld": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sets in week %lld"
-          }
-        }
-      }
-    },
-    "Sets per week": {
       "localizations": {
         "nl": {
           "stringUnit": {
@@ -23214,6 +23630,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Door elkaar"
+          }
+        }
+      }
+    },
+    "Side delts": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zijkant schouder"
           }
         }
       }
@@ -24854,6 +25280,26 @@
         }
       }
     },
+    "Tap a muscle group to see only its sets in the graph.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tik op een spiergroep om alleen de sets daarvan in de grafiek te zien."
+          }
+        }
+      }
+    },
+    "Tap a muscle to see its exercises.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tik op een spier om de oefeningen te zien."
+          }
+        }
+      }
+    },
     "Tap a workout to change, move, copy or remove it.": {
       "localizations": {
         "nl": {
@@ -25654,6 +26100,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "De leerkaarten in dit pakket worden vervangen."
+          }
+        }
+      }
+    },
+    "The graph shows only this muscle group. Tap it again for everything.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De grafiek toont alleen deze spiergroep. Tik er nog eens op voor alles."
           }
         }
       }
@@ -27908,12 +28364,32 @@
         }
       }
     },
+    "Traps": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monnikskapspier"
+          }
+        }
+      }
+    },
     "Trends": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Trends"
+          }
+        }
+      }
+    },
+    "Triceps": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Triceps"
           }
         }
       }
@@ -28288,6 +28764,16 @@
         }
       }
     },
+    "Untargeted muscles": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niet getraind"
+          }
+        }
+      }
+    },
     "Untitled": {
       "localizations": {
         "nl": {
@@ -28450,6 +28936,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Uploaden…"
+          }
+        }
+      }
+    },
+    "Upper back": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bovenrug"
           }
         }
       }
@@ -29608,16 +30104,6 @@
         }
       }
     },
-    "Workouts per week": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trainingen per week"
-          }
-        }
-      }
-    },
     "Workouts this week: %lld": {
       "localizations": {
         "nl": {
@@ -29968,6 +30454,16 @@
         }
       }
     },
+    "You had reps left in every set. Time for %@.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je had in elke set herhalingen over. Tijd voor %@."
+          }
+        }
+      }
+    },
     "You have no heavier weight. Add reps or lower the weight more slowly.": {
       "localizations": {
         "nl": {
@@ -30024,6 +30520,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Je account heeft hier geen toegang toe."
+          }
+        }
+      }
+    },
+    "Your answer": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jouw antwoord"
           }
         }
       }

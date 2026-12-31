@@ -160,7 +160,7 @@ struct WorkoutHome: View {
             }
             Divider().padding(.leading, 58)
             NavigationLink { WorkoutHistoryView() } label: {
-                entry("History", "clock.arrow.circlepath", store.history.first.map { Text(verbatim: [WorkoutFormat.date($0.date), $0.title].joined(separator: " · ")) } ?? Text("No workouts yet"))
+                entry("History", "clock.arrow.circlepath", store.history.first.map { Text(verbatim: [WorkoutFormat.date($0.dayDone), $0.title].joined(separator: " · ")) } ?? Text("No workouts yet"))
             }
         }
         .buttonStyle(.plain)

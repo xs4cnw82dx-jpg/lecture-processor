@@ -24,6 +24,7 @@ struct WorkoutOccurrenceView: View {
                     if item.status == .skipped { Badge("Skipped").padding(.top, 4) } else if item.optional { Badge("Optional").padding(.top, 4) }
                 }
                 WorkoutPlanList(items: item.exercises)
+                WorkoutMuscleSection(load: MuscleLoad(planned: item.exercises.map { (store.name(of: $0), store.data?.exercise($0.exerciseID)?.muscle ?? $0.muscle, $0.sets) }), title: "Muscles you train")
             }
             .safeAreaInset(edge: .bottom) {
                 if item.status == .completed {

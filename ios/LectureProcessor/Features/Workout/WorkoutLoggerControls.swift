@@ -6,7 +6,6 @@ struct WorkoutSetControls: View {
     var entry: WorkoutEntry
     var index: Int
     private var store: WorkoutStore { .shared }
-    private static let rpeSteps: [Double] = [6, 7, 7.5, 8, 8.5, 9, 9.5, 10]
 
     private var set: WorkoutSet { logger.filled(entry, index) }
     private var ref: WorkoutSetRef { WorkoutSetRef(entry: entry.id, set: entry.sets[index].id) }
@@ -20,30 +19,31 @@ struct WorkoutSetControls: View {
                 WorkoutStepper(value: "\(set.reps)", caption: repsCaption, name: "reps") { up in
                     logger.setReps(set.reps + (up ? 1 : -1), ref)
                 } onType: { logger.setReps(Int($0), ref) }
+                if entry.sets[index].completed, store.settings.rpe, WorkoutEffort.counts(set, entry.tracking) { WorkoutEffortRow(logger: logger, entry: entry, index: index) }
             }
         }
     }
 
     private var header: some View {
         HStack(spacing: 6) {
-            Text(WorkoutFlow.title(entry, index)).font(.headline).foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(WorkoutFlow.title(entry, index)).font(.headline).foregroundStyle(Color.ink)
+                if let aim { Text(aim).font(.caption).foregroundStyle(Color.muted) }
+            }
+            .lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
+            .accessibilityElement(children: .combine)
             if set.kind == .drop || set.kind == .failure { Badge(verbatim: set.kind.name, tone: .danger) }
             Spacer(minLength: 0)
             WorkoutUndoButton(logger: logger)
-            if store.settings.rpe, set.kind != .warmup, entry.tracking != .duration { rpe }
             options
         }
         .frame(minHeight: 44)
     }
 
-    private var rpe: some View {
-        Menu {
-            Picker("Effort (RPE)", selection: Binding(get: { set.rpe }, set: { logger.setRPE($0, ref) })) {
-                ForEach(Self.rpeSteps.reversed(), id: \.self) { Text(verbatim: "RPE \(WorkoutFormat.number($0))").tag($0) }
-            }
-        } label: { WorkoutChip { Text(verbatim: set.rpe > 0 ? "RPE \(WorkoutFormat.number(set.rpe))" : "RPE –") } }
-        .accessibilityLabel("Effort (RPE)")
-        .accessibilityValue(set.rpe > 0 ? WorkoutFormat.number(set.rpe) : loc("None"))
+    /// How hard the plan wants this set to be.
+    private var aim: LocalizedStringKey? {
+        guard store.settings.rpe, set.kind == .normal, !entry.sets[index].completed, entry.tracking != .duration, let left = WorkoutEffort.left(entry.plannedRPE(index)) else { return nil }
+        return "Aim for \(WorkoutEffort.number(left)) RIR"
     }
 
     private var options: some View {
@@ -127,6 +127,43 @@ struct WorkoutMainButtonStyle: ButtonStyle {
             .background(isQuiet ? tone.soft : tone == .danger ? Color(light: 0xB42318, dark: 0xC2414D) : .brandFill, in: .rect(cornerRadius: 18))
             .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.45)
             .contentShape(.rect)
+    }
+}
+
+/// Asks how many reps were left in a set that is done. The app's estimate has an outline until the user answers.
+struct WorkoutEffortRow: View {
+    var logger: WorkoutLogger
+    var entry: WorkoutEntry
+    var index: Int
+    /// Named when another exercise is on screen.
+    var showsName = false
+
+    var body: some View {
+        let set = entry.sets[index], known = WorkoutEffort.left(set.rpe), isOwn = set.isOwnEffort == true
+        HStack(spacing: 5) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("RIR set \(WorkoutFlow.label(entry, index))").font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
+                Group { if showsName { Text(verbatim: entry.name) } else if isOwn { Text("Your answer") } else if known != nil { Text("Estimate") } else { Text("Reps left?") } }.font(.caption).foregroundStyle(Color.muted)
+            }
+            .lineLimit(1).minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
+            ForEach(WorkoutEffort.choices, id: \.self) { left in
+                let isChosen = known == left
+                Button { logger.setLeft(left, WorkoutSetRef(entry: entry.id, set: set.id)) } label: {
+                    Text(verbatim: WorkoutEffort.number(left)).font(.body.weight(.semibold).monospacedDigit()).foregroundStyle(isChosen && isOwn ? .white : isChosen ? Color.brand : Color.ink)
+                        .frame(width: 42, height: 44)
+                        .background(isChosen && isOwn ? Color.brandFill : .surfaceSoft, in: .rect(cornerRadius: 14))
+                        .overlay { if isChosen, !isOwn { RoundedRectangle(cornerRadius: 14).strokeBorder(Color.brand, lineWidth: 2) } }
+                        .contentShape(.rect)
+                }
+                .buttonStyle(WorkoutPressStyle())
+                .accessibilityLabel(left == WorkoutEffort.choices.upperBound ? "\(left) or more reps left" : "\(left) reps left")
+                .accessibilityValue(isChosen ? (isOwn ? Text("Your answer") : Text("Estimate")) : Text(verbatim: ""))
+                .accessibilityAddTraits(isChosen ? .isSelected : [])
+            }
+        }
+        .frame(minHeight: 44)
+        .sensoryFeedback(.selection, trigger: set.rpe)
     }
 }
 
@@ -232,13 +269,13 @@ struct WorkoutRestBlock: View {
                 HStack(spacing: 8) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(verbatim: Format.duration(left.rounded(.up))).font(.system(size: 50, weight: .bold, design: .rounded).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6)
-                        Text("rest").font(.subheadline.weight(.semibold)).opacity(0.85)
+                        Text("rest").font(.subheadline.weight(.semibold)).opacity(isEnding ? 1 : 0.85)
                     }
                     .accessibilityElement(children: .combine)
                     Spacer(minLength: 0)
-                    button(Text(verbatim: "−15")) { rest.adjust(-15) }.accessibilityLabel("15 seconds less rest")
-                    button(Text(verbatim: "+15")) { rest.adjust(15) }.accessibilityLabel("15 seconds more rest")
-                    button(Text(Image(systemName: "forward.end.fill"))) { rest.stop() }.accessibilityLabel("Skip the rest")
+                    button(Text(verbatim: "−15"), isEnding) { rest.adjust(-15) }.accessibilityLabel("15 seconds less rest")
+                    button(Text(verbatim: "+15"), isEnding) { rest.adjust(15) }.accessibilityLabel("15 seconds more rest")
+                    button(Text(Image(systemName: "forward.end.fill")), isEnding) { rest.stop() }.accessibilityLabel("Skip the rest")
                 }
                 .foregroundStyle(.white)
                 .padding(.leading, 16).padding(.trailing, 9)
@@ -247,8 +284,8 @@ struct WorkoutRestBlock: View {
                     // Drains to the left while the rest runs.
                     GeometryReader { proxy in
                         ZStack(alignment: .leading) {
-                            isEnding ? Color(light: 0x7A3B08, dark: 0x5C3010) : Color(light: 0x18397F, dark: 0x26365F)
-                            (isEnding ? Color(light: 0xB4560C, dark: 0xA3520F) : .brandFill).frame(width: proxy.size.width * min(1, left / max(rest.total, 1)))
+                            isEnding ? Color(light: 0xCB4F08, dark: 0xC94F0A) : Color(light: 0x18397F, dark: 0x26365F)
+                            (isEnding ? Color(light: 0xEE7615, dark: 0xEC7418) : .brandFill).frame(width: proxy.size.width * min(1, left / max(rest.total, 1)))
                         }
                     }
                 }
@@ -256,10 +293,10 @@ struct WorkoutRestBlock: View {
             }
         }
     }
-    private func button(_ title: Text, action: @escaping () -> Void) -> some View {
+    private func button(_ title: Text, _ isEnding: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             title.font(.subheadline.weight(.semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 6)
-                .frame(minWidth: 52, minHeight: 52).background(.white.opacity(0.18), in: .rect(cornerRadius: 16)).contentShape(.rect)
+                .frame(minWidth: 52, minHeight: 52).background(isEnding ? .black.opacity(0.16) : .white.opacity(0.18), in: .rect(cornerRadius: 16)).contentShape(.rect)
         }
         .buttonStyle(WorkoutPressStyle())
     }
@@ -327,7 +364,7 @@ struct WorkoutLoadGuide: View {
             Screen {
                 Text(name).font(.headline).foregroundStyle(Color.ink)
                 FlowLayout {
-                    ForEach(WorkoutStore.shared.data?.loads(for: loadType) ?? [], id: \.self) { load in
+                    ForEach(WorkoutStore.shared.loads(for: loadType), id: \.self) { load in
                         Text(verbatim: WorkoutFormat.kg(load)).font(.body.weight(.medium).monospacedDigit()).foregroundStyle(Color.ink)
                             .padding(.horizontal, 12).padding(.vertical, 8).background(Color.surface, in: .capsule).overlay(Capsule().strokeBorder(Color.line))
                     }

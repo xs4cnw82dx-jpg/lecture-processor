@@ -151,6 +151,28 @@ struct RunPlanView: View {
     }
 }
 
+/// One planned run between the strength workouts of the training plan.
+struct RunInPlanRow: View {
+    var item: RunPlanItem
+    var body: some View {
+        let isDone = item.runID != nil, isMissed = !isDone && item.day < Calendar.current.startOfDay(for: .now)
+        HStack(spacing: 14) {
+            WorkoutDateTile(day: Format.dayKey(item.day))
+            VStack(alignment: .leading, spacing: 2) {
+                Label { Text(verbatim: item.title) } icon: { Image(systemName: item.kind == .race ? "flag.checkered" : "figure.run").foregroundStyle(Color.brand) }.labelStyle(WorkoutRestLabelStyle())
+                    .font(.body.weight(.medium)).foregroundStyle(Color.ink)
+                let detail = isMissed ? loc("Missed") : [item.detail, item.hint].filter { !$0.isEmpty }.joined(separator: " · ")
+                if !detail.isEmpty { Text(verbatim: detail).font(.footnote).foregroundStyle(Color.muted).lineLimit(2) }
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 4)
+            if isDone { Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Tone.success.ink).accessibilityLabel("Done") } else { WorkoutChevron() }
+        }
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// Changes one planned run.
 struct RunPlanEditor: View {
     @State var item: RunPlanItem

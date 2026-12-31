@@ -46,6 +46,8 @@ nonisolated struct WorkoutSet: Codable, Hashable, Identifiable {
     var seconds = 0
     var completed = false
     var completedAt = ""
+    /// The user said how many reps were left. Otherwise the effort is an estimate; see `WorkoutEffort`.
+    var isOwnEffort: Bool?
 
     init(id: String, kind: WorkoutSetKind = .normal, kg: Double = 0, reps: Int = 0, rpe: Double = 0) {
         self.id = id; self.kind = kind; self.kg = kg; self.reps = reps; self.rpe = rpe
@@ -130,6 +132,7 @@ nonisolated struct WorkoutEntry: Codable, Hashable, Identifiable {
         notes = value.notes.string
         supersetID = value.superset_id.string
         previous = value.previous_sets.array.map(WorkoutPastSet.init)
+        for index in sets.indices { WorkoutEffort.settle(&sets[index], planned: plannedRPE(index)) }
     }
 
     /// A planned exercise as the server turns it into a session (create_session_snapshot).
@@ -174,6 +177,8 @@ nonisolated struct WorkoutEntry: Codable, Hashable, Identifiable {
     }
 
     var usesWeight: Bool { tracking != .duration && tracking != .bodyweight }
+    /// What the plan asks of a set. The last one may be harder.
+    func plannedRPE(_ index: Int) -> Double { index == max(targetSets, 1) - 1 || index == sets.count - 1 ? lastRPE : earlyRPE }
     var target: String { tracking == .duration ? loc("\(targetSets) sets") : "\(targetSets) × \(repMin)–\(repMax)" }
     /// Last time's result for the set at this index. Warm-ups are matched with warm-ups.
     func past(for index: Int) -> WorkoutPastSet? {
@@ -265,6 +270,8 @@ nonisolated struct WorkoutSession: Codable, Hashable, Identifiable {
          "exercises": .array(exercises.map(\.json))]
     }
     var title: String { name.isEmpty ? loc("Workout") : name }
+    /// The day it was really done. `date` is the day in the plan, which can be another one.
+    var dayDone: String { exercises.lazy.flatMap(\.sets).filter(\.completed).map(\.completedAt).filter { !$0.isEmpty }.min().flatMap { try? Date($0.prefix(19) + "Z", strategy: .iso8601) }.map { Format.dayKey($0) } ?? String(date.prefix(10)) }
     var hasLoggedSets: Bool { exercises.contains { $0.sets.contains(where: \.completed) } }
 }
 
@@ -672,6 +679,21 @@ nonisolated enum WorkoutGymLoad: String, CaseIterable, Identifiable {
     case barbell = "Barbell", dumbbells = "Gym dumbbells", machine = "Machine or cable"
     var id: Self { self }
     var name: String { switch self { case .barbell: loc("Barbell"); case .dumbbells: loc("Dumbbells in the gym"); case .machine: loc("Machine or cable") } }
+    /// The weights of a machine, learned from the log. Many stacks go in steps of their own, such as 41, 48, 55 and 62 kg.
+    /// Nil when the usual steps of 2.5 kg fit.
+    static func stack(_ logged: [Double]) -> [Double]? {
+        let known = Set(logged.map { ($0 * 10).rounded() / 10 }).filter { $0 > 0 }.sorted()
+        guard known.count >= 3, known.count(where: { ($0 * 10).truncatingRemainder(dividingBy: 25) != 0 }) * 2 >= known.count else { return nil }
+        // A little more than the weight below it is that weight with a small plate on top, not a step of the stack.
+        let stack = known.enumerated().filter { $0.offset == 0 || $0.element - known[$0.offset - 1] >= 3 }.map(\.element)
+        let steps = zip(stack, stack.dropFirst()).map { $1 - $0 }.filter { $0 <= 12 }.sorted()
+        guard !steps.isEmpty, let low = stack.first, let high = stack.last else { return nil }
+        let step = steps[steps.count / 2]
+        // Weights that were never used: between two that were, and below and above them.
+        let between = zip(stack, stack.dropFirst()).flatMap { Array(stride(from: $0 + step, through: $1 - step * 0.6, by: step)) }
+        let all = known + between + Array(stride(from: low - step, to: 0, by: -step)) + Array(stride(from: high + step, through: 300, by: step))
+        return Set(all.map { ($0 * 10).rounded() / 10 }).sorted()
+    }
     var loads: [Double] {
         switch self {
         case .barbell: [10, 15] + Array(stride(from: 20, through: 300, by: 2.5))

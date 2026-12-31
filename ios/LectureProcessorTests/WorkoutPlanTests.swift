@@ -12,6 +12,15 @@ private func session(_ id: String, _ date: String, week: Int = 0, day: String = 
 }
 
 struct WorkoutPlanTests {
+    @Test func runsStandBetweenTheWorkoutsOfTheirWeek() throws {
+        func run(_ day: String, _ km: Double) throws -> RunPlanItem { RunPlanItem(id: day, day: try #require(Format.day(day)), kind: .easy, km: km) }
+        func workout(_ day: String, _ week: Int) -> WorkoutOccurrence { WorkoutOccurrence(["id": .string(day), "date": .string(day), "week": JSONValue(week), "status": "planned"]) }
+        let weeks = WorkoutPlanView.weeks([workout("2027-01-04", 1), workout("2027-01-06", 1)], [try run("2027-01-02", 5), try run("2027-01-05", 8), try run("2027-01-11", 9)], start: "2027-01-04")
+        #expect(weeks.map(\.week) == [0, 1, 2])
+        #expect(weeks[1].items.map(\.day) == ["2027-01-04", "2027-01-05", "2027-01-06"])
+        #expect(weeks[1].items.map(\.id) == ["2027-01-04", "run-2027-01-05", "2027-01-06"])
+    }
+
     @Test func daysFollowTheWeek() {
         var plan = WorkoutPlan(name: "Mine", weeks: 12)
         plan.add("legs", on: 5)

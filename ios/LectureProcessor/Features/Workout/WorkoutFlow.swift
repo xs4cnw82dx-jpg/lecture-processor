@@ -124,11 +124,12 @@ nonisolated struct WorkoutWeekDay: Identifiable, Hashable {
         calendar.timeZone = .current
         let today = Format.dayKey(date)
         guard let monday = calendar.dateInterval(of: .weekOfYear, for: date)?.start else { return [] }
+        let done = Dictionary(history.map { ($0.dayDone, $0) }, uniquingKeysWith: { first, _ in first })
         return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: monday) }.map { Format.dayKey($0) }.map { key in
             let items = occurrences.filter { $0.date == key }
             // Two workouts on one day: the one that is still open counts.
             let item = items.first { $0.status == .active } ?? items.first { $0.status == .planned } ?? items.first
-            return WorkoutWeekDay(key: key, occurrence: item, session: history.first { $0.date.prefix(10) == key }, isToday: key == today, isPast: key < today)
+            return WorkoutWeekDay(key: key, occurrence: item, session: done[key], isToday: key == today, isPast: key < today)
         }
     }
 }

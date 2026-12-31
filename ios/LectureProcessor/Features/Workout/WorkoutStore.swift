@@ -32,6 +32,7 @@ final class WorkoutStore {
     @ObservationIgnored private var archivedAt = Date.distantPast
     /// Workouts that were deleted here. They never come back, whatever the website sends.
     private(set) var deletions: [WorkoutDeletion] = []
+    @ObservationIgnored private var machine: (stamp: ResultStamp, loads: [Double])?
     @ObservationIgnored private var results: (stamp: ResultStamp, values: [String: [WorkoutResult]])?
     /// The logging screen is open. `WorkoutView` presents it; set this after `start` to open it from elsewhere.
     var showsLogger = false
@@ -271,6 +272,8 @@ final class WorkoutStore {
 
     private struct ResultStamp: Equatable { var loadedAt: Date?; var unsent: [String]; var archive: Int; var finished: String?; var deleted: Int }
 
+    private var resultStamp: ResultStamp { ResultStamp(loadedAt: data?.loadedAt, unsent: unsentWorkouts.map(\.id), archive: archive.count, finished: finished?.id, deleted: deletions.count) }
+
     /// Everything that is known, newest first. The workout that was just finished counts, also while it is being sent.
     var fullHistory: [WorkoutSession] {
         var known = history, ids = Set(known.map(\.id))
@@ -279,12 +282,24 @@ final class WorkoutStore {
     }
     /// All workouts with this exercise, oldest first.
     func results(for exerciseID: String) -> [WorkoutResult] {
-        let stamp = ResultStamp(loadedAt: data?.loadedAt, unsent: unsentWorkouts.map(\.id), archive: archive.count, finished: finished?.id, deleted: deletions.count)
+        let stamp = resultStamp
         if results?.stamp != stamp { results = (stamp, [:]) }
         if let known = results?.values[exerciseID] { return known }
         let found = WorkoutCoach.results(fullHistory, exerciseID: exerciseID)
         results?.values[exerciseID] = found
         return found
+    }
+
+    /// The weights to choose from. For machines these come from what was used on them.
+    func loads(for type: String) -> [Double] {
+        guard let data else { return [] }
+        guard type == WorkoutGymLoad.machine.rawValue else { return data.loads(for: type) }
+        let stamp = resultStamp
+        if let machine, machine.stamp == stamp { return machine.loads }
+        let logged = fullHistory.flatMap(\.exercises).filter { (data.exercise($0.exerciseID)?.loadType ?? $0.loadType) == type }.flatMap(\.sets).filter(\.completed).map(\.kg)
+        let loads = WorkoutGymLoad.stack(logged) ?? data.loads(for: type)
+        machine = (stamp, loads)
+        return loads
     }
 
     /// "3 × 8–12", with the range that counts.
@@ -297,7 +312,7 @@ final class WorkoutStore {
     var standouts: [(id: String, name: String, tip: WorkoutTip)] {
         let since = Format.dayKey(Date.now.addingTimeInterval(-42 * 86_400))
         var seen = Set<String>(), found: [(id: String, name: String, tip: WorkoutTip)] = []
-        for session in fullHistory where session.date >= since {
+        for session in fullHistory where session.dayDone >= since {
             for entry in session.exercises where seen.insert(entry.exerciseID).inserted {
                 if let tip = tip(for: entry.exerciseID), tip.step == .addWeight || tip.step == .lessWeight || tip.isStuck { found.append((entry.exerciseID, data?.exercise(entry.exerciseID)?.name ?? entry.name, tip)) }
             }
@@ -322,11 +337,11 @@ final class WorkoutStore {
         var session = session
         if session.date.isEmpty { session.date = Format.dayKey(.now) }
         guard let result = WorkoutResult(entry, in: session), let data else { return nil }
-        return WorkoutCoach.tip(comparable(entry.exerciseID, rules.range(entry)) + [result], sets: max(entry.targetSets, 1), loads: data.loads(for: entry.loadType), range: rules.range(entry), rules: rules)
+        return WorkoutCoach.tip(comparable(entry.exerciseID, rules.range(entry)) + [result], sets: max(entry.targetSets, 1), loads: loads(for: entry.loadType), range: rules.range(entry), rules: rules)
     }
     private func tip(for exerciseID: String, sets: Int, range: ClosedRange<Int>, loadType: String) -> WorkoutTip? {
         guard let data else { return nil }
-        return WorkoutCoach.tip(comparable(exerciseID, range), sets: sets, loads: data.loads(for: loadType), range: range, rules: rules)
+        return WorkoutCoach.tip(comparable(exerciseID, range), sets: sets, loads: loads(for: loadType), range: range, rules: rules)
     }
     /// With the ranges of the routines, a heavy and a light day of one exercise are two separate lines.
     private func comparable(_ exerciseID: String, _ range: ClosedRange<Int>) -> [WorkoutResult] {

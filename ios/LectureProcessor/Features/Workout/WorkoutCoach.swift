@@ -44,9 +44,10 @@ nonisolated struct WorkoutResult: Identifiable, Hashable {
 
     init?(_ entry: WorkoutEntry, in session: WorkoutSession) {
         let work = entry.sets.filter { $0.completed && $0.kind != .warmup && $0.kind != .drop && ($0.reps > 0 || $0.seconds > 0) }
-        guard !work.isEmpty, let date = Format.day(String(session.date.prefix(10))) else { return nil }
+        let day = session.dayDone
+        guard !work.isEmpty, let date = Format.day(day) else { return nil }
         id = session.id
-        day = String(session.date.prefix(10))
+        self.day = day
         self.date = date
         tracking = entry.tracking
         sets = work
@@ -61,7 +62,8 @@ nonisolated struct WorkoutResult: Identifiable, Hashable {
     }
 
     /// What is really lifted: with body weight, and without the help of a band or machine.
-    func load(_ kg: Double) -> Double {
+    func load(_ kg: Double) -> Double { Self.load(kg, tracking: tracking, bodyweight: bodyweight) }
+    static func load(_ kg: Double, tracking: WorkoutTracking, bodyweight: Double) -> Double {
         let body = bodyweight > 0 ? bodyweight : 75
         return switch tracking {
         case .weightedBodyweight: body + kg
@@ -74,6 +76,8 @@ nonisolated struct WorkoutResult: Identifiable, Hashable {
     var strength: Double { sets.map { load($0.kg) * (1 + Double($0.reps) / 30) }.max() ?? 0 }
     var reps: [Int] { sets.map(\.reps) }
     var seconds: Int { sets.map(\.seconds).max() ?? 0 }
+    /// Reps left in each set, as far as they are known.
+    var left: [Int] { sets.compactMap { WorkoutEffort.left($0.rpe) } }
     var rest: Int? { rests.isEmpty ? nil : rests.reduce(0, +) / rests.count }
 
     /// How many reps this set would have been with another weight (Epley).
@@ -109,6 +113,8 @@ nonisolated struct WorkoutTip: Hashable {
     /// 0 to 1: how far every set is on the way to the next weight.
     var progress = 0.0
     var workoutsLeft: Int?
+    /// The weight goes up before every set is at the top, because the user had reps left.
+    var wasEasy = false
     /// Workouts in a row without progress, or 0.
     var stuckFor = 0
     var rest: Int?
@@ -211,7 +217,7 @@ nonisolated enum WorkoutCoach {
         }
 
         // Every set as if it was done with the weight of most sets.
-        let done = Array(last.sets.prefix(count)), reps = done.map { max(1, last.reps(of: $0, at: last.kg)) }
+        let done = Array(working(last, after: usable.dropLast().last).prefix(count)), reps = done.map { max(1, last.reps(of: $0, at: last.kg)) }
         let ceiling = tip.ceiling, minimum = range.lowerBound
         tip.progress = min(1, Double(reps.reduce(0) { $0 + min($1, ceiling) }) / Double(ceiling * max(count, done.count)))
 
@@ -224,7 +230,10 @@ nonisolated enum WorkoutCoach {
         func more(_ add: (Int, WorkoutSet) -> Int) -> [WorkoutTip.Goal] {
             fill(done.enumerated().map { index, set in .init(kg: set.kg, reps: max(set.reps, min(set.reps + add(index, set), ceiling))) })
         }
-        func oneMore(_: Int, _ set: WorkoutSet) -> Int { set.rpe > 0 && set.rpe <= 7 ? 2 : 1 }
+        func oneMore(_: Int, _ set: WorkoutSet) -> Int { (WorkoutEffort.left(set.rpe) ?? 0) >= 3 ? 2 : 1 }
+        /// Reps that were possible on top of the two that may be left. Only an answer counts here, not an estimate.
+        func spare(_ set: WorkoutSet) -> Int { set.isOwnEffort == true ? max(0, (WorkoutEffort.left(set.rpe) ?? 0) - 2) : 0 }
+        let isAtTop = zip(reps, done).allSatisfy { $0 >= minimum && $0 + spare($1) >= ceiling }
 
         // The workouts in a row with this weight.
         let run = Array(usable.reversed().prefix { abs($0.kg - last.kg) < 0.001 }.reversed())
@@ -236,13 +245,14 @@ nonisolated enum WorkoutCoach {
             let kg = lighter.first { last.load($0) <= last.load(last.kg) * 0.93 && last.load($0) >= last.load(last.kg) * 0.7 }
             tip.goals = kg.map { at($0, less: 2) } ?? fill(done.map { .init(kg: $0.kg, reps: max(1, $0.reps - 2)) })
             tip.stuckFor = 0
-        } else if done.count < min(count, last.targetSets) {
+        } else if last.sets.count < min(count, last.targetSets) {
             tip.step = .repeatSets
             tip.goals = fill(done.map { .init(kg: $0.kg, reps: $0.reps) })
-        } else if reps.allSatisfy({ $0 >= ceiling }) {
+        } else if isAtTop, next != nil || reps.allSatisfy({ $0 >= ceiling }) {
             tip.stuckFor = 0
             if let next {
                 tip.step = .addWeight
+                tip.wasEasy = reps.contains { $0 < ceiling }
                 tip.goals = at(next)
             } else {
                 tip.step = usesWeight ? .heaviest : .harder
@@ -283,6 +293,12 @@ nonisolated enum WorkoutCoach {
             if pace >= 0.5 { tip.workoutsLeft = max(1, Int((Double(left) / pace).rounded(.up))) }
         }
         return tip
+    }
+
+    /// The sets to go on from. One with another weight was a try, or a slip, unless the workout before had the same weights in the same order.
+    static func working(_ last: WorkoutResult, after before: WorkoutResult?) -> [WorkoutSet] {
+        let main = last.sets.filter { abs($0.kg - last.kg) < 0.001 }
+        return main.count < 2 || before?.sets.map(\.kg) == last.sets.map(\.kg) ? last.sets : main
     }
 
     /// How many reps more or fewer than the formula this person gets after the weight goes up.
@@ -370,7 +386,7 @@ extension WorkoutTip {
             if ceiling > range.upperBound { return loc("\(next) is \(jump)% heavier. Go on to \(ceiling) reps first, then you get about \(range.lowerBound) there.") }
             if let workoutsLeft, workoutsLeft <= 8 { return workoutsLeft == 1 ? loc("One good workout away from \(next).") : loc("About \(workoutsLeft) workouts until \(next).") }
             return loc("Every set to \(ceiling), then \(next).")
-        case .addWeight: return loc("All sets reached \(ceiling). Time for \(next).")
+        case .addWeight: return wasEasy ? loc("You had reps left in every set. Time for \(next).") : loc("All sets reached \(ceiling). Time for \(next).")
         case .settle: return loc("First bring every set to \(range.lowerBound), then build up to \(ceiling).")
         case .lessWeight: return loc("Too heavy to reach \(range.lowerBound). Build up again from here.")
         case .repeatSets: return loc("Some sets were left out last time. First do them all.")
