@@ -279,7 +279,8 @@ nonisolated struct PlannerReader {
         // "That I'm going to gourmet with my family", "dat ik naar oma ga".
         let title = reader.plainTitle(rest).replacing(Self.loosePreposition, with: "").replacing(Self.called, with: "").replacing(Self.goingTo, with: "").replacing(Self.ikGa, with: "").replacing(Self.datIk) { String($0.1) }
         draft.title = title.count > 1 ? title.replacing(Self.naar, with: "").replacing(Self.te, with: " ").capitalizedFirst : reader.plainTitle(withPlace).capitalizedFirst
-        if draft.title.isEmpty, let place = draft.place { draft.title = place.name }
+        // "Ik ben van 4 tot 8 januari in Londen" is called "Londen".
+        if let place = draft.place, draft.title.isEmpty || draft.title.wholeMatch(of: Self.onlySomebody) != nil { draft.title = place.name }
         draft.kind = Self.kind(draft)
         return draft
     }
@@ -357,6 +358,7 @@ nonisolated struct PlannerReader {
         // The verb is first in English and usually last in Dutch.
         return [title.first, title.last].compactMap { $0 }.contains(where: chores.contains) ? .task : .event
     }
+    nonisolated(unsafe) private static let onlySomebody = /(?:ik ben|ben ik|we zijn|zijn we|i'm|i am|we're|we are)/.ignoresCase()
     static let chores: Set<String> = [
         "bellen", "bel", "terugbellen", "mailen", "mail", "appen", "app", "sturen", "stuur", "versturen", "terugsturen", "opsturen", "kopen", "koop", "halen", "ophalen", "betalen", "betaal", "inleveren", "afmaken", "schrijven", "regelen", "boeken", "reserveren", "opruimen", "schoonmaken",
         "stofzuigen", "wassen", "strijken", "afwassen", "buitenzetten", "vuilnis", "controleren", "checken", "nakijken", "invullen", "printen", "uploaden", "downloaden", "bestellen", "bedanken", "vragen", "opzeggen", "verlengen", "aanvragen", "opladen", "inpakken", "innemen", "nemen", "maken", "doen", "geven", "water",

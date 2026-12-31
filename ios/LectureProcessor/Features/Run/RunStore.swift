@@ -258,13 +258,18 @@ final class RunStore {
     /// Adds a run, or replaces the one it already knows.
     @discardableResult
     func save(_ run: RunLog) -> RunLog {
-        let known = saved.runs.first { $0.id == run.id } == nil ? saved.runs.first { run.isSame(as: $0) } : nil
-        let value = known.map { run.filled(from: $0) } ?? run
+        let value = known(run).map { run.filled(from: $0) } ?? run
         saved.runs.removeAll { $0.id == value.id }
         saved.runs.insert(value, at: saved.runs.firstIndex { $0.date < value.date } ?? saved.runs.count)
         matchPlan()
         save()
         return value
+    }
+    /// The run that this one completes or replaces. Numbers from a plan never take the place of another run: a day can have two.
+    private func known(_ run: RunLog) -> RunLog? {
+        guard run.isMeasured, !saved.runs.contains(where: { $0.id == run.id }) else { return nil }
+        let same = saved.runs.filter { run.isSame(as: $0) }
+        return same.first(where: \.isMeasured) ?? same.min { abs($0.date.timeIntervalSince(run.date)) < abs($1.date.timeIntervalSince(run.date)) }
     }
     /// A planned run with the numbers of the plan, for a run that went as planned. Without a pace in the plan the usual pace of
     /// that kind of run counts, and without any run there is nothing to go by.

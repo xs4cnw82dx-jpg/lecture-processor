@@ -205,6 +205,22 @@ struct RunPlanTests {
         #expect(store.runs.count == 1 && store.runs[0].km == 9.1 && store.runs[0].seconds == 2800 && store.runs[0].isMeasured && store.planned[0].runID == measured.id)
     }
 
+    /// Eight kilometres in the morning and again in the evening.
+    @Test func twoPlannedRunsOnADayStayTwo() throws {
+        let store = empty().store, now = day(0).addingTimeInterval(20 * 3600)
+        let morning = RunPlanItem(day: day(0), kind: .easy, km: 8, paceFrom: 350, clock: 420), evening = RunPlanItem(day: day(0), kind: .easy, km: 8, paceFrom: 350, clock: 1080)
+        store.setPlan([morning, evening], raceID: nil)
+        let measured = store.save(RunLog(date: day(0).addingTimeInterval(7 * 3600), km: 8.2, seconds: 2700, kind: .easy, heartRate: 148))
+        store.save(try #require(store.asPlanned(evening, now: now)))
+        #expect(store.runs.count == 2 && store.run(measured.id)?.seconds == 2700 && store.run(measured.id)?.isMeasured == true && !store.planned.contains { $0.runID == nil })
+        // The morning run comes in once more, from another app. The evening keeps the numbers of the plan.
+        store.save(RunLog(date: day(0).addingTimeInterval(7 * 3600 + 60), km: 8.1, seconds: 2690, kind: .easy))
+        #expect(store.runs.count == 2 && store.runs.contains { !$0.isMeasured } && store.run(measured.id)?.km == 8.1)
+        // And then the evening run itself.
+        store.save(RunLog(date: day(0).addingTimeInterval(18 * 3600 + 300), km: 7.6, seconds: 2650, kind: .easy))
+        #expect(store.runs.count == 2 && store.runs.allSatisfy(\.isMeasured) && Set(store.runs.map(\.km)) == [8.1, 7.6])
+    }
+
     /// Numbers of a plan say nothing about how fast somebody is.
     @Test func aRunAsPlannedPredictsNothing() throws {
         let store = empty().store, item = RunPlanItem(day: day(-1), kind: .easy, km: 8)

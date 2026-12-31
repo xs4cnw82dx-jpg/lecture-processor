@@ -39,6 +39,11 @@ struct PeriodTests {
         ("festival van donderdag tot zondag", "event | Festival | 2026-12-31 to 2027-01-03"),
         ("van morgen tot vrijdag bij oma logeren", "event | Bij oma logeren | 2026-12-31 to 2027-01-01"),
         ("vakantie van volgende week maandag tot en met woensdag", "event | Vakantie | 2027-01-04 to 2027-01-06"),
+        ("vakantie van de 4e tot de 8e", "event | Vakantie | 2027-01-04 to 2027-01-08"),
+        ("cursus maandag - woensdag", "event | Cursus | 2027-01-04 to 2027-01-06"),
+        ("vakantie van 14 februari tot zaterdag", "event | Vakantie | 2027-02-14 to 2027-02-20"),
+        ("vakantie van maandag tot 2 januari", "event | Vakantie | 2026-12-28 to 2027-01-02"),
+        ("ik ben van 4 tot 8 januari in Londen", "event | Londen | 2027-01-04 to 2027-01-08 | @Londen"),
     ]) func readsDutchPeriods(_ said: String, _ expected: String) {
         #expect(reader.drafts(in: said).map(text) == [expected])
         // Typed it is the same.
@@ -57,6 +62,8 @@ struct PeriodTests {
         ("Holiday from Monday until Thursday", "event | Holiday | 2027-01-04 to 2027-01-07"),
         ("Festival from Friday through Sunday", "event | Festival | 2027-01-01 to 2027-01-03"),
         ("Conference from January 28 to 2", "event | Conference | 2027-01-28 to 2027-02-02"),
+        ("Conference March 12 - March 15", "event | Conference | 2027-03-12 to 2027-03-15"),
+        ("Conference 12 March - 15 March", "event | Conference | 2027-03-12 to 2027-03-15"),
     ]) func readsEnglishPeriods(_ said: String, _ expected: String) {
         #expect(reader.drafts(in: said).map(text) == [expected])
         #expect(text(reader.single(from: said)) == expected)
@@ -92,5 +99,15 @@ struct PeriodTests {
         ("elke maandag tot vrijdag medicijnen innemen", "task | Medicijnen innemen | 2026-12-30 | weekdays"),
         ("Gym Monday to Friday at 7 am", "event | Gym | 2026-12-31 07:00 | weekdays"),
         ("maandag en vrijdag sporten", "task | Sporten | 2027-01-04"),
+        // Something to do happens on each of the days.
+        ("ik moet van maandag tot vrijdag medicijnen innemen", "task | Medicijnen innemen | 2026-12-30 | weekdays"),
+        ("remind me to water the plants from Monday to Friday", "task | Water the plants | 2026-12-30 | weekdays"),
+        ("sporten van maandag tot vrijdag", "task | Sporten | 2026-12-30 | weekdays"),
+        // The time belongs to Saturday.
+        ("van maandag tot vrijdag vrij en zaterdag werken om 9 uur", "event | Vrij | 2027-01-04 to 2027-01-08"),
+        ("vrijdag 8 januari - tandarts", "task | Tandarts | 2027-01-08"),
+        ("8 januari - vrijdag - verslag", "task | Verslag | 2027-01-08"),
+        ("Gym from 4 to 8 January 8", "task | Gym from 4 to 8 | 2027-01-08"),
+        ("run March 4 to 8 km", "task | Run to 8 km | 2027-03-04"),
     ]) func leavesTimesAndRepeatsAlone(_ said: String, _ expected: String) { #expect(reader.drafts(in: said).first.map(text) == expected) }
 }
