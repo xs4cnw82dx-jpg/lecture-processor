@@ -10,6 +10,18 @@ extension UTType {
     nonisolated static let recordings: [UTType] = [.audio, .mpeg4Movie, UTType(filenameExtension: "webm") ?? .movie, UTType(filenameExtension: "ogg") ?? .audio, UTType(filenameExtension: "flac") ?? .audio]
 }
 
+/// Picked files, exports and forms for uploads are made in the temporary folder, and a lecture can be hundreds of megabytes.
+/// iOS only clears it when the phone is nearly full.
+nonisolated enum TemporaryFiles {
+    @concurrent
+    static func clean(_ folder: URL = .temporaryDirectory, olderThan age: TimeInterval = 86_400) async {
+        for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
+            guard let date = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, date.timeIntervalSinceNow < -age else { continue }
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+}
+
 /// A file the user picked, copied into the app so it stays readable.
 struct PickedFile: Identifiable, Hashable {
     let id = UUID()

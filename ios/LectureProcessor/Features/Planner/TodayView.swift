@@ -11,7 +11,6 @@ struct TodayView: View {
     @Environment(Router.self) private var router
     @Environment(AppSession.self) private var session
     @Environment(JobCenter.self) private var jobs
-    @Environment(\.scenePhase) private var scenePhase
     private var plan: PlanStore { .shared }
     private var workouts: WorkoutStore { .shared }
 
@@ -31,17 +30,18 @@ struct TodayView: View {
                     .tint(.ink)
                 }
             }
-            .overlay(alignment: .bottomTrailing) { if store.hasAnyAccess { PlannerAddButtons(day: .now) } }
+            .overlay(alignment: .bottomTrailing) { if store.hasAnyAccess { PlannerAddButtons() } }
             .sheet(isPresented: $showsSettings) { PlannerSettingsView() }
             .refreshable { await load() }
             .task(id: jobs.finishedCount) { await load() }
-            .onChange(of: scenePhase) { old, phase in if phase == .active, old == .background { Task { await load() } } }
+            // Tasks and appointments follow by themselves; see `PlannerStore`.
+            .onReturn { await home.returned() }
     }
 
     private func load() async {
         async let items: Void = store.load()
         async let study: Void = home.load()
-        async let sessions: Void = plan.load()
+        async let sessions: Void = plan.update()
         async let training: Void = openWorkouts()
         await items
         isSettled = true
@@ -144,9 +144,9 @@ struct TodayView: View {
 
     @ViewBuilder private var extras: some View {
         let today = StudyProgressStore.shared.today, sessions = plan.sessions(on: today).filter { !$0.packID.isEmpty && $0.status != .skipped }
-        let training = session.isAdmin ? workouts.occurrences.filter { $0.date == Format.dayKey(.now) && $0.status != .skipped && ($0.status == .completed || !TrainingCalendar.shared.isInCalendar("gym-" + $0.id)) } : []
+        let training = session.isAdmin ? workouts.occurrences.filter { $0.date == Format.dayKey(.now) && $0.status != .skipped && ($0.status == .completed || !TrainingCalendar.shared.isListed("gym-" + $0.id)) } : []
         // What is in the calendar is already in the list above.
-        let runs = session.isAdmin ? RunStore.shared.planned(on: .now).filter { $0.itemID == nil || $0.runID != nil } : []
+        let runs = session.isAdmin ? RunStore.shared.planned(on: .now).filter { $0.itemID == nil || $0.runID != nil || store.eventAccess != .granted } : []
         if !sessions.isEmpty || (home.today?.reviewCount ?? 0) > 0 || !training.isEmpty || !runs.isEmpty || workouts.active != nil {
             Section {
                 // Cards that no session of today takes: the others are in its row.

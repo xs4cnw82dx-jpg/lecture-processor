@@ -68,6 +68,7 @@ struct CreateView: View {
             if let route = await form.resolveInterruption() { replace(with: route) }
         }
         .onChange(of: form.startedJob) { _, job in if let job { replace(with: .job(job)) } }
+        .onChange(of: form.arrivedPack) { _, pack in if let pack { replace(with: .pack(pack)) } }
         .sensoryFeedback(.success, trigger: form.startedJob) { $1 != nil }
         .sensoryFeedback(.error, trigger: form.problem?.message) { $1 != nil }
     }
@@ -83,6 +84,7 @@ struct CreateView: View {
             }
         } else if form.interruptedSince != nil, form.upload == nil {
             Banner(form.didNotArrive ? "The app was closed during this upload and the files did not arrive. You can start again."
+                   : form.isStillSending ? "Your files are still being sent. That goes on when the app is closed, so you do not have to start again."
                    : "The app was closed during this upload. Check your library before you start it again.", tone: .warning, icon: "arrow.up.circle.badge.clock")
         }
     }

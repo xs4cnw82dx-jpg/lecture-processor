@@ -22,7 +22,7 @@ A native SwiftUI app for tasks, appointments, studying and training. For studyin
 
 **Starting again:** a spoken note, a folder of them, a pack and the streak can each be reset. For cards and the streak the moment of the reset (`reset_at`) goes along when devices merge their progress, so old progress on another device does not come back.
 
-**Getting stronger:** for each exercise the app works out a goal from all workouts. Reps go up first (8 to 12, adjustable), and when every set reaches the top the weight goes up. It only suggests weights you own. When the next weight is a big step it asks for more reps first, and when progress stops it looks at your real rest times and effort for the reason. A set with another weight than the rest is seen as a try, and the weights of machines are learned from the log, because many stacks have steps of their own. The goal, with the reason, stands above the sets while training and is filled in already. The page of an exercise has graphs of reps, weight, estimated strength, volume, reps in reserve and rest.
+**Getting stronger:** for each exercise the app works out a goal from all workouts. Reps go up first (8 to 12, adjustable), and when every set reaches the top the weight goes up. It only suggests weights you own. When the next weight is a big step it asks for more reps first, and when progress stops it looks at your real rest times and effort for the reason. A set with another weight than the rest is seen as a try, and the weights of a machine are learned from the log of that exercise, because every stack has steps of its own. The goal, with the reason, stands above the sets while training and is filled in already. The page of an exercise has graphs of reps, weight, estimated strength, volume, reps in reserve and rest.
 
 **Reps in reserve (RIR):** after each set the app estimates how many reps were left, from the set before it and the last workouts, and shows that with "≈". One tap in the app or on the lock screen gives the real number, which then counts for the sets that follow and for the next weight. The website gets it as RPE (10 minus RIR). Which numbers are answers is only known on the iPhone.
 
@@ -34,11 +34,15 @@ A native SwiftUI app for tasks, appointments, studying and training. For studyin
 
 **ChatGPT Dots** can connect to Apple Reminders on the iPhone. The tasks of this app are kept there, so a Dot sees and changes the same list.
 
-**Lock screen:** the focus timer and an open workout are shown as a Live Activity, with buttons to pause, complete a set, change the rest or give the reps in reserve.
+**Lock screen:** the focus timer and an open workout are shown as a Live Activity, with buttons to pause, complete a set, change the rest or give the reps in reserve. The check button completes the set that it shows, once.
+
+**Old workouts:** the website gives the last hundred workouts. The ones before that stay on the iPhone, so the history and the graphs go back as far as this phone does.
 
 **The focus timer** (Pomodoro and stopwatch) takes the appointment of this moment from the calendar and counts down to its end; this can be turned off. It exists only in the app. Its history stays on the device and can be exported as CSV. Dates in voice notes are recognised too, and are added only after you confirm them.
 
 **Voice notes in folders:** *More › Voice notes* has folders inside folders. Hold a note to move it. Folders are kept on the iPhone; the website has one list. **Spoken notes** are audio with text that came over the cable, see *Spoken notes and study packs from the Mac*: the text follows the voice, tapping a paragraph goes there, listening goes on where it stopped, and a folder can play straight through. The button of the folder and the circle in front of each note play and pause. They need no connection and are never sent for transcription.
+
+**Recording:** a call or an alarm pauses a recording, and it goes on by itself afterwards. When it cannot, a notification says so. Nothing else can play while the app records.
 
 The physio workspace, the xPED course studio, Book Studio and the Video Overlay Builder stay on the website.
 

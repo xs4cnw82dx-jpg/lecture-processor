@@ -3,7 +3,6 @@ import SwiftUI
 /// The Training tab. One screen that starts with what to do now. Everything works from the copy on this device; see `WorkoutStore`.
 struct WorkoutView: View {
     @Environment(AuthStore.self) private var auth
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(Router.self) private var router
     @State private var store = WorkoutStore.shared
     #if DEBUG
@@ -39,9 +38,6 @@ struct WorkoutView: View {
             }
             #endif
             await store.activate()
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await store.refresh() } }
         }
         #if DEBUG
         .navigationDestination(item: $previewed) { WorkoutPreview.screen($0) }

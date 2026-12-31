@@ -33,6 +33,23 @@ struct VoiceShelfTests {
         #expect(!AudioPlayer.shared.isPlaying && shelf.upNext(in: "b1")?.id == "b")
     }
 
+    /// In its last words a note is as good as heard, so it starts again from the beginning.
+    @Test func goesOnWhereItStopped() async throws {
+        let (shelf, root) = shelf()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try deliver(shelf, [("a", "b1", 1)])
+        #expect(await shelf.takeIncoming() == 1)
+        func start(after time: Double) -> Double? { shelf.remember("listen-a", time, 600); return shelf.note("a")?.start }
+        #expect(start(after: 2) == 0 && start(after: 120) == 120 && start(after: 595) == 0)
+        #expect(shelf.note("a")?.isDone == true)
+        // A better version goes on at about the same place.
+        shelf.setDone("a", false)
+        #expect(start(after: 300) == 300)
+        try deliver(shelf, [("a", "b1", 1)])
+        #expect(await shelf.takeIncoming() == 1)
+        #expect(shelf.note("a")?.position == 300 && shelf.note("a")?.isDone == false)
+    }
+
     @Test func takesNotesOverWithTheirFolders() async throws {
         let (shelf, root) = shelf()
         defer { try? FileManager.default.removeItem(at: root) }

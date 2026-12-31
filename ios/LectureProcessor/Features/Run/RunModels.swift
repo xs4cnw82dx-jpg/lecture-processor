@@ -42,14 +42,22 @@ nonisolated struct RunLog: Codable, Hashable, Identifiable {
     var notes = ""
     var pace: Double { Double(seconds) / max(km, 0.001) }
 
+    /// A run without a start time gets twelve o'clock exactly.
+    private var hasStart: Bool { Calendar.current.dateComponents([.hour, .minute, .second, .nanosecond], from: date) != DateComponents(hour: 12, minute: 0, second: 0, nanosecond: 0) }
     /// The same run from another app: about the same start and distance. GPS differs a little between apps.
     func isSame(as other: RunLog) -> Bool {
-        id == other.id || (Calendar.current.isDate(date, inSameDayAs: other.date) && abs(date.timeIntervalSince(other.date)) < 45 * 60 && abs(km - other.km) <= max(0.3, km * 0.05))
+        guard id != other.id else { return true }
+        guard Calendar.current.isDate(date, inSameDayAs: other.date), abs(km - other.km) <= max(0.3, km * 0.05) else { return false }
+        // Not every screenshot shows when a run began. Then the time it took has to be about the same.
+        guard hasStart, other.hasStart else { return abs(seconds - other.seconds) <= max(90, seconds / 20) }
+        // A warm-up and a cool-down are about as long, but the second begins after the first has ended.
+        return abs(date.timeIntervalSince(other.date)) < min(45 * 60, Double(max(seconds, other.seconds)))
     }
     /// Adds what the other one knows and this one does not.
     func filled(from other: RunLog) -> RunLog {
         var run = self
         run.id = other.id
+        if !hasStart { run.date = other.date }
         run.heartRate = heartRate ?? other.heartRate
         run.maxHeartRate = maxHeartRate ?? other.maxHeartRate
         run.cadence = cadence ?? other.cadence
@@ -79,5 +87,9 @@ nonisolated enum RunFormat {
     /// "5:40"
     static func pace(_ seconds: Double) -> String { let value = Int(seconds.rounded()); return "\(value / 60):" + String(format: "%02d", value % 60) }
     static func km(_ value: Double, digits: Int = 2) -> String { "\(value.formatted(.number.precision(.fractionLength(0...digits)).locale(AppLanguage.current))) km" }
-    static func day(_ date: Date) -> String { date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(AppLanguage.current)) }
+    /// With the year when it is almost a year away or longer.
+    static func day(_ date: Date) -> String {
+        let style = Date.FormatStyle.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(AppLanguage.current)
+        return date.formatted(abs(date.timeIntervalSinceNow) > 300 * 86_400 ? style.year() : style)
+    }
 }

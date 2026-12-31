@@ -24,6 +24,7 @@ final class HomeModel {
     @ObservationIgnored private var stored = Stored(summary: .null, due: .null, packs: .null)
     @ObservationIgnored private var number = 0
     @ObservationIgnored private var dueMoment = 0
+    @ObservationIgnored private var loadedAt = Date.distantPast
 
     // Answers from this device may not be on the server yet.
     var streak: Int { store.streakDays(server: serverStreak) }
@@ -56,6 +57,12 @@ final class HomeModel {
     /// A pack of the plan that can be studied when nothing is planned.
     var planPack: PlanPack? { packs?.first { plan.packIDs.contains($0.id) } }
 
+    /// When the app comes back. Today and Study both ask, and a quick look at another app needs no new numbers.
+    func returned() async {
+        guard Date.now.timeIntervalSince(loadedAt) > 60 || !Calendar.current.isDateInToday(loadedAt) else { return }
+        await load()
+    }
+
     func load() async {
         store.activate()
         if uid != store.uid {
@@ -66,6 +73,7 @@ final class HomeModel {
             show()
         }
         guard !uid.isEmpty else { return }
+        loadedAt = .now
         number += 1
         let current = number, account = uid
         // The counts on the server should include what was just studied here.
@@ -87,6 +95,8 @@ final class HomeModel {
         take(answers.1, \.due)
         take(answers.2, \.packs)
         guard failure?.code != "cancelled" else { return }
+        // Without a connection the next return tries again.
+        if failure != nil { loadedAt = .distantPast }
         error = failure
         isLoaded = true
         if case .success = answers.1 { dueMoment = moment }

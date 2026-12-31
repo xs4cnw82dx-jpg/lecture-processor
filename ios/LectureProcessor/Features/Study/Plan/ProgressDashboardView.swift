@@ -37,7 +37,7 @@ struct PlanProgressSection: View {
             SectionTitle("Answers per day") { Button("Daily goal") { showsGoal = true }.buttonStyle(.roomy) }
             StudyActivityChart(streak: study.streak, today: study.today, goal: study.dailyGoal)
         }
-        .task { await study.refreshAll(); if home.due == nil { await home.load() } }
+        .task { await study.refreshStreak(); if home.due == nil { await home.load() } }
         .sheet(isPresented: $showsGoal) { DailyGoalSheet() }
 
         VStack(alignment: .leading, spacing: 12) {
@@ -60,10 +60,12 @@ struct PlanProgressSection: View {
                 StatTile(title: "Accuracy", value: progress.cards + progress.questions > 0 ? "\(progress.accuracy)%" : "–", icon: "scope", tone: .success)
                 StatTile(title: "Mastered", value: "\(progress.mastery)%", icon: "star.fill", tone: .warning)
                 StatTile(title: "Streak", value: StudyText.days(study.streakDays(server: progress.streak)), icon: "flame.fill", tone: .warning)
-                Button { router.open(.study(StudyRequest(packIDs: [], mode: .flashcards, dueOnly: true))) } label: {
+                // The same cards as the number: those of the packs in the plan.
+                Button { router.open(.study(home.dueReview)) } label: {
                     StatTile(title: "To review", value: StudyText.cards(home.due == nil ? progress.dueCards : home.dueCount), icon: "tray.full.fill", tone: .violet)
                 }
                 .buttonStyle(.plain)
+                .allowsHitTesting(home.dueCount > 0)
             }
         }
 

@@ -19,6 +19,7 @@ final class AudioPlayer {
         didSet {
             UserDefaults.standard.set(rate, forKey: "playbackRate")
             if isPlaying { player.rate = rate }
+            updateNowPlaying()
         }
     }
 
@@ -30,6 +31,8 @@ final class AudioPlayer {
     private var observer: Any?
     private var statusObserver: NSKeyValueObservation?
     private var commandsReady = false
+    /// It played when a call or a spoken message of another app came in between, so it goes on by itself.
+    private var resumes = false
 
     private init() {
         observer = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] time in
@@ -46,7 +49,19 @@ final class AudioPlayer {
         }
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
-            MainActor.assumeIsolated { if type == .began { self?.pause() } }
+            let options = AVAudioSession.InterruptionOptions(rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
+            MainActor.assumeIsolated { self?.interrupted(type, mayResume: options.contains(.shouldResume)) }
+        }
+    }
+
+    private func interrupted(_ type: AVAudioSession.InterruptionType?, mayResume: Bool) {
+        if type == .began {
+            let wasPlaying = isPlaying
+            pause()
+            resumes = wasPlaying
+        } else if type == .ended {
+            if resumes, mayResume { play() }
+            resumes = false
         }
     }
 
@@ -77,12 +92,16 @@ final class AudioPlayer {
             error = loc("This recording cannot be played.")
         } else if item.duration.seconds.isFinite {
             duration = item.duration.seconds
+            // It often plays already, and the lock screen needs the length for its bar.
+            updateNowPlaying()
         }
     }
 
     func toggle() { isPlaying ? pause() : play() }
     func play() {
-        guard player.currentItem != nil else { return }
+        // Playing would take the microphone away from a recording, also from the lock screen.
+        guard let item = player.currentItem, item.status != .failed, !AudioRecorder.isBusy else { return }
+        resumes = false
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
         try? AVAudioSession.sharedInstance().setActive(true)
         prepareCommands()
@@ -90,7 +109,9 @@ final class AudioPlayer {
         isPlaying = true
         updateNowPlaying()
     }
-    func pause() { player.pause(); isPlaying = false; updateNowPlaying() }
+    func pause() { player.pause(); isPlaying = false; resumes = false; updateNowPlaying() }
+    /// Something else needs the sound. The controls on the lock screen go away, because they would only disturb it.
+    func makeRoom() { pause(); MPNowPlayingInfoCenter.default().nowPlayingInfo = nil }
     func seek(to seconds: Double) {
         let target = max(0, duration > 0 ? min(seconds, duration) : seconds)
         currentTime = target
@@ -105,6 +126,7 @@ final class AudioPlayer {
         sourceID = nil
         isPlaying = false
         isLoading = false
+        resumes = false
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
 
@@ -112,10 +134,11 @@ final class AudioPlayer {
         guard seconds.isFinite else { return }
         currentTime = seconds
         if isPlaying, let sourceID { onTick?(sourceID, seconds, duration) }
-        if duration == 0, let total = player.currentItem?.duration.seconds, total.isFinite { duration = total }
+        if duration == 0, let total = player.currentItem?.duration.seconds, total.isFinite { duration = total; updateNowPlaying() }
     }
 
     private func updateNowPlaying() {
+        guard sourceID != nil else { return }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
             MPMediaItemPropertyTitle: title, MPMediaItemPropertyPlaybackDuration: duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime, MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? Double(rate) : 0,
@@ -128,6 +151,8 @@ final class AudioPlayer {
         let center = MPRemoteCommandCenter.shared()
         center.playCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.play() }; return .success }
         center.pauseCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.pause() }; return .success }
+        // The button of a headset with a wire.
+        center.togglePlayPauseCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.toggle() }; return .success }
         center.skipForwardCommand.preferredIntervals = [15]
         center.skipBackwardCommand.preferredIntervals = [15]
         center.skipForwardCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.skip(15) }; return .success }

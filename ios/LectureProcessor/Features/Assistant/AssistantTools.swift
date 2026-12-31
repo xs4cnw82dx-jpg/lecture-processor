@@ -162,7 +162,15 @@ final class AssistantTools {
         return String(decoding: try encoder.encode(answer), as: UTF8.self)
     }
 
-    func item(_ ref: String) -> PlannerItem? { names[ref].flatMap { id in PlannerStore.shared.item(id) ?? known[id] } }
+    /// An item as it is now. An appointment that was moved is found by what stays the same. One day of a series is only found at its
+    /// own time, because otherwise the first day of the series would change instead.
+    func item(_ ref: String) -> PlannerItem? {
+        guard let id = names[ref] else { return nil }
+        let store = PlannerStore.shared
+        if let item = store.item(id) { return item }
+        guard store.hasAnyAccess else { return known[id] }
+        return store.current(PlannerStore.itemID(id)).flatMap { $0.kind == .event && $0.isRepeating ? nil : $0 }
+    }
 
     private func ref(_ item: PlannerItem) -> String {
         known[item.id] = item
@@ -184,11 +192,13 @@ final class AssistantTools {
         if item.priority != .none { value["priority"] = JSONValue(item.priority.rawValue) }
         if !item.place.isEmpty { value["location"] = .string(item.place.replacingOccurrences(of: "\n", with: ", ")) }
         if let rule = item.repeats { value["repeats"] = .string(rule.interval == 1 ? rule.frequency.rawValue : "\(rule.frequency.rawValue) x\(rule.interval)"); if !rule.days.isEmpty { value["repeat_days"] = .array(rule.days.map { JSONValue($0) }) } } else if item.hasOtherRepeat { value["repeats"] = "custom" }
-        if !item.notes.trimmed.isEmpty { value["notes"] = .string(String(item.notes.trimmed.prefix(300))) }
+        if !item.notes.trimmed.isEmpty { let notes = item.notes.trimmed; value["notes"] = .string(notes.count > Self.notesLength ? notes.prefix(Self.notesLength) + "… (shortened, the rest stays in the app)" : notes) }
         if !item.list.isWritable { value["read_only"] = true }
         if let training = item.training { value["planned_training"] = training.hasPrefix("run-") ? "run" : "workout" }
         return value
     }
+
+    static let notesLength = 300
 
     private func period(_ input: JSONValue) throws -> (from: Date, to: Date, days: [Date]) {
         guard let from = Format.day(input.from.string), let to = Format.day(input.to.string), to >= from else { throw APIError(message: "from and to must be YYYY-MM-DD, and to may not be before from.") }
@@ -208,7 +218,7 @@ final class AssistantTools {
     private func planned(on day: Date) -> [JSONValue] {
         let key = Format.dayKey(day)
         let study: [JSONValue] = PlanStore.shared.sessions(on: key).map { ["kind": "study_session", "title": .string($0.title), "time": .string($0.time), "minutes": JSONValue($0.duration), "status": .string($0.status.rawValue)] }
-        let training: [JSONValue] = WorkoutStore.shared.occurrences.filter { $0.date == key && !TrainingCalendar.shared.isInCalendar("gym-" + $0.id) }.map { ["kind": "workout", "title": .string($0.name), "time": .string(TrainingReminders.shared.gymTime(on: day) ?? ""), "minutes": JSONValue(TrainingCalendar.minutes($0.exercises)), "status": .string($0.status.rawValue)] }
+        let training: [JSONValue] = WorkoutStore.shared.occurrences.filter { $0.date == key && !TrainingCalendar.shared.isListed("gym-" + $0.id) }.map { ["kind": "workout", "title": .string($0.name), "time": .string(TrainingReminders.shared.gymTime(on: day) ?? ""), "minutes": JSONValue(TrainingCalendar.minutes($0.exercises)), "status": .string($0.status.rawValue)] }
         let runs: [JSONValue] = RunStore.shared.planned(on: day).filter { $0.itemID == nil && $0.runID == nil }.map { ["kind": "run", "title": .string($0.title), "time": .string(TrainingReminders.shared.runTime($0) ?? ""), "minutes": JSONValue($0.minutes), "status": "planned"] }
         return study + (AppSession.shared.isAdmin ? training + runs : [])
     }
@@ -223,6 +233,10 @@ final class AssistantTools {
         }
         var answer: JSONValue = ["now": .string("\(Format.dayKey(.now)) \(clock(.now))"), "days_without_items_are_left_out": true]
         answer["days"] = .array(week)
+        // What was finished, for looking back.
+        if from < Calendar.current.startOfDay(for: .now) {
+            answer["completed_tasks"] = .array(await store.completed(since: from).prefix(150).map { ["title": .string($0.title), "done_on": .string($0.doneAt.map { Format.dayKey($0) } ?? ""), "list": .string($0.list.name)] })
+        }
         answer["overdue"] = .array(store.overdue().map(describe))
         answer["tasks_without_date"] = .array(store.undated.prefix(80).map(describe))
         answer["task_lists"] = JSONValue(store.lists.filter(\.isWritable).map(\.name))
@@ -302,7 +316,7 @@ final class AssistantTools {
         return ["daily_goal_minutes": JSONValue(store.settings.dailyGoalMinutes), "days": .array(days.compactMap { day in
             guard let interval = Calendar.current.dateInterval(of: .day, for: day) else { return nil }
             let labels = statistics.byLabel(records, in: interval)
-            return labels.isEmpty ? nil : ["date": .string(Format.dayKey(day)), "minutes": .object(Dictionary(labels.map { (FocusText.name(store.label($0.labelID)), JSONValue(Int($0.seconds / 60))) }, uniquingKeysWith: { a, _ in a }))]
+            return labels.isEmpty ? nil : ["date": .string(Format.dayKey(day)), "minutes": .object(Dictionary(labels.map { (FocusText.name(store.label($0.labelID)), JSONValue(Int($0.seconds / 60))) }, uniquingKeysWith: { JSONValue($0.int + $1.int) }))]
         })]
     }
 

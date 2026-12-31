@@ -82,6 +82,8 @@ final class PlanStore {
         if let loading { return await loading.value }
         await start { await self.fetch(full: false) }
     }
+    /// Everything the first time, because a session can have a pack that is in no goal. After that the short answer is enough.
+    func update() async { if hasAllPacks { await refresh() } else { await load() } }
     private func start(_ work: @escaping () async -> Void) async {
         activate()
         let task = Task { await work() }
@@ -120,7 +122,10 @@ final class PlanStore {
                 cursor = page.next_cursor.string
                 pages += 1
             }
-            if pages > 0 { apply(value) }
+            guard pages > 0 else { return }
+            // Sessions can have changed here while the other pages came in.
+            value["sessions"] = raw["sessions"]
+            apply(value)
         } catch {
             let error = APIError.from(error)
             if number == loadNumber, error.code != "cancelled" { self.error = error }
@@ -232,6 +237,8 @@ final class PlanStore {
         let updated = try await put(session.id, ["revision": JSONValue(session.revision), "status": .string(status.rawValue)])
         replace(updated)
         removed = status == .cancelled ? updated : nil
+        // An answer that is on its way was made before this, and would bring the session back.
+        if loading != nil { Task { await load() } }
     }
     func restoreRemoved() async throws {
         guard let session = removed else { return }
@@ -292,7 +299,13 @@ final class PlanStore {
         if let error { throw error }
         for goal in activeGoals where goal.packIDs.contains(packID) {
             let rest = goal.packIDs.filter { $0 != packID }
-            if rest.isEmpty || goal.examDate <= today { try await delete(goal); continue }
+            if rest.isEmpty { try await delete(goal); continue }
+            if goal.examDate <= today {
+                // Nothing is left to schedule, but the other packs still belong to it.
+                _ = try await APIClient.shared.json("PATCH", "/api/study-plan/goals/\(goal.id.pathEscaped)", body: ["revision": JSONValue(goal.revision), "pack_ids": JSONValue(rest)])
+                await load()
+                continue
+            }
             let minutes = goal.raw.notes_minutes_by_pack.object.filter { $0.key != packID }
             let body: JSONValue = ["goal_id": .string(goal.id), "revision": JSONValue(goal.revision), "title": .string(goal.title), "exam_date": .string(goal.examDate), "pack_ids": JSONValue(rest), "notes_minutes_by_pack": .object(minutes)]
             let proposal = try await preview(goal: body, preferences: goal.raw.schedule_preferences.object.isEmpty ? raw.preferences : goal.raw.schedule_preferences)

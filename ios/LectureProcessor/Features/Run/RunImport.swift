@@ -41,7 +41,7 @@ enum RunImport {
         if !value.running_plan.array.isEmpty {
             if let change = try? tools.runPlan(["runs": value.running_plan]), case .runPlan(let items) = change.action {
                 let wasInCalendar = store.isInCalendar()
-                store.setPlan(items, raceID: raceID ?? store.races.first?.id)
+                store.setPlan(items, raceID: raceID ?? store.goal(of: items)?.id)
                 if wasInCalendar { _ = try? store.addToCalendar(store.coming) }
                 planned = items.count
             } else { leftOut += 1 }

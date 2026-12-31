@@ -24,6 +24,8 @@ struct RootView: View {
         .animation(.smooth, value: auth.isSignedIn)
         .overlay { ToastOverlay(clearance: clearance) }
         .task { LibraryAccount.watch() }
+        // Today, Planning and the lock screen show the training too, so this does not wait for the Training tab.
+        .onReturn { if session.isAdmin { await WorkoutStore.shared.activate() } }
         // The file can arrive while the app is open.
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in RunImport.takeAndTell(); VoiceShelf.shared.takeAndTell(); StudyPackImport.shared.activate(); PDFShelf.shared.takeAndTell() }
         .task(id: auth.account?.uid) {
@@ -41,6 +43,8 @@ struct RootView: View {
                 SpokenMomentStore.shared.activate()
                 FocusStore.shared.activate()
                 RunStore.shared.activate()
+                // Nobody else on this phone needs to hear about the training.
+                TrainingReminders.shared.update()
                 return
             }
             SpokenMomentStore.shared.activate()
@@ -53,6 +57,7 @@ struct RootView: View {
             // Today, Planning and the lock screen show the training too, also before that tab was opened.
             if session.isAdmin { await WorkoutStore.shared.activate() }
             await jobs.resume()
+            await CreateCenter.current().settle(jobs: jobs, batches: [])
         }
     }
 }
@@ -62,6 +67,8 @@ struct MainTabs: View {
     @Environment(JobCenter.self) private var jobs
     @Environment(AppSession.self) private var session
     @State private var askedLater = false
+    /// The number in the icon of Today. Nothing else draws the tabs again at midnight.
+    @State private var day = Calendar.current.component(.day, from: .now)
     @State private var moments = SpokenMomentStore.shared
     @State private var planner = PlannerSheets.shared
 
@@ -79,7 +86,7 @@ struct MainTabs: View {
         @Bindable var router = router
         @Bindable var desk = AssistantDesk.shared
         TabView(selection: $router.tab) {
-            Tab("Today", systemImage: "\(Calendar.current.component(.day, from: .now)).calendar", value: AppTab.today) { stack(.today) { TodayView() } }
+            Tab("Today", systemImage: "\(day).calendar", value: AppTab.today) { stack(.today) { TodayView() } }
             Tab("Planning", systemImage: "calendar", value: AppTab.upcoming) { stack(.upcoming) { UpcomingView() } }
             Tab("Study", systemImage: "graduationcap.fill", value: AppTab.study) { stack(.study) { StudyHubView() } }
                 .badge(jobs.active.count)
@@ -88,6 +95,8 @@ struct MainTabs: View {
             Tab("More", systemImage: "square.grid.2x2.fill", value: AppTab.more) { stack(.more) { MoreView() } }
         }
         .focusBar(isShown: showsFocusBar)
+        // At midnight and in another time zone. An app that was asleep gets it when it opens.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in day = Calendar.current.component(.day, from: .now) }
         .sheet(item: $planner.sheet) { sheet in
             switch sheet {
             case .add(let draft): QuickAddView(draft)

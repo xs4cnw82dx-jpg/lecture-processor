@@ -32,16 +32,21 @@ enum PlannerActions {
     static func move(_ items: [PlannerItem], to day: Date) {
         do {
             for item in items { try PlannerStore.shared.move(item, to: day) }
-            Toasts.shared.show(loc("Moved to \(PlannerText.day(day).lowercasedFirst)"), action: ("Undo", {
-                for item in items { if let start = item.start { var draft = PlannerDraft(item); draft.move(to: start, hasTime: item.hasTime); draft.original = PlannerStore.shared.item(item.id); _ = try? PlannerStore.shared.save(draft) } }
+            Toasts.shared.show(loc("Moved to \(PlannerText.inSentence(PlannerText.day(day)))"), action: ("Undo", {
+                // An appointment is found by what stays the same: the time is part of its identifier in the list.
+                for item in items {
+                    var draft = PlannerDraft(item)
+                    draft.original = PlannerStore.shared.current(PlannerStore.itemID(item.id))
+                    if draft.original != nil { _ = try? PlannerStore.shared.save(draft) }
+                }
             }))
         } catch { Toasts.shared.show(error) }
     }
     static func delete(_ item: PlannerItem, wholeSeries: Bool = false) {
         do {
             try PlannerStore.shared.delete(item, wholeSeries: wholeSeries)
-            // A deleted series cannot be rebuilt from one of its days.
-            let canUndo = !item.isRepeating
+            // A deleted series of appointments cannot be rebuilt from one of its days. A task that repeats is one item, which knows its rule.
+            let canUndo = item.kind == .task ? !item.hasOtherRepeat : !item.isRepeating
             Toasts.shared.show(loc("Deleted"), action: canUndo ? ("Undo", { var draft = PlannerDraft(item); draft.original = nil; _ = try? PlannerStore.shared.save(draft) }) : nil)
         } catch { Toasts.shared.show(error) }
     }
@@ -216,7 +221,8 @@ struct PlannerAddButtons: View {
         HStack(spacing: 12) {
             Button("Add by voice", systemImage: "waveform") { PlannerSheets.shared.sheet = .voice }
                 .buttonStyle(AreaButtonStyle(width: 56, height: 56)).background(Color(light: 0xFFFFFF, dark: 0x3A3A3D), in: .circle).foregroundStyle(Color.brand)
-            Button("Add task", systemImage: "plus") { PlannerSheets.shared.add(on: day) }
+            // Without a day it is today at the moment of the tap, because this can be on screen since yesterday.
+            Button("Add task", systemImage: "plus") { PlannerSheets.shared.add(on: day ?? .now) }
                 .buttonStyle(AreaButtonStyle(width: 60, height: 60)).background(Color.brandFill, in: .circle).foregroundStyle(.white)
         }
         .labelStyle(.iconOnly)

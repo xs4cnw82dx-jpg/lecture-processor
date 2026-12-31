@@ -207,6 +207,15 @@ enum ToolsTextFile {
     }
 }
 
+/// Text that becomes a file only when it is really shared. A menu makes its share button at every redraw.
+nonisolated struct SharedText: Transferable {
+    var text: String
+    var name: String
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .plainText) { shared in SentTransferredFile(try await ToolsTextFile.write(shared.text, name: shared.name)) }
+    }
+}
+
 #if DEBUG
 /// Test input for the preview server: `-LPToolFile /path/on/the/mac -LPToolRun YES`.
 enum ToolsPreview {

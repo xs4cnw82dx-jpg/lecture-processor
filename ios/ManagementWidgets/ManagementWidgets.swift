@@ -128,7 +128,8 @@ private struct WorkoutSetButton: View {
     var state: WorkoutActivityAttributes.ContentState
     var size: CGFloat = 44
     var body: some View {
-        if state.needsTime { ActionButton(intent: WorkoutSetIntent(), icon: "stopwatch", label: "Start stopwatch", isMain: true, size: size) } else { ActionButton(intent: WorkoutSetIntent(), icon: "checkmark", label: "Complete the set", isMain: true, size: size) }
+        let intent = WorkoutSetIntent(set: state.setRef ?? "")
+        if state.needsTime { ActionButton(intent: intent, icon: "stopwatch", label: "Start stopwatch", isMain: true, size: size) } else { ActionButton(intent: intent, icon: "checkmark", label: "Complete the set", isMain: true, size: size) }
     }
 }
 /// One tap says how many reps were left in the last set. The estimate has an outline, the answer is filled.
@@ -141,7 +142,7 @@ private struct WorkoutEffortButtons: View {
             Spacer(minLength: 2)
             ForEach(0..<5, id: \.self) { left in
                 let isChosen = state.effortLeft == left, isOwn = isChosen && state.effortIsOwn == true
-                Button(intent: WorkoutEffortIntent(left: left)) {
+                Button(intent: WorkoutEffortIntent(left: left, set: state.effortSet ?? "")) {
                     Text(verbatim: left == 4 ? "4+" : "\(left)").font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(isOwn ? .black : .white)
                         .frame(width: 42, height: 32)
                         .background(isOwn ? AnyShapeStyle(accent) : AnyShapeStyle(.white.opacity(0.14)), in: .rect(cornerRadius: 10))

@@ -216,7 +216,7 @@ struct WorkoutLoggerView: View {
         case .add: WorkoutExercisePicker(title: "Add exercise", multiple: true) { logger.add($0) }
         case .replace(let id): WorkoutExercisePicker(title: "Replace exercise", multiple: false) { if let first = $0.first { logger.replace(id, with: first) } }
         case .notes(let id): if let entry = logger.entry(id) { WorkoutNotesView(title: entry.name, text: entry.notes) { logger.setNotes($0, id) } }
-        case .loads(let id): if let entry = logger.entry(id) { WorkoutLoadGuide(name: entry.name, loadType: entry.loadType) }
+        case .loads(let id): if let entry = logger.entry(id) { WorkoutLoadGuide(name: entry.name, exerciseID: entry.exerciseID, loadType: entry.loadType) }
         case .history(let id): NavigationStack { WorkoutExerciseHistoryView(exerciseID: id).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { self.sheet = nil } } } }
         case .finish: WorkoutFinishView(onDiscard: discard)
         }
@@ -460,7 +460,7 @@ struct WorkoutExercisePage<Options: View>: View {
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(set.completed ? "Mark set \(index + 1) as not done" : "Complete set \(index + 1)")
+            .accessibilityLabel(set.completed ? "Mark \(WorkoutFlow.title(entry, index).lowercasedFirst) as not done" : "Complete \(WorkoutFlow.title(entry, index).lowercasedFirst)")
         }
     }
 

@@ -47,6 +47,46 @@ struct PlannerReaderTests {
         #expect(read("melk en brood kopen") == ["task | Melk en brood kopen"])
     }
 
+    /// The add screen, opened from a day, typed letter by letter as a person does.
+    private func type(_ text: String, on day: Int?) -> String {
+        let calendar = Calendar.current, reader = PlannerReader(reference: Self.now, lists: ["Werk"], calendars: ["Persoonlijk"])
+        let base = PlannerDraft(start: day.map { calendar.date(byAdding: .day, value: $0, to: calendar.startOfDay(for: Self.now))! })
+        let reading = QuickAddReading(base: base)
+        var draft = base
+        for count in 1...text.count { draft = reading.draft(String(text.prefix(count)), from: draft, reader: reader) }
+        let clock = draft.start.map { calendar.dateComponents([.hour, .minute], from: $0) }
+        return [draft.kind.rawValue, draft.title, draft.start.map { Format.dayKey($0) + (draft.hasTime ? String(format: " %02d:%02d", clock!.hour!, clock!.minute!) : "") } ?? "-"].joined(separator: " | ")
+    }
+    /// The plus of Today (0), of Monday 4 January (5) and of nowhere in particular.
+    @Test(arguments: [
+        ("Tandarts morgen om 14:00", 0, "event | Tandarts | 2026-12-31 14:00"),
+        ("Tandarts om 16:00", 0, "event | Tandarts | 2026-12-30 16:00"),
+        ("Melk kopen", 0, "task | Melk kopen | 2026-12-30"),
+        ("Kapper om 16:00", 5, "event | Kapper | 2027-01-04 16:00"),
+        // It is ten o'clock now, but not yet on Monday.
+        ("Kapper om 9:00", 5, "event | Kapper | 2027-01-04 09:00"),
+        ("Dentist at 4 pm", 5, "event | Dentist | 2027-01-04 16:00"),
+        ("Boeken inleveren", 5, "task | Boeken inleveren | 2027-01-04"),
+        // A day in the text goes before the day of the list.
+        ("Kapper vrijdag om 16:00", 5, "event | Kapper | 2027-01-01 16:00"),
+        ("Kapper 7 januari om 16:00", 5, "event | Kapper | 2027-01-07 16:00"),
+        // An hour from now is today.
+        ("Oma bellen over een uur", 5, "task | Oma bellen | 2026-12-30 11:00"),
+        ("Tandarts morgen om 14:00", nil, "event | Tandarts | 2026-12-31 14:00"),
+        ("Bel oma", nil, "task | Bel oma | -"),
+    ]) func typingKeepsTheTimeAndTheDayOfTheList(_ text: String, _ day: Int?, _ expected: String) { #expect(type(text, on: day) == expected) }
+
+    @Test func whatWasChosenByHandStays() {
+        let calendar = Calendar.current, reader = PlannerReader(reference: Self.now), chosen = calendar.date(from: DateComponents(year: 2027, month: 1, day: 8, hour: 12))!
+        var reading = QuickAddReading(base: PlannerDraft())
+        reading.fixed = [.date]
+        let draft = reading.draft("Lunch morgen om 13:00", from: PlannerDraft(kind: .event, start: chosen, hasTime: true), reader: reader)
+        #expect(draft.start == chosen && draft.title == "Lunch")
+        // A tap at two o'clock in the timeline stays two o'clock.
+        let slot = PlannerDraft(kind: .event, start: calendar.date(from: DateComponents(year: 2027, month: 1, day: 8, hour: 14))!, hasTime: true)
+        #expect(QuickAddReading(base: slot).draft("Overleg", from: slot, reader: reader).start == slot.start)
+    }
+
     /// "From 9 till 11" is one appointment with an end, in every way people say it.
     @Test(arguments: [
         ("Add the event from 9 till 11", "09:00-11:00"), ("Tomorrow gym 9 till 11", "09:00-11:00"), ("Tomorrow gym from 9-11", "09:00-11:00"), ("Tomorrow gym 9:00–11:00", "09:00-11:00"),
@@ -216,6 +256,27 @@ struct PlannerItemTests {
         // The first runs on under the second, which starts an hour later. The third would cover the second.
         #expect(blocks.map(\.right) == [2, 2, 1, 1, 1])
         #expect(blocks.last?.length == 1)
+    }
+
+    /// On 28 March 2027 the clock goes from two to three. An appointment at ten still stands at ten.
+    @Test func blocksStandOnTheClock() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Europe/Amsterdam"))
+        for (month, date) in [(3, 28), (10, 31), (1, 4)] {
+            func at(_ hour: Int, _ minute: Int = 0) -> Date { calendar.date(from: DateComponents(year: 2027, month: month, day: date, hour: hour, minute: minute))! }
+            func event(_ title: String, _ start: Date, _ end: Date) -> PlannerItem { PlannerItem(id: title, sourceID: title, kind: .event, title: title, start: start, end: end, hasTime: true, list: list) }
+            let blocks = PlannerBlock.arrange([event("ten", at(10), at(11, 30)), event("night", at(0).addingTimeInterval(-7_200), at(7)), event("late", at(23), at(23, 59)), event("deadline", at(17), at(17))], on: at(12), calendar: calendar)
+            #expect(blocks.map(\.item.title) == ["night", "ten", "deadline", "late"])
+            #expect(blocks.map(\.from) == [0, 10, 17, 23] && blocks[0].length == 7 && blocks[1].length == 1.5 && blocks[2].length == 0.4)
+        }
+    }
+
+    /// A holiday of five days keeps its length on another day.
+    @Test func aMovedPeriodKeepsItsDays() throws {
+        var draft = PlannerDraft(item("Holiday", .event, 0, 4 * 24, hasTime: false))
+        let next = try #require(Calendar.current.date(byAdding: .day, value: 7, to: day))
+        draft.move(to: next, hasTime: false)
+        #expect(draft.start == next && draft.end.map { Calendar.current.dateComponents([.day], from: next, to: $0).day } == 4)
     }
 
     /// The later block lies on top of the lower part of the first, so the text of the first stays above it.
@@ -486,5 +547,11 @@ struct PlannerCardTests {
         #expect(!PlannerStore.isTwin(item, of: weekly))
         item.repeats = weekly.repeats
         #expect(PlannerStore.isTwin(item, of: weekly))
+    }
+    /// "Added for tomorrow 14:00", but a weekday keeps its capital in English.
+    @Test func daysInsideASentence() {
+        let english = Locale(identifier: "en_GB"), dutch = Locale(identifier: "nl_NL")
+        #expect(["Tomorrow 14:00", "Monday 16:00", "Saturday", "1 Jan"].map { PlannerText.inSentence($0, locale: english) } == ["tomorrow 14:00", "Monday 16:00", "Saturday", "1 Jan"])
+        #expect(["Morgen 14:00", "Maandag 16:00", "Zaterdag", "1 jan"].map { PlannerText.inSentence($0, locale: dutch) } == ["morgen 14:00", "maandag 16:00", "zaterdag", "1 jan"])
     }
 }

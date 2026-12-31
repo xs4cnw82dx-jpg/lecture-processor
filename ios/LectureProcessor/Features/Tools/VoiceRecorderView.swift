@@ -32,7 +32,8 @@ struct VoiceRecorderView: View {
         .interactiveDismissDisabled(recorder.state != .idle)
         .sensoryFeedback(.impact, trigger: recorder.state)
         .task { await start() }
-        .onDisappear { store.isRecorderActive = false }
+        // A notification or another screen can close this one. What was recorded is then kept as well.
+        .onDisappear { store.isRecorderActive = false; finish() }
     }
 
     private var controls: some View {

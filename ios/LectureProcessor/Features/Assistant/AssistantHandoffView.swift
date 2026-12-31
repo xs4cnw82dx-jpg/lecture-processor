@@ -37,7 +37,8 @@ final class AssistantDesk {
     /// Copies the job and opens the app. The planning stays out of the address; it only travels through the clipboard.
     func hand(_ job: AssistantJob, words: String, to provider: AssistantProvider) async {
         UIPasteboard.general.string = await AssistantHandoff.text(job.prompt + words.trimmed, with: job.handoff)
-        set(AssistantWaiting(title: job.title, provider: provider.name, date: .now))
+        // Without an answer to read, a card that waits for one would only be in the way.
+        if AssistantHandoff.expectsAnswer(job.handoff) { set(AssistantWaiting(title: job.title, provider: provider.name, date: .now)) }
         _ = await UIApplication.shared.open(provider.app)
     }
     func set(_ value: AssistantWaiting?) { waiting = value; UserDefaults.standard.set(value.flatMap { try? JSONEncoder().encode($0) }, forKey: Self.key) }

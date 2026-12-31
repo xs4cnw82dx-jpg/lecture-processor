@@ -58,7 +58,7 @@ enum StudyReminders {
         let content = UNMutableNotificationContent()
         content.title = session.title
         let time = start.formatted(.dateTime.hour().minute().locale(AppLanguage.current))
-        content.body = minutes == 0 ? loc("Your study session starts now.") : loc("Your study session starts at \(time).")
+        content.body = minutes == 0 ? loc("Your study session starts now.") : minutes >= 1440 ? loc("Your study session starts tomorrow at \(time).") : loc("Your study session starts at \(time).")
         content.sound = .default
         content.userInfo = ["tab": "plan"]
         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: moment)

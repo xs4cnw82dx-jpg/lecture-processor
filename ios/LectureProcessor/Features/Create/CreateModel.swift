@@ -52,6 +52,8 @@ struct CreateUpload: Equatable {
     var status: String {
         if let activity { return activity }
         if isSent { return loc("Checking the files…") }
+        // Without a connection iOS waits, and sends when there is one.
+        if !VoiceNoteStore.shared.isOnline { return loc("Waiting for a connection. The upload goes on by itself.") }
         return progress > 0 ? loc("Uploading \(Int(progress * 100))% of \(Format.bytes(bytes))") : loc("Preparing the upload…")
     }
 }
@@ -75,9 +77,13 @@ final class CreateModel {
     var problem: APIError?
     /// The job that the last upload started. The screen moves on to it.
     private(set) var startedJob: String?
+    /// The pack that an earlier upload turned out to have made.
+    private(set) var arrivedPack: String?
     /// When an upload began that the app did not see end, and whether the server confirmed that it never arrived.
     private(set) var interruptedSince: Date?
     private(set) var didNotArrive = false
+    /// iOS goes on with an upload when the app is closed.
+    private(set) var isStillSending = false
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var applying = false
@@ -183,20 +189,40 @@ final class CreateModel {
         guard upload == nil, missing == nil else { return }
         problem = nil
         startedJob = nil
-        interruptedSince = nil
+        arrivedPack = nil
         upload = CreateUpload(title: cleanTitle, bytes: totalBytes)
-        task = Task { await send() }
+        task = Task {
+            // The last upload had no answer, but it can have arrived. Sending it again would make everything twice.
+            if let since = interruptedSince, !didNotArrive {
+                upload?.activity = loc("Looking for the last upload…")
+                let earlier = await earlier(since: since)
+                upload?.activity = nil
+                switch earlier {
+                case .job(let job): accept(job, draft: draft, title: cleanTitle)
+                case .pack(let pack): clear(); arrivedPack = pack
+                case .sending: isStillSending = true
+                case .nothing: interruptedSince = nil; await send(); return
+                // The files can still be there, and then everything would be made and paid for twice.
+                case .unknown: if !Task.isCancelled { problem = APIError(message: loc("The app could not check whether your last upload arrived. Try again when you have a connection, so nothing is made twice.")) }
+                }
+                (upload, task) = (nil, nil)
+                return
+            }
+            interruptedSince = nil
+            await send()
+        }
     }
 
     func cancelUpload() { task?.cancel() }
 
     private func send() async {
-        let began = Date.now
-        let background = UIApplication.shared.beginBackgroundTask(withName: "Create upload")
+        let began = Date.now, time = BackgroundTime("Create upload")
+        // Whether the server may have the files although it did not answer.
+        var mayHaveArrived = false
         defer {
             upload = nil
             task = nil
-            UIApplication.shared.endBackgroundTask(background)
+            time.end()
         }
         do {
             if mode.needsAudio, audio.audio?.link?.isExpired == true {
@@ -213,15 +239,18 @@ final class CreateModel {
                 job = try await center.upload("/upload", fields: fields(title: title), files: files()) { [weak self] in self?.upload?.progress = $0 }.job_id.string
             } catch {
                 // The answer can get lost after the server accepted the files. Sending again would cost credits twice.
-                guard upload?.isSent == true, CreateCenter.isUncertain(error), let known, let found = await acceptedJob(title: title, known: known) else { throw error }
+                guard CreateCenter.isUncertain(error), upload?.isSent == true || APIError.from(error).status != 0 else { throw error }
+                mayHaveArrived = true
+                guard let known, let found = await acceptedJob(title: title, known: known) else { throw error }
                 job = found
             }
             guard AuthStore.shared.account?.uid == center.uid else { return }
             guard !job.isEmpty else { throw APIError(message: loc("The server did not start a job. Please try again.")) }
             accept(job, draft: draft, title: title)
         } catch {
-            save()
+            save(sentAt: mayHaveArrived ? began : nil)
             guard !APIError.isCancellation(error) else { return }
+            if mayHaveArrived { (interruptedSince, didNotArrive, isStillSending) = (began, false, false) }
             let error = APIError.from(error)
             if error.message.lowercased().contains("imported audio") { audio.forgetImport() }
             center.noteFailure(error)
@@ -273,28 +302,39 @@ final class CreateModel {
         for delay in [1.0, 4, 8] {
             try? await Task.sleep(for: .seconds(delay))
             guard let jobs = await Self.activeJobs() else { continue }
-            return jobs.first { !known.contains($0.job_id.string) && $0.mode.string == mode.rawValue && $0.study_pack_title.string == title }?.job_id.string
+            if let found = jobs.first(where: { !known.contains($0.job_id.string) && $0.mode.string == mode.rawValue && $0.study_pack_title.string == title }) { return found.job_id.string }
         }
         return nil
+    }
+
+    private enum Earlier { case job(String), pack(String), sending, nothing, unknown }
+    /// What became of an upload that never got an answer.
+    private func earlier(since: Date) async -> Earlier {
+        let title = cleanTitle, started = since.timeIntervalSince1970 - 120
+        guard let active = await Self.activeJobs() else { return .unknown }
+        if let job = active.first(where: { $0.mode.string == mode.rawValue && $0.study_pack_title.string == title && $0.started_at.double >= started }) { return .job(job.job_id.string) }
+        do {
+            if let pack = try await PackFinder.search(title: title, mode: mode.rawValue, after: started, notes: nil) { return .pack(pack.id) }
+        } catch { return .unknown }
+        return await UploadSession.shared.isStillSending(to: "/upload") ? .sending : .nothing
     }
 
     /// After the app was closed during an upload: finds the job or the finished pack, if the files did arrive.
     func resolveInterruption() async -> Route? {
         guard let since = interruptedSince, upload == nil else { return nil }
-        didNotArrive = false
-        let title = cleanTitle
-        let started = since.timeIntervalSince1970 - 120
-        guard let active = await Self.activeJobs() else { return nil }
-        if let job = active.first(where: { $0.mode.string == mode.rawValue && $0.study_pack_title.string == title && $0.started_at.double >= started })?.job_id.string {
-            accept(job, draft: draft, title: title)
+        (didNotArrive, isStillSending) = (false, false)
+        switch await earlier(since: since) {
+        case .job(let job):
+            accept(job, draft: draft, title: cleanTitle)
             startedJob = nil
             return .job(job)
-        }
-        if let pack = await PackFinder.find(title: title, mode: mode.rawValue, after: started, notes: nil) {
+        case .pack(let pack):
             clear()
-            return .pack(pack.id)
+            return .pack(pack)
+        case .sending: isStillSending = true
+        case .nothing: didNotArrive = true
+        case .unknown: break
         }
-        didNotArrive = true
         return nil
     }
 }

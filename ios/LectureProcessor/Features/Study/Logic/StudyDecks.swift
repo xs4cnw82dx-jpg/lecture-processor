@@ -86,18 +86,29 @@ nonisolated struct MatchBoard: Hashable, Sendable {
     nonisolated struct Cell: Hashable, Identifiable, Sendable {
         var cardID: String
         var isFront: Bool
+        var text: String
         var isMatched = false
         var id: String { cardID + (isFront ? "-front" : "-back") }
     }
+    /// A card that still has to be found, with the texts of its two tiles in a fixed order.
+    private nonisolated struct Card: Hashable, Sendable { var id: String; var texts: [String] }
     nonisolated enum Move: Equatable, Sendable { case selected, deselected, matched(String), wrong(String, String), ignored }
     static let pairs = 6
 
     var cells: [Cell]
     var selected: String?
+    private var open: [Card]
 
-    init(cards: [String], random: StudyQueue.Random = { .random(in: 0..<1) }) {
-        let picked = StudyQueue.shuffled(cards, random: random).prefix(Self.pairs)
-        cells = StudyQueue.shuffled(picked.flatMap { [Cell(cardID: $0, isFront: true), Cell(cardID: $0, isFront: false)] }, random: random)
+    /// - Parameter sides: The texts of a card. Without them only the two tiles of one card belong together.
+    init(cards: [String], sides: (String) -> (front: String, back: String)? = { _ in nil }, random: StudyQueue.Random = { .random(in: 0..<1) }) {
+        // Capitals count: Na and NA are different answers.
+        func shown(_ text: String) -> String { text.precomposedStringWithCanonicalMapping.replacing(/\s+/, with: " ").trimmed }
+        let picked = StudyQueue.shuffled(cards, random: random).prefix(Self.pairs).map { id in
+            let texts = sides(id) ?? (id + "-front", id + "-back")
+            return [Cell(cardID: id, isFront: true, text: shown(texts.front)), Cell(cardID: id, isFront: false, text: shown(texts.back))]
+        }
+        open = picked.map { Card(id: $0[0].cardID, texts: $0.map(\.text).sorted()) }
+        cells = StudyQueue.shuffled(picked.flatMap { $0 }, random: random)
     }
     var matchedPairs: Int { cells.count { $0.isMatched } / 2 }
     var isFinished: Bool { cells.allSatisfy(\.isMatched) }
@@ -107,10 +118,14 @@ nonisolated struct MatchBoard: Hashable, Sendable {
         guard let first = selected.flatMap({ id in cells.firstIndex { $0.id == id } }) else { selected = id; return .selected }
         selected = nil
         if first == index { return .deselected }
-        guard cells[first].cardID == cells[index].cardID else { return .wrong(cells[first].id, id) }
+        // Tiles with the same text look the same, so a pair is right when a card that is still open has both texts.
+        // What stays on the board are then always the texts of the other open cards, so it can be finished.
+        let texts = [cells[first].text, cells[index].text].sorted(), right = open.filter { $0.texts == texts }
+        guard let card = right.first(where: { $0.id == cells[first].cardID }) ?? right.first else { return .wrong(cells[first].id, id) }
+        open.removeAll { $0.id == card.id }
         cells[first].isMatched = true
         cells[index].isMatched = true
-        return .matched(cells[index].cardID)
+        return .matched(card.id)
     }
 }
 

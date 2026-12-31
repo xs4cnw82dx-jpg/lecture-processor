@@ -168,11 +168,7 @@ struct FocusStatisticsView: View {
         return difference > 0 ? loc("\(FocusText.duration(difference)) more than the previous period") : loc("\(FocusText.duration(-difference)) less than the previous period")
     }
 
-    private func days(_ interval: DateInterval, _ now: Date) -> Int {
-        let first = store.records.first.map { calendar.startOfDay(for: $0.start) } ?? now
-        let start = max(interval.start, first), end = min(interval.end, now)
-        return end > start ? (calendar.dateComponents([.day], from: calendar.startOfDay(for: start), to: end).day ?? 0) + 1 : 1
-    }
+    private func days(_ interval: DateInterval, _ now: Date) -> Int { statistics.days(in: interval, since: store.records.first?.start, now: now) }
     private func move(_ by: Int) { if let date = calendar.date(byAdding: period.unit, value: by, to: anchor) { withAnimation(.snappy) { anchor = date } } }
 
     // MARK: Sections

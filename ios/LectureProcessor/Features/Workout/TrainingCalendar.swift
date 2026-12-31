@@ -27,8 +27,8 @@ final class TrainingCalendar {
         var alert: Int?
         var calendar: String
     }
-    /// An appointment that is in the calendar now.
-    nonisolated struct Found: Equatable { var key: String; var id: String; var day: String }
+    /// An appointment that is in the calendar now, with its start in minutes after midnight.
+    nonisolated struct Found: Equatable { var key: String; var id: String; var day: String; var clock: Int? = nil }
     /// What was written last. With it a change in the plan can be told from a change in the calendar.
     nonisolated struct Link: Codable, Equatable { var written: Entry; var isLeftOut = false }
 
@@ -46,8 +46,11 @@ final class TrainingCalendar {
     private nonisolated static let settingsKey = "trainingCalendar", linksKey = "trainingCalendarLinks"
     private(set) var settings = Settings() { didSet { UserDefaults.standard.set(try? JSONEncoder().encode(settings), forKey: Self.settingsKey) } }
     private var links: [String: Link] = [:] { didSet { if links != oldValue { UserDefaults.standard.set(try? JSONEncoder().encode(links), forKey: Self.linksKey) } } }
+    @ObservationIgnored private var clocks: [String: Int] = [:]
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var isBusy = false
+    /// Something changed during a round, so another one follows.
+    @ObservationIgnored private var again = false
 
     private init() {
         func read<Value: Decodable>(_ key: String) -> Value? { UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(Value.self, from: $0) } }
@@ -57,6 +60,10 @@ final class TrainingCalendar {
 
     var isOn: Bool { settings.isOn }
     func isInCalendar(_ key: String) -> Bool { isOn && links[key].map { !$0.isLeftOut } ?? false }
+    /// It stands between the appointments in this app already. Without access to the calendar those are not there.
+    func isListed(_ key: String) -> Bool { PlannerStore.shared.eventAccess == .granted && isInCalendar(key) }
+    /// When it starts according to the calendar, because another time can be chosen there.
+    func clock(_ key: String) -> Int? { isOn ? clocks[key] : nil }
     /// How many planned ones are in the calendar, and how many the user took out there.
     var counts: (gym: Int, runs: Int, leftOut: Int) {
         let today = Format.dayKey(.now), coming = links.values.filter { $0.written.day >= today }, known = coming.filter { !$0.isLeftOut }
@@ -81,8 +88,8 @@ final class TrainingCalendar {
         settings.isOn = false
         work?.cancel()
         if removing {
-            let store = PlannerStore.shared, today = Format.dayKey(.now)
-            for item in await store.trainingEvents() where item.day >= today { store.removeTraining(item.id) }
+            let store = PlannerStore.shared, today = Format.dayKey(.now), (_, isKept) = entries()
+            for item in await store.trainingEvents() where item.day >= today && !isKept(item) { store.removeTraining(item.id) }
             store.commitTraining()
             for run in RunStore.shared.coming { RunStore.shared.link(run.id, to: nil) }
         }
@@ -116,16 +123,27 @@ final class TrainingCalendar {
         work?.cancel()
         work = Task {
             try? await Task.sleep(for: .seconds(0.8))
-            if !Task.isCancelled { await sync() }
+            guard !Task.isCancelled else { return }
+            // From here it goes on to the end. What it writes makes the calendar load again, which calls this function, and that must not stop a move on its way to the website.
+            work = nil
+            await sync()
         }
     }
 
     private func sync() async {
-        guard isOn, !isBusy, PlannerStore.shared.eventAccess == .granted, AppSession.shared.isAdmin else { return }
+        guard isOn, PlannerStore.shared.eventAccess == .granted, AppSession.shared.isAdmin else { return }
+        guard !isBusy else { again = true; return }
         isBusy = true
-        defer { isBusy = false }
+        defer {
+            isBusy = false
+            if again { again = false; update() }
+        }
         let store = PlannerStore.shared
         var found = await store.trainingEvents()
+        // Switched off in the meantime. And before the calendars are read, everything would seem to belong in another one.
+        guard isOn, !store.calendars.isEmpty else { return }
+        let clocks = Dictionary(found.compactMap { item in item.clock.map { (item.key, $0) } }, uniquingKeysWith: { first, _ in first })
+        if clocks != self.clocks { self.clocks = clocks; TrainingReminders.shared.update() }
         let (entries, isKept) = entries(), known = Set(found.map(\.key))
         // Runs that were put in the calendar by hand, before the switch was there.
         for run in RunStore.shared.coming where !known.contains("run-" + run.id) { if let id = run.itemID, let item = store.trainingEvent(id, key: "run-" + run.id) { found.append(item) } }
@@ -133,25 +151,30 @@ final class TrainingCalendar {
         var links = links.filter { link in entries.contains { $0.key == link.key } }
         guard !steps.isEmpty else { self.links = links; return }
 
-        var moves: [(key: String, day: String)] = [], runs: [String: String?] = [:]
+        var moves: [(key: String, day: String)] = [], runs: [String: String?] = [:], isWritten = false
         for step in steps {
             switch step {
             case .add(let entry):
                 guard let id = try? store.saveTraining(entry, id: nil, before: nil) else { continue }
+                isWritten = true
                 links[entry.key] = Link(written: entry)
                 runs[entry.key] = id
             case .change(let entry, let id):
                 guard let id = try? store.saveTraining(entry, id: id, before: links[entry.key]?.written) else { continue }
+                isWritten = true
                 links[entry.key] = Link(written: entry)
                 runs[entry.key] = id
-            case .remove(let id): store.removeTraining(id)
+            case .remove(let id):
+                store.removeTraining(id)
+                isWritten = true
             case .follow(let key, let day): moves.append((key, day))
             case .leaveOut(let key):
                 links[key]?.isLeftOut = true
                 runs[key] = .some(nil)
             }
         }
-        store.commitTraining()
+        // Keeping changes loads the calendar and starts another round. Without anything to keep, a move that cannot be sent would go round for ever.
+        if isWritten { store.commitTraining() }
         self.links = links
         for (key, id) in runs where key.hasPrefix("run-") { RunStore.shared.link(String(key.dropFirst(4)), to: id) }
         for (key, day) in moves { await follow(key, day) }
@@ -162,7 +185,8 @@ final class TrainingCalendar {
         if key.hasPrefix("run-") { if let date = Format.day(day) { RunStore.shared.move(id, to: date) } } else if let item = WorkoutStore.shared.occurrences.first(where: { $0.id == id }) {
             do { try await WorkoutStore.shared.update(item, date: day) } catch {
                 // Without a connection it is tried again later. When it cannot move at all, the calendar goes back to the plan.
-                guard !APIError.from(error).isConnectionProblem else { return }
+                let reason = APIError.from(error)
+                guard !reason.isConnectionProblem, reason.code != "cancelled" else { return }
                 Toasts.shared.show(loc("“\(item.name)” could not be moved in the plan, so it goes back to its own day."), error: true)
                 links[key]?.written.day = day
                 update()
@@ -170,6 +194,8 @@ final class TrainingCalendar {
             }
         }
         links[key]?.written.day = day
+        // Another day can have another usual time, as in the weekend. The time in the calendar was chosen there, so it stays.
+        if let entry = entries().list.first(where: { $0.key == key }) { links[key]?.written.clock = entry.clock }
     }
 
     // MARK: What should be there
@@ -194,7 +220,9 @@ final class TrainingCalendar {
             Entry(key: "run-" + item.id, day: Format.dayKey(item.day), clock: runs.clock(of: item), minutes: item.minutes, title: item.title, notes: [item.detail, item.hint].filter { !$0.isEmpty }.joined(separator: "\n"), alert: runAlert, calendar: runCalendar)
         }
         // What was done, or is going on, stays. Nothing is removed while a plan could not be read.
-        let done = Set(occurrences.filter { ($0.status == .completed || $0.status == .active) && $0.date <= today }.map { "gym-" + $0.id } + runs.planned.filter { $0.runID != nil }.map { "run-" + $0.id })
+        // After a new plan, a workout of the old one is only known from the log.
+        let done = Set(occurrences.filter { ($0.status == .completed || $0.status == .active) && $0.date <= today }.map { "gym-" + $0.id } + workouts.history.filter { !$0.occurrenceID.isEmpty }.map { "gym-" + $0.occurrenceID }
+            + runs.planned.filter { $0.runID != nil }.map { "run-" + $0.id })
         let knowsGym = workouts.data != nil, knowsRuns = runs.hasAccount
         return ((knowsGym ? gym : []) + running, { done.contains($0.key) || ($0.key.hasPrefix("gym-") ? !knowsGym : !knowsRuns) })
     }

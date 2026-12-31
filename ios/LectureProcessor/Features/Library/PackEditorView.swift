@@ -22,6 +22,7 @@ struct PackEditorView: View {
     @State private var sheet: Sheet?
     @State private var confirmsLeave = false
     @State private var confirmsIncomplete = false
+    @State private var confirmsDoubles = false
     @State private var showsMore = false
     @State private var editMode = EditMode.inactive
     @State private var saving = false
@@ -51,7 +52,9 @@ struct PackEditorView: View {
         .toolbar { toolbar }
         .toolbar(.hidden, for: .tabBar)
         .interactiveDismissDisabled(draft.isDirty || saving)
-        .task { await store.start(); await load() }
+        // The list of the library is only needed for the names of folders, so the pack does not wait for it.
+        .task { await store.start() }
+        .task { await load() }
         .onChange(of: scenePhase) { _, phase in if phase != .active { draft.keepNow() } }
         .onDisappear { draft.keepNow() }
         .sheet(item: $sheet, content: sheetContent)
@@ -68,6 +71,10 @@ struct PackEditorView: View {
             Button("Keep editing", role: .cancel) { pane = draft.incompleteCards > 0 ? .cards : .questions }
             Button("Leave them out and save", role: .destructive) { draft.removeIncomplete(); save() }
         } message: { Text("\([draft.incompleteCards > 0 ? LibraryCount.cards(draft.incompleteCards) : "", draft.incompleteQuestions > 0 ? LibraryCount.questions(draft.incompleteQuestions) : ""].filter { !$0.isEmpty }.joined(separator: " · ")) without all text. The server only keeps complete items.") }
+        .alert("Some questions have the same text", isPresented: $confirmsDoubles) {
+            Button("Keep editing", role: .cancel) { pane = .questions }
+            Button("Save only the first of each", role: .destructive) { save() }
+        } message: { Text("A pack keeps one question for each text, also when the options are different. Add a word to keep both.") }
         .errorAlert($failure)
     }
 
@@ -252,7 +259,7 @@ struct PackEditorView: View {
                 }
                 .onDelete { draft.content.questions.remove(atOffsets: $0) }
                 .onMove { draft.content.questions.move(fromOffsets: $0, toOffset: $1) }
-            } header: { listHeader(LibraryCount.questions(draft.content.questions.count)) } footer: { footer(count: draft.content.questions.count, duplicates: 0) }
+            } header: { listHeader(LibraryCount.questions(draft.content.questions.count)) } footer: { footer(count: draft.content.questions.count, duplicates: draft.duplicateQuestions, areQuestions: true) }
             .listRowBackground(Color.surface)
         }
     }
@@ -266,8 +273,9 @@ struct PackEditorView: View {
         .textCase(nil)
     }
 
-    @ViewBuilder private func footer(count: Int, duplicates: Int) -> some View {
-        if duplicates > 0 { Text("Some flashcards are the same. Each one is saved once.") }
+    @ViewBuilder private func footer(count: Int, duplicates: Int, areQuestions: Bool = false) -> some View {
+        if duplicates > 0, areQuestions { Text("Some questions have the same text. Only the first of each is saved, so make the texts different.").foregroundStyle(Tone.warning.ink) }
+        else if duplicates > 0 { Text("Some flashcards are the same. Each one is saved once.") }
         else if count >= LibraryLimits.items { Text("A pack holds up to 500 items.") }
         else if count > 1 { Text("Hold and drag to change the order. Swipe left to delete.") }
     }
@@ -297,7 +305,7 @@ struct PackEditorView: View {
 
     private func checkAndSave() {
         titleFocused = false
-        if draft.incompleteCards + draft.incompleteQuestions > 0 { confirmsIncomplete = true } else { save() }
+        if draft.incompleteCards + draft.incompleteQuestions > 0 { confirmsIncomplete = true } else if draft.duplicateQuestions > 0 { confirmsDoubles = true } else { save() }
     }
 
     private func save() {
@@ -377,6 +385,10 @@ private struct CardEditor: View {
     @Environment(\.dismiss) private var dismiss
 
     private var index: Int? { draft.content.cards.firstIndex { $0.id == id } }
+    /// The pictures of one card. A picture that is still on its way belongs to this card, also when the next one is on screen by then.
+    private func pictures(of id: UUID) -> Binding<[String]> {
+        Binding(get: { [draft] in draft.content.cards.first { $0.id == id }?.imageIDs ?? [] }, set: { [draft] value in if let index = draft.content.cards.firstIndex(where: { $0.id == id }) { draft.content.cards[index].imageIDs = value } })
+    }
     private var card: Binding<DraftCard> {
         Binding(get: { index.map { draft.content.cards[$0] } ?? DraftCard(id: id) }, set: { value in if let index { draft.content.cards[index] = value } })
     }
@@ -391,7 +403,7 @@ private struct CardEditor: View {
                     if !saved.isEmpty, saved != card.wrappedValue.front.trimmed { Text("Saved as “\(saved)”") }
                 }
                 Section("Back") { TextField("Answer", text: card.back, axis: .vertical).lineLimit(3...16).limited(card.back, to: LibraryLimits.itemText) }
-                if draft.picturesEnabled, let packID = draft.packID { PictureEditor(packID: packID, ids: card.imageIDs) }
+                if draft.picturesEnabled, let packID = draft.packID { PictureEditor(packID: packID, ids: pictures(of: id)).id(id) }
                 Section { Button("Delete flashcard", role: .destructive) { confirmsDelete = true } }
             }
             .navigationTitle("Flashcard \((index ?? 0) + 1) of \(draft.content.cards.count)")

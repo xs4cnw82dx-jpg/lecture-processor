@@ -79,7 +79,7 @@ final class TrainingReminders {
         work = Task {
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled else { return }
-            let items = settings.isOn && AppSession.shared.isAdmin ? Self.items(settings, workouts: WorkoutStore.shared.occurrences, runs: RunStore.shared.coming, isInCalendar: { TrainingCalendar.shared.isInCalendar($0) }) : [], center = UNUserNotificationCenter.current()
+            let items = settings.isOn && AppSession.shared.isAdmin ? Self.items(settings, workouts: WorkoutStore.shared.occurrences, runs: RunStore.shared.coming, isInCalendar: { TrainingCalendar.shared.isInCalendar($0) }, clock: { TrainingCalendar.shared.clock($0) }) : [], center = UNUserNotificationCenter.current()
             let waiting = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(Self.prefix) }
             guard !Task.isCancelled else { return }
             center.removePendingNotificationRequests(withIdentifiers: waiting)
@@ -93,21 +93,21 @@ final class TrainingReminders {
     }
 
     /// The first ones that are still ahead, in order. What is in the calendar is left out: the calendar warns for it.
-    static func items(_ settings: Settings, workouts: [WorkoutOccurrence], runs: [RunPlanItem], now: Date = .now, isInCalendar: (String) -> Bool = { _ in false }) -> [Item] {
+    static func items(_ settings: Settings, workouts: [WorkoutOccurrence], runs: [RunPlanItem], now: Date = .now, isInCalendar: (String) -> Bool = { _ in false }, clock chosen: (String) -> Int? = { _ in nil }) -> [Item] {
         let calendar = Calendar.current, end = now.addingTimeInterval(21 * 86_400)
         func moment(_ day: Date, _ minutes: Int) -> Date? { calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: day) }
         var items: [Item] = [], evenings: [Date: [(title: String, body: String)]] = [:]
         if settings.forGym {
             for workout in workouts where workout.status == .planned {
                 guard let day = Format.day(workout.date).map(calendar.startOfDay), day < end else { continue }
-                let minutes = settings.gym(on: day), title = loc("\(workout.name) at \(clock(minutes))"), names = workout.exercises.prefix(3).map(\.name).filter { !$0.isEmpty }.joined(separator: ", ")
+                let minutes = chosen("gym-" + workout.id) ?? settings.gym(on: day), title = loc("\(workout.name) at \(clock(minutes))"), names = workout.exercises.prefix(3).map(\.name).filter { !$0.isEmpty }.joined(separator: ", ")
                 if !isInCalendar("gym-" + workout.id), let start = moment(day, minutes) { items.append(Item(id: "gym-" + workout.id, date: start.addingTimeInterval(-Double(settings.gymLead) * 60), title: title, body: names)) }
                 if settings.gymEvening { evenings[day, default: []].append((title, names)) }
             }
         }
         if settings.forRuns {
             for run in runs where run.runID == nil && run.day < end {
-                let minutes = settings.start(of: run), title = minutes.map { loc("\(run.title) at \(clock($0))") } ?? run.title
+                let minutes = chosen("run-" + run.id) ?? settings.start(of: run), title = minutes.map { loc("\(run.title) at \(clock($0))") } ?? run.title
                 if run.itemID == nil, let start = minutes.flatMap({ moment(run.day, $0) }) {
                     items.append(Item(id: "run-" + run.id, date: start.addingTimeInterval(-Double(settings.lead) * 60), title: title, body: [run.hint, run.detail].filter { !$0.isEmpty }.joined(separator: ". ")))
                 }

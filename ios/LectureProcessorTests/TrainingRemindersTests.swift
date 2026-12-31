@@ -37,6 +37,13 @@ struct TrainingRemindersTests {
         RunImport.take(times: ["gym": "soon", "run": "25:00"], into: reminders)
         #expect(reminders.settings == settings)
     }
+    /// The workout was moved to seven in the evening in the calendar.
+    @Test func theEveningBeforeNamesTheTimeOfTheCalendar() throws {
+        var settings = TrainingReminders.Settings()
+        settings.isOn = true
+        let items = TrainingReminders.items(settings, workouts: [workout("2027-01-06")], runs: [], now: now, isInCalendar: { _ in true }, clock: { $0 == "gym-2027-01-06" ? 19 * 60 : nil })
+        #expect(items.count == 1 && items.first?.title.contains("19:00") == true)
+    }
     /// Nobody knows when a race starts until it is filled in, and it is not at the usual time.
     @Test func aRaceHasItsOwnTime() {
         var settings = TrainingReminders.Settings(), race = run("2027-01-10", .race)

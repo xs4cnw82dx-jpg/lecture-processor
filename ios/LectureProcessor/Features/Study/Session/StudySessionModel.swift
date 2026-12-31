@@ -131,16 +131,24 @@ final class StudySessionModel {
 
     /// Looks for changes after the session started from the copy on this device.
     private func update(_ ids: [String]) async {
-        let before = cardQueue()
+        let before = known(ids)
         async let progress: Void = refresh(ids)
         let fresh = try? await SessionPackLoader.load(ids)
         await progress
         guard case .studying = phase, let fresh, !fresh.isEmpty else { return }
         let isEdited = fresh.map(\.revision) != packs.map(\.revision)
         if isEdited { take(fresh) }
-        // Cards are kept by their place in the pack, so an edited pack always starts again. Otherwise only an untouched session changes.
-        if isEdited || (summary.answered == 0 && !isFlipped && cardQueue() != before) { begin(mode) }
+        // Cards are kept by their place in the pack, so an edited pack always starts again. Otherwise only an untouched session changes,
+        // and only for news from another device: two queues of the same cards never have the same order.
+        if isEdited || (isUntouched && known(ids) != before) { begin(mode) }
         if isEdited, summary.answered > 0 { Toasts.shared.show(loc("This pack was changed on another device.")) }
+    }
+
+    /// What the order of the cards depends on.
+    private func known(_ ids: [String]) -> [[String: CardState]] { ids.map { store.states[$0] ?? [:] } }
+    /// Nothing was turned, typed, chosen or passed yet.
+    private var isUntouched: Bool {
+        summary.answered == 0 && !isFlipped && choice == nil && flashcards.index == 0 && test.index == 0 && write.index == 0 && write.draft.isEmpty && learn.index == 0 && match.selected == nil
     }
 
     private func take(_ packs: [SessionPack]) {
@@ -208,7 +216,7 @@ final class StudySessionModel {
         case .match:
             let order = cardQueue()
             guard order.count >= (planned == nil ? MatchBoard.pairs : 2) else { return stop(.tooFewCards) }
-            match = MatchBoard(cards: order)
+            match = MatchBoard(cards: order) { [cards] id in cards[id].map { ($0.front, $0.back) } }
             bestTimes = packs.count == 1 ? store.files.read("match-" + packs[0].id) ?? [] : []
             matchSeconds = 0
             matchSince = .now
@@ -260,7 +268,8 @@ final class StudySessionModel {
             return ids.filter { targets.contains(questions[$0]?.cardID ?? "") }
         }
         guard !isDueReview else { return [] }
-        return settings.limit > 0 ? Array(ids.prefix(settings.limit)) : ids
+        // A shorter session takes what is new or was wrong first, as with cards. The first ones of the pack would come back every time.
+        return StudyQueue.listed(ids, limit: settings.limit, today: store.today) { [questions] id in questions[id].flatMap { self.store.state($0.packID, $0.cardID) } }
     }
 
     func saveSettings() {

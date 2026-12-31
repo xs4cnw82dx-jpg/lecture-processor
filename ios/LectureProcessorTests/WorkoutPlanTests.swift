@@ -191,6 +191,94 @@ struct WorkoutPlanTests {
         #expect(again.data?.statistics.completedWorkouts == 1 && again.deletions.allSatisfy(\.isSent))
     }
 
+    /// Opening the app asks from several places at once. That is one request, but a change needs an answer from after it.
+    @Test func screensShareOneAnswer() async throws {
+        let server = Server(), (store, folder) = await open(server), answer = store.request
+        var asked = 0, holds = true
+        store.request = { method, path, body in
+            if path.hasSuffix("/bootstrap") { asked += 1; while holds { try await Task.sleep(for: .milliseconds(5)) } }
+            return try await answer(method, path, body)
+        }
+        let first = Task { await store.refresh(joins: true) }
+        while asked == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        let others = (0..<3).map { _ in Task { await store.refresh(joins: true) } }
+        try await Task.sleep(for: .milliseconds(50))
+        holds = false
+        for task in [first] + others { await task.value }
+        #expect(asked == 1)
+        // A workout is deleted while the answer is on its way.
+        holds = true
+        let second = Task { await store.refresh(joins: true) }
+        while asked == 1 { try await Task.sleep(for: .milliseconds(5)) }
+        let changed = Task { await store.refresh() }
+        try await Task.sleep(for: .milliseconds(50))
+        holds = false
+        await second.value
+        await changed.value
+        #expect(asked == 3)
+        // The older workouts were just fetched, and a restart remembers that.
+        func fetched() -> Int { server.requests.count { $0.path.contains("/sessions?") } }
+        #expect(fetched() == 1)
+        _ = await open(server, folder: folder)
+        #expect(fetched() == 1)
+    }
+
+    /// A workout is moved while an answer from before that is on its way.
+    @Test func anOlderAnswerDoesNotUndoAChange() async throws {
+        let server = Server()
+        func planned(_ date: String, _ revision: Int) -> JSONValue { ["id": "o", "week": 1, "day": "A", "date": .string(date), "status": "planned", "revision": JSONValue(revision)] }
+        server.occurrences = [planned("2027-01-04", 1)]
+        let (store, _) = await open(server), answer = store.request
+        var asked = 0, holds = true
+        store.request = { method, path, body in
+            if path.contains("/occurrences/") { server.occurrences = [planned("2027-01-06", 2)]; return ["occurrence": server.occurrences[0]] }
+            guard path.hasSuffix("/bootstrap") else { return try await answer(method, path, body) }
+            asked += 1
+            let value = try await answer(method, path, body)
+            while holds { try await Task.sleep(for: .milliseconds(5)) }
+            return value
+        }
+        let refresh = Task { await store.refresh() }
+        while asked == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        try await store.update(try #require(store.occurrences.first), date: "2027-01-06")
+        holds = false
+        await refresh.value
+        #expect(store.occurrences.map(\.date) == ["2027-01-06"] && asked == 2)
+    }
+
+    /// The website gives the last hundred workouts. The ones before that stay on this device.
+    @Test func oldWorkoutsStay() async throws {
+        let server = Server(), first = Date(timeIntervalSince1970: 1_798_000_000)
+        func workout(_ number: Int) -> JSONValue { session("w\(number)", Format.dayKey(first.addingTimeInterval(-Double(number) * 86_400))) }
+        server.history = (0..<100).map(workout)
+        let (store, _) = await open(server)
+        #expect(store.fullHistory.count == 100)
+        server.history = [workout(-1)] + server.history.dropLast()
+        await store.refresh()
+        await store.loadArchive(isAsked: true)
+        #expect(store.fullHistory.count == 101 && store.fullHistory.contains { $0.id == "w99" } && store.results(for: "chest").count == 101)
+        // One that is missing between the others was deleted on the website.
+        server.history.removeAll { $0.id.string == "w50" }
+        server.history.append(workout(99))
+        await store.refresh()
+        await store.loadArchive(isAsked: true)
+        #expect(store.fullHistory.count == 100 && !store.fullHistory.contains { $0.id == "w50" })
+    }
+
+    /// Two machines with steps of their own do not mix.
+    @Test func everyMachineHasItsOwnWeights() async throws {
+        let server = Server()
+        server.history = [(1, 39.0, 41.0), (2, 45, 48), (3, 52, 55), (4, 59, 62), (5, 66, 69)].map { number, down, row in
+            func entry(_ id: String, _ kg: Double) -> JSONValue { ["exercise_id": .string(id), "load_type": "Machine or cable", "sets": [["kg": .number(kg), "reps": 10, "completed": true]]] }
+            return ["id": .string("m\(number)"), "date": .string("2026-12-0\(number)"), "status": "completed", "exercises": [entry("down", down), entry("row", row)]]
+        }
+        let (store, _) = await open(server)
+        func next(_ kg: Double, _ exercise: String) -> Double? { WorkoutMath.nextLoad(kg, in: store.loads(for: "Machine or cable", exerciseID: exercise)) }
+        #expect(next(52, "down") == 59 && next(55, "row") == 62)
+        // Nothing is known yet about the steps of a new one.
+        #expect(next(50, "curl") == 52.5)
+    }
+
     @Test func onlyAnAnswerAboutTheWorkoutCounts() async throws {
         let server = Server()
         server.features = ["delete_session"]

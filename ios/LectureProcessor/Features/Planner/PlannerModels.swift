@@ -214,10 +214,13 @@ nonisolated struct PlannerDraft: Identifiable, Hashable, Sendable {
     }
     /// Keeps the length when the start moves.
     mutating func move(to date: Date?, hasTime: Bool) {
-        let length = self.hasTime && hasTime ? end.flatMap { end in start.map { end.timeIntervalSince($0) } } : nil
-        start = date.map { hasTime ? $0 : Calendar.current.startOfDay(for: $0) }
+        let calendar = Calendar.current, isLong = self.hasTime && hasTime
+        let length = isLong ? end.flatMap { end in start.map { end.timeIntervalSince($0) } } : nil
+        // A holiday of five days stays five days.
+        let days = self.hasTime || hasTime ? 0 : end.flatMap { end in start.map { calendar.dateComponents([.day], from: $0, to: end).day ?? 0 } } ?? 0
+        start = date.map { hasTime ? $0 : calendar.startOfDay(for: $0) }
         self.hasTime = hasTime && date != nil
-        end = length.flatMap { length in start?.addingTimeInterval(length) }
+        end = length.flatMap { length in start?.addingTimeInterval(length) } ?? (days > 0 ? start.flatMap { calendar.date(byAdding: .day, value: days, to: $0) } : nil)
         if date == nil { repeats = nil; if kind == .event { kind = .task } }
     }
     mutating func setDay(_ day: Date) {
@@ -245,6 +248,12 @@ nonisolated enum PlannerText {
     static func when(_ start: Date?, _ end: Date?, hasTime: Bool, now: Date = .now) -> String {
         guard let start else { return loc("No date") }
         return hasTime ? "\(day(start, now: now)) \(times(start, end))" : day(start, now: now)
+    }
+    /// The same text inside a sentence: "tomorrow 14:00", but "Monday 16:00", which Dutch writes as "maandag 16:00".
+    static func inSentence(_ text: String, locale: Locale = AppLanguage.current) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = locale
+        return calendar.weekdaySymbols.contains { text.hasPrefix($0) } ? text : text.lowercasedFirst
     }
     static func minutes(_ minutes: Int) -> String { minutes < 60 ? loc("\(minutes) min") : minutes % 60 == 0 ? loc("\(minutes / 60) h") : loc("\(minutes / 60) h \(minutes % 60) min") }
     /// Late is red, today green, tomorrow orange, this week violet.

@@ -280,6 +280,131 @@ struct WorkoutWeekTests {
         WorkoutRestTimer.shared.stop()
     }
 
+    /// A set that is done is corrected in the app, and the phone goes back in the pocket. The lock screen goes on with the next set.
+    @Test func aCorrectionDoesNotStopTheLockScreen() async throws {
+        let (store, _, _) = await start([["exercise_id": "a", "sets": 3, "rep_min": 8, "rep_max": 12, "start_kg": 20, "rest_seconds": 90]])
+        let logger = WorkoutLogger(store: store), first = try #require(logger.selected)
+        logger.takeOver()
+        logger.complete(first)
+        logger.select(first)
+        logger.setReps(7, first)
+        #expect(logger.inHand?.index == 1 && WorkoutLogger.inHandText.hasPrefix(loc("\("a"), set \(2)")))
+        // On the logging screen the set that is corrected asks for itself, but the lock screen does not show that one.
+        #expect(logger.asked == nil && logger.askedOutside?.ref == first)
+        WorkoutRestTimer.shared.stop()
+    }
+
+    /// Warm-ups have their own numbers, and the plan does not ask for the last hard set right after them.
+    @Test func warmUpsAreCountedApart() async throws {
+        let (store, _, _) = await start(Self.plan)
+        let logger = WorkoutLogger(store: store), id = try #require(logger.focus)
+        logger.takeOver()
+        logger.addWarmups(id)
+        let entry = try #require(logger.entry(id))
+        #expect(entry.sets.map(\.kind) == [.warmup, .normal, .normal] && entry.plannedRPE(1) == entry.earlyRPE && entry.plannedRPE(2) == entry.lastRPE)
+        #expect(WorkoutLogger.inHandText.hasPrefix("a, " + WorkoutFlow.title(entry, 0).lowercasedFirst))
+        logger.complete(try #require(logger.selected))
+        #expect(WorkoutLogger.inHandText.hasPrefix(loc("\("a"), set \(1)")))
+        WorkoutRestTimer.shared.stop()
+    }
+
+    /// The weight of the plan is a choice too, also after the logging screen was closed and iOS ended the app.
+    @Test func aChosenWeightOutlivesTheScreen() async throws {
+        let (store, _, folder) = await start(Self.plan)
+        let ref = try #require(WorkoutLogger(store: store).selected)
+        func shown() throws -> Double { let logger = WorkoutLogger(store: store); return logger.filled(try #require(logger.entry(ref.entry)), 0).kg }
+        #expect(try shown() == 22)
+        WorkoutLogger(store: store).setKg(20, ref)
+        #expect(try shown() == 20)
+        #expect(WorkoutDisk(folder: folder).loadQueue().logs.first?.session.exercises[0].isWeightChosen == true)
+    }
+
+    /// The website has a change, but its answer got lost and the connection stays away for a while. That is not a change of somebody else.
+    @Test func aLostAnswerIsNoConflict() async throws {
+        let (store, _, _) = await start(Self.plan)
+        await store.flush()
+        let answer = store.request
+        var received: JSONValue?, attempts = 0
+        store.request = { method, path, body in
+            guard method == "PATCH", var saved = body else { return try await answer(method, path, body) }
+            attempts += 1
+            if attempts == 1 { received = saved }
+            if attempts < 9 { throw APIError.offline }
+            saved["id"] = "s1"
+            if saved.base_revision.int == 1, var current = received {
+                (current["id"], current["revision"]) = ("s1", 2)
+                throw APIError(status: 409, message: "Conflict", payload: ["current": current])
+            }
+            saved["revision"] = 3
+            return ["session": saved]
+        }
+        for _ in 0..<9 { store.edit { $0.notes += "." }; await store.flush() }
+        await store.flush()
+        #expect(attempts >= 9)
+        #expect(store.conflicted == nil && store.sync == .done && store.active?.isClean == true)
+    }
+
+    /// Somebody ended the workout on the website after one set. The sets that were logged here may not disappear.
+    @Test func aWorkoutFinishedElsewhereKeepsWhatWasDoneHere() async throws {
+        let (store, _, _) = await start(Self.plan)
+        await store.flush()
+        let answer = store.request, logger = WorkoutLogger(store: store)
+        logger.complete(try #require(logger.selected))
+        logger.complete(try #require(logger.selected))
+        WorkoutRestTimer.shared.stop()
+        store.request = { method, path, body in
+            guard path.hasSuffix("/finish"), var saved = body else { return try await answer(method, path, body) }
+            (saved["id"], saved["revision"], saved["status"], saved["exercises"]) = ("s1", 9, "completed", [])
+            return ["session": saved]
+        }
+        store.finish(elapsed: 1_800)
+        await store.flush()
+        #expect(store.conflicted?.conflict == .closed && store.unsentWorkouts.first.map { WorkoutMath.completedSets($0) } == 2)
+    }
+
+    /// The answer to finishing got lost, and then the workout is deleted here. The website has it as a finished one.
+    @Test func deletingAfterALostAnswerDeletesItThereToo() async throws {
+        let (store, _, _) = await start(Self.plan)
+        await store.flush()
+        let answer = store.request, logger = WorkoutLogger(store: store)
+        logger.complete(try #require(logger.selected))
+        WorkoutRestTimer.shared.stop()
+        store.request = { method, path, body in
+            if path.hasSuffix("/finish") { throw APIError.offline }
+            if path.hasSuffix("/discard") { throw APIError(status: 409, message: "Completed workouts cannot be discarded.", payload: ["error": "Completed workouts cannot be discarded."]) }
+            return try await answer(method, path, body)
+        }
+        store.finish(elapsed: 1_800)
+        await store.flush()
+        store.delete(try #require(store.unsentWorkouts.first))
+        await store.flush()
+        #expect(store.unsentWorkouts.isEmpty && store.deletions.map(\.session.id) == ["s1"])
+    }
+
+    /// A note goes to the website when the typing stops, not with every letter.
+    @Test func typingIsSentOnce() async throws {
+        let (store, server, _) = await start(Self.plan)
+        await store.flush()
+        func sent() -> Int { server.requests.count { $0.method == "PATCH" } }
+        let before = sent()
+        for letter in "Elbows in" { store.edit { $0.notes.append(letter) }; try await Task.sleep(for: .milliseconds(20)) }
+        try await Task.sleep(for: .seconds(1.2))
+        #expect(sent() == before + 1 && server.last.notes.string == "Elbows in")
+    }
+
+    /// On the lock screen the answer can arrive after the rest was skipped. It says itself which set it is about.
+    @Test func aLateAnswerStillFindsItsSet() async throws {
+        let (store, _, _) = await start(Self.plan)
+        let logger = WorkoutLogger(store: store), first = try #require(logger.selected)
+        logger.complete(first)
+        let text = try #require(logger.asked?.ref.text)
+        WorkoutRestTimer.shared.stop()
+        #expect(logger.asked == nil)
+        logger.setLeft(1, try #require(WorkoutSetRef(text: text)))
+        #expect(store.active?.session.exercises[0].sets[0].isOwnEffort == true && WorkoutEffort.left(store.active?.session.exercises[0].sets[0].rpe ?? 0) == 1)
+        #expect(WorkoutSetRef(text: "") == nil && WorkoutSetRef(text: "x/set-1") == nil && WorkoutSetRef(text: first.entry.uuidString + "/a/b")?.set == "a/b")
+    }
+
     @Test func aChangedWeightStays() async throws {
         let (store, _, _) = await start(Self.plan)
         let logger = WorkoutLogger(store: store)

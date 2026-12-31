@@ -4,14 +4,14 @@ struct HelpView: View {
     var body: some View {
         Screen(spacing: 12) {
             topic("Getting started", icon: "sparkles", lines: [
-                "Open Create and choose Lecture notes when you have slides and a recording of the same lecture.",
+                "Open Study, tap the plus and choose Lecture notes when you have slides and a recording of the same lecture.",
                 "Choose Slides extraction when you only have slides, or Interview when you only have a recording.",
                 "The finished study pack appears in your Library. You can leave the app while it is being made.",
             ])
             topic("Files", icon: "doc.fill", lines: [
                 "Slides: PDF or PPTX, up to 50 MB.",
                 "Audio: MP3, M4A, WAV, AAC, OGG or FLAC, up to 500 MB.",
-                "Recordings you make in the app stay in Files, in the folder Lectures, until you delete them.",
+                "Recordings you make in the app stay in Files, in the folder Management, until you delete them.",
             ])
             topic("Import a lecture recording", icon: "link", lines: [
                 "Play the recording on your learning platform in a desktop browser.",
@@ -25,7 +25,7 @@ struct HelpView: View {
             ]) { NavigationLink("Open credits", value: Route.credits) }
             topic("Studying and planning", icon: "calendar", lines: [
                 "Organise packs in folders in your Library.",
-                "Open Plan, choose your packs, set an exam date and tell when you can study.",
+                "Open Study and then Study plan, choose your packs, set an exam date and tell when you can study.",
                 "Your progress is shared with the website. What you study offline is sent when you are back online.",
             ])
             topic("Something does not work", icon: "wrench.and.screwdriver.fill", lines: [

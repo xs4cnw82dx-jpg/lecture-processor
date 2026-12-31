@@ -186,6 +186,115 @@ struct RunPlanTests {
         #expect(store.plan == nil && store.next() == nil)
     }
 
+    private func empty() -> (store: RunStore, folder: URL) { let folder = URL.temporaryDirectory.appending(path: UUID().uuidString); return (RunStore(folder: folder), folder) }
+    private func day(_ offset: Int) -> Date { Calendar.current.date(byAdding: .day, value: offset, to: Calendar.current.startOfDay(for: .now))! }
+
+    /// Yesterday's run was logged with the date of today by mistake.
+    @Test func aCorrectedDateMarksTheRightRun() {
+        let store = empty().store
+        store.setPlan([RunPlanItem(day: day(0), kind: .easy, km: 8)], raceID: nil)
+        store.put(RunPlanItem(day: day(-1), kind: .tempo, km: 10))
+        var run = store.save(RunLog(date: day(0).addingTimeInterval(60), km: 10, seconds: 3000))
+        #expect(store.planned.map(\.runID) == [nil, run.id])
+        run.date = day(-1).addingTimeInterval(64_800)
+        store.save(run)
+        #expect(store.planned.map(\.runID) == [run.id, nil])
+    }
+
+    @Test func deletingARaceKeepsTheTraining() {
+        let store = empty().store, half = RunRace(name: "Half", date: day(30), km: 21.1), marathon = RunRace(name: "Marathon", date: day(90), km: 42.2)
+        store.save(half); store.save(marathon)
+        let items = [RunPlanItem(day: day(3), kind: .long, km: 20), RunPlanItem(day: day(30), kind: .race, km: 21.1), RunPlanItem(day: day(90), kind: .race, km: 42.2)]
+        // The plan is for the last race. The first is on the way.
+        #expect(store.goal(of: items)?.id == marathon.id)
+        store.setPlan(items, raceID: marathon.id)
+        #expect(store.goal(of: items)?.id == marathon.id)
+        store.delete(half)
+        #expect(store.planned.map(\.km) == [20, 42.2] && store.planRace?.id == marathon.id)
+        store.delete(marathon)
+        #expect(store.planned.map(\.km) == [20] && store.plan?.raceID == nil)
+        store.save(marathon)
+        store.setPlan(items, raceID: marathon.id)
+        store.delete(marathon, withPlan: true)
+        #expect(store.plan == nil)
+    }
+
+    @Test func aRaceAndItsPlaceInThePlanMoveTogether() {
+        let store = empty().store
+        var race = RunRace(name: "Half", date: day(30), km: 21.1)
+        store.save(race)
+        store.setPlan([RunPlanItem(day: day(3), kind: .easy, km: 8), RunPlanItem(day: day(30), kind: .race, km: 21.1)], raceID: race.id)
+        race.date = day(37)
+        store.save(race)
+        #expect(store.planned.last?.day == day(37))
+        // Moved in the calendar.
+        store.move(store.planned.last!.id, to: day(31))
+        #expect(Calendar.current.isDate(store.races[0].date, inSameDayAs: day(31)) && store.planned.last?.day == day(31))
+    }
+
+    /// What was chosen for a run survives a new plan: its place in the calendar and its start time.
+    @Test func aNewPlanKeepsWhatIsTheSame() {
+        let store = empty().store, race = RunPlanItem(day: day(30), kind: .race, km: 21.1, clock: 630)
+        store.setPlan([RunPlanItem(day: day(3), kind: .easy, km: 8), race], raceID: nil)
+        store.setPlan([RunPlanItem(day: day(4), kind: .easy, km: 8), RunPlanItem(day: day(30), kind: .race, km: 21.1)], raceID: nil)
+        #expect(store.planned.last?.id == race.id && store.planned.last?.clock == 630 && store.planned.count == 2)
+    }
+
+    /// A half marathon ten weeks before the marathon stays in the plan, with rest around it.
+    @Test func aRaceOnTheWayStaysInThePlan() throws {
+        func date(_ key: String) -> Date { Format.day(key)! }
+        let half = RunRace(name: "Half", date: date("2030-03-10"), km: 21.1, goalSeconds: 7200), marathon = RunRace(name: "Marathon", date: date("2030-05-19"), km: 42.2, goalSeconds: 15_300)
+        let items = RunPlanner.plan(race: marathon, others: [half, marathon], runs: [], wishes: .init(weekdays: [2, 4, 6, 7], longDay: 7, weeklyKm: 40), maxHeartRate: 190, today: date("2030-01-31"), start: date("2030-02-04"))
+        let near = items.filter { abs($0.day.timeIntervalSince(half.date)) < 3.5 * 86_400 }
+        #expect(items.filter { $0.kind == .race }.map { Format.dayKey($0.day) } == ["2030-03-10", "2030-05-19"])
+        #expect(near.allSatisfy { $0.kind == .race || $0.kind == .easy && $0.km <= 8 } && !near.contains { Format.dayKey($0.day) == "2030-03-09" || Format.dayKey($0.day) == "2030-03-11" })
+        #expect(Set(items.map(\.day)).count == items.count && items.map(\.day) == items.map(\.day).sorted())
+    }
+
+    @Test func knowsTheSameRunFromAnotherScreenshot() {
+        func run(_ hour: Double, _ km: Double, _ seconds: Int) -> RunLog { RunLog(date: day(0).addingTimeInterval(hour * 3600), km: km, seconds: seconds) }
+        // Without a start time a run gets twelve o'clock.
+        let evening = run(18.07, 10.24, 3480), unknown = run(12, 10.2, 3475)
+        #expect(unknown.isSame(as: evening) && evening.isSame(as: unknown) && !run(12, 10.2, 4200).isSame(as: evening))
+        #expect(unknown.filled(from: evening).date == evening.date)
+        // A warm-up and a cool-down are two runs.
+        #expect(!run(18, 2, 720).isSame(as: run(18.7, 2.1, 760)) && run(18, 10, 3400).isSame(as: run(18.1, 10.1, 3410)))
+    }
+
+    @Test func readsAGoalTimeForTheDistance() {
+        #expect(RunRaceEditor.goal("3:55", km: 42.2) == 14_100 && RunRaceEditor.goal("3:29:30", km: 42.2) == 12_570 && RunRaceEditor.goal("19:30", km: 5) == 1170)
+        #expect(RunRaceEditor.goal("3:55", km: 1) == 235 && RunRaceEditor.goal("0:10", km: 42.2) == nil && RunRaceEditor.goal("", km: 10) == nil)
+    }
+
+    /// A day is kept as the moment it starts. In London that is still the evening before.
+    @Test func daysStayTheSameInAnotherTimeZone() throws {
+        let (store, folder) = empty(), amsterdam = TimeZone(identifier: "Europe/Amsterdam")!, london = TimeZone(identifier: "Europe/London")!
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let start = Format.day("2030-05-19", timeZone: amsterdam)!
+        let file: JSONValue = ["runs": [], "races": [["id": "r", "name": "Marathon", "date": JSONValue(start.timeIntervalSinceReferenceDate), "km": 42.2, "notes": ""]], "timeZone": "Europe/Amsterdam",
+                               "plan": ["raceID": "r", "hour": 18, "minute": 0, "items": [["id": "i", "day": JSONValue(start.timeIntervalSinceReferenceDate), "kind": "race", "km": 42.2, "detail": ""]]]]
+        try JSONEncoder().encode(file).write(to: folder.appending(path: "me.json"))
+        store.load("me")
+        store.moveTimeZone(to: london)
+        #expect(Format.dayKey(store.planned[0].day, timeZone: london) == "2030-05-19" && Format.dayKey(store.race("r")!.date, timeZone: london) == "2030-05-19")
+        store.moveTimeZone(to: amsterdam)
+        #expect(store.planned[0].day == start)
+        store.flush()
+    }
+
+    @Test func splitsSinceTheStartBecomeSplits() throws {
+        let day = Format.dayKey(.now)
+        func run(_ seconds: [Int], total: Int) throws -> RunLog? {
+            let change = try AssistantTools().runs(["runs": [["date": .string(day), "time": "00:10", "distance_km": 4, "duration_seconds": JSONValue(total), "splits": .array(seconds.map { ["length_km": 1, "seconds": JSONValue($0)] })]]]).first
+            guard case .run(let run) = change?.action else { return nil }
+            return run
+        }
+        #expect(try run([300, 610, 915, 1200], total: 1200)?.splits.map(\.seconds) == [300, 310, 305, 285])
+        #expect(try run([300, 310, 305, 285], total: 1200)?.splits.map(\.seconds) == [300, 310, 305, 285])
+        #expect(throws: APIError.self) { try run([600, 610, 605, 685], total: 1200) }
+    }
+
     @Test func readsAPlanFromAnAnswer() async throws {
         let day = Format.dayKey(Calendar.current.date(byAdding: .day, value: 3, to: .now)!)
         let good: JSONValue = ["date": .string(day), "kind": "tempo", "distance_km": 8, "what_to_do": "2 km rustig", "pace_from": "5:00"]

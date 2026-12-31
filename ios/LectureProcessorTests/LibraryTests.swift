@@ -17,7 +17,9 @@ struct LibraryNotesTests {
     }
 
     @Test func emptyListItemsDoNotHang() {
-        #expect(NotesDocument("a\n- \nb\n# \n1. ").blocks.count == 4)
+        #expect(NotesDocument("a\n- \nb\n# \n1. ").blocks.count == 5)
+        // What the website's own code makes of it. Highlights count from there.
+        #expect(NotesDocument("a\n- \n- b").text == "a\nb" && NotesDocument("a\n- \nb\n# \n1. ").text == "a\n\nb\n\n")
         #expect(PackContent.safeNotes("- a\n- \n# \n1. \n  - \nend ") == "- a\n-\n#\n1.\n  -\nend ")
     }
 
@@ -243,6 +245,11 @@ struct LibraryImportTests {
         let data = CSVImport("question;option a;Option-B;option_c;option_d;answer;explanation\nq;1;2;3;4;b;why\nq2;1;1;3;4;A;\nq3;1;2;3;4;9;", expecting: .cards)
         #expect(data.questions.map(\.correct) == [1])
         #expect(data.errors.count == 2)
+    }
+    /// The website keeps one question with the same text, so the second one has to be said.
+    @Test func reportsAQuestionThatIsThereTwice() {
+        let file = CSVImport("question,option_a,option_b,option_c,option_d,answer\nWhat?,1,2,3,4,A\nwhat?,5,6,7,8,B\nWho?,1,2,3,4,C", expecting: .questions)
+        #expect(file.questions.map(\.question) == ["What?", "Who?"] && file.errors.count == 1 && file.errors.first?.contains("3") == true)
     }
     @Test func rejectsFilesWithoutUsableColumns() {
         #expect(CSVImport("", expecting: .cards).errors.count == 1)
@@ -717,6 +724,25 @@ struct LibraryServerTests {
         let id = try #require(store.packs.first { $0.title == "Pack 1 " + mark }?.id), made = try await api.json("GET", "/api/study-packs/" + id)
         #expect(made.flashcards.array.count == 60 && made.test_questions.array.count == 30 && made.test_questions.array[0].answer.string == "C")
         try await store.delete(store.packs.filter { $0.title.hasSuffix(mark) }.map(\.id))
+    }
+
+    /// The app was closed after the website made the pack, but before its answer came.
+    @Test func aLostAnswerMakesNoSecondPack() async throws {
+        try await signIn()
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString), waiting = StudyPackImport(root: root), mark = "\(Int.random(in: 100_000...999_999))", account = try #require(AuthStore.shared.account?.uid)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cards: JSONValue = [["front": "Front", "back": "Back"]], packs: [JSONValue] = ["1", "2"].map { ["id": .string($0), "title": .string("Lost \($0) \(mark)"), "flashcards": cards, "test_questions": []] }
+        try JSONEncoder().encode(["title": "Test", "folders": [], "packs": .array(packs)] as JSONValue).write(to: root.appending(path: "packs-incoming.json"))
+        let made = try await api.json("POST", "/api/study-packs", body: ["title": .string("Lost 1 " + mark), "flashcards": cards]).study_pack_id.string
+        try JSONEncoder().encode(["pack-1"]).write(to: root.appending(path: "packs-\(account.fileNameSafe)-asked.json"))
+        // The file that just arrived is a new one, so what was asked for an earlier file does not count.
+        waiting.load(account)
+        try JSONEncoder().encode(["pack-1"]).write(to: root.appending(path: "packs-\(account.fileNameSafe)-asked.json"))
+        try await waiting.add()
+        let found = LibraryStore.shared.packs.filter { $0.title.hasSuffix(mark) }
+        #expect(found.count == 2 && found.contains { $0.id == made })
+        try await LibraryStore.shared.delete(found.map(\.id))
     }
 
     @Test func thePlanStartsAgainOrGoesAway() async throws {

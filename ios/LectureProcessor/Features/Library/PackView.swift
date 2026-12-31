@@ -486,9 +486,21 @@ struct PackView: View {
         Task {
             do {
                 PDFShelf.shared.activate()
-                for url in try result.get() { let picked = try PickedFile(importing: url); try await PDFShelf.shared.add(picked.url, packID: packID) }
-                pane = .notes
-                Toasts.shared.show(loc("PDF added. It is kept on this device."))
+                var added = 0, problems: [String] = []
+                // One that cannot be opened does not stop the others.
+                for url in try result.get() {
+                    do {
+                        let picked = try PickedFile(importing: url)
+                        defer { try? FileManager.default.removeItem(at: picked.url.deletingLastPathComponent()) }
+                        try await PDFShelf.shared.add(picked.url, packID: packID)
+                        added += 1
+                    } catch { problems.append("\(url.lastPathComponent): \(APIError.from(error).message)") }
+                }
+                if added > 0 {
+                    pane = .notes
+                    Toasts.shared.show(loc("PDF added. It is kept on this device."))
+                }
+                if !problems.isEmpty { failure = APIError(message: problems.joined(separator: "\n\n")) }
             } catch { if !APIError.isCancellation(error) { failure = .from(error) } }
         }
     }

@@ -156,6 +156,7 @@ struct AdminHealthView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.canvas)
         .navigationTitle("Service health")
+        .task { if model.overview == nil { await model.load() } }
         .navigationBarTitleDisplayMode(.inline)
         .errorAlert($error)
     }

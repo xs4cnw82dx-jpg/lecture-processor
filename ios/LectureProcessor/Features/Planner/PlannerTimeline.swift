@@ -248,11 +248,19 @@ nonisolated struct PlannerBlock: Identifiable {
     var id: String { item.id }
 
     static func arrange(_ items: [PlannerItem], on day: Date, titleRoom: Double = 0.5, calendar: Calendar = .current) -> [PlannerBlock] {
-        let start = calendar.startOfDay(for: day)
+        let start = calendar.startOfDay(for: day), next = calendar.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400)
+        /// The place on the clock. On a day on which the clock changes, that is not the time since midnight.
+        func hour(_ date: Date) -> Double {
+            guard date > start else { return 0 }
+            guard date < next else { return 24 }
+            let parts = calendar.dateComponents([.hour, .minute, .second], from: date)
+            return Double(parts.hour ?? 0) + Double(parts.minute ?? 0) / 60 + Double(parts.second ?? 0) / 3600
+        }
         var blocks = items.compactMap { item -> PlannerBlock? in
             guard let begin = item.start else { return nil }
-            let from = max(0, begin.timeIntervalSince(start) / 3600), to = min(24, (item.end ?? begin.addingTimeInterval(1800)).timeIntervalSince(start) / 3600)
-            return to > from || item.kind == .task ? PlannerBlock(item: item, from: min(from, 23.5), length: max(0.4, to - from)) : nil
+            let from = hour(begin), to = hour(item.end ?? begin.addingTimeInterval(1800))
+            // A deadline can begin and end at the same minute.
+            return to > from || item.kind == .task || item.end == begin ? PlannerBlock(item: item, from: min(from, 23.5), length: max(0.4, to - from)) : nil
         }.sorted { ($0.from, -$0.length) < ($1.from, -$1.length) }
         var group: [Int] = [], ends: [Double] = [], last = 0.0
         func close() {

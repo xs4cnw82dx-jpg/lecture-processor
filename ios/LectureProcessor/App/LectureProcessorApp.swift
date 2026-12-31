@@ -41,6 +41,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
         ActivityCenter.shared.start()
+        Task(priority: .background) { await TemporaryFiles.clean() }
         return true
     }
 
@@ -52,9 +53,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let info = response.notification.request.content.userInfo
-        let pack = info["pack"] as? String, tab = info["tab"] as? String, isFocus = info["focus"] != nil
+        let pack = info["pack"] as? String, job = info["job"] as? String, tab = info["tab"] as? String, isFocus = info["focus"] != nil
         await MainActor.run {
-            if isFocus { Self.router.openFocus() } else if let pack { Self.router.show(.study, .pack(pack)) } else if let tab { Self.router.show(notification: tab) }
+            if isFocus { Self.router.openFocus() } else if let pack { Self.router.show(.study, .pack(pack)) } else if let job { Self.router.show(.study, .job(job)) } else if let tab { Self.router.show(notification: tab) }
         }
     }
 }

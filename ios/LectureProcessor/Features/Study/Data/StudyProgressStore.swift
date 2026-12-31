@@ -131,6 +131,11 @@ final class StudyProgressStore {
         activate()
         return await refresh(path: "/api/study-progress")
     }
+    /// The streak and the answers per day. The answer about any pack has them too, and it is a hundredth of that about all packs.
+    func refreshStreak() async {
+        activate()
+        if let pack = PlanStore.shared.packs.first?.id ?? states.keys.first { await refresh(pack) } else { await refreshAll() }
+    }
     private func refresh(path: String) async -> Bool {
         let account = uid
         guard let remote = try? await APIClient.shared.json("GET", path), uid == account, !account.isEmpty else { return false }

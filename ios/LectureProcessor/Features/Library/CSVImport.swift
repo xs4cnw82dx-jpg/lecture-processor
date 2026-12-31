@@ -34,12 +34,15 @@ nonisolated struct CSVImport: Sendable {
         } else {
             guard test.count == 6 else { errors = [loc("Missing required headers. Use: question, option_a, option_b, option_c, option_d, answer (optional explanation)")]; return }
             let explanation = column("explanation")
+            var asked = Set<String>()
             for (index, row) in rows.enumerated().dropFirst() {
                 guard row.count >= headers.count else { errors.append(loc("Row \(index + 1): has fewer columns than the header row.")); continue }
                 let question = row[test[0]].trimmed, options = test[1...4].map { row[$0].trimmed }, answer = row[test[5]].trimmed
                 if question.isEmpty || options.contains("") { errors.append(loc("Row \(index + 1): question and all options are required.")); continue }
                 if Set(options).count < 4 { errors.append(loc("Row \(index + 1): options must be unique.")); continue }
                 guard let correct = ["A", "B", "C", "D"].firstIndex(of: answer.uppercased()) ?? options.firstIndex(of: answer) else { errors.append(loc("Row \(index + 1): answer must match one option or use A-D.")); continue }
+                // The website keeps only the first one, also when the options are different.
+                guard asked.insert(question.lowercased()).inserted else { errors.append(loc("Row \(index + 1): this question is in the file already.")); continue }
                 questions.append(DraftQuestion(question: question, options: options, correct: correct, explanation: explanation.map { row[$0].trimmed } ?? ""))
             }
         }

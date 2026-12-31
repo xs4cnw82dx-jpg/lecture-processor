@@ -92,7 +92,7 @@ struct PDFReaderView: View {
                     Section {
                         Button("Go to page", systemImage: "arrow.right.to.line") { pageText = ""; asksPage = true }
                         if !isFromPack(file) { Button("Open study pack", systemImage: "books.vertical") { router.open(.pack(file.packID)) } }
-                        ShareLink(item: shelf.named(file)) { Label("Share PDF", systemImage: "square.and.arrow.up") }
+                        ShareLink(item: SharedPDF(id: file.id), preview: SharePreview(file.title)) { Label("Share PDF", systemImage: "square.and.arrow.up") }
                     }
                     Section { Button("Remove PDF", systemImage: "trash", role: .destructive) { asksRemove = true } }
                 }
@@ -417,8 +417,8 @@ struct PDFCardSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Question") { TextField("What do you want to be asked?", text: $front, axis: .vertical).lineLimit(2...6).focused($isTyping) }.listRowBackground(Color.surface)
-                Section("Answer") { TextField("Answer", text: $back, axis: .vertical).lineLimit(3...12) }.listRowBackground(Color.surface)
+                Section("Question") { TextField("What do you want to be asked?", text: $front, axis: .vertical).lineLimit(2...6).focused($isTyping).limited($front, to: LibraryLimits.itemText) }.listRowBackground(Color.surface)
+                Section("Answer") { TextField("Answer", text: $back, axis: .vertical).lineLimit(3...12).limited($back, to: LibraryLimits.itemText) }.listRowBackground(Color.surface)
                 Section { Button("Swap question and answer", systemImage: "arrow.up.arrow.down") { (front, back) = (back, front) } }.listRowBackground(Color.surface)
             }
             .appBackground()
@@ -441,9 +441,16 @@ struct PDFCardSheet: View {
         await draft.load(folderID: "")
         if let error = draft.error { throw error }
         guard draft.loaded else { throw APIError(message: loc("The pack could not be opened. Try again in a moment.")) }
-        draft.content.cards.append(DraftCard(front: front.trimmed, back: back.trimmed))
-        guard try await draft.save(only: [.cards]) != nil else { throw APIError(message: loc("This pack was changed somewhere else. Open it to choose a version first.")) }
-        await LibraryStore.shared.reload()
+        let card = DraftCard(front: front.trimmed, back: back.trimmed)
+        draft.content.cards.append(card)
+        do {
+            guard try await draft.save(only: [.cards]) != nil else { throw APIError(message: loc("This pack was changed somewhere else. Open it to choose a version first.")) }
+        } catch {
+            // The card is still on screen here. In the draft it would come along with the next change of the pack as well.
+            draft.content.cards.removeAll { $0.id == card.id }
+            draft.keepNow()
+            throw error
+        }
     }
 }
 
@@ -465,7 +472,7 @@ struct PackPDFList: View {
                     NavigationLink(value: Route.pdf(file.id)) { PackPDFCard(file: file) }.buttonStyle(.plain)
                         .contextMenu {
                             Button("Rename", systemImage: "pencil") { name = file.title; renaming = file }
-                            ShareLink(item: shelf.named(file)) { Label("Share PDF", systemImage: "square.and.arrow.up") }
+                            ShareLink(item: SharedPDF(id: file.id), preview: SharePreview(file.title)) { Label("Share PDF", systemImage: "square.and.arrow.up") }
                             Button("Remove PDF", systemImage: "trash", role: .destructive) { removing = file }
                         }
                 }

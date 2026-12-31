@@ -17,7 +17,8 @@ struct WorkoutFinishView: View {
                     let done = WorkoutMath.completedSets(log.session, warmups: true), all = WorkoutMath.plannedSets(log.session, warmups: true)
                     let choice = WorkoutFlow.finish(sets: done, minutes: minutes)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("\(done) of \(all) sets done").font(.title2.bold()).foregroundStyle(Color.ink)
+                        // Without the warm-ups, as on the other screens. A workout with only warm-ups is still something to save.
+                        Text("\(WorkoutMath.completedSets(log.session)) of \(WorkoutMath.plannedSets(log.session)) sets done").font(.title2.bold()).foregroundStyle(Color.ink)
                         switch choice {
                         case .save: if done < all { Text("Only sets with a check mark are saved as done.") }
                         case .tooShort: Text("Shorter than \(WorkoutLimits.minutes) minutes, so it is not saved. Raise the duration to save it.")

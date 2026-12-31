@@ -73,7 +73,7 @@ struct ListenNoteView: View {
             if !follows, player.sourceID == playerID, player.isPlaying {
                 Button("Follow the voice", systemImage: "text.line.first.and.arrowtriangle.forward") { follows = true }.font(.footnote.weight(.semibold)).foregroundStyle(Color.brand).frame(minHeight: 36)
             }
-            AudioPlayerBar(id: playerID, title: note.title, length: note.seconds, start: { note.position }) { shelf.follow(); return shelf.audio(note) }
+            AudioPlayerBar(id: playerID, title: note.title, length: note.seconds, start: { note.start }) { shelf.follow(); return shelf.audio(note) }
         }
         .padding(.horizontal, 20)
         .padding(.top, 10)

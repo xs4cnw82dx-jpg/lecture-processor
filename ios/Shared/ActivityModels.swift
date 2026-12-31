@@ -25,6 +25,8 @@ nonisolated struct WorkoutActivityAttributes: ActivityAttributes {
         var exercise: String
         /// "Set 2 of 4"
         var set: String
+        /// Which set that is. The button completes this one, also when the workout has gone on in the meantime.
+        var setRef: String?
         /// "60 kg × 8"
         var target: String
         var done: Int
@@ -39,6 +41,8 @@ nonisolated struct WorkoutActivityAttributes: ActivityAttributes {
         var timedSince: Date?
         /// "RIR set 2": how many reps were left in the set that was just done.
         var effortTitle: String?
+        /// The set that is asked about: a tap can arrive when the workout has already gone on.
+        var effortSet: String?
         /// The answer or the estimate.
         var effortLeft: Int?
         var effortIsOwn: Bool?
@@ -48,11 +52,12 @@ nonisolated struct WorkoutActivityAttributes: ActivityAttributes {
 }
 
 /// Buttons on the lock screen. iOS runs them inside the app, where `handler` is set.
-nonisolated enum ActivityCommand: String, Sendable { case focusToggle, focusFinish, workoutSet, workoutSkipRest, workoutMoreRest }
+nonisolated enum ActivityCommand: String, Sendable { case focusToggle, focusFinish, workoutSkipRest, workoutMoreRest }
 
 enum ActivityCommands {
     static var handler: ((ActivityCommand) async -> Void)?
-    static var effort: ((Int) async -> Void)?
+    static var complete: ((_ set: String) async -> Void)?
+    static var effort: ((_ left: Int, _ set: String) async -> Void)?
 }
 
 struct FocusToggleIntent: LiveActivityIntent {
@@ -68,7 +73,10 @@ struct FocusFinishIntent: LiveActivityIntent {
 struct WorkoutSetIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Complete the set"
     static let isDiscoverable = false
-    func perform() async throws -> some IntentResult { await ActivityCommands.handler?(.workoutSet); return .result() }
+    @Parameter(title: "Set") var set: String
+    init() {}
+    init(set: String) { self.set = set }
+    func perform() async throws -> some IntentResult { await ActivityCommands.complete?(set); return .result() }
 }
 struct WorkoutSkipRestIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Skip the rest"
@@ -79,9 +87,10 @@ struct WorkoutEffortIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Set the reps in reserve"
     static let isDiscoverable = false
     @Parameter(title: "Reps in reserve") var left: Int
+    @Parameter(title: "Set") var set: String
     init() {}
-    init(left: Int) { self.left = left }
-    func perform() async throws -> some IntentResult { await ActivityCommands.effort?(left); return .result() }
+    init(left: Int, set: String) { self.left = left; self.set = set }
+    func perform() async throws -> some IntentResult { await ActivityCommands.effort?(left, set); return .result() }
 }
 struct WorkoutMoreRestIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Rest 30 seconds longer"

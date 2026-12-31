@@ -26,7 +26,8 @@ struct UpcomingView: View {
     @AppStorage("plannerLayout") private var layout = Layout.agenda
     @Environment(Router.self) private var router
     @Environment(AppSession.self) private var session
-    private let first = Calendar.current.startOfDay(for: .now)
+    /// Today, which changes while this screen stays open.
+    @State private var first = Calendar.current.startOfDay(for: .now)
     private let calendar = Calendar.current
 
     var body: some View {
@@ -35,9 +36,9 @@ struct UpcomingView: View {
             if store.hasAnyAccess {
                 switch layout {
                 case .agenda: agenda
-                case .day: PlannerTimeline(day: $day, count: 1).id(layout)
-                case .timeline: PlannerTimeline(day: $day, count: 3, onOpen: open).id(layout)
-                case .week: PlannerTimeline(day: $day, count: 7, onOpen: open).id(layout)
+                case .day: PlannerTimeline(day: $day, count: 1).id(pages)
+                case .timeline: PlannerTimeline(day: $day, count: 3, onOpen: open).id(pages)
+                case .week: PlannerTimeline(day: $day, count: 7, onOpen: open).id(pages)
                 }
             } else {
                 ScrollView { PlannerAccessCard().padding(16) }
@@ -63,11 +64,22 @@ struct UpcomingView: View {
         }
         .overlay(alignment: .bottomTrailing) { if store.hasAnyAccess { PlannerAddButtons(day: day) } }
         .sheet(isPresented: $showsSettings) { PlannerSettingsView() }
-        .task { show(day); await store.load(); await PlanStore.shared.load() }
+        .task { show(day); await store.load(); await PlanStore.shared.update() }
         .onChange(of: day) { _, value in show(value) }
+        .onReturn { followToday() }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in followToday() }
         .sensoryFeedback(.selection, trigger: day)
     }
 
+    /// Pages are counted from today, so another day needs new ones.
+    private var pages: String { "\(layout.rawValue) \(first.timeIntervalSinceReferenceDate)" }
+    /// The next morning this screen still stands on yesterday. A day that was chosen stays.
+    private func followToday() {
+        let today = calendar.startOfDay(for: .now), wasToday = day == first
+        guard today != first else { return }
+        first = today
+        if wasToday { top = nil; day = today }
+    }
     private func show(_ day: Date) { store.show(DateInterval(start: calendar.date(byAdding: .day, value: -21, to: day) ?? day, end: calendar.date(byAdding: .day, value: 45, to: day) ?? day)) }
     private func open(_ date: Date) { withAnimation(.smooth(duration: 0.25)) { day = calendar.startOfDay(for: date); layout = .day } }
     private func go(_ date: Date) {
@@ -89,7 +101,7 @@ struct UpcomingView: View {
             .padding(.horizontal, 18)
             .accessibilityHint(showsMonth ? "Shows one week" : "Shows the whole month")
             // A week has its own days on top.
-            if layout != .week || showsMonth { PlannerCalendarStrip(day: day, isMonth: showsMonth) { go($0) } }
+            if layout != .week || showsMonth { PlannerCalendarStrip(day: day, isMonth: showsMonth) { go($0) }.id(first) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.bottom, layout == .week && !showsMonth ? 0 : 8)
@@ -107,7 +119,9 @@ struct UpcomingView: View {
     /// Late tasks are on Today; here the past stays out of sight unless a past day is chosen.
     private var days: [Date] {
         let start = min(first, top ?? first, day)
-        return (0..<120).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+        // As far as four months after the chosen day, also when that is next summer.
+        let count = (calendar.dateComponents([.day], from: start, to: max(day, top ?? day)).day ?? 0) + 120
+        return (0..<count).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
     }
 
     private var agenda: some View {
@@ -140,7 +154,7 @@ struct PlannerDaySection: View {
 
     var body: some View {
         let items = store.listed(on: day), key = Format.dayKey(day)
-        let sessions = PlanStore.shared.sessions(on: key).filter { $0.status == .planned && !$0.packID.isEmpty }, training = isAdmin ? WorkoutStore.shared.occurrences.filter { $0.date == key && $0.status == .planned } : []
+        let sessions = PlanStore.shared.sessions(on: key).filter { $0.status == .planned && !$0.packID.isEmpty }, training = isAdmin ? WorkoutStore.shared.occurrences.filter { $0.date == key && $0.status == .planned && !TrainingCalendar.shared.isListed("gym-" + $0.id) } : []
         // A run that is in the calendar already stands above.
         let runs = isAdmin ? RunStore.shared.planned(on: day).filter { $0.itemID == nil && $0.runID == nil } : []
         VStack(alignment: .leading, spacing: 0) {
@@ -211,6 +225,8 @@ struct PlannerCalendarStrip: View {
                 .id(isMonth)
         }
         .onChange(of: isMonth) { page = page(of: day) }
+        // The dots of another month need its appointments.
+        .onChange(of: page) { _, page in let from = start(page); store.show(DateInterval(start: from, end: calendar.date(byAdding: .day, value: 45, to: from) ?? from)) }
         .onChange(of: day) { _, value in let next = page(of: value); if next != page { page = next } }
     }
 

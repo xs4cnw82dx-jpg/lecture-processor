@@ -26,7 +26,8 @@ nonisolated enum Format {
     }
     static func day(_ key: String, timeZone: TimeZone = .current) -> Date? {
         let parts = key.split(separator: "-").compactMap { Int($0) }
-        guard parts.count == 3 else { return nil }
+        // "04-01-2027" is not the year 4.
+        guard parts.count == 3, (1000...9999).contains(parts[0]), (1...12).contains(parts[1]), (1...31).contains(parts[2]) else { return nil }
         return calendar(timeZone).date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
     }
     private static func calendar(_ timeZone: TimeZone) -> Calendar {

@@ -84,6 +84,11 @@ final class UploadSession: NSObject, URLSessionDataDelegate {
         } onCancel: { task.cancel() }
     }
 
+    /// Whether iOS is still sending something to this address for an earlier run of the app, which nobody here waits for.
+    func isStillSending(to path: String) async -> Bool {
+        await session.allTasks.contains { pending[$0.taskIdentifier] == nil && $0.state == .running && $0.originalRequest?.url?.path == path }
+    }
+
     func handleBackgroundEvents(_ completion: @escaping () -> Void) {
         completionHandler = completion
         _ = session

@@ -136,7 +136,10 @@ struct FocusDurationSheet: View {
     private var minutes: Binding<Int> {
         Binding(get: { Int(store.settings.seconds(phase) / 60) }, set: { value in
             switch phase {
-            case .focus: store.settings.focusMinutes = value
+            case .focus:
+                store.settings.focusMinutes = value
+                // Also when it was the usual length already: the clock may show the time of an appointment.
+                store.dropLinkTime()
             case .shortBreak: store.settings.shortBreakMinutes = value
             case .longBreak: store.settings.longBreakMinutes = value
             }

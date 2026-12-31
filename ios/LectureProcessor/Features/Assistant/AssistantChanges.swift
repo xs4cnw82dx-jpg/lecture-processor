@@ -67,15 +67,37 @@ extension AssistantTools {
         }
     }
 
+    /// "09:00", "9:00", "9.00 uur", "2:00 PM" and the beginning of "09:00–10:30". 24:00 is the end of the day.
+    static func clock(_ text: String) -> (hour: Int, minute: Int)? {
+        guard let match = text.prefixMatch(of: /\s*(\d{1,2})(?:[:.hu](\d{2})|(?![:.hu]?\d))(?!\d)(?:\s*([ap])\.?m\b)?/.ignoresCase()), var hour = Int(match.1) else { return nil }
+        let minute = match.2.flatMap { Int($0) } ?? 0
+        if let half = match.3 {
+            // 12 AM is midnight and 12 PM is noon.
+            guard (1...12).contains(hour) else { return nil }
+            hour = hour % 12 + (half.lowercased() == "p" ? 12 : 0)
+        }
+        return (0..<24).contains(hour) && (0..<60).contains(minute) || hour == 24 && minute == 0 ? (hour, minute) : nil
+    }
+    /// How models write a repeat, with how often.
+    private static let repeats: [String: (PlannerRepeat.Frequency, Int)] = [
+        "daily": (.daily, 1), "every day": (.daily, 1), "dagelijks": (.daily, 1), "elke dag": (.daily, 1), "weekdays": (.weekdays, 1), "every weekday": (.weekdays, 1), "werkdagen": (.weekdays, 1),
+        "weekly": (.weekly, 1), "every week": (.weekly, 1), "wekelijks": (.weekly, 1), "elke week": (.weekly, 1), "biweekly": (.weekly, 2), "every two weeks": (.weekly, 2), "tweewekelijks": (.weekly, 2), "om de week": (.weekly, 2),
+        "monthly": (.monthly, 1), "every month": (.monthly, 1), "maandelijks": (.monthly, 1), "yearly": (.yearly, 1), "annually": (.yearly, 1), "every year": (.yearly, 1), "jaarlijks": (.yearly, 1),
+    ]
+
     /// Only what is mentioned changes. `null` clears a field.
     private func fill(_ draft: inout PlannerDraft, from value: JSONValue) throws {
         let given = Set(value.object.keys), calendar = Calendar.current
         func clock(_ text: String, on day: Date) throws -> Date {
-            let parts = text.split(separator: ":").compactMap { Int($0) }
-            guard parts.count >= 2, (0..<24).contains(parts[0]), (0..<60).contains(parts[1]), let date = calendar.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: day) else { throw APIError(message: "time \"\(text)\" is not HH:MM.") }
+            guard let (hour, minute) = AssistantTools.clock(text) else { throw APIError(message: "time \"\(text)\" is not HH:MM.") }
+            if hour == 24, let next = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: day)) { return next }
+            guard let date = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day) else { throw APIError(message: "time \"\(text)\" is not HH:MM.") }
             return date
         }
-        if given.contains("date"), value["date"].isNull { draft.move(to: nil, hasTime: false) } else if given.contains("date") || given.contains("time") {
+        if given.contains("date"), value["date"].isNull {
+            guard draft.kind == .task else { throw APIError(message: "An appointment needs a date. Use delete to remove it.") }
+            draft.move(to: nil, hasTime: false)
+        } else if given.contains("date") || given.contains("time") {
             var day = draft.start.map(calendar.startOfDay)
             if let text = value["date"].stringOrNil {
                 guard let date = Format.day(text) else { throw APIError(message: "date \"\(text)\" is not YYYY-MM-DD.") }
@@ -92,14 +114,20 @@ extension AssistantTools {
         }
         if given.contains("location") { draft.place = value.location.stringOrNil.map { PlannerPlace(name: $0) } }
         if given.contains("priority") { draft.priority = value.priority.intOrNil.flatMap(PlannerPriority.init) ?? .none }
-        if given.contains("notes") { draft.notes = value.notes.string }
+        if given.contains("notes") {
+            // Long notes were copied without their end, so an answer cannot have it. What was there stays below.
+            let old = draft.notes.trimmed, new = value.notes.string.trimmed
+            draft.notes = old.count > AssistantTools.notesLength && !new.isEmpty && !new.contains(old.suffix(60)) ? new + "\n\n" + old : value.notes.string
+        }
         if let name = value.list.stringOrNil {
             let all = draft.kind == .task ? PlannerStore.shared.lists : PlannerStore.shared.calendars
             guard let list = all.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame && $0.isWritable }) else { throw APIError(message: "list \"\(name)\" does not exist. Choose from: \(all.filter(\.isWritable).map(\.name).joined(separator: ", ")).") }
             draft.listID = list.id
         }
         if given.contains("repeat") {
-            draft.repeats = PlannerRepeat.Frequency(rawValue: value["repeat"].string).map { PlannerRepeat(frequency: $0, interval: max(1, value.repeat_interval.intOrNil ?? 1)) }
+            let word = value["repeat"].string.trimmed.lowercased()
+            draft.repeats = Self.repeats[word].map { PlannerRepeat(frequency: $0.0, interval: max(1, value.repeat_interval.intOrNil ?? $0.1)) }
+            if draft.repeats == nil, !["", "none", "never", "no", "nooit", "geen", "niet"].contains(word) { throw APIError(message: "repeat must be daily, weekdays, weekly, monthly or yearly.") }
             let days = Set(value.repeat_days.array.compactMap(\.intOrNil).filter { (1...7).contains($0) }).sorted()
             if draft.repeats?.frequency == .weekly, days.count > 1 { draft.repeats?.days = days }
             if draft.repeats != nil, draft.start == nil { throw APIError(message: "Something that repeats needs a date.") }
@@ -187,7 +215,7 @@ extension AssistantTools {
         case .race(let race): RunStore.shared.save(race); return "race_id \(race.id)"
         case .runPlan(let items):
             let runs = RunStore.shared, wasInCalendar = runs.isInCalendar()
-            runs.setPlan(items, raceID: items.first { $0.kind == .race }.flatMap { race in runs.races.first { Calendar.current.isDate($0.date, inSameDayAs: race.day) }?.id } ?? runs.races.first?.id)
+            runs.setPlan(items, raceID: runs.goal(of: items)?.id)
             if wasInCalendar { try runs.addToCalendar(runs.coming) }
             return ""
         case .maxHeartRate(let value): RunStore.shared.maxHeartRate = value; return ""

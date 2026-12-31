@@ -64,6 +64,8 @@ final class PackModel {
             await progress.value
             if notesDraft != nil { await sendNotes() }
         } catch {
+            // Notes that wait here keep their place and their banner.
+            if pack != nil { await apply(raw) }
             let error = APIError.from(error)
             if error.code == "cancelled" { return }
             if [403, 404].contains(error.status) {
@@ -122,9 +124,10 @@ final class PackModel {
 
     /// The notes for writing. Every word is kept on this device from the first key on.
     func startWriting() -> PackDraft? {
-        guard let pack else { return nil }
+        guard pack != nil else { return nil }
         let draft = notesDraft ?? PackDraft(packID: packID)
-        draft.start(from: pack, isCopy: savedAt != nil)
+        // Not the pack on screen: that one can show notes that the server does not have yet, and then they would seem to be saved.
+        draft.start(from: LibraryPackDetail(raw), isCopy: savedAt != nil)
         guard draft.loaded else { return nil }
         draft.beginNotes()
         return draft

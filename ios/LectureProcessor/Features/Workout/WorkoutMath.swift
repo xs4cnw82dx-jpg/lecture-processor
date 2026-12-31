@@ -116,5 +116,5 @@ nonisolated enum WorkoutFormat {
         if tracking == .duration { return Format.duration(Double(seconds)) }
         return tracking == .bodyweight ? loc("\(reps) reps") : "\(self.kg(kg)) × \(reps)"
     }
-    static func parse(_ text: String) -> Double? { Double(text.trimmed.replacingOccurrences(of: ",", with: ".")) }
+    static func parse(_ text: String) -> Double? { Double(text.trimmed.replacingOccurrences(of: ",", with: ".")).flatMap { $0.isFinite ? $0 : nil } }
 }

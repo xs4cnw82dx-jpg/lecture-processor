@@ -36,9 +36,11 @@ final class BatchRow: Identifiable {
     var tools: CreateStudyTools? { didSet { if tools != oldValue { onChange() } } }
     var extras: Set<CreateInterviewExtra> = [] { didSet { if extras != oldValue { onChange() } } }
     /// The files were paired by order, because their names say nothing about each other.
-    var guessed = false { didSet { if guessed != oldValue { onChange() } } }
+    var guessed = false { didSet { if guessed != oldValue { onLook() } } }
     var problem: String?
     @ObservationIgnored fileprivate var onChange: () -> Void = {} { didSet { audio.onChange = onChange } }
+    /// Something changed that is saved but not sent, so the batch stays the same submission.
+    @ObservationIgnored fileprivate var onLook: () -> Void = {}
 
     fileprivate init(id: String = UUID().uuidString, storage: CreateStorage) {
         self.id = id
@@ -145,6 +147,7 @@ final class BatchModel {
     private func newRow(id: String = UUID().uuidString) -> BatchRow {
         let row = BatchRow(id: id, storage: center.storage)
         row.onChange = { [weak self] in self?.changed() }
+        row.onLook = { [weak self] in self?.saveSoon() }
         return row
     }
     private func fillUp() { while rows.count < BatchMode.minRows { rows.append(newRow()) } }
@@ -272,6 +275,10 @@ final class BatchModel {
         guard !applying else { return }
         // Another form is another submission.
         submissionID = nil
+        saveSoon()
+    }
+    private func saveSoon() {
+        guard !applying else { return }
         saving?.cancel()
         saving = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(400))
@@ -320,11 +327,11 @@ final class BatchModel {
     func cancelUpload() { task?.cancel() }
 
     private func send() async {
-        let background = UIApplication.shared.beginBackgroundTask(withName: "Batch upload")
+        let time = BackgroundTime("Batch upload")
         defer {
             upload = nil
             task = nil
-            UIApplication.shared.endBackgroundTask(background)
+            time.end()
         }
         // Importing audio again changes the rows, but not what the user sends.
         let pending = submissionID

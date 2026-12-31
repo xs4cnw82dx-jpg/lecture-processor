@@ -23,6 +23,8 @@ nonisolated struct ListenNote: Codable, Hashable, Identifiable, Sendable {
     /// Where listening stopped.
     var position = 0.0
     var isDone = false
+    /// Where it goes on. One that was stopped in its first or last words starts from the beginning.
+    var start: Double { position > 3 && (seconds == 0 || position < seconds - 12) ? position : 0 }
 
     func matches(_ query: String) -> Bool { query.isEmpty || title.localizedStandardContains(query) || about.localizedStandardContains(query) }
 }
@@ -193,10 +195,12 @@ final class VoiceShelf {
 
     func play(_ note: ListenNote) {
         let player = AudioPlayer.shared
+        // The audio is not in the backup, so on another phone only the list came along.
+        guard FileManager.default.fileExists(atPath: audio(note).path) else { return Toasts.shared.show(loc("The audio of this note is not on this phone. Put the file with spoken notes on it again."), error: true) }
         if player.sourceID != Self.playerPrefix + note.id {
             player.stop()
             player.load(audio(note), id: Self.playerPrefix + note.id, title: note.title)
-            if note.position > 3 { player.seek(to: note.position) }
+            if note.start > 0 { player.seek(to: note.start) }
         }
         follow()
         player.play()
@@ -257,7 +261,7 @@ final class VoiceShelf {
             try? ToolsStorage.write(ListenText(paragraphs: row.paragraphs.array.map { $0.array.map { .init(start: $0.array.first?.double ?? 0, text: $0.array.last?.string ?? "") } }), to: texts.appending(path: note.id.fileNameSafe + ".json"))
             if let index = saved.notes.firstIndex(where: { $0.id == note.id }) {
                 // A better version of a note that is here. What was heard and where it stands stay.
-                (note.position, note.isDone, note.packID, note.createdAt) = (0, saved.notes[index].isDone, saved.notes[index].packID, saved.notes[index].createdAt)
+                (note.position, note.isDone, note.packID, note.createdAt) = (min(saved.notes[index].position, max(0, note.seconds - 15)), saved.notes[index].isDone, saved.notes[index].packID, saved.notes[index].createdAt)
                 saved.notes[index] = note
             } else {
                 note.packID = saved.links?.removeValue(forKey: note.id)

@@ -36,6 +36,18 @@ struct FocusRunTests {
         #expect(copy.endsAt == nil && copy.progress(at: start) == 0)
     }
 
+    /// Paused in the evening and picked up in the morning: the time belongs to the evening.
+    @Test func aPauseKeepsItsMoment() throws {
+        var run = FocusRun(mode: .stopwatch, phase: .focus, planned: 0, at: start)
+        #expect(run.lastMoment(at: start.addingTimeInterval(600)) == start.addingTimeInterval(600))
+        run.pause(at: start.addingTimeInterval(600))
+        run.pause(at: start.addingTimeInterval(900)) // Pausing twice changes nothing.
+        #expect(run.lastMoment(at: start.addingTimeInterval(40_000)) == start.addingTimeInterval(600))
+        // A file of an earlier version does not know the moment.
+        let old = try JSONDecoder().decode(FocusRun.self, from: Data(#"{"mode":"stopwatch","phase":"focus","planned":0,"startedAt":0,"accumulated":60}"#.utf8))
+        #expect(old.isPaused && old.lastMoment(at: start) == start)
+    }
+
     @Test func aClockThatMovesBackGivesNoNegativeTime() {
         let run = FocusRun(mode: .stopwatch, phase: .focus, planned: 0, at: start)
         #expect(run.elapsed(at: start.addingTimeInterval(-300)) == 0)
@@ -120,10 +132,80 @@ struct FocusStatisticsTests {
         #expect(rows.map(\.seconds) == [3_600, 3_000])
     }
 
+    @Test func averagesCountWholeDays() {
+        let week = statistics.calendar.dateInterval(of: .weekOfYear, for: date(16, 12))!
+        // A week that is over has seven days, also in the week in which the clock changes.
+        #expect(statistics.days(in: week, since: date(1, 9), now: date(28, 12)) == 7)
+        #expect(statistics.days(in: statistics.calendar.dateInterval(of: .weekOfYear, for: date(22, 12, month: 10))!, since: date(1, 9, month: 9), now: date(28, 12)) == 7)
+        // Not the days before the first record, or the ones that are still to come.
+        #expect(statistics.days(in: week, since: week.start.addingTimeInterval(2 * 86_400 + 3_600), now: date(28, 12)) == 5)
+        #expect(statistics.days(in: week, since: date(1, 9), now: week.start.addingTimeInterval(86_400 + 3_600)) == 2)
+        #expect(statistics.days(in: week, since: nil, now: week.start.addingTimeInterval(3_600)) == 1)
+    }
+
     @Test func streakMayMissToday() {
         let records = [26, 27, 28].map { record(date($0, 9), minutes: 25) }
         #expect(statistics.streak(records, today: date(29, 8)) == 3)
         #expect(statistics.streak(records, today: date(28, 22)) == 3)
         #expect(statistics.streak(records, today: date(30, 8)) == 0)
+    }
+}
+
+/// The timer itself, without an account, so nothing is written.
+@MainActor @Suite(.serialized) struct FocusStoreTests {
+    private let evening = Calendar.current.date(bySettingHour: 21, minute: 0, second: 0, of: Date.now.addingTimeInterval(-3 * 86_400))!
+    private func store() -> FocusStore {
+        // No question about notifications over the other tests.
+        UserDefaults.standard.register(defaults: ["LPAutoSignIn": true])
+        let store = FocusStore()
+        store.settings.focusMinutes = 25
+        store.settings.shortBreakMinutes = 5
+        return store
+    }
+
+    @Test func theRoundsOfYesterdayAreOver() {
+        let store = store()
+        store.start(at: evening)
+        store.settle(at: evening.addingTimeInterval(1_500))
+        #expect(store.run == nil && store.rounds.done == 1 && store.nextPhase == .shortBreak)
+        // A short while later the break is still to come. After more than half an hour it is over.
+        store.settle(at: evening.addingTimeInterval(1_500 + 900))
+        #expect(store.nextPhase == .shortBreak)
+        store.settle(at: evening.addingTimeInterval(1_500 + 300 + 1_801))
+        #expect(store.nextPhase == .focus && store.rounds.done == 1)
+        store.settle(at: evening.addingTimeInterval(12 * 3_600))
+        #expect(store.nextPhase == .focus && store.rounds.done == 0 && store.records.count == 1)
+    }
+
+    /// Working past midnight is one evening.
+    @Test func midnightDoesNotEndTheRounds() {
+        let store = store(), late = evening.addingTimeInterval(2.5 * 3_600)
+        store.start(at: late)
+        store.settle(at: late.addingTimeInterval(1_500))
+        store.settle(at: late.addingTimeInterval(1_500 + 400))
+        #expect(store.rounds.done == 1 && store.nextPhase == .shortBreak)
+    }
+
+    @Test func aPauseOvernightCountsForTheEvening() throws {
+        let store = store(), morning = evening.addingTimeInterval(12 * 3_600)
+        store.start(at: evening)
+        store.pause(at: evening.addingTimeInterval(600))
+        #expect(store.today(at: evening.addingTimeInterval(900)) == 600 && store.today(at: morning) == 0)
+        #expect(store.stop(at: morning))
+        #expect(store.records.first?.end == evening.addingTimeInterval(600) && store.today(at: morning) == 0)
+    }
+
+    /// Another length than the time that is left, for the same appointment.
+    @Test func theUsualLengthDoesNotForgetWhenTheAppointmentEnds() throws {
+        let store = store()
+        let list = PlannerList(id: "a", name: "Work", account: "", hex: 0, isWritable: true)
+        let item = PlannerItem(id: "x", sourceID: "x", kind: .event, title: "Chapter 3", start: evening, end: evening.addingTimeInterval(3_600), hasTime: true, list: list)
+        store.followCalendar([item], now: evening)
+        #expect(store.subject == "Chapter 3" && store.nextSeconds(at: evening) == 3_600)
+        store.dropLinkTime()
+        #expect(store.subject == "Chapter 3" && store.nextSeconds(at: evening) == 1_500)
+        // It is over, so the timer lets go of it.
+        store.followCalendar([], now: evening.addingTimeInterval(3_700))
+        #expect(store.link == nil && store.subject.isEmpty)
     }
 }

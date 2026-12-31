@@ -153,11 +153,18 @@ struct RunRaceEditor: View {
     @State private var km = ""
     @State private var goal = ""
     @State private var showsPlan = false
+    @State private var asksToDelete = false
     @Environment(\.dismiss) private var dismiss
 
     init(draft: RunRaceDraft) { _draft = State(initialValue: draft) }
     private var distance: Double { WorkoutFormat.parse(km) ?? 0 }
-    private var isValid: Bool { !draft.race.name.trimmed.isEmpty && distance >= 0.4 && (goal.trimmed.isEmpty || RunForm.seconds(goal) > 0) }
+    private var goalSeconds: Int? { Self.goal(goal, km: distance) }
+    private var isValid: Bool { !draft.race.name.trimmed.isEmpty && distance >= 0.4 && (goal.trimmed.isEmpty || goalSeconds != nil) }
+    /// "3:55" for a marathon is hours and minutes, and for five kilometres it is nothing.
+    nonisolated static func goal(_ text: String, km: Double) -> Int? {
+        let seconds = RunForm.seconds(text), isShort = text.split(whereSeparator: { ":.,".contains($0) }).count == 2
+        return [seconds, isShort ? seconds * 60 : 0].first { km > 0 && (120.0...1800).contains(Double($0) / km) }
+    }
 
     var body: some View {
         NavigationStack {
@@ -170,12 +177,12 @@ struct RunRaceEditor: View {
                     Section {
                         LabeledContent("Distance (km)") { TextField("21,1", text: $km).keyboardType(.decimalPad).multilineTextAlignment(.trailing) }
                         LabeledContent("Goal time") { TextField("Just finish", text: $goal).keyboardType(.numbersAndPunctuation).multilineTextAlignment(.trailing) }
-                    } footer: { if RunForm.seconds(goal) > 0, distance > 0 { Text("Pace \(RunFormat.pace(Double(RunForm.seconds(goal)) / distance))/km") } else { Text("Write the time as hours:minutes:seconds, or leave it empty.") } }
+                    } footer: { if let goalSeconds { Text("Pace \(RunFormat.pace(Double(goalSeconds) / distance))/km") } else { Text("Write the time as hours:minutes:seconds, or leave it empty.") } }
                     Section("Notes") { TextField("Course, hills, plans", text: $draft.race.notes, axis: .vertical).lineLimit(2...6) }
                     if !draft.isNew {
                         Section {
                             Button("Make a running plan", systemImage: "calendar.badge.plus") { if isValid { save() }; showsPlan = true }
-                            Button("Delete race", systemImage: "trash", role: .destructive) { RunStore.shared.delete(draft.race); dismiss() }.foregroundStyle(Tone.danger.ink)
+                            Button("Delete race", systemImage: "trash", role: .destructive) { asksToDelete = true }.foregroundStyle(Tone.danger.ink)
                         }
                     }
                 }
@@ -183,6 +190,11 @@ struct RunRaceEditor: View {
             }
             .appBackground()
             .sheet(isPresented: $showsPlan) { RunPlanSetup(race: draft.race) }
+            .alert("Delete this race?", isPresented: $asksToDelete) {
+                Button("Delete race", role: .destructive) { RunStore.shared.delete(draft.race); dismiss() }
+                if hasPlan { Button("Delete race and running plan", role: .destructive) { RunStore.shared.delete(draft.race, withPlan: true); dismiss() } }
+                Button("Cancel", role: .cancel) {}
+            } message: { if hasPlan { Text("Your running plan works towards this race. The training in it stays, unless you delete that too.") } else { Text("Your running plan stays as it is.") } }
             .navigationTitle(draft.isNew ? "New race" : "Race")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -197,9 +209,11 @@ struct RunRaceEditor: View {
         }
     }
 
+    private var hasPlan: Bool { RunStore.shared.planRace?.id == draft.race.id && !RunStore.shared.coming.isEmpty }
+
     private func save() {
         draft.race.km = distance
-        draft.race.goalSeconds = RunForm.seconds(goal) > 0 ? RunForm.seconds(goal) : nil
+        draft.race.goalSeconds = goalSeconds
         RunStore.shared.save(draft.race)
     }
 }

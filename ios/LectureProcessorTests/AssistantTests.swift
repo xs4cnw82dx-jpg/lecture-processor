@@ -113,6 +113,47 @@ struct AssistantToolTests {
         await #expect(throws: APIError.self) { try await AssistantHandoff.proposal(in: "Alleen tekst") }
     }
 
+    /// The clipboard still holds the job when the answer was not copied. Its examples tick off and delete real items.
+    @Test func theCopiedJobIsNeverAnAnswer() async throws {
+        for job in AssistantJob.all(training: true) {
+            let text = await AssistantHandoff.text(job.prompt, with: job.handoff)
+            #expect(AssistantHandoff.json(in: text) == nil, "\(job.id)")
+            await #expect(throws: APIError.self) { try await AssistantHandoff.proposal(in: text) }
+        }
+        // A whole conversation: the job, and then the answer.
+        let job = await AssistantHandoff.text("Plan mijn week", with: [.planning])
+        let found = try await AssistantHandoff.proposal(in: job + "\n\nPrima!\n```json\n{\"summary\": \"Klaar\", \"changes\": [{\"action\": \"create\", \"title\": \"Lezen\"}]}\n```")
+        #expect(found.changes.map(\.title) == ["Lezen"] && found.summary == "Klaar")
+    }
+
+    /// One slip in the text must not cost the whole answer.
+    @Test(arguments: [
+        "{“summary”: “Klaar”, “changes”: [{“action”: “create”, “title”: “Lezen”}]}",
+        "{\u{A0}\"summary\":\u{A0}\"Klaar\", \"changes\": [{\"action\": \"create\", \"title\": \"Lezen\"}]}",
+        "{\"summary\": \"Klaar\", // kort\n \"changes\": [{\"action\": \"create\", \"title\": \"Lezen\"}]}",
+        "{\"summary\": \"Klaar\", \"changes\": [{\"action\": \"create\", \"title\": \"Lezen\", \"notes\": \"een\ntwee\"}]}",
+        "{\"summary\": \"Klaar\", \"changes\": [{\"action\": \"create\", \"title\": \"Eerst\"}]} Verbeterd: {\"changes\": [{\"action\": \"create\", \"title\": \"Lezen\"}]}",
+    ]) func readsAnAnswerWithASlip(_ text: String) async throws {
+        let found = try await AssistantHandoff.proposal(in: text)
+        #expect(found.changes.map(\.title) == ["Lezen"] && found.summary == "Klaar")
+    }
+
+    @Test func readsTimesAndRepeatsAsPeopleWriteThem() throws {
+        #expect([ "09:00", "9:00", "9.30 uur", "09:00-10:30", "24:00", "7"].map { AssistantTools.clock($0).map { "\($0.hour):\($0.minute)" } ?? "-" } == ["9:0", "9:0", "9:30", "9:0", "24:0", "7:0"])
+        #expect(["2:00 PM", "12:15 am", "12 p.m.", "9 AM", "9u30", "09:00:00"].map { AssistantTools.clock($0).map { "\($0.hour):\($0.minute)" } ?? "-" } == ["14:0", "0:15", "12:0", "9:0", "9:30", "9:0"])
+        #expect(["25:00", "12:75", "straks", "", "9:5", "13 pm", "2027-01-09T14:00"].allSatisfy { AssistantTools.clock($0) == nil })
+        func made(_ change: JSONValue) throws -> PlannerDraft { try #require(try AssistantTools().changes(["changes": [change]]).first?.draft) }
+        let late = try made(["action": "create", "kind": "appointment", "title": "Feest", "date": "2027-01-09", "time": "20:00", "end_time": "24:00", "repeat": "Biweekly"])
+        #expect(late.minutes == 240 && late.repeats == .init(frequency: .weekly, interval: 2))
+        #expect(throws: APIError.self) { try made(["action": "create", "title": "X", "date": "2027-01-04", "repeat": "soms"]) }
+    }
+
+    @Test func aWrongEndDoesNotCostTheRepeat() async throws {
+        let answer: JSONValue = ["summary": "S", "changes": [["action": "create", "kind": "appointment", "title": "Les", "date": "2027-01-04", "time": "09:00", "end_time": "laat", "repeat": "weekly"]]]
+        let draft = try #require(try await AssistantHandoff.proposal(in: String(decoding: try JSONEncoder().encode(answer), as: UTF8.self)).changes.first?.draft)
+        #expect(draft.repeats?.frequency == .weekly && draft.hasTime)
+    }
+
     @Test func readsAnAnswerWithoutChanges() async throws {
         let found = try await AssistantHandoff.proposal(in: "Alles past goed.\n```json\n{\"summary\": \"Houd dit gewicht aan\", \"changes\": []}\n```")
         #expect(found.changes.isEmpty && found.summary == "Houd dit gewicht aan" && found.leftOut == 0)

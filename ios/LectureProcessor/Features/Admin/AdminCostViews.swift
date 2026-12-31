@@ -221,9 +221,16 @@ private struct AdminJobCostView: View {
 struct AdminNumberField: View {
     var title: LocalizedStringKey
     @Binding var value: Double
+    /// What is typed. The keyboard follows the region of the phone and the numbers here follow the language of the app, so "0,95" must not become 95.
+    @State private var text = ""
+    @FocusState private var isTyping: Bool
+    private var shown: String { value.formatted(.number.grouping(.never).precision(.fractionLength(0...4)).locale(AppLanguage.current)) }
     var body: some View {
         LabeledContent(title) {
-            TextField(title, value: $value, format: .number.precision(.fractionLength(0...4)).locale(AppLanguage.current)).keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit()
+            TextField(title, text: $text).keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit().focused($isTyping)
+                .onChange(of: text) { if isTyping, let number = WorkoutFormat.parse(text) { value = number } }
+                .onChange(of: value, initial: true) { if !isTyping { text = shown } }
+                .onChange(of: isTyping) { if !isTyping { text = shown } }
         }
     }
 }

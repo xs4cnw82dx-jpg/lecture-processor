@@ -491,6 +491,41 @@ struct StudyDeckTests {
         }
         #expect(board.isFinished)
     }
+    /// Tiles with the same text look the same, so either one is right, as on the website.
+    @Test func matchBoardTakesEitherTileWithTheSameText() {
+        let texts = ["a": ("Heart", "Pump"), "b": ("Bilge", "Pump "), "c": ("Pump", "Machine"), "d": ("Heart", "Muscle"), "e": ("Ion", "Na"), "f": ("Code", "NA")]
+        func board() -> MatchBoard { MatchBoard(cards: texts.keys.sorted(), sides: { texts[$0].map { (front: $0.0, back: $0.1) } }) }
+        var played = board()
+        #expect(played.cells.count == 12)
+        for (one, two, card) in [("a-front", "b-back", "a"), ("b-front", "c-front", "b"), ("a-back", "c-back", "c")] {
+            check(played.tap(one), .selected)
+            check(played.tap(two), .matched(card))
+        }
+        // Capitals count, and other texts do not belong together.
+        for (one, two) in [("e-front", "f-back"), ("d-front", "e-back")] {
+            check(played.tap(one), .selected)
+            check(played.tap(two), .wrong(one, two))
+        }
+        // Who only reads the texts and takes any two that belong together can always finish, and finds each card once.
+        for _ in 0..<50 {
+            var board = board(), found: [String] = []
+            for _ in texts {
+                let tiles = board.cells.filter { !$0.isMatched }.shuffled()
+                search: for one in tiles {
+                    for two in tiles where one.id != two.id {
+                        check(board.tap(one.id), .selected)
+                        if case .matched(let card) = board.tap(two.id) { found.append(card); break search }
+                    }
+                }
+            }
+            #expect(board.isFinished && found.sorted() == texts.keys.sorted())
+        }
+    }
+    @Test func daysAndDevicesAreCheckedExactly() {
+        #expect(StudyDay.isValid("2026-12-31") && StudyDevice.isValid("ios-A_1") && StudyDevice.isValid(String(repeating: "x", count: 80)))
+        for day in ["", "2026-12-3", "2026/12/31", "2026-12-31 ", "２026-12-31", "26-12-31-01", "2026-1a-31"] { #expect(!StudyDay.isValid(day)) }
+        for id in ["", "a b", "é", String(repeating: "x", count: 81), "a/b"] { #expect(!StudyDevice.isValid(id)) }
+    }
     @Test func learnRepeatsMistakesInTheSameRound() {
         var deck = LearnDeck(cards: (0..<8).map { "c\($0)" }, questions: ["q0", "q1"], canChoose: true)
         #expect(deck.steps.count == 18)

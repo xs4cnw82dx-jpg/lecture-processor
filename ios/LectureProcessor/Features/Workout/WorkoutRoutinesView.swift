@@ -95,7 +95,7 @@ struct WorkoutRoutineTitle: View {
     }
     private var detail: String {
         let last = WorkoutStore.shared.history.first { $0.sourceID == routine.id }
-        return [loc("\(routine.exercises.count) exercises"), last.map { loc("last time \(WorkoutFormat.date($0.date))") } ?? loc("\(routine.setCount) sets")].joined(separator: " · ")
+        return [loc("\(routine.exercises.count) exercises"), last.map { loc("last time \(WorkoutFormat.date($0.dayDone))") } ?? loc("\(routine.setCount) sets")].joined(separator: " · ")
     }
 }
 
@@ -307,7 +307,7 @@ struct WorkoutPlanItemEditor: View {
                     }
                     Section {
                         if exercise?.tracking != .bodyweight, exercise?.tracking != .duration {
-                            let loads = WorkoutStore.shared.loads(for: exercise?.loadType ?? item.loadType)
+                            let loads = WorkoutStore.shared.loads(for: exercise?.loadType ?? item.loadType, exerciseID: item.exerciseID)
                             Stepper { value("Start weight", WorkoutFormat.kg(item.startKg)) } onIncrement: { item.startKg = WorkoutMath.step(item.startKg, up: true, loads: loads) } onDecrement: { item.startKg = WorkoutMath.step(item.startKg, up: false, loads: loads) }
                         }
                         Picker("Rest", selection: $item.restSeconds) { ForEach(WorkoutRestOptions.including(item.restSeconds), id: \.self) { Text(WorkoutFormat.rest($0)).tag($0) } }

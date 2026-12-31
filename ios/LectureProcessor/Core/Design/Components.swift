@@ -111,6 +111,11 @@ extension View {
               presenting: error.wrappedValue) { _ in Button("OK", role: .cancel) {} } message: { Text($0.message) }
     }
 
+    /// Runs when the app comes back after it was away. Do not look for `.background` in `scenePhase` instead: `.inactive` comes in between.
+    func onReturn(perform action: @escaping () async -> Void) -> some View {
+        onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in Task { await action() } }
+    }
+
     /// List and form screens on the app background.
     func appBackground() -> some View { scrollContentBackground(.hidden).background(Color.canvas) }
 }

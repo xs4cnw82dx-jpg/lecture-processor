@@ -51,6 +51,16 @@ nonisolated enum Markdown {
         blocks.compactMap { block in if case .heading(let level, let text) = block.kind { (block, level, plain(text)) } else { nil } }
     }
 
+    /// Made once. A pattern that stands in the code itself is built again for every line, which takes longer than reading the line.
+    private enum Pattern {
+        nonisolated(unsafe) static let heading = /(#{1,6})\s+(.*?)\s*#*/
+        nonisolated(unsafe) static let rule = /([-*_])(\s*\1){2,}/
+        nonisolated(unsafe) static let image = /!\[(.*?)\]\((\S+?)(?:\s+".*")?\)/
+        nonisolated(unsafe) static let checkbox = /\[([ xX])\]\s+/
+        nonisolated(unsafe) static let item = /(\s*)(?:([-*+•])|(\d{1,4})[.)])\s+(.*)/
+        nonisolated(unsafe) static let tableRule = /\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?/
+    }
+
     private struct Parser {
         var lines: [String]
         var index = 0
@@ -71,17 +81,17 @@ nonisolated enum Markdown {
                 let text = line.trimmed
                 if text.isEmpty { flush(); index += 1; continue }
                 if text.hasPrefix("```") || text.hasPrefix("~~~") { flush(); code(String(text.prefix(3)), language: String(text.dropFirst(3)).trimmed); continue }
-                if let match = text.wholeMatch(of: /(#{1,6})\s+(.*?)\s*#*/) {
+                if let match = text.hasPrefix("#") ? text.wholeMatch(of: Pattern.heading) : nil {
                     flush()
                     blocks.append(.heading(level: match.1.count, text: String(match.2)))
                     index += 1
                     continue
                 }
-                if paragraph.isEmpty || !text.hasPrefix("-"), text.wholeMatch(of: /([-*_])(\s*\1){2,}/) != nil { flush(); blocks.append(.rule); index += 1; continue }
+                if paragraph.isEmpty || !text.hasPrefix("-"), text.wholeMatch(of: Pattern.rule) != nil { flush(); blocks.append(.rule); index += 1; continue }
                 if text.hasPrefix(">") { flush(); quote(); continue }
                 if Self.item(line) != nil { flush(); list(); continue }
                 if text.contains("|"), index + 1 < lines.count, Self.isTableRule(lines[index + 1]) { flush(); table(); continue }
-                if let match = text.wholeMatch(of: /!\[(.*?)\]\((\S+?)(?:\s+".*")?\)/) {
+                if let match = text.hasPrefix("![") ? text.wholeMatch(of: Pattern.image) : nil {
                     flush()
                     blocks.append(.image(alt: String(match.1), source: String(match.2)))
                     index += 1
@@ -123,7 +133,7 @@ nonisolated enum Markdown {
                     while let last = indents.last, item.indent < last { indents.removeLast() }
                     if indents.isEmpty || item.indent > indents.last! + 1 { indents.append(item.indent) }
                     var text = item.text, checked: Bool?
-                    if let match = text.prefixMatch(of: /\[([ xX])\]\s+/) { checked = match.1 != " "; text = String(text[match.range.upperBound...]) }
+                    if let match = text.prefixMatch(of: Pattern.checkbox) { checked = match.1 != " "; text = String(text[match.range.upperBound...]) }
                     items.append(.init(text: text, depth: max(0, indents.count - 1), number: item.number, checked: checked))
                     index += 1
                 } else if line.trimmed.isEmpty {
@@ -151,11 +161,11 @@ nonisolated enum Markdown {
         }
 
         static func item(_ line: String) -> (indent: Int, number: String?, text: String)? {
-            guard let match = line.wholeMatch(of: /(\s*)(?:([-*+•])|(\d{1,4})[.)])\s+(.*)/) else { return nil }
+            guard let match = line.wholeMatch(of: Pattern.item) else { return nil }
             let indent = match.1.reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
             return (indent, match.3.map { "\($0)." }, String(match.4))
         }
-        static func isTableRule(_ line: String) -> Bool { line.trimmed.wholeMatch(of: /\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?/) != nil && line.contains("-") }
+        static func isTableRule(_ line: String) -> Bool { line.trimmed.wholeMatch(of: Pattern.tableRule) != nil && line.contains("-") }
         static func cells(_ line: String) -> [String] {
             var text = line.trimmed
             if text.hasPrefix("|") { text.removeFirst() }
