@@ -150,6 +150,8 @@ final class PlannerStore {
         guard period == loaded else { return }
         objects = found.objects
         if found.items != events { events = found.items; arrange() }
+        // Something can be moved or deleted in the calendar.
+        TrainingCalendar.shared.update()
     }
 
     /// The same appointment in two calendars, such as a public holiday, is shown once. One that can be changed goes first.
@@ -383,6 +385,60 @@ final class PlannerStore {
         return Self.list(calendar)
     }
 
+    // MARK: Training
+
+    /// Planned workouts and runs have an address that opens the app and says which one it is.
+    private nonisolated static let trainingAddress = "lectureprocessor://training/"
+
+    /// The planned workouts and runs in all calendars, from yesterday up to more than a year ahead.
+    func trainingEvents() async -> [TrainingCalendar.Found] {
+        guard eventAccess == .granted else { return [] }
+        let start = Calendar.current.startOfDay(for: .now).addingTimeInterval(-86_400)
+        nonisolated(unsafe) let store = store
+        return await Task.detached(priority: .utility) {
+            store.events(matching: store.predicateForEvents(withStart: start, end: start.addingTimeInterval(420 * 86_400), calendars: nil)).compactMap { event in
+                guard let address = event.url?.absoluteString, address.hasPrefix(Self.trainingAddress), event.status != .canceled else { return nil }
+                return .init(key: String(address.dropFirst(Self.trainingAddress.count)), id: event.calendarItemIdentifier, day: Format.dayKey(event.startDate ?? .now))
+            }
+        }.value
+    }
+    /// One that has no address yet.
+    func trainingEvent(_ id: String, key: String) -> TrainingCalendar.Found? { (store.calendarItem(withIdentifier: id) as? EKEvent).map { .init(key: key, id: id, day: Format.dayKey($0.startDate ?? .now)) } }
+    func hasCalendar(_ id: String) -> Bool { store.calendar(withIdentifier: id) != nil }
+
+    /// Adds or changes one. With `before` only what is different in the plan changes, so what was changed in the calendar stays. `commitTraining` keeps it.
+    func saveTraining(_ entry: TrainingCalendar.Entry, id: String?, before: TrainingCalendar.Entry?) throws -> String {
+        guard let day = Format.day(entry.day) else { throw APIError(message: loc("Choose a date first.")) }
+        let known = id.flatMap { store.calendarItem(withIdentifier: $0) as? EKEvent }, event = known ?? EKEvent(eventStore: store), calendar = Calendar.current
+        event.url = URL(string: Self.trainingAddress + entry.key)
+        if known == nil || before.map({ $0.calendar != entry.calendar }) ?? false {
+            guard let target = store.calendar(withIdentifier: entry.calendar) ?? store.defaultCalendarForNewEvents else { throw APIError(message: loc("There is no calendar to add this to. Open Calendar and make one first.")) }
+            event.calendar = target
+        }
+        if before?.title != entry.title { event.title = entry.title }
+        if before?.notes != entry.notes { event.notes = entry.notes.isEmpty ? nil : entry.notes }
+        // The time of the calendar stays, unless the usual time of the user changed.
+        let keepsTime = known != nil && (before == nil || before?.clock == entry.clock) && known?.isAllDay == (entry.clock == nil)
+        let clock = keepsTime ? known.flatMap { event in event.isAllDay ? nil : event.startDate.map { calendar.component(.hour, from: $0) * 60 + calendar.component(.minute, from: $0) } } : entry.clock
+        let length = keepsTime && (before == nil || before?.minutes == entry.minutes) ? known.flatMap { event in event.startDate.flatMap { start in event.endDate?.timeIntervalSince(start) } } : nil
+        event.isAllDay = clock == nil
+        let start = clock.flatMap { calendar.date(bySettingHour: $0 / 60, minute: $0 % 60, second: 0, of: day) } ?? day
+        event.startDate = start
+        event.endDate = clock == nil ? start : start.addingTimeInterval(length ?? Double(entry.minutes) * 60)
+        if known == nil || before.map({ $0.alert != entry.alert }) ?? true {
+            event.alarms?.forEach(event.removeAlarm)
+            // On a whole day the evening before says enough, and that one comes from the app.
+            if let alert = entry.alert, clock != nil { event.addAlarm(EKAlarm(relativeOffset: -Double(alert) * 60)) }
+        }
+        try store.save(event, span: .thisEvent, commit: false)
+        return event.calendarItemIdentifier
+    }
+    func removeTraining(_ id: String) { if let event = store.calendarItem(withIdentifier: id) as? EKEvent { try? store.remove(event, span: .thisEvent, commit: false) } }
+    func commitTraining() {
+        do { try store.commit() } catch { store.reset() }
+        reload()
+    }
+
     // MARK: EventKit to values
 
     nonisolated private static func list(_ calendar: EKCalendar) -> PlannerList {
@@ -406,7 +462,7 @@ final class PlannerStore {
         let (repeats, isOther) = recurrence(event)
         let start = event.startDate ?? .now
         return PlannerItem(id: "\(event.calendarItemIdentifier)|\(Int(start.timeIntervalSince1970))", sourceID: event.eventIdentifier ?? "", kind: .event, title: event.title ?? "", notes: event.notes ?? "", start: start, end: event.endDate, hasTime: !event.isAllDay,
-                           list: list(event.calendar), place: event.structuredLocation?.title ?? event.location ?? "", latitude: event.structuredLocation?.geoLocation?.coordinate.latitude, longitude: event.structuredLocation?.geoLocation?.coordinate.longitude, repeats: repeats, hasOtherRepeat: isOther, alerts: alerts(event, from: start, hasTime: !event.isAllDay))
+                           list: list(event.calendar), training: event.url.map(\.absoluteString).flatMap { $0.hasPrefix(trainingAddress) ? String($0.dropFirst(trainingAddress.count)) : nil }, place: event.structuredLocation?.title ?? event.location ?? "", latitude: event.structuredLocation?.geoLocation?.coordinate.latitude, longitude: event.structuredLocation?.geoLocation?.coordinate.longitude, repeats: repeats, hasOtherRepeat: isOther, alerts: alerts(event, from: start, hasTime: !event.isAllDay))
     }
 
     /// Notifications at a place are left out. For a whole day only the number of days counts.

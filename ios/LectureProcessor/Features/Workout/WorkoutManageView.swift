@@ -31,6 +31,7 @@ struct WorkoutManageView: View {
                     NavigationLink { WorkoutBodyWeightView() } label: { row("Body weight", "figure", profile.map { WorkoutFormat.kg($0.bodyweightKg) } ?? "") }
                 }
                 Section("App") {
+                    NavigationLink { TrainingCalendarView() } label: { row("Calendar", "calendar.badge.plus", TrainingCalendar.shared.isOn ? loc("On") : loc("Off")) }
                     NavigationLink { TrainingRemindersView() } label: { row("Notifications", "bell", TrainingReminders.shared.settings.isOn ? loc("On") : loc("Off")) }
                     Button { showsSettings = true } label: { row("Logging and rest timer", "timer", nil, opens: true) }
                     NavigationLink { WorkoutSharesView() } label: { row("Shared links", "link", "\(store.data?.shares.count { !$0.revoked } ?? 0)") }

@@ -45,7 +45,7 @@ final class RunStore {
     func setPlan(_ items: [RunPlanItem], raceID: String?, hour: Int? = nil, minute: Int? = nil, today: Date = .now) {
         let first = Calendar.current.startOfDay(for: today), old = saved.plan
         let done = planned.filter { $0.runID != nil || $0.day < first }
-        removeFromCalendar(planned.filter { item in !done.contains { $0.id == item.id } })
+        takeOut(planned.filter { item in !done.contains { $0.id == item.id } })
         // A day that already has a run in the plan does not get a second one.
         let new = items.filter { item in !done.contains { $0.runID != nil && $0.day == item.day } }
         var plan = RunPlan(raceID: raceID, items: (done + new).sorted { $0.day < $1.day }, hour: hour ?? old?.hour ?? 8, minute: minute ?? old?.minute ?? 0)
@@ -56,19 +56,19 @@ final class RunStore {
     /// Whether runs that are still to come are in Apple Calendar.
     func isInCalendar(from today: Date = .now) -> Bool { planned.contains { $0.itemID != nil && $0.runID == nil && $0.day >= Calendar.current.startOfDay(for: today) } }
     var coming: [RunPlanItem] { planned.filter { $0.runID == nil && $0.day >= Calendar.current.startOfDay(for: .now) } }
-    func deletePlan() { removeFromCalendar(planned.filter { $0.day >= Calendar.current.startOfDay(for: .now) }); saved.plan = nil; save() }
+    func deletePlan() { takeOut(planned.filter { $0.day >= Calendar.current.startOfDay(for: .now) }); saved.plan = nil; save() }
 
     /// Adds or changes one run of the plan. Its appointment moves along.
     func put(_ item: RunPlanItem) {
         var plan = saved.plan ?? RunPlan(items: []), item = item
         plan.items.removeAll { $0.id == item.id }
-        if item.itemID != nil { item.itemID = schedule(item, plan, batch: UUID()) }
+        if item.itemID != nil, !keepsCalendar { item.itemID = schedule(item, plan, batch: UUID()) }
         plan.items.append(item)
         plan.items.sort { $0.day < $1.day }
         saved.plan = plan
         save()
     }
-    func remove(_ item: RunPlanItem) { removeFromCalendar([item]); saved.plan?.items.removeAll { $0.id == item.id }; save() }
+    func remove(_ item: RunPlanItem) { takeOut([item]); saved.plan?.items.removeAll { $0.id == item.id }; save() }
 
     // MARK: Calendar
 
@@ -76,6 +76,7 @@ final class RunStore {
     @discardableResult
     func addToCalendar(_ items: [RunPlanItem]) throws -> Int {
         guard var plan = saved.plan else { return 0 }
+        if keepsCalendar { TrainingCalendar.shared.putBack(items.map { "run-" + $0.id }); return items.count }
         let batch = UUID()
         var count = 0
         defer { saved.plan = plan; save() }
@@ -124,12 +125,12 @@ final class RunStore {
     func start(on date: Date) {
         guard let plan = saved.plan else { return }
         let coming = coming, change = Self.moved(coming, to: date, race: planRace?.date), batch = UUID()
-        removeFromCalendar(change.leftOut)
+        takeOut(change.leftOut)
         let ids = Set(coming.map(\.id))
         saved.plan?.items.removeAll { ids.contains($0.id) }
         saved.plan?.items += change.items.map { item in
             var item = item
-            if item.itemID != nil { item.itemID = schedule(item, plan, batch: batch) }
+            if item.itemID != nil, !keepsCalendar { item.itemID = schedule(item, plan, batch: batch) }
             return item
         }
         saved.plan?.items.sort { $0.day < $1.day }
@@ -139,7 +140,7 @@ final class RunStore {
 
     /// Follows what was changed in the calendar: a run that was moved there moves in the plan, and one that was deleted there is no longer linked.
     func followCalendar() {
-        guard PlannerStore.shared.eventAccess == .granted, var plan = saved.plan else { return }
+        guard !keepsCalendar, PlannerStore.shared.eventAccess == .granted, var plan = saved.plan else { return }
         let before = plan
         for item in coming {
             guard let id = item.itemID, let index = plan.items.firstIndex(where: { $0.id == item.id }) else { continue }
@@ -152,7 +153,30 @@ final class RunStore {
         matchPlan()
         save()
     }
+    /// What the user takes out by hand. With the switch of `TrainingCalendar` on it stays out.
     func removeFromCalendar(_ items: [RunPlanItem]) {
+        guard keepsCalendar else { return takeOut(items) }
+        TrainingCalendar.shared.leaveOut(items.map { "run-" + $0.id })
+        for item in items { link(item.id, to: nil) }
+    }
+    private var keepsCalendar: Bool { self === RunStore.shared && TrainingCalendar.shared.isOn }
+    /// Remembers which appointment belongs to a run.
+    func link(_ id: String, to itemID: String?) {
+        guard let index = saved.plan?.items.firstIndex(where: { $0.id == id }), saved.plan?.items[index].itemID != itemID else { return }
+        saved.plan?.items[index].itemID = itemID
+        save()
+    }
+    /// The run was moved in the calendar.
+    func move(_ id: String, to day: Date) {
+        guard let index = saved.plan?.items.firstIndex(where: { $0.id == id }) else { return }
+        saved.plan?.items[index].day = Calendar.current.startOfDay(for: day)
+        saved.plan?.items.sort { $0.day < $1.day }
+        matchPlan()
+        save()
+    }
+    private func takeOut(_ items: [RunPlanItem]) {
+        // `TrainingCalendar` sees by itself what left the plan.
+        guard !keepsCalendar else { return }
         PlannerLog.shared.forget(items.compactMap(\.itemID))
         for item in items {
             guard let id = item.itemID else { continue }
@@ -211,6 +235,7 @@ final class RunStore {
     private func save() {
         guard !uid.isEmpty else { return }
         TrainingReminders.shared.update()
+        if self === RunStore.shared { TrainingCalendar.shared.update() }
         let copy = saved, target = file
         files.async { try? JSONEncoder().encode(copy).write(to: target, options: .atomic) }
     }

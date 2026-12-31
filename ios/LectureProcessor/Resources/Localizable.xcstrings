@@ -2718,6 +2718,16 @@
         }
       }
     },
+    "A new time changes everything that is still to come. For one day you can move it in the calendar itself.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een nieuwe tijd verandert alles wat nog komt. Voor één dag kun je het in de agenda zelf verschuiven."
+          }
+        }
+      }
+    },
     "A pack holds up to 500 flashcards and 500 questions. Import fewer rows or make a second pack.": {
       "localizations": {
         "nl": {
@@ -2744,16 +2754,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Een schema zet je routines op vaste dagen, voor zoveel weken als je wilt."
-          }
-        }
-      }
-    },
-    "A run that you put in your calendar gets the notification of the calendar instead.": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Een run die je in je agenda zet, krijgt de melding van de agenda."
           }
         }
       }
@@ -3926,6 +3926,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mijn hardloopschema aanpassen"
+          }
+        }
+      }
+    },
+    "Adjust my workouts": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pas mijn trainingen aan"
           }
         }
       }
@@ -6130,6 +6140,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pas mijn hardloopschema zo aan: "
+          }
+        }
+      }
+    },
+    "Change my workouts like this: ": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verander mijn trainingen zo: "
           }
         }
       }
@@ -10322,6 +10342,16 @@
         }
       }
     },
+    "Everything you plan goes into Apple Calendar by itself, also new plans. Move something there and the plan moves along. What you delete there stays out of the calendar.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles wat je plant komt vanzelf in Apple Agenda, ook nieuwe plannen. Verschuif je daar iets, dan schuift het plan mee. Wat je daar verwijdert, blijft uit de agenda."
+          }
+        }
+      }
+    },
     "Exam %@": {
       "localizations": {
         "nl": {
@@ -13870,6 +13900,16 @@
         }
       }
     },
+    "Leave what is there": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laat staan wat er staat"
+          }
+        }
+      }
+    },
     "Leave without saving?": {
       "localizations": {
         "nl": {
@@ -17198,6 +17238,16 @@
         }
       }
     },
+    "Nothing has to change.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er hoeft niets te veranderen."
+          }
+        }
+      }
+    },
     "Nothing here": {
       "localizations": {
         "nl": {
@@ -17354,6 +17404,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nu"
+          }
+        }
+      }
+    },
+    "Now in your calendar": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu in je agenda"
           }
         }
       }
@@ -18034,6 +18094,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opent je statistieken"
+          }
+        }
+      }
+    },
+    "Opens your training": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opent je training"
           }
         }
       }
@@ -19094,6 +19164,16 @@
         }
       }
     },
+    "Planning and studying": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planning en studeren"
+          }
+        }
+      }
+    },
     "Play": {
       "localizations": {
         "nl": {
@@ -19856,6 +19936,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zet alles in mijn agenda"
+          }
+        }
+      }
+    },
+    "Put back what I deleted (%lld)": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zet terug wat ik verwijderde (%lld)"
           }
         }
       }
@@ -22038,6 +22128,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Draait op"
+          }
+        }
+      }
+    },
+    "Runs on weekdays": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runs op weekdagen"
+          }
+        }
+      }
+    },
+    "Runs on weekends": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runs in het weekend"
           }
         }
       }
@@ -24570,6 +24680,16 @@
         }
       }
     },
+    "Stop putting training in your calendar?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trainingen niet meer in je agenda zetten?"
+          }
+        }
+      }
+    },
     "Stop the timer?": {
       "localizations": {
         "nl": {
@@ -25240,6 +25360,16 @@
         }
       }
     },
+    "Take it out of my calendar": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haal het uit mijn agenda"
+          }
+        }
+      }
+    },
     "Take out of my calendar": {
       "localizations": {
         "nl": {
@@ -25466,6 +25596,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vertel de AI hoe je transcripten geschreven moeten worden."
+          }
+        }
+      }
+    },
+    "Tell what has to change, such as another exercise or shorter workouts": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vertel wat er anders moet, zoals een andere oefening of kortere trainingen"
           }
         }
       }
@@ -27070,6 +27210,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deze en alle latere"
+          }
+        }
+      }
+    },
+    "This app has no access to your calendar. Turn it on in the Settings app of your iPhone, under Privacy & Security.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze app heeft geen toegang tot je agenda. Zet dat aan in de app Instellingen van je iPhone, onder Privacy en beveiliging."
           }
         }
       }
@@ -29714,6 +29864,16 @@
         }
       }
     },
+    "What is in your calendar gets the notification of the calendar instead, just as long before.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wat in je agenda staat, krijgt in plaats daarvan de melding van de agenda, even lang van tevoren."
+          }
+        }
+      }
+    },
     "What it costs": {
       "localizations": {
         "nl": {
@@ -30100,6 +30260,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Trainingen"
+          }
+        }
+      }
+    },
+    "Workouts and runs in my calendar": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trainingen en runs in mijn agenda"
+          }
+        }
+      }
+    },
+    "Workouts and runs that you already did stay in any case.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trainingen en runs die je al hebt gedaan blijven sowieso staan."
+          }
+        }
+      }
+    },
+    "Workouts on weekdays": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trainingen op weekdagen"
+          }
+        }
+      }
+    },
+    "Workouts on weekends": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trainingen in het weekend"
           }
         }
       }
@@ -31100,6 +31300,16 @@
         }
       }
     },
+    "Your workouts and runs go into your calendar": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je trainingen en runs komen in je agenda"
+          }
+        }
+      }
+    },
     "ZIP contents": {
       "localizations": {
         "nl": {
@@ -31548,6 +31758,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "yt-dlp"
+          }
+        }
+      }
+    },
+    "“%@” could not be moved in the plan, so it goes back to its own day.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%@’ kan in het plan niet worden verplaatst en gaat dus terug naar de eigen dag."
           }
         }
       }

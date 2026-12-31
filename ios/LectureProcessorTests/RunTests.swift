@@ -108,6 +108,27 @@ struct RunToolTests {
         #expect(answer.changes.count == 1 && answer.leftOut == 1)
     }
 
+    /// Taken from a real answer: the kilometres were numbered, and the last part had its pace as time.
+    @Test func readsSplitsTheWayModelsWriteThem() throws {
+        func splits(_ list: [(Double, Int)], key: String = "km") -> [RunSplit] { AssistantTools.splits(list.map { .object([key: .number($0.0), "seconds": JSONValue($0.1)]) }) }
+        #expect(splits([(1, 352), (2, 344), (3, 341), (3.24, 312)]).map(\.km) == [1, 1, 1, 0.24])
+        #expect(splits([(1, 352), (2, 344), (3, 341), (3.24, 312)]).last?.seconds == 75)
+        #expect(splits([(1, 352), (1, 344), (0.24, 75)], key: "length_km").map(\.seconds) == [352, 344, 75])
+        // Longer splits that are really lengths stay as they are.
+        #expect(splits([(5, 1700), (5, 1650)]).map(\.km) == [5, 5] && splits([(1, 340)]).map(\.km) == [1])
+        let run = try #require(try AssistantTools().runs(["runs": [["date": "2026-12-30", "time": "18:04", "distance_km": 3.24, "duration_seconds": 1112, "splits": [["km": 1, "seconds": 352], ["km": 2, "seconds": 344], ["km": 3, "seconds": 341]]]]]).first)
+        guard case .run(let log) = run.action else { Issue.record("No run"); return }
+        #expect(log.splits.count == 3)
+    }
+
+    @Test func oneWrongRunDoesNotCostThePlan() async throws {
+        let day = Format.dayKey(Date.now.addingTimeInterval(5 * 86_400))
+        let answer: JSONValue = ["summary": "Plan", "running_plan": [["date": "2020-01-01", "kind": "easy", "distance_km": 5], ["date": .string(day), "kind": "easy", "distance_km": 8]]]
+        let found = try await AssistantHandoff.proposal(in: String(decoding: try JSONEncoder().encode(answer), as: UTF8.self))
+        guard case .runPlan(let items) = found.changes.first?.action else { Issue.record("No plan"); return }
+        #expect(items.count == 1 && found.leftOut == 1)
+    }
+
     @Test func readsATypedTime() {
         #expect(RunForm.seconds("59:06") == 3546 && RunForm.seconds("1:02:30") == 3750 && RunForm.seconds("59") == 0 && RunForm.seconds("10:75") == 0)
     }

@@ -142,7 +142,7 @@ enum PreviewLaunch {
             router.show(.more, .voiceNotes)
             // The store starts empty right after signing in.
             Task { try? await Task.sleep(for: .seconds(1)); SpokenMomentStore.shared.prompt = .init(noteID: "sample", noteTitle: "Afspraken", moments: SpokenDateReader(reference: .now).moments(in: said)) }
-        case "assistant": router.show(.today); router.isShowingAssistant = true
+        case "assistant": router.show(AppTab(rawValue: id) ?? .today); router.openAssistant(from: AppTab(rawValue: id) ?? .today)
         case "voice": router.show(.today); PlannerSheets.shared.sheet = .voice
         case "recent": router.show(.upcoming); PlannerSheets.shared.sheet = .recent
         case "undated": router.show(.upcoming); PlannerSheets.shared.sheet = .undated

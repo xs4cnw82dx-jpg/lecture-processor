@@ -62,6 +62,7 @@ struct RunPlanView: View {
     @State private var showsSetup = false
     @State private var asksDelete = false
     @State private var movesStart = false
+    @State private var showsCalendar = false
     @Environment(Router.self) private var router
     private var store: RunStore { .shared }
     private let calendar: Calendar = { var calendar = Calendar(identifier: .iso8601); calendar.timeZone = .current; return calendar }()
@@ -102,8 +103,9 @@ struct RunPlanView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("More", systemImage: "ellipsis") {
                     let open = store.coming
-                    if open.contains(where: { $0.itemID == nil }) { Button("Put all in my calendar", systemImage: "calendar.badge.plus") { addAll(open) } }
-                    if open.contains(where: { $0.itemID != nil }) { Button("Take out of my calendar", systemImage: "calendar.badge.minus") { store.removeFromCalendar(open); Toasts.shared.show(loc("Removed from your calendar")) } }
+                    Button("In my calendar", systemImage: "calendar.badge.clock") { showsCalendar = true }
+                    if !TrainingCalendar.shared.isOn, open.contains(where: { $0.itemID == nil }) { Button("Put all in my calendar", systemImage: "calendar.badge.plus") { addAll(open) } }
+                    if !TrainingCalendar.shared.isOn, open.contains(where: { $0.itemID != nil }) { Button("Take out of my calendar", systemImage: "calendar.badge.minus") { store.removeFromCalendar(open); Toasts.shared.show(loc("Removed from your calendar")) } }
                     Button("Change with Claude or ChatGPT", systemImage: "sparkles") { AssistantDesk.shared.start(.runPlan, router: router) }
                     if !open.isEmpty { Button("Change start date", systemImage: "calendar") { movesStart = true } }
                     Button("Make again", systemImage: "arrow.clockwise") { showsSetup = true }
@@ -114,6 +116,7 @@ struct RunPlanView: View {
         .sheet(item: $editing) { RunPlanEditor(item: $0) }
         .sheet(isPresented: $showsSetup) { RunPlanSetup() }
         .sheet(isPresented: $movesStart) { RunStartDateView { showsSetup = true } }
+        .trainingCalendarSheet($showsCalendar)
         .alert("Delete the running plan?", isPresented: $asksDelete) {
             Button("Delete", role: .destructive) { store.deletePlan() }
             Button("Cancel", role: .cancel) {}
@@ -224,7 +227,8 @@ struct RunPlanEditor: View {
                 km = item.km.formatted(.number.grouping(.never).precision(.fractionLength(0...1)).locale(AppLanguage.current))
                 from = item.paceFrom.map { RunFormat.pace(Double($0)) } ?? ""
                 to = item.paceTo.map { RunFormat.pace(Double($0)) } ?? ""
-                inCalendar = item.itemID != nil
+                // With the switch on a new run goes there by itself.
+                inCalendar = item.itemID != nil || isNew && TrainingCalendar.shared.isOn
             }
         }
     }
@@ -237,6 +241,7 @@ struct RunPlanEditor: View {
         (item.paceFrom, item.paceTo) = (pace(from), pace(to))
         if !inCalendar, item.itemID != nil { store.removeFromCalendar([item]); item.itemID = nil }
         store.put(item)
+        if !inCalendar, isNew, TrainingCalendar.shared.isOn { TrainingCalendar.shared.leaveOut(["run-" + item.id]) }
         if inCalendar, item.itemID == nil { do { try store.addToCalendar([item]) } catch { Toasts.shared.show(error) } }
         dismiss()
     }
@@ -303,7 +308,8 @@ struct RunPlanSetup: View {
                         Stepper(value: $weeklyKm, in: 0...160, step: 5) { LabeledContent("You run now per week") { Text(verbatim: "\(weeklyKm) km").monospacedDigit() } }
                     } footer: { if let remark = RunPlanner.remark(items, race: race) { Text(verbatim: remark) } else { Text("The plan starts here and grows step by step, with an easier week every fourth week.") } }
                     Section {
-                        Toggle("Put them in my calendar", isOn: $inCalendar)
+                        // With the switch on they go there anyway.
+                        if !TrainingCalendar.shared.isOn { Toggle("Put them in my calendar", isOn: $inCalendar) }
                         if inCalendar { DatePicker("Time", selection: $time, displayedComponents: .hourAndMinute) }
                     }
                     Section("First week") {
@@ -328,7 +334,7 @@ struct RunPlanSetup: View {
                 days = Set(savedDays.split(separator: ",").compactMap { Int($0) })
                 if days.isEmpty { days = [2, 4, 7] }
                 raceID = (from ?? store.planRace ?? store.races.first)?.id ?? ""
-                inCalendar = store.isInCalendar()
+                inCalendar = TrainingCalendar.shared.isOn || store.isInCalendar()
                 weeklyKm = Int((RunPlanner.usual(store.runs) / 5).rounded()) * 5
                 if let clock = store.clock(of: RunPlanItem(day: .now, kind: .easy, km: 1)) { time = Calendar.current.date(bySettingHour: clock / 60, minute: clock % 60, second: 0, of: .now) ?? time }
                 if let next = store.coming.first?.day { start = next }
@@ -354,7 +360,7 @@ struct RunPlanSetup: View {
             let reminders = TrainingReminders.shared, chosen = hour * 60 + (clock.minute ?? 0)
             if reminders.knowsTimes, reminders.settings.run != chosen { (reminders.settings.run, reminders.settings.runWeekend) = (chosen, reminders.settings.run == reminders.settings.runWeekend ? chosen : reminders.settings.runWeekend) }
         }
-        if inCalendar { do { try store.addToCalendar(store.coming) } catch { Toasts.shared.show(error) } }
+        if inCalendar, !TrainingCalendar.shared.isOn { do { try store.addToCalendar(store.coming) } catch { Toasts.shared.show(error) } }
         dismiss()
         Toasts.shared.show(loc("Your running plan is ready"))
     }

@@ -101,13 +101,15 @@ struct PlannerRow: View {
     /// Shows the day too, for lists that are not grouped by day.
     var showsDay = false
     var now = Date.now
+    /// What a tap does, instead of opening it to change.
+    var onOpen: (() -> Void)?
 
     var body: some View {
         HStack(alignment: .top, spacing: 2) {
             if item.kind == .task { PlannerCheck(item: item).padding(.top, -10) } else {
                 Capsule().fill(item.list.color).frame(width: 4).frame(minHeight: 34).frame(width: 44)
             }
-            Button { PlannerSheets.shared.sheet = .edit(item) } label: {
+            Button { if let onOpen { onOpen() } else { PlannerSheets.shared.sheet = .edit(item) } } label: {
                 HStack(alignment: .top, spacing: 8) { VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: item.title.isEmpty ? loc("Untitled") : item.title).font(.body).foregroundStyle(isOver ? Color.muted : .ink).lineLimit(3).multilineTextAlignment(.leading)
                     if !item.notes.trimmed.isEmpty, item.kind == .task { Text(verbatim: item.notes.trimmed).font(.footnote).foregroundStyle(Color.muted).lineLimit(1) }
@@ -118,7 +120,7 @@ struct PlannerRow: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Opens it to change")
+            .accessibilityHint(onOpen == nil ? "Opens it to change" : "Opens your training")
         }
         .contextMenu { PlannerMenu(item: item) }
     }

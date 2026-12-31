@@ -246,13 +246,23 @@ final class WorkoutStore {
     var occurrences: [WorkoutOccurrence] {
         guard let data else { return [] }
         return data.occurrences.map { item in
-            guard let log = queue.logs.last(where: { $0.session.occurrenceID == item.id }) else { return item }
             var item = item
+            guard let log = queue.logs.last(where: { $0.session.occurrenceID == item.id }) else {
+                if isExtra(item) { item.status = .planned }
+                return item
+            }
             item.status = log.closing == .finish ? .completed : log.closing == .discard ? .planned : .active
             return item
         }
         // Only the built-in plan has one switch for its optional workouts.
         .filter { $0.optional && data.activeCycle?.plan == nil ? data.profile.optionalDay || $0.status != .planned : true }
+    }
+    /// A workout of the plan that was done before the plan began was an extra one. The plan still asks for it on its own day.
+    private func isExtra(_ item: WorkoutOccurrence) -> Bool {
+        guard item.status == .completed, let start = data?.activeCycle?.startMonday, Format.dayKey(.now) <= item.date || item.date >= start,
+              let session = history.first(where: { $0.occurrenceID == item.id }), session.dayDone < start else { return false }
+        // The website keeps the first one with the plan, so doing it again is a workout next to it.
+        return !history.contains { $0.occurrenceID.isEmpty && $0.cycleID == item.cycleID && $0.week == item.week && $0.day == item.day && $0.dayDone >= start }
     }
     var cycle: WorkoutCycle? { data?.activeCycle }
     var week: Int { cycle.map { WorkoutMath.week(of: $0.startMonday, weeks: $0.weekCount) } ?? 0 }
@@ -375,7 +385,7 @@ final class WorkoutStore {
         session.date = occurrence.date
         session.optional = occurrence.optional
         // The website still calls this one completed when its workout was only deleted here.
-        let isLocked = deletions.contains { !$0.isSent && $0.session.occurrenceID == occurrence.id }
+        let isLocked = deletions.contains { !$0.isSent && $0.session.occurrenceID == occurrence.id } || isExtra(data?.occurrences.first { $0.id == occurrence.id } ?? occurrence)
         begin(session, plan: occurrence.exercises, request: isLocked ? WorkoutLog.separateStart(session, exercises: occurrence.exercises) : ["occurrence_id": .string(occurrence.id)])
     }
 
@@ -637,7 +647,11 @@ final class WorkoutStore {
         queueChanges += 1
         do { try disk?.save(queue) } catch { sync = .failed(loc("This device could not save the workout. Free up some storage.")) }
     }
-    private func saveData() { if let data { disk?.save(data) }; TrainingReminders.shared.update() }
+    private func saveData() {
+        if let data { disk?.save(data) }
+        TrainingReminders.shared.update()
+        if self === WorkoutStore.shared { TrainingCalendar.shared.update() }
+    }
 
     // MARK: Conflicts
 

@@ -11,6 +11,7 @@ struct WorkoutPlanView: View {
     @State private var movesStart = false
     @State private var needsUpdate = false
     @State private var editing: RunPlanItem?
+    @State private var showsCalendar = false
 
     var body: some View {
         Group {
@@ -30,6 +31,7 @@ struct WorkoutPlanView: View {
         }
         .sheet(item: $moving) { WorkoutMoveView(item: $0) }
         .sheet(item: $editing) { RunPlanEditor(item: $0) }
+        .trainingCalendarSheet($showsCalendar)
         .onChange(of: PlannerStore.shared.events, initial: true) { RunStore.shared.followCalendar() }
         .sheet(isPresented: $movesStart) { if let cycle = store.cycle { WorkoutStartDateView(cycle: cycle) } }
     }
@@ -91,6 +93,7 @@ struct WorkoutPlanView: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("Edit") { if store.can("custom_plan") { edits = true } else { needsUpdate = true } }
                 Menu("Options", systemImage: "ellipsis") {
+                    Button("In my calendar", systemImage: "calendar.badge.plus") { showsCalendar = true }
                     Button("Change start date", systemImage: "calendar") { movesStart = true }
                     Button("New training plan", systemImage: "calendar.badge.plus") { makesNew = true }
                     Button("Stop plan", systemImage: "stop.circle", role: .destructive) { if store.can("custom_plan") { confirmsStop = true } else { needsUpdate = true } }

@@ -203,7 +203,7 @@ final class WorkoutLogger {
     func setLeft(_ left: Int, _ ref: WorkoutSetRef) {
         guard let (entry, index) = position(ref), entry.sets[index].completed else { return }
         let isSame = entry.sets[index].isOwnEffort == true && WorkoutEffort.left(entry.sets[index].rpe) == left
-        WorkoutEffort.setOwn(entry.sets[index].completedAt, !isSame)
+        WorkoutEffort.setOwn(entry.sets[index], !isSame)
         change(ref) { $0.rpe = WorkoutEffort.rpe(left); $0.isOwnEffort = isSame ? nil : true }
     }
     func setKind(_ kind: WorkoutSetKind, _ ref: WorkoutSetRef) { change(ref) { $0.kind = kind } }

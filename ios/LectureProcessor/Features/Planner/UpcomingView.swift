@@ -49,7 +49,7 @@ struct UpcomingView: View {
         .toolbar {
             // The same place as on Today. On other days the way back to today stands here.
             ToolbarItem(placement: .topBarLeading) {
-                if layout.showsToday(from: day) { Button("Assistant", systemImage: "sparkles") { router.isShowingAssistant = true }.tint(.brand) } else { Button("Today") { go(first) }.fontWeight(.semibold).tint(.ink) }
+                if layout.showsToday(from: day) { Button("Assistant", systemImage: "sparkles") { router.openAssistant(from: .upcoming) }.tint(.brand) } else { Button("Today") { go(first) }.fontWeight(.semibold).tint(.ink) }
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu { Picker("View", selection: Binding(get: { layout }, set: { value in withAnimation(.smooth(duration: 0.25)) { layout = value; showsMonth = false } })) { ForEach(Layout.allCases) { Label($0.name, systemImage: $0.icon).tag($0) } } } label: { Label("View", systemImage: layout.icon) }.tint(.ink)

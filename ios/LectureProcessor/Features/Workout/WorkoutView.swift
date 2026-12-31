@@ -4,6 +4,7 @@ import SwiftUI
 struct WorkoutView: View {
     @Environment(AuthStore.self) private var auth
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(Router.self) private var router
     @State private var store = WorkoutStore.shared
     #if DEBUG
     @State private var previewed: String?
@@ -24,6 +25,7 @@ struct WorkoutView: View {
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
             if store.data != nil {
+                ToolbarItem(placement: .topBarLeading) { Button("Assistant", systemImage: "sparkles") { router.openAssistant(from: .training) }.tint(.brand) }
                 ToolbarItem(placement: .topBarTrailing) { NavigationLink { WorkoutManageView() } label: { Label("Manage training", systemImage: "gearshape") } }
             }
         }
@@ -407,6 +409,7 @@ enum WorkoutPreview {
         let store = WorkoutStore.shared
         switch name {
         case "manage": WorkoutManageView()
+        case "incalendar": TrainingCalendarView()
         case "progress": WorkoutProgressView()
         case "routines": WorkoutRoutinesView()
         case "occurrence": WorkoutOccurrenceView(occurrenceID: store.nextWorkout?.id ?? "")

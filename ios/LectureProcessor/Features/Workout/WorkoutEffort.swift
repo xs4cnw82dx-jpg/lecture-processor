@@ -15,13 +15,13 @@ nonisolated enum WorkoutEffort {
 
     // MARK: Who said it
 
-    /// The website keeps the number, but not whether it is an answer or an estimate. This device remembers the moments of the answers.
+    /// The website keeps the number, but not whether it is an answer or an estimate. This device remembers which sets were answered, by their moment and number.
     private static let key = "workoutOwnEffort"
     private static let own = Mutex(Set(UserDefaults.standard.stringArray(forKey: key) ?? []))
-    static func isOwn(_ completedAt: String) -> Bool { !completedAt.isEmpty && own.withLock { $0.contains(String(completedAt.prefix(19))) } }
-    static func setOwn(_ completedAt: String, _ isOwn: Bool) {
-        let stamp = String(completedAt.prefix(19))
-        guard !stamp.isEmpty else { return }
+    private static func stamp(_ set: WorkoutSet) -> String? { set.completedAt.isEmpty ? nil : "\(set.completedAt.prefix(19)) \(set.id)" }
+    static func isOwn(_ set: WorkoutSet) -> Bool { stamp(set).map { stamp in own.withLock { $0.contains(stamp) } } ?? false }
+    static func setOwn(_ set: WorkoutSet, _ isOwn: Bool) {
+        guard let stamp = stamp(set) else { return }
         let list = own.withLock { stamps in
             if isOwn { stamps.insert(stamp) } else { stamps.remove(stamp) }
             if stamps.count > 4000 { stamps = Set(stamps.sorted().suffix(3000)) }
@@ -34,7 +34,7 @@ nonisolated enum WorkoutEffort {
     private static let measuredSince = "2026-12-31T12:00:00"
     static func settle(_ set: inout WorkoutSet, planned: Double) {
         guard set.completed else { return }
-        if set.completedAt.prefix(19) >= measuredSince { set.isOwnEffort = isOwn(set.completedAt) ? true : nil } else if set.kind == .warmup || abs(set.rpe - planned) < 0.01 { set.rpe = 0 } else { set.isOwnEffort = set.rpe > 0 ? true : nil }
+        if set.completedAt.prefix(19) >= measuredSince { set.isOwnEffort = isOwn(set) ? true : nil } else if set.kind == .warmup || abs(set.rpe - planned) < 0.01 { set.rpe = 0 } else { set.isOwnEffort = set.rpe > 0 ? true : nil }
     }
 
     // MARK: Estimate

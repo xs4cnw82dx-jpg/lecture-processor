@@ -56,6 +56,7 @@ final class TrainingReminders {
             guard settings != oldValue else { return }
             UserDefaults.standard.set(try? JSONEncoder().encode(settings), forKey: Self.key)
             update()
+            TrainingCalendar.shared.update()
         }
     }
     @ObservationIgnored private var work: Task<Void, Never>?
@@ -78,7 +79,7 @@ final class TrainingReminders {
         work = Task {
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled else { return }
-            let items = settings.isOn && AppSession.shared.isAdmin ? Self.items(settings, workouts: WorkoutStore.shared.occurrences, runs: RunStore.shared.coming) : [], center = UNUserNotificationCenter.current()
+            let items = settings.isOn && AppSession.shared.isAdmin ? Self.items(settings, workouts: WorkoutStore.shared.occurrences, runs: RunStore.shared.coming, isInCalendar: { TrainingCalendar.shared.isInCalendar($0) }) : [], center = UNUserNotificationCenter.current()
             let waiting = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(Self.prefix) }
             guard !Task.isCancelled else { return }
             center.removePendingNotificationRequests(withIdentifiers: waiting)
@@ -91,8 +92,8 @@ final class TrainingReminders {
         }
     }
 
-    /// The first ones that are still ahead, in order. A run that is in the calendar is left out: the calendar warns for it.
-    nonisolated static func items(_ settings: Settings, workouts: [WorkoutOccurrence], runs: [RunPlanItem], now: Date = .now) -> [Item] {
+    /// The first ones that are still ahead, in order. What is in the calendar is left out: the calendar warns for it.
+    static func items(_ settings: Settings, workouts: [WorkoutOccurrence], runs: [RunPlanItem], now: Date = .now, isInCalendar: (String) -> Bool = { _ in false }) -> [Item] {
         let calendar = Calendar.current, end = now.addingTimeInterval(21 * 86_400)
         func moment(_ day: Date, _ minutes: Int) -> Date? { calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: day) }
         var items: [Item] = [], evenings: [Date: [(title: String, body: String)]] = [:]
@@ -100,7 +101,7 @@ final class TrainingReminders {
             for workout in workouts where workout.status == .planned {
                 guard let day = Format.day(workout.date).map(calendar.startOfDay), day < end else { continue }
                 let minutes = settings.gym(on: day), title = loc("\(workout.name) at \(clock(minutes))"), names = workout.exercises.prefix(3).map(\.name).filter { !$0.isEmpty }.joined(separator: ", ")
-                if let start = moment(day, minutes) { items.append(Item(id: "gym-" + workout.id, date: start.addingTimeInterval(-Double(settings.gymLead) * 60), title: title, body: names)) }
+                if !isInCalendar("gym-" + workout.id), let start = moment(day, minutes) { items.append(Item(id: "gym-" + workout.id, date: start.addingTimeInterval(-Double(settings.gymLead) * 60), title: title, body: names)) }
                 if settings.gymEvening { evenings[day, default: []].append((title, names)) }
             }
         }
@@ -152,7 +153,7 @@ struct TrainingRemindersView: View {
                             lead($reminders.settings.lead)
                             Toggle("The evening before a hard or long run", isOn: $reminders.settings.eveningBefore)
                         }
-                    } header: { Text("Running") } footer: { Text("A run that you put in your calendar gets the notification of the calendar instead.") }
+                    } header: { Text("Running") } footer: { Text("What is in your calendar gets the notification of the calendar instead, just as long before.") }
                     if reminders.settings.forGym && reminders.settings.gymEvening || reminders.settings.forRuns && reminders.settings.eveningBefore {
                         Section { time("Evening at", $reminders.settings.evening) } footer: { Text("One notification for everything you do the next day.") }
                     }
@@ -169,10 +170,5 @@ struct TrainingRemindersView: View {
     private func lead(_ minutes: Binding<Int>) -> some View {
         Picker("How long before", selection: minutes) { ForEach([0, 15, 30, 60, 90, 120], id: \.self) { Text(verbatim: PlannerAlert(rawValue: $0).name).tag($0) } }
     }
-    private func time(_ title: LocalizedStringKey, _ minutes: Binding<Int>) -> some View {
-        DatePicker(title, selection: Binding(get: { Calendar.current.date(bySettingHour: minutes.wrappedValue / 60, minute: minutes.wrappedValue % 60, second: 0, of: .now) ?? .now }, set: { date in
-            let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
-            minutes.wrappedValue = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
-        }), displayedComponents: .hourAndMinute)
-    }
+    private func time(_ title: LocalizedStringKey, _ minutes: Binding<Int>) -> some View { TrainingTimeRow(title: title, minutes: minutes) }
 }

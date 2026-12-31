@@ -82,6 +82,9 @@ final class Router {
     /// The focus timer lies over the tabs, and stays available as a bar while it runs.
     var isShowingFocus = false
     var isShowingAssistant = false
+    /// The jobs of this tab come first in the assistant.
+    private(set) var assistantTab: AppTab = .today
+    func openAssistant(from tab: AppTab) { assistantTab = tab; isShowingAssistant = true }
     func openFocus() {
         // Another sheet has to leave first.
         PlannerSheets.shared.sheet = nil
@@ -123,7 +126,7 @@ final class Router {
         case "buy_credits": show(.more, .credits)
         case "dashboard": show(.today)
         case "training" where url.scheme == "lectureprocessor": show(.training); if WorkoutStore.shared.active != nil { WorkoutStore.shared.showsLogger = true }
-        case "assistant" where url.scheme == "lectureprocessor": show(.today); isShowingAssistant = true
+        case "assistant" where url.scheme == "lectureprocessor": show(.today); openAssistant(from: .today)
         case "voice-add" where url.scheme == "lectureprocessor": show(.today); PlannerSheets.shared.sheet = .voice
         case "focus" where url.scheme == "lectureprocessor": openFocus()
         case "voice-notes": show(.more, .voiceNotes)
