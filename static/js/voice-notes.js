@@ -1365,6 +1365,11 @@
     });
   }
 
+  // Length in the transcript. Every line break is shown as a <br>, which a range leaves out of its text.
+  function transcriptLength(range) {
+    return range.toString().length + range.cloneContents().querySelectorAll('br').length;
+  }
+
   function getSelectionOffsets(container) {
     var selection = window.getSelection ? window.getSelection() : null;
     if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
@@ -1373,9 +1378,8 @@
     var pre = range.cloneRange();
     pre.selectNodeContents(container);
     pre.setEnd(range.startContainer, range.startOffset);
-    var start = pre.toString().length;
-    var selected = range.toString().length;
-    return selected > 0 ? { start: start, end: start + selected } : null;
+    var start = transcriptLength(pre);
+    return range.toString() ? { start: start, end: start + transcriptLength(range) } : null;
   }
 
   function pushHighlightHistory(note) {
