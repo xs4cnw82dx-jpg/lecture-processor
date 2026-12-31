@@ -405,16 +405,6 @@ function localDateStringFromTimestamp(ts) {
   return y + '-' + m + '-' + day;
 }
 function todayLocalDateString() { return getDateStringInTimezone(Date.now(), progressTimezone); }
-function addDaysToLocalDate(dateString, days) {
-  var source = dateString || todayLocalDateString();
-  if (typeof progressUtils.addDaysToLocalDate === 'function') {
-    return progressUtils.addDaysToLocalDate(source, days) || todayLocalDateString();
-  }
-  var date = new Date(source + 'T00:00:00Z');
-  if (!Number.isFinite(date.getTime())) return todayLocalDateString();
-  date.setUTCDate(date.getUTCDate() + (parseInt(days, 10) || 0));
-  return date.toISOString().slice(0, 10);
-}
 function isDueDate(dateString) {
   var target = String(dateString || '').trim();
   if (!target) return true;
@@ -1036,19 +1026,8 @@ function updateDailyGoalDisplays() {
 function recordLearnSessionCompletion() {
   if (learnSessionRecorded) return;
   if (!plannerActivity || !(plannerActivity.metrics.cards_reviewed + plannerActivity.metrics.questions_answered > 0 || (plannerActivity.mode === 'notes' && Date.now() / 1000 - plannerActivity.started_at >= 60))) return;
-  var today = todayLocalDateString();
-  var yesterday = addDaysToLocalDate(today, -1);
-  var data = loadStreakData();
-  if (data.last_study_date !== today) {
-    if (data.last_study_date === yesterday) { data.current_streak = Math.max(1, (data.current_streak || 0) + 1); }
-    else { data.current_streak = 1; }
-    data.last_study_date = today;
-  }
-  if (data.daily_progress_date !== today) {
-    data.daily_progress_date = today;
-    data.daily_progress_count = Math.max(0, parseInt(data.daily_progress_count, 10) || 0);
-  }
-  saveStreakData(data);
+  if (!progressRulesReady()) return;
+  saveStreakData(ensureStudyActivityRecorded());
   learnSessionRecorded = true;
 }
 function countDueCardsInState(state) {

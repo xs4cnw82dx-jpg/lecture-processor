@@ -30,6 +30,7 @@
   "Loading the saved version…": "Opgeslagen versie laden…",
   "Compare both versions. Choose the sections to keep from your draft. A chosen section replaces the saved section.": "Vergelijk beide versies. Kies welke onderdelen je uit je concept wilt behouden. Een gekozen onderdeel vervangt het opgeslagen onderdeel.",
   "The saved version could not be loaded. Your draft is unchanged. Close this review and try again.": "De opgeslagen versie kon niet worden geladen. Je concept is ongewijzigd. Sluit deze controle en probeer het opnieuw.",
+  "Part of Study did not load, so progress and exam dates cannot be saved. Reload the page to try again.": "Een deel van Studeren is niet geladen, dus je voortgang en tentamendata worden niet opgeslagen. Laad de pagina opnieuw om het nog eens te proberen.",
   "Reload this pack to verify your saved changes.": "Laad dit studiepakket opnieuw om je opgeslagen wijzigingen te controleren.",
   "{answered} / {total} target answers saved · {minutes} active min · {remaining} in planned slot": "{answered} / {total} antwoorden opgeslagen · {minutes} actieve min · {remaining} in geplande tijd",
   "{time} logged. Session completed.": "{time} geregistreerd. Sessie afgerond.",

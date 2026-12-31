@@ -234,18 +234,48 @@ test('legacy annotated highlight HTML is sanitized before it reaches the page', 
   expect(await page.evaluate(() => window.__legacyXss)).toBeUndefined();
 });
 
-test('rating a card on consecutive days grows and syncs the study streak across New Year', async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2026-12-31T12:00:00Z'));
-  const state = await installStudy(page);
-  await openPack(page);
+async function startMode(page, mode) {
   await page.locator('#open-learn-btn').click();
   for (const card of await page.locator('.lesson-card[data-lesson]').all()) {
     if (await card.getAttribute('aria-disabled') === 'true') continue;
     const selected = await card.getAttribute('aria-pressed') === 'true';
-    if (selected !== (await card.getAttribute('data-lesson') === 'flashcards')) await card.click();
+    if (selected !== (await card.getAttribute('data-lesson') === mode)) await card.click();
   }
   await page.locator('#setup-start-btn').click();
   await expect(page.locator('#learn-stage')).toHaveClass(/visible/);
+}
+
+test('reading the notes first on a new day starts that day at zero answers', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-30T12:00:00Z'));
+  const state = await installStudy(page);
+  const lastSynced = () => state.progress.at(-1)?.streak_data;
+  await openPack(page);
+  await startMode(page, 'flashcards');
+  await page.locator('#learn-f-flip').click();
+  await page.locator('[data-review-action="good"]').click();
+  await expect.poll(lastSynced).toMatchObject({ daily_progress_date: '2026-12-30', daily_progress_count: 1, current_streak: 1 });
+  await page.locator('#learn-back-library-btn').click();
+
+  await page.clock.setFixedTime(new Date('2026-12-31T12:00:00Z'));
+  await startMode(page, 'notes');
+  await page.clock.setFixedTime(new Date('2026-12-31T12:02:00Z'));
+  await page.locator('#learn-back-library-btn').click();
+  await expect.poll(lastSynced).toMatchObject({ last_study_date: '2026-12-31', current_streak: 2, daily_progress_date: '2026-12-31', daily_progress_count: 0 });
+
+  await startMode(page, 'flashcards');
+  await page.locator('#learn-f-flip').click();
+  await page.locator('[data-review-action="good"]').click();
+  await expect.poll(() => lastSynced().daily_progress_count).toBe(1);
+  const byDay = Object.values(lastSynced().daily_progress_by_device).map(devices => Object.values(devices));
+  expect(byDay).toEqual([[1], [1]]);
+  expect(state.errors).toEqual([]);
+});
+
+test('rating a card on consecutive days grows and syncs the study streak across New Year', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-31T12:00:00Z'));
+  const state = await installStudy(page);
+  await openPack(page);
+  await startMode(page, 'flashcards');
   const days = ['2026-12-31', '2027-01-01', '2027-01-02'];
   for (const [index, day] of days.entries()) {
     await page.clock.setFixedTime(new Date(`${day}T12:00:00Z`));

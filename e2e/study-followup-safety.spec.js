@@ -127,15 +127,16 @@ async function editTitle(page, title) {
   await page.locator('#pack-title').fill(title);
 }
 
-async function startFlashcards(page) {
+async function startMode(page, mode) {
   await page.locator('#open-learn-btn').click();
   for (const card of await page.locator('.lesson-card[data-lesson]').all()) {
     if (await card.getAttribute('aria-disabled') === 'true') continue;
-    if ((await card.getAttribute('aria-pressed') === 'true') !== (await card.getAttribute('data-lesson') === 'flashcards')) await card.click();
+    if ((await card.getAttribute('aria-pressed') === 'true') !== (await card.getAttribute('data-lesson') === mode)) await card.click();
   }
   await page.locator('#setup-start-btn').click();
   await expect(page.locator('#learn-stage')).toHaveClass(/visible/);
 }
+const startFlashcards = page => startMode(page, 'flashcards');
 
 test('discarding a rejected edit before a folder change restores the retained pack editor', async ({ page }) => {
   const state = await installStudy(page, { route: async (route, _state, entry) => {
@@ -307,6 +308,22 @@ test('when the progress script fails to load, rating a card asks for a reload an
     streak: JSON.parse(localStorage.getItem('study_streak_a') || '{}').current_streak,
   }));
   expect(saved).toEqual({ card: null, streak: 4 });
+  expect(state.browserErrors).toEqual([]);
+});
+
+test('when the progress script fails to load, leaving the notes closes the session and asks for a reload', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-31T12:00:00Z'));
+  const state = await installStudy(page);
+  await page.route('**/static/js/study-progress-utils.js*', route => route.abort());
+  await openPack(page);
+  await startMode(page, 'notes');
+  await page.clock.setFixedTime(new Date('2026-12-31T12:02:00Z'));
+  await page.locator('#learn-back-library-btn').click();
+  await expect(page.locator('#learn-stage')).not.toHaveClass(/visible/);
+  await expect(page.locator('#toast')).toContainText('Reload the page to try again.');
+  await page.evaluate(() => window.LectureI18n.setLanguage('nl'));
+  await expect(page.locator('#toast')).toContainText('Laad de pagina opnieuw om het nog eens te proberen.');
+  expect(await page.evaluate(() => localStorage.getItem('study_streak_a'))).toBeNull();
   expect(state.browserErrors).toEqual([]);
 });
 
