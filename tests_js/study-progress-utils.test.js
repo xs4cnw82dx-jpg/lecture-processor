@@ -193,6 +193,16 @@ test('progress device id is stable in browser storage', () => {
   assert.equal(second, first);
 });
 
+test('turning a card on a device with an old copy keeps the schedule of a newer review', () => {
+  const old = progressUtils.applyReviewToEntry(null, 'good', { today: '2026-12-29', deviceId: 'laptop', now: 1000 });
+  const rated = progressUtils.applyReviewToEntry(old, 'easy', { today: '2026-12-31', deviceId: 'phone', now: 2000 });
+  const turned = progressUtils.incrementCardDeviceCounters(old, 'laptop', { flip_count: 1 });
+  for (const merged of [progressUtils.mergeCardStateEntry(turned, rated), progressUtils.mergeCardStateEntry(rated, turned)]) {
+    assert.deepEqual([merged.interval_days, merged.next_review_date, merged.last_action, merged.updated_at], [5, '2027-01-05', 'easy', 2000]);
+    assert.deepEqual([merged.seen, merged.flip_count], [2, 1]);
+  }
+});
+
 test('card merge uses updated_at to resolve same-day scheduling conflicts', () => {
   const merged = progressUtils.mergeCardStateEntry(
     { seen: 1, correct: 1, last_review_date: '2026-07-19', interval_days: 2, next_review_date: '2026-07-21', last_action: 'good', updated_at: 100 },

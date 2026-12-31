@@ -975,13 +975,14 @@ function applyReviewAction(cardId, action, acknowledged) {
   updateDifficultyToolbar();
   updateLearnCardStatus();
 }
+// Turning a card and typing an answer only add to the counters. They leave updated_at alone, because the schedule of the
+// entry with the newest updated_at wins when devices merge: only a rating may decide it.
 function recordCardExposure(cardId) {
   if (!cardId || !progressRulesReady()) return;
   var state = loadCardState();
   var entry = ensureCardStateEntry(state, cardId);
   entry = progressUtils.incrementCardDeviceCounters(entry, progressSyncDeviceId, { flip_count: 1 });
   entry.level = deriveCardLevelForEntry(entry);
-  entry.updated_at = Date.now();
   state[cardId] = entry;
   saveCardState(state);
   renderMasteryGauge();
@@ -994,7 +995,6 @@ function recordWriteAttempt(cardId) {
   var entry = ensureCardStateEntry(state, cardId);
   entry = progressUtils.incrementCardDeviceCounters(entry, progressSyncDeviceId, { write_count: 1 });
   entry.level = deriveCardLevelForEntry(entry);
-  entry.updated_at = Date.now();
   state[cardId] = entry;
   saveCardState(state);
   renderMasteryGauge();

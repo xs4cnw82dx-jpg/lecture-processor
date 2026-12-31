@@ -512,6 +512,7 @@
     return 0;
   }
 
+  // updated_at is the moment of the last rating, so the newest rating decides the schedule. The counters add up per device.
   function mergeCardStateEntry(localEntry, remoteEntry) {
     var local = localEntry && typeof localEntry === 'object' ? localEntry : null;
     var remote = remoteEntry && typeof remoteEntry === 'object' ? remoteEntry : null;
