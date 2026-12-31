@@ -170,7 +170,7 @@ struct QuickAddView: View {
         do {
             try store.save(draft, from: .typed)
             added += 1
-            let message = draft.start == nil ? loc("Added") : loc("Added for \(PlannerText.inSentence(PlannerText.when(draft.start, nil, hasTime: draft.hasTime)))")
+            let message = draft.start == nil ? loc("Added") : loc("Added for \(PlannerText.inSentence(PlannerText.when(draft.start, draft.hasTime ? nil : draft.end, hasTime: draft.hasTime)))")
             Toasts.shared.show(message)
             // Stay open: the next one is often right behind it.
             text = ""

@@ -110,7 +110,7 @@ struct RatedCard: View {
             .sensoryFeedback(.impact(weight: .light), trigger: model.isFlipped)
             .onAppear { withAnimation(.snappy(duration: 0.22)) { appeared = true } }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: model.isFlipped == isSwapped ? card.front : card.back))
+            .accessibilityLabel(Text(verbatim: Markdown.spoken(model.isFlipped == isSwapped ? card.front : card.back)))
             .accessibilityValue(model.isFlipped ? Text("Answer") : Text("Question"))
             .accessibilityHint(model.isFlipped ? Text("Shows the question") : Text("Shows the answer"))
             .accessibilityAddTraits(.isButton)
@@ -199,7 +199,7 @@ private struct CardSide: View {
         GeometryReader { area in
             ScrollView {
                 VStack(spacing: 18) {
-                    Text(verbatim: text).font(font).multilineTextAlignment(.center).foregroundStyle(Color.ink).lineSpacing(3)
+                    Text(Markdown.card(text)).font(font).multilineTextAlignment(.center).foregroundStyle(Color.ink).lineSpacing(3)
                     if let card, !card.pictures.isEmpty { StudyPictures(card: card) }
                 }
                 .padding(24)
@@ -254,7 +254,7 @@ struct StudyCardListView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { Toggle("Show all answers", isOn: $showsAll).toggleStyle(.button).labelStyle(.titleOnly) }
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } }
             }
         }
     }
@@ -263,9 +263,9 @@ struct StudyCardListView: View {
         HStack(alignment: .top, spacing: 12) {
             Text(verbatim: "\(index + 1)").font(.footnote.monospacedDigit()).foregroundStyle(Color.muted).frame(minWidth: 22, alignment: .trailing)
             VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: card.front).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
+                Text(Markdown.card(card.front)).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
                 if showsAll || revealed.contains(index) {
-                    Text(verbatim: card.back).font(.subheadline).foregroundStyle(Color.inkSoft)
+                    Text(Markdown.card(card.back)).font(.subheadline).foregroundStyle(Color.inkSoft)
                     StudyPictures(card: card)
                 } else {
                     Button("Show answer") { withAnimation(.snappy) { _ = revealed.insert(index) } }.font(.subheadline.weight(.medium)).buttonStyle(.roomy).frame(minHeight: 32)

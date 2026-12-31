@@ -26,6 +26,8 @@ final class AudioPlayer {
     /// Called while something plays with its id, the time and the length, and when it ends by itself.
     @ObservationIgnored var onTick: ((String, Double, Double) -> Void)?
     @ObservationIgnored var onEnd: ((String) -> Void)?
+    /// Two or three presses on a headset. Returns false when there is nothing after or before this recording.
+    @ObservationIgnored var onStep: ((_ id: String, _ isForward: Bool) -> Bool)?
 
     private let player = AVPlayer()
     private var observer: Any?
@@ -119,6 +121,11 @@ final class AudioPlayer {
         updateNowPlaying()
     }
     func skip(_ seconds: Double) { seek(to: currentTime + seconds) }
+    /// To the next or previous recording, or 15 seconds on or back in one that stands alone.
+    func step(isForward: Bool) {
+        guard let sourceID, onStep?(sourceID, isForward) != true else { return }
+        skip(isForward ? 15 : -15)
+    }
     func stop() {
         player.pause()
         player.replaceCurrentItem(with: nil)
@@ -157,6 +164,8 @@ final class AudioPlayer {
         center.skipBackwardCommand.preferredIntervals = [15]
         center.skipForwardCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.skip(15) }; return .success }
         center.skipBackwardCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.skip(-15) }; return .success }
+        center.nextTrackCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.step(isForward: true) }; return .success }
+        center.previousTrackCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.step(isForward: false) }; return .success }
         center.changePlaybackPositionCommand.addTarget { [weak self] event in
             guard let position = (event as? MPChangePlaybackPositionCommandEvent)?.positionTime else { return .commandFailed }
             MainActor.assumeIsolated { self?.seek(to: position) }

@@ -76,7 +76,7 @@ struct AssistantHandoffSheet: View {
             }
             .navigationTitle("Claude or ChatGPT")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).tint(.ink) } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton { dismiss() } } }
         }
         .onAppear { isTyping = asks != nil }
     }

@@ -139,7 +139,7 @@ struct PlannerRow: View {
             if item.kind == .event {
                 PlannerDetail(text: (showsDay ? PlannerText.day(start, now: now) + " " : "") + (item.hasTime ? PlannerText.times(start, item.end) : loc("All day")), icon: item.hasTime ? "clock" : nil, color: isOver ? .muted : .inkSoft)
             } else if item.hasTime || showsDay || item.isRepeating {
-                PlannerDetail(text: showsDay ? PlannerText.when(start, nil, hasTime: item.hasTime, now: now) : item.hasTime ? PlannerText.time(start) : item.repeats?.name ?? loc("Repeats"), icon: showsDay ? "calendar" : item.hasTime ? "clock" : nil, color: PlannerText.color(start, hasTime: item.hasTime, now: now))
+                PlannerDetail(text: showsDay ? PlannerText.when(start, item.hasTime ? nil : item.end, hasTime: item.hasTime, now: now) : item.hasTime ? PlannerText.time(start) : item.repeats?.name ?? loc("Repeats"), icon: showsDay ? "calendar" : item.hasTime ? "clock" : nil, color: PlannerText.color(start, hasTime: item.hasTime, now: now))
             }
         }
         if !item.place.isEmpty { PlannerDetail(text: item.place.components(separatedBy: "\n")[0], icon: "mappin.and.ellipse") }

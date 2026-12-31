@@ -182,7 +182,7 @@ struct PlannedMixView: View {
                     QuestionPanel(question: question, chosen: model.choice) { model.answerPlannedQuestion($0) }.id(item)
                     StudyBottomBar { Button("Continue") { withAnimation(.snappy) { model.continuePlannedQuestion() } }.buttonStyle(.primary).disabled(model.choice == nil) }
                 } else {
-                    EmptyState("Nothing to show", message: "This part of the pack is empty.", icon: "questionmark.square.dashed") { Button("Continue") { model.passPlannedItem() }.buttonStyle(.borderedProminent).tint(.brandFill).controlSize(.large) }
+                    EmptyState("Nothing to show", message: "This part of the pack is empty.", icon: "questionmark.square.dashed") { Button("Continue") { model.passPlannedItem() }.buttonStyle(.primaryCompact) }
                 }
             }
             .onAppear { model.noteReading() }

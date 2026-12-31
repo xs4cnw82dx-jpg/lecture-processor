@@ -31,8 +31,8 @@ struct RunStartDateView: View {
             .navigationTitle("Change start date")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save") { store.start(on: start); dismiss(); Toasts.shared.show(loc("Start date changed")) }.disabled(change.items.isEmpty || change.leftOut.isEmpty && change.items == coming) }
+                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { ConfirmButton("Save") { store.start(on: start); dismiss(); Toasts.shared.show(loc("Start date changed")) }.disabled(change.items.isEmpty || change.leftOut.isEmpty && change.items == coming) }
             }
         }
         .presentationDetents([.medium, .large])

@@ -18,7 +18,7 @@ struct JobResultView: View {
         Group {
             if job == nil, error?.status == 404 {
                 EmptyState("This job is no longer available", message: "Finished results are in your library.", icon: "tray") {
-                    Button("Open library") { router.show(.study, .library) }.buttonStyle(.primary).frame(maxWidth: 240)
+                    Button("Open library") { router.show(.study, .library) }.buttonStyle(.primaryCompact)
                 }
             } else {
                 LoadState(value: job, error: error, retry: load) { job in
@@ -261,7 +261,7 @@ private struct JobResult: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 // The server forgets a result after half an hour. Everything is in the pack then.
-                if exporter.isBusy { ProgressView() } else if !payload.isNull { downloads }
+                if exporter.isBusy { ProgressView() } else if !payload.isNull { downloads.tint(.ink) }
             }
         }
         .modifier(CreateExports(exporter: exporter))

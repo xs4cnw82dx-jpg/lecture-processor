@@ -22,6 +22,19 @@ private func tip(_ history: [WorkoutSession], sets: Int = 3, rules: WorkoutRules
 }
 
 struct WorkoutCoachTests {
+    @Test func aLightSetNeedsLessRest() throws {
+        var rules = WorkoutRules()
+        #expect(rules.rest(after: .warmup, usual: 120) == 60 && rules.rest(after: .warmup, usual: 45) == 45 && rules.rest(after: .normal, usual: 120) == 120)
+        rules.warmupRest = 90
+        #expect(rules.rest(after: .warmup, usual: 120) == 90)
+        rules.warmupRest = 0
+        #expect(rules.rest(after: .warmup, usual: 120) == 120)
+        // Rules that were saved before this could be chosen.
+        var saved = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(rules)) as? [String: Any])
+        saved["warmupRest"] = nil
+        #expect(try JSONDecoder().decode(WorkoutRules.self, from: JSONSerialization.data(withJSONObject: saved)).rest(after: .warmup, usual: 120) == 60)
+    }
+
     @Test func repsLeftBringTheNextWeightEarlier() throws {
         func done(_ left: Int, isOwn: Bool = true) -> [WorkoutSession] {
             var session = workout(4, 12, [10, 10, 10])

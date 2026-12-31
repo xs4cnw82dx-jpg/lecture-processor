@@ -132,7 +132,7 @@ struct WorkoutWeightView: View {
             }
             .navigationTitle("Body weight")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } } }
         }
         .presentationDetents([.medium])
     }

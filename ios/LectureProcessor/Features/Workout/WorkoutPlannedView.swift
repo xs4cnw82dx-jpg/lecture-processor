@@ -37,7 +37,7 @@ struct WorkoutOccurrenceView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if item.status == .planned || item.status == .skipped {
-                    ToolbarItem(placement: .topBarTrailing) { Menu("Options", systemImage: "ellipsis") { WorkoutOccurrenceActions(item: item, moving: $moving) } }
+                    ToolbarItem(placement: .topBarTrailing) { Menu("Options", systemImage: "ellipsis") { WorkoutOccurrenceActions(item: item, moving: $moving) }.tint(.ink) }
                 }
             }
             .sheet(item: $moving) { WorkoutMoveView(item: $0) }
@@ -55,7 +55,7 @@ struct WorkoutOccurrenceActions: View {
         Button(item.status == .skipped ? "Plan again" : "Skip this workout", systemImage: item.status == .skipped ? "arrow.uturn.backward" : "forward.end") {
             Task { do { try await WorkoutStore.shared.update(item, skipped: item.status == .planned) } catch { Toasts.shared.show(error) } }
         }
-        .tint(.gray)
+        .tint(.archiveFill)
     }
 }
 
@@ -165,7 +165,7 @@ struct WorkoutMoveView: View {
             }
             .navigationTitle("Move workout")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } } }
         }
         .presentationDetents([.large])
     }

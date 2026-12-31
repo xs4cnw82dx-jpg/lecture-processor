@@ -55,7 +55,7 @@ struct WorkoutPlanEditor: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(plan != original)
         .toolbar {
-            if cycle != nil || plan != original { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { if plan == original { close() } else { confirmsClose = true } } } }
+            if cycle != nil || plan != original { ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { if plan == original { close() } else { confirmsClose = true } } } }
         }
         .sheet(item: $picking) { slot in
             WorkoutRoutinePicker { routine in
@@ -140,7 +140,7 @@ struct WorkoutPlanEditor: View {
         return Menu {
             Section {
                 Button("Another routine", systemImage: "arrow.triangle.2.circlepath") { picking = .change(day.id) }
-                Toggle("Optional", systemImage: "questionmark.circle", isOn: Binding(get: { day.optional }, set: { plan.change(day.id, optional: $0) }))
+                Toggle("Optional", systemImage: "questionmark.circle", isOn: Binding(get: { day.optional }, set: { plan.change(day.id, optional: $0) })).toggleStyle(.automatic)
             }
             Menu("Move to", systemImage: "arrow.right") { weekdays(except: day.weekday) { plan.move(day.id, to: $0) } }
             Menu("Also on", systemImage: "plus.square.on.square") { weekdays(except: nil) { plan.duplicate(day.id, to: $0) } }.disabled(plan.isFull)

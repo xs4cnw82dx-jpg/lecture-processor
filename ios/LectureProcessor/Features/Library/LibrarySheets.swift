@@ -32,7 +32,7 @@ struct PackExportSheet: View {
             .appBackground()
             .navigationTitle("Export")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
     }
@@ -93,7 +93,7 @@ struct LibraryShareSheet: View {
             }
             .navigationTitle("Share")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } } }
             .alert("Turn off the link?", isPresented: $confirmsDisable) {
                 Button("Turn off link", role: .destructive) { save(false) }
                 Button("Cancel", role: .cancel) {}
@@ -163,9 +163,9 @@ struct PackGoalSheet: View {
             .navigationTitle("Daily card goal")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    AsyncButton("Save") {
+                    AsyncConfirmButton("Save") {
                         guard !enabled || LibraryLimits.goal.contains(goal) else { throw APIError(message: loc("Pack goals must be between 1 and 500.")) }
                         try await LibraryStore.shared.update(pack.id, ["daily_card_goal": enabled ? JSONValue(goal) : .null])
                         onSaved()
@@ -190,9 +190,9 @@ struct LibraryRenameSheet: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    AsyncButton("Save") { try await save(name.trimmed.replacingOccurrences(of: "\n", with: " ")); dismiss() }.disabled(name.trimmed.isEmpty)
+                    AsyncConfirmButton("Save") { try await save(name.trimmed.replacingOccurrences(of: "\n", with: " ")); dismiss() }.disabled(name.trimmed.isEmpty)
                 }
             }
             .onAppear { focused = true }
@@ -231,7 +231,7 @@ struct FolderPicker: View {
             }
         }
         add("", 0); add("__interviews__", 0); add("__voice_notes__", 0)
-        return query.trimmed.isEmpty ? rows : rows.filter { ([$0.folder.name] + $0.folder.details).joined(separator: " ").localizedStandardContains(query.trimmed) }
+        return rows.filter { ([$0.folder.name] + $0.folder.details).haveWords(of: query) }
     }
 
     var body: some View {
@@ -248,7 +248,7 @@ struct FolderPicker: View {
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search folders")
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } } }
             .disabled(busy != nil)
             .sheet(isPresented: $creates) { FolderForm(folder: nil, parentID: "") { id in pick(id) } }
         }
@@ -336,9 +336,9 @@ struct FolderForm: View {
             .navigationTitle(folder == nil ? (parentID.isEmpty ? "New folder" : "New subfolder") : "Edit folder")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { if filled, fields != original { confirmsDiscard = true } else { dismiss() } } }
+                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { if filled, fields != original { confirmsDiscard = true } else { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {
-                    AsyncButton("Save") {
+                    AsyncConfirmButton("Save") {
                         var body = fields
                         if folder == nil { body["parent_folder_id"] = .string(parentID) }
                         let id = try await LibraryStore.shared.saveFolder(body, id: folder?.id)

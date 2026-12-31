@@ -55,7 +55,7 @@ struct PlannerSettingsView: View {
             .appBackground()
             .navigationTitle("Tasks and calendar")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() }.labelStyle(.iconOnly).tint(.brandFill) } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } } }
         }
     }
 }

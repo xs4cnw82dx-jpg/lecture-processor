@@ -42,7 +42,7 @@ struct PlanResetSheet: View {
             }
             .navigationTitle("Reset study plan")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(store.isRestarting) } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() }.disabled(store.isRestarting) } }
         }
         .interactiveDismissDisabled(store.isRestarting)
         .errorAlert($error)

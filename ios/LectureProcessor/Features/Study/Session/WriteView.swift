@@ -12,7 +12,7 @@ struct WriteView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         VStack(spacing: 14) {
-                            Text(verbatim: model.write.swapped.contains(card.id) ? card.back : card.front)
+                            Text(Markdown.card(model.write.swapped.contains(card.id) ? card.back : card.front))
                                 .font(.title3.weight(.semibold)).foregroundStyle(Color.ink).multilineTextAlignment(.center).lineSpacing(3)
                             if model.write.swapped.contains(card.id) || model.write.verdict != nil { StudyPictures(card: card) }
                         }
@@ -68,7 +68,7 @@ struct WriteView: View {
                   systemImage: verdict == .correct ? "checkmark.circle.fill" : verdict == .wrong ? "xmark.circle.fill" : "eye.fill")
                 .font(.headline).foregroundStyle(tone.ink)
             if verdict != .correct || StudyQueue.normalized(model.write.draft, StudySettings()) != StudyQueue.normalized(model.writeAnswer, StudySettings()) {
-                Text(verbatim: model.writeAnswer).foregroundStyle(Color.ink)
+                Text(Markdown.card(model.writeAnswer)).foregroundStyle(Color.ink)
             }
             if verdict == .wrong, model.planned == nil {
                 Button("Count as correct") { withAnimation { model.acceptWriting() } }.font(.subheadline.weight(.semibold)).buttonStyle(.roomy).frame(minHeight: 36).disabled(!model.store.canUndo)

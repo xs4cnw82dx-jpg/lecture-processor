@@ -65,7 +65,7 @@ struct AdminCostAnalysisView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button("Filters", systemImage: filters.count > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle") { showsFilters = true }
+                Button("Filters", systemImage: filters.count > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease") { showsFilters = true }.tint(.ink)
                 ExportButton("Export to Excel") {
                     var body = filters.json
                     body["job_ids"] = JSONValue(Array(selected))
@@ -175,8 +175,8 @@ private struct AdminCostFilterView: View {
             .navigationTitle("Filters")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Apply") { if draft.usdToEur <= 0 { draft.usdToEur = 0.93 }; filters = draft; dismiss() }.fontWeight(.semibold) }
+                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { ConfirmButton("Apply") { if draft.usdToEur <= 0 { draft.usdToEur = 0.93 }; filters = draft; dismiss() } }
             }
         }
         .presentationDetents([.medium, .large])
@@ -453,6 +453,6 @@ private struct AdminPromptView: View {
         }
         .navigationTitle("Prompt")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { ShareLink(item: prompt.template.string) } }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { ShareLink(item: prompt.template.string).tint(.ink) } }
     }
 }

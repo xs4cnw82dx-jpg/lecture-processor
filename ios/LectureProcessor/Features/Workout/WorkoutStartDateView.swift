@@ -28,8 +28,8 @@ struct WorkoutStartDateView: View {
             .navigationTitle("Change start date")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { if isBusy { ProgressView() } else { Button("Save") { save(monday) }.disabled(monday == cycle.startMonday) } }
+                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { ConfirmButton("Save", isBusy: isBusy) { save(monday) }.disabled(monday == cycle.startMonday) }
             }
             .errorAlert($error)
             .interactiveDismissDisabled(isBusy)

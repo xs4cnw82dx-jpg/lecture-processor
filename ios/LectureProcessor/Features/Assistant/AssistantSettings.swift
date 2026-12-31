@@ -33,7 +33,7 @@ struct AssistantSettingsView: View {
             .appBackground()
             .navigationTitle("Assistant")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() }.labelStyle(.iconOnly).tint(.brandFill) } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } } }
         }
     }
 }
@@ -53,7 +53,6 @@ struct AssistantKeyView: View {
             Section {
                 if hasKey {
                     LabeledContent("API key") { Label("Saved on this iPhone", systemImage: "checkmark.circle.fill").foregroundStyle(Tone.success.ink) }
-                    Button("Remove key", role: .destructive) { asksRemove = true }
                 } else {
                     SecureField("Paste your API key", text: $key).textInputAutocapitalization(.never).autocorrectionDisabled()
                     AsyncButton("Check and save") {
@@ -69,6 +68,7 @@ struct AssistantKeyView: View {
                     Link("Get a key at \(model.provider.company)", destination: model.provider.keyPage)
                 }
             } footer: { Text(model.provider == .claude ? "Use is billed to your Anthropic Console account. Some Claude subscriptions include API credit that you can claim there. The key stays in the keychain of this iPhone." : "Use is billed to your OpenAI API account, separately from a ChatGPT subscription. The key stays in the keychain of this iPhone.") }
+            if hasKey { Section { DeleteButton("Remove key") { asksRemove = true } } }
             Section("Model") {
                 ForEach(model.provider.models) { item in
                     Button { model.choose(item) } label: {

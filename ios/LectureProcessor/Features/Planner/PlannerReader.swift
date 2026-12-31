@@ -148,6 +148,7 @@ nonisolated struct PlannerReader {
         draft.kind = target.kind
         // An appointment needs a day. Without one it is today, and the card shows that.
         if target.kind == .event, draft.start == nil { draft.start = Calendar.current.startOfDay(for: reference) }
+        draft.keepsOneDay()
     }
     private static func isDutch(_ text: String) -> Bool { !Set(text.lowercased().split { !$0.isLetter }.map(String.init)).isDisjoint(with: ["van", "tot", "een", "zet", "voeg", "afspraak", "morgen", "om", "uur"]) }
 
@@ -257,7 +258,7 @@ nonisolated struct PlannerReader {
         // "Repeat gym every week" is called "Gym".
         if often != nil { _ = take(#"^\s*(?:please )?(?:repeat|herhaal)(?: (?:the|de|het))? (?=\p{L})"#, &rest) }
         // What repeats can also start later today or tomorrow, so its time is read from midnight.
-        let reader = SpokenDateReader(reference: draft.repeats == nil ? reference : Calendar.current.startOfDay(for: reference)), length = duration(&rest)
+        let reader = SpokenDateReader(reference: draft.repeats == nil ? reference : Calendar.current.startOfDay(for: reference), joinsPeriods: draft.repeats == nil, splitsPeriods: false), length = duration(&rest)
         let found = reader.moments(in: rest)
         if let moment = found.first {
             rest = moment.title.isEmpty ? found.map(\.title).max { $0.count < $1.count } ?? "" : moment.title
@@ -279,7 +280,8 @@ nonisolated struct PlannerReader {
         // "That I'm going to gourmet with my family", "dat ik naar oma ga".
         let title = reader.plainTitle(rest).replacing(Self.loosePreposition, with: "").replacing(Self.called, with: "").replacing(Self.goingTo, with: "").replacing(Self.ikGa, with: "").replacing(Self.datIk) { String($0.1) }
         draft.title = title.count > 1 ? title.replacing(Self.naar, with: "").replacing(Self.te, with: " ").capitalizedFirst : reader.plainTitle(withPlace).capitalizedFirst
-        if draft.title.isEmpty, let place = draft.place { draft.title = place.name }
+        // "Ik ben van 4 tot 8 januari in Londen" is called "Londen".
+        if let place = draft.place, draft.title.isEmpty || draft.title.wholeMatch(of: Self.onlySomebody) != nil { draft.title = place.name }
         draft.kind = Self.kind(draft)
         return draft
     }
@@ -346,6 +348,8 @@ nonisolated struct PlannerReader {
 
     /// Something with a time is an appointment, unless it is clearly something to do: "remind me", "call the bank at ten".
     static func kind(_ draft: PlannerDraft) -> PlannerItem.Kind {
+        // A holiday or an internship: whole days, one after the other.
+        if draft.start != nil, !draft.hasTime, draft.end != nil { return .event }
         guard draft.start != nil, draft.hasTime else { return .task }
         if draft.end != nil || draft.place != nil { return .event }
         let source = draft.source.lowercased(), words = Set((draft.title + " " + source).lowercased().split { !$0.isLetter && $0 != "'" }.map(String.init))
@@ -355,6 +359,7 @@ nonisolated struct PlannerReader {
         // The verb is first in English and usually last in Dutch.
         return [title.first, title.last].compactMap { $0 }.contains(where: chores.contains) ? .task : .event
     }
+    nonisolated(unsafe) private static let onlySomebody = /(?:ik ben|ben ik|we zijn|zijn we|i'm|i am|we're|we are)/.ignoresCase()
     static let chores: Set<String> = [
         "bellen", "bel", "terugbellen", "mailen", "mail", "appen", "app", "sturen", "stuur", "versturen", "terugsturen", "opsturen", "kopen", "koop", "halen", "ophalen", "betalen", "betaal", "inleveren", "afmaken", "schrijven", "regelen", "boeken", "reserveren", "opruimen", "schoonmaken",
         "stofzuigen", "wassen", "strijken", "afwassen", "buitenzetten", "vuilnis", "controleren", "checken", "nakijken", "invullen", "printen", "uploaden", "downloaden", "bestellen", "bedanken", "vragen", "opzeggen", "verlengen", "aanvragen", "opladen", "inpakken", "innemen", "nemen", "maken", "doen", "geven", "water",
@@ -492,6 +497,7 @@ enum PlannerExtractor {
         draft.listName = draft.kind == .event ? value.calendar.stringOrNil : value.list.stringOrNil
         if let frequency = value.recurrence.frequency.stringOrNil.flatMap(PlannerRepeat.Frequency.init) { draft.repeats = .init(frequency: frequency, interval: max(1, value.recurrence.interval.intOrNil ?? 1)) }
         if draft.repeats != nil, draft.start == nil { draft.start = Calendar.current.startOfDay(for: .now) }
+        draft.keepsOneDay()
         draft.notes = value.notes.string
         draft.source = value.source.stringOrNil ?? title
         return draft

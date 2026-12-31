@@ -61,7 +61,7 @@ struct PlannerRecentView: View {
                         HStack {
                             Text(verbatim: "\(PlannerText.day(batch.date)) \(PlannerText.time(batch.date)) · \(name(batch.origin))").font(.subheadline.weight(.semibold)).lineLimit(1).textCase(nil)
                             Spacer()
-                            if found.count(where: { $0.item != nil }) > 1 { Button("Remove all") { removing = batch }.font(.footnote).textCase(nil) } else if found.allSatisfy({ $0.item == nil }) { Button("Clear") { withAnimation { log.remove(Set(batch.entries.map(\.id))) } }.font(.footnote).textCase(nil) }
+                            if found.count(where: { $0.item != nil }) > 1 { Button("Delete all") { removing = batch }.font(.footnote).textCase(nil) } else if found.allSatisfy({ $0.item == nil }) { Button("Clear") { withAnimation { log.remove(Set(batch.entries.map(\.id))) } }.font(.footnote).textCase(nil) }
                         }
                     }
                 }
@@ -70,10 +70,10 @@ struct PlannerRecentView: View {
             .overlay { if batches.isEmpty { EmptyState("Nothing added yet", message: "What you add by voice, by typing or with the assistant stays here for two weeks.", icon: "clock.arrow.circlepath") } }
             .navigationTitle("Recently added")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() }.labelStyle(.iconOnly).tint(.brandFill) } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } } }
             .sheet(item: $editing) { PlannerEditor(PlannerDraft($0)) }
-            .alert("Remove these items?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { batch in
-                Button("Remove", role: .destructive) { remove(batch) }
+            .alert("Delete these items?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { batch in
+                Button("Delete", role: .destructive) { remove(batch) }
                 Button("Cancel", role: .cancel) {}
             } message: { batch in Text("\(batch.entries.count) items are deleted from Reminders and Calendar.") }
         }
@@ -102,7 +102,7 @@ struct PlannerRecentView: View {
             .multilineTextAlignment(.leading).contentShape(.rect)
         }
         .buttonStyle(.plain).disabled(item == nil)
-        .swipeActions(edge: .trailing) { Button("Delete", systemImage: "trash", role: .destructive) { withAnimation { if let item { PlannerActions.delete(item, wholeSeries: true) } else { log.remove([entry.id]) } } } }
+        .swipeActions(edge: .trailing) { Button("Delete", systemImage: "trash", role: .destructive) { withAnimation { if let item { PlannerActions.delete(item, wholeSeries: true) } else { log.remove([entry.id]) } } }.tint(.deleteFill) }
         .swipeActions(edge: .leading) { if let item { Button(item.kind == .task ? "Make appointment" : "Make task", systemImage: item.kind == .task ? "calendar" : "circle") { change(entry, item) }.tint(.brandFill) } }
     }
 
@@ -162,7 +162,7 @@ struct PlannerUndatedView: View {
                                 }
                                 .labelStyle(.iconOnly).foregroundStyle(Color.brand).menuStyle(.button).buttonStyle(AreaButtonStyle(width: 44, height: 44))
                             }
-                            .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { PlannerActions.delete(item) } }
+                            .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { PlannerActions.delete(item) }.tint(.deleteFill) }
                             .listRowBackground(Color.surface)
                         }
                     } header: { Text(verbatim: name).textCase(nil) }
@@ -172,7 +172,7 @@ struct PlannerUndatedView: View {
             .overlay { if groups.isEmpty { EmptyState("Every task has a day", message: "Tasks you add without a date appear here.", icon: "tray") } }
             .navigationTitle("Without a date")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() }.labelStyle(.iconOnly).tint(.brandFill) } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } } }
             .sheet(item: $editing) { PlannerEditor(PlannerDraft($0)) }
         }
         .overlay { ToastOverlay() }

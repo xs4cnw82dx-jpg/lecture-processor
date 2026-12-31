@@ -202,7 +202,7 @@ final class PDFShelf {
         if account == uid { texts.merge(read) { old, _ in old } }
         let titles = Dictionary(wanted.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
         // A subject in the title is what people look for first.
-        func rank(_ hit: PDFHit) -> Int { hit.count + (titles[hit.fileID]?.localizedStandardContains(query.trimmed) == true ? 10_000 : 0) }
+        func rank(_ hit: PDFHit) -> Int { hit.count + (titles[hit.fileID]?.hasWords(of: query) == true ? 10_000 : 0) }
         return hits.sorted { (rank($0), titles[$1.fileID] ?? "") > (rank($1), titles[$0.fileID] ?? "") }
     }
 

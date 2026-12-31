@@ -49,7 +49,7 @@ struct LearnView: View {
             .frame(maxWidth: Metrics.readableWidth, maxHeight: .infinity)
             .onTapGesture { withAnimation(.smooth(duration: 0.4)) { model.flip() } }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: model.isFlipped ? card.back : card.front))
+            .accessibilityLabel(Text(verbatim: Markdown.spoken(model.isFlipped ? card.back : card.front)))
             .accessibilityAddTraits(.isButton)
         StudyBottomBar {
             if model.isFlipped {

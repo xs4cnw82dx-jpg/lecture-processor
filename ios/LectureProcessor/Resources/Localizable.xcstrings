@@ -280,6 +280,16 @@
         }
       }
     },
+    "%@ logged": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ingevoerd"
+          }
+        }
+      }
+    },
     "%@ missed": {
       "localizations": {
         "nl": {
@@ -4902,12 +4912,32 @@
         }
       }
     },
+    "As after other sets": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoals na andere sets"
+          }
+        }
+      }
+    },
     "As in the list": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Zoals in de lijst"
+          }
+        }
+      }
+    },
+    "As planned": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoals gepland"
           }
         }
       }
@@ -5882,6 +5912,16 @@
         }
       }
     },
+    "Cadence": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cadans"
+          }
+        }
+      }
+    },
     "Calculated from %@ on %@. An easy run gives a careful estimate.": {
       "localizations": {
         "en": {
@@ -6129,7 +6169,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wijziging"
+            "value": "Wijzigen"
           }
         }
       }
@@ -6934,26 +6974,6 @@
         }
       }
     },
-    "Clear all highlights": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Alle markeringen wissen"
-          }
-        }
-      }
-    },
-    "Clear all highlights?": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Alle markeringen wissen?"
-          }
-        }
-      }
-    },
     "Clear batch": {
       "localizations": {
         "nl": {
@@ -6984,16 +7004,6 @@
         }
       }
     },
-    "Clear highlights": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Markeringen wissen"
-          }
-        }
-      }
-    },
     "Clear this batch?": {
       "localizations": {
         "nl": {
@@ -7020,6 +7030,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hoogtemeters"
+          }
+        }
+      }
+    },
+    "Climb (m)": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hoogtemeters (m)"
           }
         }
       }
@@ -8490,12 +8510,32 @@
         }
       }
     },
+    "Delete PDF": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pdf verwijderen"
+          }
+        }
+      }
+    },
     "Delete account": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Account verwijderen"
+          }
+        }
+      }
+    },
+    "Delete all": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles verwijderen"
           }
         }
       }
@@ -8536,6 +8576,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leerkaart verwijderen"
+          }
+        }
+      }
+    },
+    "Delete focus time": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Focustijd verwijderen"
           }
         }
       }
@@ -8696,6 +8746,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "De versie op dit apparaat verwijderen?"
+          }
+        }
+      }
+    },
+    "Delete these items?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze items verwijderen?"
+          }
+        }
+      }
+    },
+    "Delete this PDF?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze pdf verwijderen?"
           }
         }
       }
@@ -9356,6 +9426,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Klaar"
+          }
+        }
+      }
+    },
+    "Done as planned": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gedaan zoals gepland"
           }
         }
       }
@@ -10544,6 +10624,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gegevens exporteren"
+          }
+        }
+      }
+    },
+    "Export runs as CSV": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runs exporteren als CSV"
           }
         }
       }
@@ -13744,6 +13834,16 @@
         }
       }
     },
+    "Last day": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laatste dag"
+          }
+        }
+      }
+    },
     "Last read %@": {
       "localizations": {
         "nl": {
@@ -16002,6 +16102,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Volgende"
+          }
+        }
+      }
+    },
+    "Next %lld · %lld left": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volgende %1$lld · nog %2$lld"
           }
         }
       }
@@ -19324,6 +19434,16 @@
         }
       }
     },
+    "Plays the note from this sentence": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speelt de notitie af vanaf deze zin"
+          }
+        }
+      }
+    },
     "Please import 50 CSV files or fewer at once.": {
       "localizations": {
         "nl": {
@@ -20236,6 +20356,16 @@
         }
       }
     },
+    "RIR last set": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RIR laatste set"
+          }
+        }
+      }
+    },
     "RIR set %@": {
       "localizations": {
         "nl": {
@@ -20866,32 +20996,22 @@
         }
       }
     },
-    "Remove PDF": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pdf verwijderen"
-          }
-        }
-      }
-    },
-    "Remove all": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Alles verwijderen"
-          }
-        }
-      }
-    },
     "Remove all highlights": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Alle markeringen verwijderen"
+          }
+        }
+      }
+    },
+    "Remove all highlights?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle markeringen verwijderen?"
           }
         }
       }
@@ -21056,32 +21176,12 @@
         }
       }
     },
-    "Remove these items?": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deze items verwijderen?"
-          }
-        }
-      }
-    },
     "Remove this API key?": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Deze API-sleutel verwijderen?"
-          }
-        }
-      }
-    },
-    "Remove this PDF?": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deze pdf verwijderen?"
           }
         }
       }
@@ -21582,6 +21682,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rust na een set"
+          }
+        }
+      }
+    },
+    "Rest after a warm-up set": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rust na een opwarmset"
           }
         }
       }
@@ -25520,6 +25630,16 @@
         }
       }
     },
+    "Taken out of your plan": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uit je schema gehaald"
+          }
+        }
+      }
+    },
     "Takes the appointment of this moment and counts down to its end.": {
       "localizations": {
         "nl": {
@@ -27220,6 +27340,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Er valt niets op te slaan: geen set heeft een vinkje."
+          }
+        }
+      }
+    },
+    "These are the numbers of your plan. Screenshots of this run replace them.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit zijn de getallen uit je schema. Screenshots van deze run vervangen ze."
           }
         }
       }
@@ -29100,6 +29230,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Niet getraind"
+          }
+        }
+      }
+    },
+    "Until now": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tot nu"
+          }
+        }
+      }
+    },
+    "Until your last set": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tot je laatste set"
           }
         }
       }

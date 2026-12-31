@@ -39,6 +39,7 @@ struct CreditsView: View {
             .card()
         }
         .navigationTitle("Credits")
+        .navigationBarTitleDisplayMode(.inline)
         .task { if bundles == nil { await load() } }
         .refreshable { await load(); await session.refresh() }
         .sheet(item: $checkout, onDismiss: { Task { await finishCheckout() } }) { SafariView(url: $0.url).ignoresSafeArea() }
@@ -174,6 +175,7 @@ struct PurchaseHistoryView: View {
             }
         }
         .navigationTitle("Purchase history")
+        .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
         .refreshable { await load() }
     }

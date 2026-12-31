@@ -46,6 +46,10 @@ struct WorkoutSettingsView: View {
                     } header: { Text("Getting stronger") } footer: { Text("Reps go up first. When every set reaches the top, the weight goes up.") }
                     Section {
                         Picker("Default rest", selection: $draft.defaultRest) { ForEach(WorkoutRestOptions.including(draft.defaultRest), id: \.self) { Text(WorkoutFormat.rest($0)).tag($0) } }
+                        Picker("Rest after a warm-up set", selection: Binding(get: { rules.warmupRest ?? WorkoutRules.usualWarmupRest }, set: { rules.warmupRest = $0 })) {
+                            ForEach([30, 45, 60, 90, 120], id: \.self) { Text(WorkoutFormat.rest($0)).tag($0) }
+                            Text("As after other sets").tag(0)
+                        }
                         Toggle(isOn: $draft.restNotifications) { label("Notification after rest", "Also when the phone is locked") }
                         Toggle("Sound", isOn: $draft.timerSound)
                         if draft.timerSound {
@@ -76,8 +80,8 @@ struct WorkoutSettingsView: View {
             .navigationTitle("Logging and rest timer")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(isChanged ? "Cancel" : "Close") { if isChanged { confirmsClose = true } else { dismiss() } } }
-                ToolbarItem(placement: .confirmationAction) { if isChanged { AsyncButton("Save") { try await save() }.fontWeight(.semibold) } }
+                ToolbarItem(placement: .cancellationAction) { CloseButton(isChanged ? "Cancel" : "Close") { if isChanged { confirmsClose = true } else { dismiss() } } }
+                ToolbarItem(placement: .confirmationAction) { if isChanged { AsyncConfirmButton("Save") { try await save() } } }
             }
             .onChange(of: draft.restNotifications) { _, on in
                 guard on else { notificationsRefused = false; return }

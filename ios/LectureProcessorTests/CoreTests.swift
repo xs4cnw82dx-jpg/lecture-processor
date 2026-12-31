@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 @testable import LectureProcessor
 
 struct MarkdownTests {
@@ -151,5 +152,65 @@ struct UploadTests {
         let body = try await MultipartBody.write(fields: [("mode", "slides-only")], files: [UploadFile(field: "pdf", url: file)])
         let text = String(decoding: try Data(contentsOf: body.url), as: UTF8.self)
         #expect(text == "--\(body.boundary)\r\nContent-Disposition: form-data; name=\"mode\"\r\n\r\nslides-only\r\n--\(body.boundary)\r\nContent-Disposition: form-data; name=\"pdf\"; filename=\"a %22quoted%22.pdf\"\r\nContent-Type: application/pdf\r\n\r\nPDF\r\n--\(body.boundary)--\r\n")
+    }
+}
+
+struct SearchTests {
+    @Test func wordsCanStandAnywhere() {
+        let title = "Muscle training: tendon signal"
+        #expect(title.hasWords(of: "muscle tendon") && title.hasWords(of: "SIGNAL mus") && title.hasWords(of: "  ") && !title.hasWords(of: "muscle bone"))
+        #expect("Oefening één".hasWords(of: "een oefening"))
+        // One word in the title and one in the text.
+        #expect(["Tendon", "How load works"].haveWords(of: "load tendon") && !["Tendon", "How load works"].haveWords(of: "load bone"))
+    }
+
+    @Test func showsWhichWordsWereFound() {
+        let text = "Load a tendon, load a muscle".marking("load tend")
+        #expect(String(text.characters) == "Load a tendon, load a muscle")
+        #expect(text.runs.filter { $0.inlinePresentationIntent == .stronglyEmphasized }.map { String(text[$0.range].characters) } == ["Load", "tend", "load"])
+    }
+
+    /// The text of a cell never becomes a formula.
+    @Test func aSpreadsheetTakesTextAsText() {
+        let text = SpreadsheetText(header: ["A", "B"], rows: [["=1+1", "x\ny"]]).text(locale: Locale(identifier: "en_US"))
+        #expect(text == "\u{FEFF}\"A\",\"B\"\r\n\"'=1+1\",\"x\ny\"\r\n")
+        #expect(SpreadsheetText.number(1234.5, locale: Locale(identifier: "nl_NL")) == "1234,5" && SpreadsheetText.number(8, locale: Locale(identifier: "nl_NL")) == "8")
+    }
+}
+
+struct CardTextTests {
+    /// Cards that were made from notes have stars around the words that matter.
+    @Test func starsBecomeBold() {
+        let text = Markdown.card("The **quadriceps** extends the **knee joint**.")
+        #expect(String(text.characters) == "The quadriceps extends the knee joint.")
+        #expect(text.runs.filter { $0.inlinePresentationIntent == .stronglyEmphasized }.map { String(text[$0.range].characters) } == ["quadriceps", "knee joint"])
+        #expect(Markdown.spoken("**Yes**") == "Yes")
+    }
+
+    /// The same signs in a formula or a list stay as they were typed.
+    @Test(arguments: ["V = s*v*t", "2 ** 3 = 8", "a * b", "**", "**not closed", "1. One\n2. Two", "_x_ [1]", ""])
+    func otherSignsStay(_ text: String) { #expect(Markdown.spoken(text) == text) }
+}
+
+@Suite(.serialized) struct ScreenAwakeTests {
+    /// Notes lie under a PDF: the screen stays on until the last text is closed.
+    @Test func staysOnWhileATextIsOpen() {
+        ScreenAwake.beginReading()
+        ScreenAwake.beginReading()
+        ScreenAwake.endReading()
+        #expect(ScreenAwake.isOn(for: "reading") && UIApplication.shared.isIdleTimerDisabled)
+        ScreenAwake.endReading()
+        #expect(!ScreenAwake.isOn(for: "reading"))
+    }
+
+    /// Somebody fell asleep over a book.
+    @Test func mayGoDarkWithoutATouch() async throws {
+        let usual = ScreenAwake.readingTime
+        defer { ScreenAwake.readingTime = usual; ScreenAwake.endReading() }
+        ScreenAwake.readingTime = 0.2
+        ScreenAwake.beginReading()
+        #expect(ScreenAwake.isOn(for: "reading"))
+        try await Task.sleep(for: .seconds(0.6))
+        #expect(!ScreenAwake.isOn(for: "reading"))
     }
 }

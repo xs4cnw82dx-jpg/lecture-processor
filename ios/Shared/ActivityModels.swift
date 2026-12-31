@@ -46,6 +46,8 @@ nonisolated struct WorkoutActivityAttributes: ActivityAttributes {
         /// The answer or the estimate.
         var effortLeft: Int?
         var effortIsOwn: Bool?
+        /// The set that comes now is counted in reps, so they can be changed before the check mark.
+        var hasReps: Bool?
     }
     var title: String
     var start: Date
@@ -58,6 +60,7 @@ enum ActivityCommands {
     static var handler: ((ActivityCommand) async -> Void)?
     static var complete: ((_ set: String) async -> Void)?
     static var effort: ((_ left: Int, _ set: String) async -> Void)?
+    static var reps: ((_ change: Int, _ set: String) async -> Void)?
 }
 
 struct FocusToggleIntent: LiveActivityIntent {
@@ -91,6 +94,15 @@ struct WorkoutEffortIntent: LiveActivityIntent {
     init() {}
     init(left: Int, set: String) { self.left = left; self.set = set }
     func perform() async throws -> some IntentResult { await ActivityCommands.effort?(left, set); return .result() }
+}
+struct WorkoutRepsIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Change the reps"
+    static let isDiscoverable = false
+    @Parameter(title: "Change") var change: Int
+    @Parameter(title: "Set") var set: String
+    init() {}
+    init(change: Int, set: String) { self.change = change; self.set = set }
+    func perform() async throws -> some IntentResult { await ActivityCommands.reps?(change, set); return .result() }
 }
 struct WorkoutMoreRestIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Rest 30 seconds longer"

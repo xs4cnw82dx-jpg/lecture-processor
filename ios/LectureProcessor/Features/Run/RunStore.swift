@@ -258,14 +258,49 @@ final class RunStore {
     /// Adds a run, or replaces the one it already knows.
     @discardableResult
     func save(_ run: RunLog) -> RunLog {
-        let known = saved.runs.first { $0.id == run.id } == nil ? saved.runs.first { run.isSame(as: $0) } : nil
-        let value = known.map { run.filled(from: $0) } ?? run
+        let value = known(run).map { run.filled(from: $0) } ?? run
         saved.runs.removeAll { $0.id == value.id }
         saved.runs.insert(value, at: saved.runs.firstIndex { $0.date < value.date } ?? saved.runs.count)
         matchPlan()
         save()
         return value
     }
+    /// The run that this one completes or replaces. Numbers from a plan never take the place of another run: a day can have two.
+    private func known(_ run: RunLog) -> RunLog? {
+        guard run.isMeasured, !saved.runs.contains(where: { $0.id == run.id }) else { return nil }
+        let same = saved.runs.filter { run.isSame(as: $0) }
+        return same.first(where: \.isMeasured) ?? same.min { abs($0.date.timeIntervalSince(run.date)) < abs($1.date.timeIntervalSince(run.date)) }
+    }
+    /// A planned run with the numbers of the plan, for a run that went as planned. Without a pace in the plan the usual pace of
+    /// that kind of run counts, and without any run there is nothing to go by.
+    func asPlanned(_ item: RunPlanItem, now: Date = .now) -> RunLog? {
+        let measured = saved.runs.filter { $0.isMeasured && $0.km > 0 }, same = measured.filter { $0.kind == item.kind }
+        let usual = (same.isEmpty ? measured : same).prefix(5).map(\.pace)
+        guard let pace = item.paceFrom.map({ Double($0 + (item.paceTo ?? $0)) / 2 }) ?? (usual.isEmpty ? nil : usual.reduce(0, +) / Double(usual.count)) else { return nil }
+        let seconds = Int((item.km * pace).rounded()), calendar = Calendar.current, day = calendar.startOfDay(for: item.day)
+        let start = clock(of: item).flatMap { calendar.date(bySettingHour: $0 / 60, minute: $0 % 60, second: 0, of: day) }
+        // Before the time of the plan, or without one, the run has just ended.
+        let ended = calendar.isDate(day, inSameDayAs: now) ? max(day, now.addingTimeInterval(-Double(seconds))) : calendar.date(bySettingHour: 12, minute: 0, second: 0, of: day) ?? day
+        let date = start.map { $0.addingTimeInterval(Double(seconds)) <= now ? $0 : ended } ?? ended
+        return RunLog(date: date, km: item.km, seconds: seconds, kind: item.kind, isAsPlanned: true)
+    }
+    /// Today's run and the ones before it that are still open. A race has a real time.
+    func canLogAsPlanned(_ item: RunPlanItem, today: Date = .now) -> Bool {
+        item.runID == nil && item.kind != .race && item.day <= Calendar.current.startOfDay(for: today)
+    }
+
+    /// One line per run, for a spreadsheet.
+    func spreadsheet(locale: Locale = .current) -> SpreadsheetText {
+        let zone = TimeZone.current, clock = Date.FormatStyle(locale: Locale(identifier: "en_GB"), timeZone: zone).hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)
+        func time(_ seconds: Double) -> String { let all = Int(seconds.rounded()); return String(format: "%d:%02d:%02d", all / 3600, all / 60 % 60, all % 60) }
+        func number(_ value: Int?) -> String { value.map(String.init) ?? "" }
+        return SpreadsheetText(header: [loc("Date"), loc("Start"), loc("Kind of run"), loc("Distance (km)"), loc("Time"), loc("Pace per km"), loc("Average heart rate"), loc("Maximum heart rate"), loc("Cadence"), loc("Climb (m)"), loc("Calories"), "VO2max", loc("As planned"), loc("Notes")],
+                               rows: saved.runs.sorted { $0.date < $1.date }.map { run in
+            [Format.dayKey(run.date), run.date.formatted(clock), run.kind.name, SpreadsheetText.number(run.km, locale: locale), time(Double(run.seconds)), time(run.pace), number(run.heartRate), number(run.maxHeartRate),
+             number(run.cadence), number(run.ascent), number(run.calories), number(run.vo2max), run.isMeasured ? "" : loc("Yes"), run.notes]
+        })
+    }
+
     func delete(_ run: RunLog) { saved.runs.removeAll { $0.id == run.id }; matchPlan(); save() }
     func save(_ race: RunRace) {
         let old = self.race(race.id)?.date

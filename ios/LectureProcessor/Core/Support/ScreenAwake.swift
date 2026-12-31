@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 
 /// Keeps the screen on while at least one part of the app needs it.
@@ -7,4 +8,72 @@ enum ScreenAwake {
         if isOn { reasons.insert(reason) } else { reasons.remove(reason) }
         UIApplication.shared.isIdleTimerDisabled = !reasons.isEmpty
     }
+    static func isOn(for reason: String) -> Bool { reasons.contains(reason) }
+
+    // MARK: Reading
+
+    /// Long enough for a full page of text. After that nobody is reading any more.
+    static var readingTime = 300.0
+    private static var readers = 0
+    private static var sleep: Task<Void, Never>?
+    private static let touches = TouchObserver()
+
+    static func beginReading() {
+        readers += 1
+        touches.follow { touched() }
+        touched()
+    }
+    static func endReading() {
+        readers = max(0, readers - 1)
+        guard readers == 0 else { return }
+        touches.stop()
+        sleep?.cancel()
+        set("reading", false)
+    }
+    private static func touched() {
+        set("reading", true)
+        sleep?.cancel()
+        sleep = Task {
+            try? await Task.sleep(for: .seconds(readingTime))
+            if !Task.isCancelled { set("reading", false) }
+        }
+    }
+}
+
+/// Sees every touch on the screen without taking part in it, so scrolling and selecting text work as always.
+private final class TouchObserver: UIGestureRecognizer, UIGestureRecognizerDelegate {
+    private var onTouch: () -> Void = {}
+
+    func follow(_ onTouch: @escaping () -> Void) {
+        self.onTouch = onTouch
+        guard view == nil, let window = UIApplication.shared.connectedScenes.compactMap({ scene in (scene as? UIWindowScene).flatMap { $0.keyWindow ?? $0.windows.first } }).first else { return }
+        (cancelsTouchesInView, delaysTouchesBegan, delaysTouchesEnded) = (false, false, false)
+        delegate = self
+        window.addGestureRecognizer(self)
+    }
+    func stop() { view?.removeGestureRecognizer(self) }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { onTouch(); state = .failed }
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+}
+
+private struct ReadingModifier: ViewModifier {
+    var isReading: Bool
+    @State private var counts = false
+    func body(content: Content) -> some View {
+        content
+            .onAppear { update(isReading) }
+            .onChange(of: isReading) { _, reads in update(reads) }
+            .onDisappear { update(false) }
+    }
+    private func update(_ reads: Bool) {
+        guard reads != counts else { return }
+        counts = reads
+        reads ? ScreenAwake.beginReading() : ScreenAwake.endReading()
+    }
+}
+
+extension View {
+    /// The screen stays on while this text is open, until nobody has touched it for five minutes.
+    func staysOnWhileReading(_ isReading: Bool = true) -> some View { modifier(ReadingModifier(isReading: isReading)) }
 }

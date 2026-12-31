@@ -48,14 +48,14 @@ struct PlanGoalView: View {
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         if model.step != .packs {
-            ToolbarItem(placement: .topBarLeading) { Button("Previous step", systemImage: "chevron.left") { withAnimation(.snappy) { model.back() } } }
+            ToolbarItem(placement: .topBarLeading) { Button("Previous step", systemImage: "chevron.left") { withAnimation(.snappy) { model.back() } }.tint(.ink) }
         } else if model.hasChanges {
-            ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark") { confirmsClose = true } }
+            ToolbarItem(placement: .topBarLeading) { CloseButton { confirmsClose = true } }
         }
         if model.goal != nil {
-            ToolbarItem(placement: .topBarTrailing) { Button("Delete goal", systemImage: "trash", role: .destructive) { confirmsDelete = true } }
+            ToolbarItem(placement: .topBarTrailing) { Button("Delete goal", systemImage: "trash", role: .destructive) { confirmsDelete = true }.tint(.ink) }
         } else if model.step != .packs {
-            ToolbarItem(placement: .topBarTrailing) { Button("Close", systemImage: "xmark") { confirmsClose = true } }
+            ToolbarItem(placement: .topBarTrailing) { CloseButton { confirmsClose = true } }
         }
     }
 
@@ -130,13 +130,13 @@ private struct PlanPacksStep: View {
             case .notes: pack.cards == 0 && pack.questions == 0
             }
         }
-        .filter { search.trimmed.isEmpty || $0.searchText.localizedStandardContains(search.trimmed) }
+        .filter { $0.searchText.hasWords(of: search) }
     }
 
     var body: some View {
         if store.packs.isEmpty {
             EmptyState("No study packs yet", message: "Make a pack with notes, flashcards or questions first.", icon: "books.vertical") {
-                Button("Upload a lecture") { router.show(.study, .create(.lectureNotes)) }.buttonStyle(.borderedProminent).tint(.brandFill).controlSize(.large)
+                Button("Upload a lecture") { router.show(.study, .create(.lectureNotes)) }.buttonStyle(.primaryCompact)
             }
         } else {
             List {

@@ -44,10 +44,11 @@ struct SettingsView: View {
                 NavigationLink("Terms", value: Route.page(.terms))
                 LabeledContent("Version") { Text(verbatim: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") }
             }
-            Section { Button("Delete account", role: .destructive) { showDelete = true } }
+            Section { DeleteButton("Delete account") { showDelete = true } }
         }.listRowBackground(Color.surface) }
         .appBackground()
         .navigationTitle("Settings")
+        .navigationBarTitleDisplayMode(.inline)
         .onAppear { customLanguage = session.outputLanguageCustom }
         .sheet(isPresented: $showDelete) { DeleteAccountView() }
         .alert("Sign out of this device?", isPresented: $confirmSignOut) {
@@ -115,10 +116,12 @@ struct ExportDataView: View {
                     if let status { HStack { ProgressView(); Text(status) } } else { Text("Create export") }
                 }
                 .disabled(status != nil || selected.isEmpty)
+                .buttonStyle(.primary).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
         }.listRowBackground(Color.surface) }
         .appBackground()
         .navigationTitle("Export data")
+        .navigationBarTitleDisplayMode(.inline)
         .errorAlert($error)
         .sheet(item: $file) { ShareSheet(items: [$0.url]) }
     }
@@ -167,12 +170,12 @@ struct DeleteAccountView: View {
                 Section("Type DELETE MY ACCOUNT") { TextField(text: $phrase) { Text(verbatim: "DELETE MY ACCOUNT") }.textInputAutocapitalization(.characters).autocorrectionDisabled() }
                 Section("Your email address") { TextField("Email address", text: $email).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled() }
                 if needsPassword { ReauthenticationFields(password: $password) }
-                Section { AsyncButton("Delete permanently", role: .destructive, action: delete).disabled(!ready) }
+                Section { AsyncButton("Delete permanently", role: .destructive, action: delete).buttonStyle(.primary(.danger)).disabled(!ready).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
             }.listRowBackground(Color.surface) }
             .appBackground()
             .navigationTitle("Delete account")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } } }
         }
     }
 

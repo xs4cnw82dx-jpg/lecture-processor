@@ -51,7 +51,7 @@ nonisolated struct LibraryPack: Identifiable, Hashable, Sendable {
     func matches(_ query: String) -> Bool {
         let words = query.trimmed
         guard !words.isEmpty else { return true }
-        return ([title, course, subject, semester, block, folderName] + tags).joined(separator: " ").localizedStandardContains(words)
+        return ([title, course, subject, semester, block, folderName] + tags).haveWords(of: words)
     }
 }
 

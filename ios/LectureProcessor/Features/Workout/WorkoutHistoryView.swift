@@ -8,7 +8,7 @@ struct WorkoutHistoryView: View {
 
     private var sessions: [WorkoutSession] {
         let all = store.fullHistory
-        return search.isEmpty ? all : all.filter { ([$0.title] + $0.exercises.map(\.name)).joined(separator: " ").localizedStandardContains(search) }
+        return all.filter { ([$0.title] + $0.exercises.map(\.name)).haveWords(of: search) }
     }
     private var months: [(key: String, sessions: [WorkoutSession])] {
         Dictionary(grouping: sessions.map { (day: $0.dayDone, session: $0) }) { String($0.day.prefix(7)) }.sorted { $0.key > $1.key }.map { ($0.key, $0.value.sorted { ($0.day, $0.session.finishedAt) > ($1.day, $1.session.finishedAt) }.map(\.session)) }
@@ -21,7 +21,7 @@ struct WorkoutHistoryView: View {
                     Section(WorkoutFormat.date(month.key + "-01", .dateTime.month(.wide).year())) {
                         ForEach(month.sessions) { session in
                             NavigationLink { WorkoutSessionView(session: session) } label: { WorkoutSessionRow(session: session, isUnsent: store.unsentWorkouts.contains { $0.id == session.id }) }
-                                .swipeActions { Button("Delete", systemImage: "trash") { deleting = session }.tint(.red) }
+                                .swipeActions { Button("Delete", systemImage: "trash") { deleting = session }.tint(.deleteFill) }
                                 .contextMenu { Button("Delete", systemImage: "trash", role: .destructive) { deleting = session } }
                         }
                     }
@@ -93,7 +93,7 @@ struct WorkoutSessionView: View {
                 Menu("Options", systemImage: "ellipsis") {
                     if !store.unsentWorkouts.contains(where: { $0.id == session.id }) { Button("Share workout", systemImage: "square.and.arrow.up") { shares = true } }
                     Button("Delete workout", systemImage: "trash", role: .destructive) { deleting = session }
-                }
+                }.tint(.ink)
             }
         }
     }

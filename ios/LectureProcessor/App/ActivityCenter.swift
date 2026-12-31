@@ -22,6 +22,7 @@ final class ActivityCenter {
         restore()
         ActivityCommands.handler = { command in ActivityCenter.shared.run(command); await ActivityCenter.shared.work?.value }
         ActivityCommands.complete = { set in ActivityCenter.shared.completeSet(set); await ActivityCenter.shared.work?.value }
+        ActivityCommands.reps = { change, set in ActivityCenter.shared.changeReps(change, set); await ActivityCenter.shared.work?.value }
         ActivityCommands.effort = { left, set in ActivityCenter.shared.setLeft(left, set); await ActivityCenter.shared.work?.value }
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { ActivityCenter.shared.tryAgain() } }
         follow()
@@ -99,11 +100,13 @@ final class ActivityCenter {
             state.needsTime = Self.needsTime(logger, entry, index)
             state.timedSince = logger.stopwatch.flatMap { $0.ref == ref ? $0.start : nil }
             state.target = logger.target(entry, index)
+            state.hasReps = entry.tracking != .duration
         }
-        if rest.isRunning, let (ref, entry, index) = logger.askedOutside {
+        if let (ref, entry, index) = logger.askedOutside {
             let set = entry.sets[index]
             state.effortSet = ref.text
-            state.effortTitle = loc("RIR set \(WorkoutFlow.label(entry, index))")
+            // The number of a set means nothing next to the name of another exercise.
+            state.effortTitle = logger.inHand.map { $0.ref.entry != ref.entry } == true ? loc("RIR last set") : loc("RIR set \(WorkoutFlow.label(entry, index))")
             state.effortLeft = WorkoutEffort.left(set.rpe)
             state.effortIsOwn = set.isOwnEffort == true
         }
@@ -125,6 +128,14 @@ final class ActivityCenter {
         guard let ref = WorkoutSetRef(text: set) ?? logger.inHand?.ref, let (entry, index) = logger.position(ref), !entry.sets[index].completed else { return }
         logger.select(ref)
         if Self.needsTime(logger, entry, index) { logger.startStopwatch(ref) } else if logger.stopwatch.map({ $0.ref == ref && $0.seconds < 2 }) != true { logger.completeSelected() }
+    }
+
+    /// Also when the check mark was delivered first: the tap was about that set.
+    private func changeReps(_ change: Int, _ set: String) {
+        restore()
+        let logger = WorkoutLogger.current ?? WorkoutLogger()
+        if let ref = WorkoutSetRef(text: set) { logger.changeReps(by: change, ref) }
+        follow()
     }
 
     /// iOS can deliver this after another button that was tapped later, so the tap itself says which set it was about.

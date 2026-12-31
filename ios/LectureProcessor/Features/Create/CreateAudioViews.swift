@@ -109,7 +109,7 @@ struct CreateAudioPicker: View {
     private func chosen(_ audio: CreateAudio) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             CreateFileRow(icon: audio.link == nil ? "waveform" : "link", name: audio.name, detail: audio.detail) {
-                Menu("Recording options", systemImage: "ellipsis.circle") {
+                Menu("Recording options", systemImage: "ellipsis") {
                     Button(listening ? "Hide the player" : "Listen", systemImage: "play.circle") { listening.toggle() }
                     CreateShareAudioButton(slot: slot)
                     Menu("Replace", systemImage: "arrow.triangle.2.circlepath") {
@@ -252,7 +252,7 @@ struct CreateLinkSheet: View {
             }
             .navigationTitle("Import from a link")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } } }
             .onAppear { focused = slot.address.isEmpty }
         }
     }
@@ -300,7 +300,7 @@ struct CreateRecordingsSheet: View {
                 } else {
                     List(items ?? []) { item in
                         row(item)
-                            .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { deleting = item }.tint(.red) }
+                            .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { deleting = item }.tint(.deleteFill) }
                             .contextMenu {
                                 ShareLink(item: item.url)
                                 Button("Delete", systemImage: "trash", role: .destructive) { deleting = item }
@@ -314,7 +314,7 @@ struct CreateRecordingsSheet: View {
             .background(Color.canvas)
             .navigationTitle("Earlier recordings")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton { dismiss() } } }
             .alert("Delete this recording?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { item in
                 Button("Delete recording", role: .destructive) { delete(item) }
                 Button("Cancel", role: .cancel) {}

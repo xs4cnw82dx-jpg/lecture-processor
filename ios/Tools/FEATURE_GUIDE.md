@@ -4,7 +4,7 @@ The app is a native SwiftUI port of the Lecture Processor website. It uses the w
 
 `App/` has the entry point, tabs and routes. `Core/` is shared by all features. Each folder in `Features/` is one part of the app; its main screens are opened by `App/Route.swift`. All features share one module, so give top-level types a name that is specific to their feature.
 
-Every function has one place in the tabs. Before adding a second entrance, move the first one. `Features/Planner` holds tasks and calendar: `PlannerStore` is the only code that talks to EventKit, `PlannerReader` turns words into a `PlannerDraft`, `PlannerPauses` decides whether something new begins after a pause (speech recognition puts a full stop at every pause, so never split on punctuation alone), `SpokenAlerts` and `SpokenRepeats` take out what was said about notifications and repeating (they leave a sign from the private area of Unicode, so the words cannot end up in a title or count as a second moment), and `PlannerSheets` opens the add, edit and voice screens from anywhere.
+Every function has one place in the tabs. Before adding a second entrance, move the first one. `Features/Planner` holds tasks and calendar: `PlannerStore` is the only code that talks to EventKit, `PlannerReader` turns words into a `PlannerDraft`, `PlannerPauses` decides whether something new begins after a pause (speech recognition puts a full stop at every pause, so never split on punctuation alone), `SpokenAlerts` and `SpokenRepeats` take out what was said about notifications and repeating (they leave a sign from the private area of Unicode, so the words cannot end up in a title or count as a second moment), and `PlannerSheets` opens the add, edit and voice screens from anywhere. A period of days is one `SpokenMoment` without a time and with the start of its last day as `end`; `PlannerText.period` writes it.
 
 `Features/Assistant` works without an API key: `AssistantDesk` copies a job with `AssistantHandoff`, opens the Claude or ChatGPT app, and reads the pasted answer as a proposal. Start a job from any screen with `AssistantDesk.shared.start(_:router:)`, never with a button that needs a key.
 
@@ -16,13 +16,13 @@ Cards that are due come from `HomeModel.shared.due` on every screen; do not fetc
 
 Pages that turn sideways use `PageTurner`, not a paging `ScrollView`: that one stops between pages and builds them during the swipe. Appointments are read in the background; never fetch from EventKit in a view update. In a list use `PlannerStore.listed(on:)`, in a timeline `items(on:)`: only the timeline shows the part after midnight.
 
-`Features/Run` keeps runs and races in one file per account (`RunStore`). `RunPlanner` makes the running plan without AI and has no state; the plan is saved in `RunStore`, which also links runs to Apple Calendar and marks a planned run when one is logged on that day. `RunCoach` calculates load, drift, easy share and race estimates, and `RunTools` is what the assistant reads and proposes; it refuses numbers that cannot be right.
+`Features/Run` keeps runs and races in one file per account (`RunStore`). `RunPlanner` makes the running plan without AI and has no state; the plan is saved in `RunStore`, which also links runs to Apple Calendar and marks a planned run when one is logged on that day. `RunCoach` calculates load, drift, easy share and race estimates, and `RunTools` is what the assistant reads and proposes; it refuses numbers that cannot be right. A run that was logged as planned is not `isMeasured`: leave it out of anything that says how fast somebody is.
 
 `TrainingCalendar` keeps planned workouts and runs in Apple Calendar. A list that shows appointments as well leaves out what `isListed`, so nothing stands there twice.
 
 `WorkoutStore.refresh()` is for after a change: its answer is always from after that change. Screens that open use `activate()`, which shares a request that is already on its way.
 
-`App/ActivityCenter` follows `FocusStore` and the open workout, and starts, updates and ends the Live Activities. The clocks there count by themselves. Buttons on the lock screen are `LiveActivityIntent`s in `Shared`, which run in the app. iOS does not always run them in the order of the taps, so a button says itself what it is about. The widget gets translated texts, because it does not know the language of the app.
+`App/ActivityCenter` follows `FocusStore` and the open workout, and starts, updates and ends the Live Activities. The clocks there count by themselves. Buttons on the lock screen are `LiveActivityIntent`s in `Shared`, which run in the app. iOS does not always run them in the order of the taps, so a button says itself what it is about. The widget gets translated texts, because it does not know the language of the app. `WorkoutLogger.asked` is the question about reps in reserve in the app, which needs the room for the next set; `askedOutside` is the one on the lock screen.
 
 ## Contract first
 
@@ -37,6 +37,9 @@ Read the website's own code before writing Swift: the template in `templates/`, 
 - `Screen { }`, `.card()`, `SectionTitle`, `Badge`, `IconTile`, `StatTile`, `Banner`, `EmptyState`, `LoadState`, `FlowLayout`, `AsyncButton`, `.buttonStyle(.primary)` and `.secondary`, `CreditCostView`, `Toasts.shared.show`, `.errorAlert`.
 - `MarkdownView`, `Markdown.parse`, `RemoteImage` (authenticated pictures), `ImageViewer`.
 - `AudioPlayer.shared` with `AudioPlayerBar`, `RecorderSheet` and `AudioRecorder`. While `AudioRecorder.isBusy`, nothing may play or change the audio session, because that ends the recording.
+- `text.hasWords(of:)`, `[title, text].haveWords(of:)` and `text.marking(_:)` for every search field, so separate words work everywhere. `SpreadsheetText` for every CSV file: it follows the way numbers are written on the phone.
+- `Markdown.card(_:)` for the text of a card or question. It only reads `**bold**`, because other signs can be part of a formula.
+- `.staysOnWhileReading()` for a page with a long text.
 - `.onReturn { }` runs when the app comes back after it was away. Do not look for `.background` in `scenePhase`: `.inactive` comes in between, so such code never runs. Pushing and popping screens is not a return.
 - `BackgroundTime` for work that has to finish after the user leaves the app.
 - `PickedFile`, `FilePickerRow`, `ExportButton`, `ShareSheet`, `CameraPicker`, `UTType.slides`, `UTType.recordings`.
@@ -46,6 +49,13 @@ Read the website's own code before writing Swift: the template in `templates/`, 
 
 - iOS 18.0 minimum, Swift 5 mode, default isolation is MainActor. No third-party packages. Use `if #available(iOS 26, *)` for newer API.
 - Design for one hand on an iPhone first; check that iPad and landscape still work. Use system patterns: large titles, `List` with swipe actions and context menus, sheets with detents, `searchable`, `refreshable`, haptics with `.sensoryFeedback`. Touch targets are at least 44 points.
+- One look for one thing:
+  - Sheets have `CloseButton` on the left and `ConfirmButton` or `AsyncConfirmButton` on the right. Use a word only when it says more than a check mark, such as Import.
+  - Icons at the top are white (`.tint(.ink)`), a menu is `ellipsis` without a circle, and only the sparkles and the check mark are blue.
+  - Large titles are for the tabs. Every other page has a small one.
+  - A swipe has the colour of what it does: `.deleteFill`, `.archiveFill`, `.doneFill`, `.laterFill`, and `.brandFill` to edit or move. The system's tint is too light under a white icon.
+  - `DeleteButton` stands at the bottom of a form and names what goes. "Delete" is gone for good, "Remove" only leaves a list or plan.
+  - An empty page has one `.primaryCompact` button; a second one is a plain blue link.
 - Support Dynamic Type, VoiceOver labels on icon-only buttons, Reduce Motion and dark mode. Use the colour tokens, never fixed colours, except in user artwork.
 - Text is direct and plain, sentence case, without filler. No line above titles and no reassuring phrases.
 - All user-visible text must be localizable: literals in SwiftUI views, `loc("…")` where a `String` is needed. Use `Text(verbatim:)` for data.

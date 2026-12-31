@@ -12,6 +12,7 @@ struct ProgressDashboardView: View {
             }
         }
         .navigationTitle("Progress")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { Menu("More", systemImage: "ellipsis") { Button("Reset streak", systemImage: "arrow.counterclockwise") { asksReset = true } }.tint(.ink) }
         }

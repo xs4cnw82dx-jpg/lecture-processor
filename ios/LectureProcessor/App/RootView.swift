@@ -71,6 +71,7 @@ struct MainTabs: View {
     @State private var day = Calendar.current.component(.day, from: .now)
     @State private var moments = SpokenMomentStore.shared
     @State private var planner = PlannerSheets.shared
+    @State private var runs = RunSheetCenter.shared
 
     private var showsFocusBar: Bool { FocusStore.shared.run != nil && !router.isShowingFocus }
 
@@ -97,6 +98,7 @@ struct MainTabs: View {
         .focusBar(isShown: showsFocusBar)
         // At midnight and in another time zone. An app that was asleep gets it when it opens.
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in day = Calendar.current.component(.day, from: .now) }
+        .sheet(item: $runs.editing) { RunEditor($0) }
         .sheet(item: $planner.sheet) { sheet in
             switch sheet {
             case .add(let draft): QuickAddView(draft)

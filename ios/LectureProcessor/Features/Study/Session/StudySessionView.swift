@@ -44,7 +44,7 @@ struct StudySessionView: View {
         case .empty(let reason): emptyState(reason)
         case .unavailable:
             EmptyState("Study session unavailable", message: "This planned session is no longer available. Choose another session in your plan.", icon: "calendar.badge.exclamationmark") {
-                Button("Close") { dismiss() }.buttonStyle(.borderedProminent).tint(.brandFill).controlSize(.large)
+                Button("Close") { dismiss() }.buttonStyle(.primaryCompact)
             }
         case .studying: studying
         case .summary: StudySummaryView(model: model) { dismiss() }
@@ -82,13 +82,15 @@ struct StudySessionView: View {
         }
     }
     @ViewBuilder private var closeButton: some View {
-        if model.mode != .flashcards, model.isAvailable(.flashcards) { Button("Study flashcards") { model.begin(.flashcards) }.buttonStyle(.borderedProminent).tint(.brandFill).controlSize(.large) }
-        Button("Close") { dismiss() }.buttonStyle(.bordered)
+        if model.mode != .flashcards, model.isAvailable(.flashcards) {
+            Button("Study flashcards") { model.begin(.flashcards) }.buttonStyle(.primaryCompact)
+            Button("Close") { dismiss() }
+        } else { Button("Close") { dismiss() }.buttonStyle(.primaryCompact) }
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
-            Button("Close", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly)
+            CloseButton { dismiss() }
         }
         ToolbarItem(placement: .principal) {
             VStack(spacing: 1) {
@@ -104,7 +106,7 @@ struct StudySessionView: View {
                     Button("Study settings", systemImage: "slider.horizontal.3") { showsSettings = true }
                     if model.mode == .flashcards { Button("Card list", systemImage: "list.bullet") { showsCards = true } }
                     if model.planned == nil { Button("Start over", systemImage: "arrow.counterclockwise") { model.begin(model.mode, fresh: true) } }
-                }
+                }.tint(.ink)
                 .labelStyle(.iconOnly)
             }
         }
@@ -182,6 +184,7 @@ struct StudyNotesView: View {
         Screen {
             MarkdownView(model.packs.first?.notes ?? "")
         }
+        .staysOnWhileReading()
         .safeAreaInset(edge: .bottom) {
             if model.planned == nil {
                 StudyBottomBar { Button("Finish reading") { model.conclude() }.buttonStyle(.primary) }.background(Color.canvas)

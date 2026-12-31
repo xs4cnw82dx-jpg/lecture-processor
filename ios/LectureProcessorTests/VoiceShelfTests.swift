@@ -158,6 +158,62 @@ struct VoiceShelfTests {
         #expect(shelf.note("a")?.isDone == true && shelf.first(in: "b1")?.id == "b" && shelf.next(after: shelf.note("a")!)?.id == "b" && shelf.next(after: shelf.note("b")!) == nil)
     }
 
+    /// Words in any order. A sentence with all of them goes before a paragraph in which they are spread.
+    @Test func findsWhatIsSaid() {
+        let text = ListenText(paragraphs: [[.init(start: 0, text: "Load makes a tendon stronger."), .init(start: 4, text: "It takes months.")], [.init(start: 9, text: "A muscle adapts in weeks, a tendon in months.")]])
+        #expect(text.find("months tendon")?.start == 9 && text.find("stronger MONTHS")?.start == 0 && text.find("takes")?.start == 4)
+        #expect(text.find("tendon bone") == nil && ListenText().find("tendon") == nil)
+    }
+
+    @Test func findsNotesByWhatIsSaid() async throws {
+        let (shelf, root) = shelf()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try deliver(shelf, [("a", "b1", 1), ("b", nil, 2)])
+        await shelf.takeIncoming()
+        #expect(await shelf.find("second").mapValues(\.start) == ["a": 2.5, "b": 2.5])
+        #expect(await shelf.find("fourth").isEmpty)
+        // Gone from the list is gone from the search.
+        shelf.delete(try #require(shelf.note("a")))
+        #expect(await shelf.find("third").mapValues(\.start) == ["b": 5])
+    }
+
+    /// Looking something up does not lose the place where listening stopped, until somebody goes on listening from there.
+    @Test func lookingUpASentenceKeepsThePlace() async throws {
+        let (shelf, root) = shelf()
+        defer { AudioPlayer.shared.stop(); try? FileManager.default.removeItem(at: root) }
+        try deliver(shelf, [("a", "b1", 1)])
+        await shelf.takeIncoming()
+        shelf.remember("listen-a", 400, 600)
+        shelf.play(try #require(shelf.note("a")), from: 100)
+        shelf.remember("listen-a", 130, 600)
+        #expect(shelf.note("a")?.position == 400)
+        shelf.remember("listen-a", 161, 600)
+        #expect(shelf.note("a")?.position == 161)
+        // Only the last sentence was looked up: that is not the whole note.
+        shelf.play(try #require(shelf.note("a")), from: 580)
+        shelf.remember("listen-a", 595, 600)
+        shelf.ended("listen-a")
+        #expect(shelf.note("a")?.position == 161 && shelf.note("a")?.isDone == false)
+    }
+
+    /// Two presses on a headset is the next note of the folder, three the one before. Other recordings have no neighbours.
+    @Test func aHeadsetGoesToTheNextNote() async throws {
+        let (shelf, root) = shelf()
+        defer { AudioPlayer.shared.stop(); try? FileManager.default.removeItem(at: root) }
+        try deliver(shelf, [("a", "b1", 1), ("b", "b1", 2), ("c", nil, 3)])
+        await shelf.takeIncoming()
+        shelf.remember("listen-a", 120, 600)
+        shelf.play(try #require(shelf.note("b")))
+        AudioPlayer.shared.step(isForward: false)
+        #expect(shelf.isPlaying(try #require(shelf.note("a"))))
+        AudioPlayer.shared.step(isForward: true)
+        #expect(shelf.isPlaying(try #require(shelf.note("b"))))
+        // The last one of the folder stays.
+        AudioPlayer.shared.step(isForward: true)
+        #expect(shelf.isPlaying(try #require(shelf.note("b"))))
+        #expect(!shelf.step(from: "voice-a", isForward: true))
+    }
+
     @Test func refusesPacksThatDoNotFit() {
         let good: JSONValue = ["folders": [["id": "f", "name": "Block"]], "packs": [["id": "p", "title": "Pain", "folder_id": "f", "flashcards": [["front": "a", "back": "b"]], "test_questions": []]]]
         #expect(StudyPackImport.isUsable(good))

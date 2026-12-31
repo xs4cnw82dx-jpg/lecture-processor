@@ -157,8 +157,8 @@ struct OpenShareLinkSheet: View {
             .navigationTitle("Open share link")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Open", action: open).fontWeight(.semibold).disabled(link.trimmed.isEmpty) }
+                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Open", action: open).tint(.brandFill).disabled(link.trimmed.isEmpty) }
             }
         }
         .presentationDetents([.medium])

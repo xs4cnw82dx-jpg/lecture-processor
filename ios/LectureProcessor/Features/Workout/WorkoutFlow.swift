@@ -66,6 +66,21 @@ nonisolated enum WorkoutFlow {
         }
     }
 
+    // MARK: Finishing
+
+    /// Longer than any rest: by then somebody forgot to finish.
+    private static let forgottenAfter: TimeInterval = 600
+
+    /// When the last set was done and how long the workout had lasted by then, if it was left open since. Nil while it still goes on.
+    static func untilLastSet(_ log: WorkoutLog, now: Date = .now) -> (date: Date, seconds: Int)? {
+        guard let last = log.session.exercises.lazy.flatMap(\.sets).compactMap(\.doneAt).max(), now.timeIntervalSince(last) > forgottenAfter else { return nil }
+        // Pauses do not count, and a pause after that set says nothing about the time before it.
+        let sinceStart = (try? Date(log.session.startedAt.prefix(19) + "Z", strategy: .iso8601)).map { Int(last.timeIntervalSince($0)) } ?? .max
+        let seconds = min(log.elapsed(at: last), sinceStart)
+        // A shorter workout is not saved, so that time is no suggestion.
+        return seconds >= WorkoutLimits.minutes * 60 && seconds < log.elapsed(at: now) - 60 ? (last, seconds) : nil
+    }
+
     // MARK: Which set comes next
 
     static func open(_ entry: WorkoutEntry) -> WorkoutSetRef? {

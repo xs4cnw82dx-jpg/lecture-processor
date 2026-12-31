@@ -22,6 +22,7 @@ struct RunNextCard: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint("Opens it to change")
+                    if store.canLogAsPlanned(next) { RunAsPlannedButton(item: next) }
                     RunCalendarButton(item: next)
                 }
                 .card()
@@ -41,6 +42,31 @@ struct RunNextCard: View {
         .sheet(isPresented: $showsSetup) { RunPlanSetup() }
         .onChange(of: PlannerStore.shared.events, initial: true) { store.followCalendar() }
     }
+}
+
+/// Logs a run that went as planned in one tap. The message offers to change the numbers.
+struct RunAsPlannedButton: View {
+    var item: RunPlanItem
+    var isSwipe = false
+    var body: some View {
+        if isSwipe { Button("Done", systemImage: "checkmark") { log() }.tint(.doneFill) } else { Button("Done as planned", systemImage: "checkmark") { log() }.buttonStyle(.primary) }
+    }
+    private func log() {
+        let store = RunStore.shared
+        guard let run = store.asPlanned(item) else {
+            // Without a pace somebody has to say how long it took.
+            RunSheetCenter.shared.editing = RunLog(date: min(.now, item.day.addingTimeInterval(12 * 3600)), km: item.km, seconds: 0, kind: item.kind)
+            return
+        }
+        let saved = withAnimation(.snappy) { store.save(run) }
+        Toasts.shared.show(loc("\(item.title) logged"), action: ("Change", { RunSheetCenter.shared.editing = store.run(saved.id) }))
+    }
+}
+/// The run that is being changed from a message. The button that logged it is gone by then, so `MainTabs` shows the form.
+@Observable
+final class RunSheetCenter {
+    static let shared = RunSheetCenter()
+    var editing: RunLog?
 }
 
 /// Puts one run in Apple Calendar, or shows that it is there.
@@ -94,12 +120,12 @@ struct RunPlanView: View {
             .appBackground()
             .onAppear { if weeks.first?.monday != current { proxy.scrollTo(current, anchor: .top) } }
         }
-        .overlay { if weeks.isEmpty { EmptyState("No plan yet", message: "Make a plan, or add runs yourself with the plus.", icon: "figure.run") { Button { showsSetup = true } label: { Text("Make a plan").padding(.horizontal, 32) }.buttonStyle(.primary).fixedSize().padding(.top, 8) } } }
+        .overlay { if weeks.isEmpty { EmptyState("No plan yet", message: "Make a plan, or add runs yourself with the plus.", icon: "figure.run") { Button("Make a plan") { showsSetup = true }.buttonStyle(.primaryCompact) } } }
         .onChange(of: PlannerStore.shared.events, initial: true) { store.followCalendar() }
         .navigationTitle("Running plan")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { Button("Add run to plan", systemImage: "plus") { editing = RunPlanItem(day: today, kind: .easy, km: 8) } }
+            ToolbarItem(placement: .topBarTrailing) { Button("Add run to plan", systemImage: "plus") { editing = RunPlanItem(day: today, kind: .easy, km: 8) }.tint(.ink) }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("More", systemImage: "ellipsis") {
                     let open = store.coming
@@ -110,7 +136,7 @@ struct RunPlanView: View {
                     if !open.isEmpty { Button("Change start date", systemImage: "calendar") { movesStart = true } }
                     Button("Make again", systemImage: "arrow.clockwise") { showsSetup = true }
                     Button("Delete plan", systemImage: "trash", role: .destructive) { asksDelete = true }
-                }
+                }.tint(.ink)
             }
         }
         .sheet(item: $editing) { RunPlanEditor(item: $0) }
@@ -144,9 +170,11 @@ struct RunPlanView: View {
         }
         .buttonStyle(.plain)
         .swipeActions(edge: .trailing) {
-            Button("Delete", systemImage: "trash", role: .destructive) { store.remove(item); Toasts.shared.show(loc("Deleted"), action: ("Undo", { var copy = item; copy.itemID = nil; RunStore.shared.put(copy) })) }
+            Button("Remove", systemImage: "trash", role: .destructive) { store.remove(item); Toasts.shared.show(loc("Taken out of your plan"), action: ("Undo", { var copy = item; copy.itemID = nil; RunStore.shared.put(copy) })) }.tint(.deleteFill)
         }
-        .swipeActions(edge: .leading) { if !isDone, item.itemID == nil { Button("Calendar", systemImage: "calendar.badge.plus") { addAll([item]) }.tint(.brandFill) } }
+        .swipeActions(edge: .leading) {
+            if store.canLogAsPlanned(item) { RunAsPlannedButton(item: item, isSwipe: true) }
+            if !isDone, item.itemID == nil { Button("Calendar", systemImage: "calendar.badge.plus") { addAll([item]) }.tint(.brandFill) } }
     }
 
     private func addAll(_ items: [RunPlanItem]) {
@@ -211,7 +239,7 @@ struct RunPlanEditor: View {
                     }
                     Section("What to do") { TextField("For example 2 km easy, 5 km faster", text: $item.detail, axis: .vertical).lineLimit(2...6) }
                     if item.runID == nil { Section { Toggle("In my calendar", isOn: $inCalendar) } footer: { if let plan = store.plan { if let clock = store.clock(of: item, in: plan) { Text("At \(TrainingReminders.clock(clock)). You can move it in the calendar.") } else { Text("As a whole day, until you fill in the start time.") } } } }
-                    if !isNew { Section { Button("Remove from plan", systemImage: "trash", role: .destructive) { store.remove(item); dismiss() }.foregroundStyle(Tone.danger.ink) } }
+                    if !isNew { Section { DeleteButton("Remove from plan") { store.remove(item); dismiss() } } }
                 }
                 .listRowBackground(Color.surface)
             }
@@ -219,8 +247,8 @@ struct RunPlanEditor: View {
             .navigationTitle(isNew ? "New run" : "Planned run")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save") { save() }.disabled(distance <= 0) }
+                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { ConfirmButton("Save") { save() }.disabled(distance <= 0) }
             }
             .onAppear {
                 guard km.isEmpty else { return }
@@ -327,8 +355,8 @@ struct RunPlanSetup: View {
             .navigationTitle("Running plan")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).tint(.ink) }
-                ToolbarItem(placement: .confirmationAction) { Button("Make plan") { if store.coming.isEmpty { make(items) } else { asksToReplace = true } }.disabled(items.isEmpty) }
+                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Make plan") { if store.coming.isEmpty { make(items) } else { asksToReplace = true } }.tint(.brandFill).disabled(items.isEmpty) }
             }
             .alert("Replace the runs that are still to come?", isPresented: $asksToReplace) {
                 Button("Replace \(store.coming.count) runs", role: .destructive) { make(items) }

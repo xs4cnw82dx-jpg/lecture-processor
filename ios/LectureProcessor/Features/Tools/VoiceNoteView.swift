@@ -95,7 +95,7 @@ struct VoiceNoteView: View {
                             Button("Remove all highlights", systemImage: "eraser", role: .destructive) { mark(note) { $0 = VoiceHighlights() } }.disabled(highlights.ranges.isEmpty)
                         }
                     }
-                } label: { Image(systemName: "ellipsis.circle").font(.title3).frame(width: 44, height: 32, alignment: .trailing) }
+                } label: { Image(systemName: "ellipsis").font(.title3).frame(width: 44, height: 32, alignment: .trailing) }
                 .accessibilityLabel("Transcript options")
             }
             if note.transcript.isEmpty { Text("This note has no transcript.").foregroundStyle(Color.muted) } else {
@@ -146,8 +146,8 @@ struct VoiceNoteView: View {
             Button("Open study pack", systemImage: "books.vertical") { router.open(.pack(packID)) }
             Divider()
             Button("Delete", systemImage: "trash", role: .destructive) { confirmDelete = true }
-        } label: { Image(systemName: "ellipsis.circle") }
-        .accessibilityLabel("More")
+        } label: { Label("More", systemImage: "ellipsis") }
+        .tint(.ink)
     }
 
     // MARK: Actions
@@ -375,9 +375,9 @@ private struct VoiceNoteEditor: View {
             .navigationTitle("Edit note")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { if hasChanges { confirmDiscard = true } else { dismiss() } } }
+                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { if hasChanges { confirmDiscard = true } else { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {
-                    if saving { ProgressView() } else { Button("Save", action: save).disabled(title.trimmed.isEmpty || !hasChanges) }
+                    ConfirmButton("Save", isBusy: saving, action: save).disabled(title.trimmed.isEmpty || !hasChanges)
                 }
             }
             .alert("Discard your changes?", isPresented: $confirmDiscard) { Button("Discard changes", role: .destructive) { dismiss() }; Button("Cancel", role: .cancel) {} }
@@ -438,7 +438,7 @@ private struct VoiceStudyToolsSheet: View {
             }
             .navigationTitle("Study tools")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } } }
         }
     }
 

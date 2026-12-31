@@ -62,13 +62,13 @@ struct FocusStatisticsView: View {
         .navigationTitle("Focus time")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if isSheet { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
+            if isSheet { ToolbarItem(placement: .cancellationAction) { CloseButton { dismiss() } } }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("Add time", systemImage: "plus") {
                     let end = now, start = end.addingTimeInterval(-Double(store.settings.focusMinutes) * 60)
                     editing = FocusRecord(start: start, end: end, seconds: end.timeIntervalSince(start), source: .manual, labelID: store.label.id)
-                }
-                Button("Export as CSV", systemImage: "square.and.arrow.up", action: export).disabled(store.records.isEmpty)
+                }.tint(.ink)
+                Button("Export as CSV", systemImage: "square.and.arrow.up", action: export).tint(.ink).disabled(store.records.isEmpty)
             }
         }
         .sheet(item: $editing) { FocusRecordEditor(record: $0) }
@@ -210,15 +210,14 @@ struct FocusStatisticsView: View {
             Section {
                 ForEach(items.sorted { $0.start > $1.start }) { record in
                     Button { editing = record } label: { FocusRecordRow(record: record) }
-                        .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { withAnimation { store.remove(record) } } }
+                        .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { withAnimation { store.remove(record) }; Toasts.shared.show(loc("Deleted"), action: ("Undo", { withAnimation { store.put(record) } })) }.tint(.deleteFill) }
                 }
             } header: { Text(verbatim: day.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(AppLanguage.current))) }
         }
     }
 
     private func export() {
-        let url = FileManager.default.temporaryDirectory.appending(path: "\(loc("Focus time")).csv")
-        do { try Data(store.csv().utf8).write(to: url); shared = SharedFile(url: url) } catch { Toasts.shared.show(error) }
+        do { shared = SharedFile(url: try store.spreadsheet.file(named: loc("Focus time"))) } catch { Toasts.shared.show(error) }
     }
 }
 
@@ -267,7 +266,7 @@ struct FocusRecordEditor: View {
                         DatePicker("End", selection: $record.end, in: record.start...max(record.start, .now))
                         Stepper(value: $minutes, in: 1...room) { LabeledContent("Focus time") { Text(verbatim: FocusText.duration(Double(minutes) * 60)).monospacedDigit() } }
                     } footer: { Text("Lower the focus time if you took a break in between.") }
-                    if !isNew { Section { Button("Delete", role: .destructive) { confirmsDelete = true } } }
+                    if !isNew { Section { DeleteButton("Delete focus time") { confirmsDelete = true } } }
                 }
                 .listRowBackground(Color.surface)
             }
@@ -275,8 +274,8 @@ struct FocusRecordEditor: View {
             .navigationTitle(isNew ? "Add time" : "Edit time")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(record.end <= record.start) }
+                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { ConfirmButton("Save", action: save).disabled(record.end <= record.start) }
             }
             .onAppear { minutes = min(room, max(1, Int((record.seconds / 60).rounded()))) }
             .onChange(of: record.start) { old, new in

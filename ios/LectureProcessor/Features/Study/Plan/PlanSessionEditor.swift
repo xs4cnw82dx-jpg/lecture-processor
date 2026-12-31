@@ -38,9 +38,9 @@ struct PlanSessionEditor: View {
             .navigationTitle(session == nil ? "New session" : "Change session")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    AsyncButton("Save") {
+                    AsyncConfirmButton("Save") {
                         try await store.save(draft, replacing: session)
                         dismiss()
                     }
@@ -69,7 +69,7 @@ private struct PlanPackPicker: View {
     var body: some View {
         List {
             row("", loc("None"), nil)
-            ForEach(PlanStore.shared.packs.filter { search.trimmed.isEmpty || $0.searchText.localizedStandardContains(search.trimmed) }) { pack in
+            ForEach(PlanStore.shared.packs.filter { $0.searchText.hasWords(of: search) }) { pack in
                 row(pack.id, pack.title, StudyText.material(cards: pack.cards, questions: pack.questions))
             }
         }
@@ -128,9 +128,9 @@ struct StudyLogSheet: View {
             .navigationTitle("Log study")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    AsyncButton("Save") {
+                    AsyncConfirmButton("Save") {
                         guard let value else { return }
                         try await PlanStore.shared.log(minutes: value, for: session, key: key)
                         Toasts.shared.show(loc("Session completed"))

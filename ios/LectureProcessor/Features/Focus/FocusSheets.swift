@@ -25,7 +25,7 @@ struct FocusLabelSheet: View {
                     .accessibilityAddTraits(label.id == store.label.id ? .isSelected : [])
                     .swipeActions {
                         if label.id != FocusLabel.general.id {
-                            Button("Delete", systemImage: "trash", role: .destructive) { store.remove(label) }
+                            Button("Delete", systemImage: "trash", role: .destructive) { store.remove(label) }.tint(.deleteFill)
                             Button("Edit", systemImage: "pencil") { editing = label }.tint(.brandFill)
                         }
                     }
@@ -43,7 +43,7 @@ struct FocusLabelSheet: View {
             .appBackground()
             .navigationTitle("What are you working on?")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } } }
             .sheet(item: $editing) { FocusLabelEditor(label: $0).presentationDetents([.medium]) }
         }
     }
@@ -109,8 +109,8 @@ private struct FocusLabelEditor: View {
             .navigationTitle("Label")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(label.name.trimmed.isEmpty) }
+                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { ConfirmButton("Save", action: save).disabled(label.name.trimmed.isEmpty) }
             }
             .onAppear { typing = label.name.isEmpty }
         }
@@ -168,7 +168,7 @@ struct FocusDurationSheet: View {
             .background(Color.canvas)
             .navigationTitle(Text(verbatim: FocusText.phase(phase)))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } } }
         }
     }
 }
@@ -207,7 +207,7 @@ struct FocusSettingsView: View {
             .appBackground()
             .navigationTitle("Timer settings")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } } }
         }
     }
 

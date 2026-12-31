@@ -39,7 +39,7 @@ struct RunAddSheet: View {
             }
             .navigationTitle("Add run")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).tint(.ink) } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton { dismiss() } } }
             .navigationDestination(isPresented: $isTyping) { RunForm(run: RunLog(date: .now, km: 0, seconds: 0), isNew: true) { dismiss() } }
         }
         .onChange(of: items) { _, items in guard !items.isEmpty else { return }; Task { await read(items) } }
@@ -79,7 +79,7 @@ struct RunEditor: View {
     var body: some View {
         NavigationStack {
             RunForm(run: run, isNew: false) { dismiss() }
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } } }
         }
     }
 }
@@ -122,18 +122,18 @@ struct RunForm: View {
         .appBackground()
         .navigationTitle(isNew ? "New run" : "Edit run")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Save") { save() }.disabled(!isValid) } }
+        .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton("Save") { save() }.disabled(!isValid) } }
         .onAppear {
             guard !isNew, km.isEmpty else { return }
             km = run.km.formatted(.number.grouping(.never).precision(.fractionLength(0...2)).locale(AppLanguage.current))
-            time = Format.duration(Double(run.seconds))
+            time = run.seconds > 0 ? Format.duration(Double(run.seconds)) : ""
             rate = run.heartRate.map(String.init) ?? ""
         }
     }
 
     private func save() {
         // Splits belong to the old distance and time.
-        if !isNew, abs(distance - run.km) > 0.05 || abs(seconds - run.seconds) > 5 { run.splits = [] }
+        if !isNew, abs(distance - run.km) > 0.05 || abs(seconds - run.seconds) > 5 { run.splits = []; run.isAsPlanned = nil }
         (run.km, run.seconds, run.heartRate) = (distance, seconds, Int(rate).flatMap { (60...230).contains($0) ? $0 : nil })
         RunStore.shared.save(run)
         onDone()
@@ -180,10 +180,8 @@ struct RunRaceEditor: View {
                     } footer: { if let goalSeconds { Text("Pace \(RunFormat.pace(Double(goalSeconds) / distance))/km") } else { Text("Write the time as hours:minutes:seconds, or leave it empty.") } }
                     Section("Notes") { TextField("Course, hills, plans", text: $draft.race.notes, axis: .vertical).lineLimit(2...6) }
                     if !draft.isNew {
-                        Section {
-                            Button("Make a running plan", systemImage: "calendar.badge.plus") { if isValid { save() }; showsPlan = true }
-                            Button("Delete race", systemImage: "trash", role: .destructive) { asksToDelete = true }.foregroundStyle(Tone.danger.ink)
-                        }
+                        Section { Button("Make a running plan", systemImage: "calendar.badge.plus") { if isValid { save() }; showsPlan = true } }
+                        Section { DeleteButton("Delete race") { asksToDelete = true } }
                     }
                 }
                 .listRowBackground(Color.surface)
@@ -198,8 +196,8 @@ struct RunRaceEditor: View {
             .navigationTitle(draft.isNew ? "New race" : "Race")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save") { save(); dismiss() }.disabled(!isValid) }
+                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { ConfirmButton("Save") { save(); dismiss() }.disabled(!isValid) }
             }
             .onAppear {
                 guard km.isEmpty else { return }

@@ -51,8 +51,8 @@ struct PlannerEditor: View {
             .navigationTitle(draft.kind == .task ? "Task" : "Appointment")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).tint(.ink) }
-                if !isLocked { ToolbarItem(placement: .confirmationAction) { Button("Save", systemImage: "checkmark") { finish() }.labelStyle(.iconOnly).tint(.brandFill).disabled(draft.title.trimmed.isEmpty) } }
+                ToolbarItem(placement: .cancellationAction) { CloseButton { dismiss() } }
+                if !isLocked { ToolbarItem(placement: .confirmationAction) { ConfirmButton("Save") { finish() }.disabled(draft.title.trimmed.isEmpty) } }
             }
             .sheet(item: $panel) { panel in
                 switch panel {
@@ -102,7 +102,7 @@ struct PlannerEditor: View {
             Button("Focus on this", systemImage: "timer") { FocusStore.shared.focus(on: draft.title.trimmed); dismiss(); router.openFocus() }.buttonStyle(.secondary)
         }
         if draft.original != nil && !isLocked || onRemove != nil {
-            Button(draft.kind == .task ? "Delete task" : "Delete appointment", systemImage: "trash", role: .destructive) { if let onRemove { onRemove(); dismiss() } else { asksDelete = true } }.buttonStyle(.secondary(.danger))
+            DeleteButton(draft.kind == .task ? "Delete task" : "Delete appointment") { if let onRemove { onRemove(); dismiss() } else { asksDelete = true } }
         }
         if let place = draft.place, place.latitude != nil, draft.original != nil {
             Button("Directions", systemImage: "arrow.triangle.turn.up.right.diamond") { openMap(place) }.font(.subheadline.weight(.medium)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44, isWide: true))
@@ -256,6 +256,11 @@ struct PlannerDateSheet: View {
                                 DatePicker("Ends", selection: Binding(get: { copy.end ?? start.addingTimeInterval(3600) }, set: { copy.end = $0 > start ? $0 : start.addingTimeInterval(900) }), in: start..., displayedComponents: [.date, .hourAndMinute]).padding(.horizontal, 14).frame(minHeight: 52)
                             }
                         }
+                        if copy.kind == .event, !copy.hasTime, let start = copy.start {
+                            Divider().padding(.leading, 52)
+                            // A holiday can take more days.
+                            DatePicker(selection: Binding(get: { max(copy.end ?? start, start) }, set: { copy.end = Calendar.current.isDate($0, inSameDayAs: start) ? nil : Calendar.current.startOfDay(for: $0) }), in: start..., displayedComponents: .date) { Label("Last day", systemImage: "calendar") }.padding(.horizontal, 14).frame(minHeight: 52)
+                        }
                         if copy.start != nil {
                             Divider().padding(.leading, 52)
                             Menu {
@@ -280,8 +285,8 @@ struct PlannerDateSheet: View {
             .navigationTitle("Date")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).tint(.ink) }
-                ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark", action: finish).labelStyle(.iconOnly).tint(.brandFill) }
+                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { ConfirmButton(action: finish) }
             }
         }
         .presentationDragIndicator(.visible)
@@ -342,8 +347,8 @@ struct PlannerDateSheet: View {
         copy = base
         guard let start = found.start else { return }
         // Another day keeps the time, and another time keeps the length.
-        if found.hasTime { copy.move(to: start, hasTime: true) } else { copy.setDay(start) }
-        if let end = found.end { copy.end = end }
+        if found.hasTime { copy.move(to: start, hasTime: true) } else if found.end != nil { copy.move(to: start, hasTime: false) } else { copy.setDay(start) }
+        if let end = found.end { copy.end = end; copy.keepsOneDay() }
         if let rule = found.repeats { copy.repeats = rule }
     }
     private func finish() { draft = copy; dismiss() }
@@ -383,7 +388,7 @@ struct PlannerPlaceSheet: View {
             .onSubmit(of: .search) { if !text.trimmed.isEmpty { choose(PlannerPlace(name: text.trimmed)) } }
             .navigationTitle("Place")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).tint(.ink) } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } } }
             .onAppear { isFocused = true }
         }
     }

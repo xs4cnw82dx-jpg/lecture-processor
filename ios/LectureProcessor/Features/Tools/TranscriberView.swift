@@ -42,6 +42,7 @@ struct TranscriberView: View {
             }
         }
         .navigationTitle("Transcriber")
+        .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $recording) {
             RecorderSheet(name: loc("Transcriber")) { url in
                 file = url

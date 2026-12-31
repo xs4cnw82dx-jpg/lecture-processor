@@ -99,9 +99,15 @@ nonisolated enum StudyQueue {
         let chosen = Set((active + items.filter { !activeSet.contains($0) }).prefix(limit))
         return items.filter(chosen.contains)
     }
-    private static func needsAttention(_ state: CardState?, today: String) -> Bool {
+    /// New, due, or not known yet.
+    static func needsAttention(_ state: CardState?, today: String) -> Bool {
         guard let state, state.isEngaged else { return true }
         return state.isDue(on: today) || [.retry, .hard, .remaster].contains(CardStatus(state, today: today))
+    }
+
+    /// What a round with a limit leaves for the next one. A card that was right today can wait, also when it stays a hard one.
+    static func isOpen(_ state: CardState?, today: String) -> Bool {
+        needsAttention(state, today: today) && !(state?.lastReviewDate == today && state?.lastAction?.isCorrect == true)
     }
 
     private static func fill<Item: Hashable>(_ items: [Item], slots: [ReviewSlot], random: Random, memberships: (Item) -> Set<ReviewSlot>) -> [Item] {

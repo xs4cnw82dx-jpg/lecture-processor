@@ -46,6 +46,7 @@ nonisolated struct WorkoutSet: Codable, Hashable, Identifiable {
     var seconds = 0
     var completed = false
     var completedAt = ""
+    var doneAt: Date? { completed ? try? Date(completedAt.prefix(19) + "Z", strategy: .iso8601) : nil }
     /// The user said how many reps were left. Otherwise the effort is an estimate; see `WorkoutEffort`.
     var isOwnEffort: Bool?
 
@@ -370,7 +371,7 @@ nonisolated struct WorkoutExercise: Codable, Hashable, Identifiable {
         technique = value.technique.string
         cues = value.cues.string
     }
-    func matches(_ query: String) -> Bool { query.isEmpty || "\(name) \(muscle) \(equipment)".localizedStandardContains(query) }
+    func matches(_ query: String) -> Bool { [name, muscle, equipment].haveWords(of: query) }
 }
 
 nonisolated struct WorkoutRoutine: Codable, Hashable, Identifiable {

@@ -267,6 +267,8 @@ final class PlannerStore {
     }
     nonisolated static func isTwin(_ item: PlannerItem, of draft: PlannerDraft) -> Bool {
         item.kind == draft.kind && !item.isDone && item.title.trimmed.lowercased() == draft.title.trimmed.lowercased() && item.hasTime == draft.hasTime && item.start == draft.start
+            // Till the 15th is longer than till the 8th.
+            && (draft.hasTime || draft.repeats != nil || PlannerText.nights(item.start, item.end) == PlannerText.nights(draft.start, draft.end))
             // Once is less than every week.
             && (draft.repeats == nil || item.repeats != nil || item.hasOtherRepeat)
     }

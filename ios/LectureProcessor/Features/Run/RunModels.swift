@@ -40,6 +40,9 @@ nonisolated struct RunLog: Codable, Hashable, Identifiable {
     var recoveryHours: Int?
     var splits: [RunSplit] = []
     var notes = ""
+    /// Logged with the numbers of the plan. Nothing was measured, so it says nothing about how fast someone is.
+    var isAsPlanned: Bool?
+    var isMeasured: Bool { isAsPlanned != true }
     var pace: Double { Double(seconds) / max(km, 0.001) }
 
     /// A run without a start time gets twelve o'clock exactly.
@@ -47,6 +50,8 @@ nonisolated struct RunLog: Codable, Hashable, Identifiable {
     /// The same run from another app: about the same start and distance. GPS differs a little between apps.
     func isSame(as other: RunLog) -> Bool {
         guard id != other.id else { return true }
+        // What was really run on that day takes the place of the numbers from the plan, also when it became a bit longer or shorter.
+        if isMeasured != other.isMeasured { return Calendar.current.isDate(date, inSameDayAs: other.date) && abs(km - other.km) <= max(2, other.km * 0.3) }
         guard Calendar.current.isDate(date, inSameDayAs: other.date), abs(km - other.km) <= max(0.3, km * 0.05) else { return false }
         // Not every screenshot shows when a run began. Then the time it took has to be about the same.
         guard hasStart, other.hasStart else { return abs(seconds - other.seconds) <= max(90, seconds / 20) }

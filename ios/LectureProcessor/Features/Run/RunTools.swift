@@ -17,6 +17,7 @@ extension AssistantTools {
             for (key, number) in [("average_heart_rate", value.heartRate), ("max_heart_rate", value.maxHeartRate), ("cadence", value.cadence), ("ascent_m", value.ascent), ("vo2max", value.vo2max), ("recovery_hours", value.recoveryHours)] { if let number { item[key] = JSONValue(number) } }
             if let drift = RunCoach.drift(value) { item["heart_rate_drift_percent"] = .number((drift * 10).rounded() / 10) }
             // The latest runs in detail, the rest in one line.
+            if !value.isMeasured { item["as_planned"] = .bool(true) }
             if index < 6, !value.splits.isEmpty { item["splits"] = .array(value.splits.map(split)) }
             if !value.notes.trimmed.isEmpty { item["notes"] = .string(String(value.notes.prefix(300))) }
             return item

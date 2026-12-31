@@ -21,8 +21,8 @@ struct StudyRulesTests {
         for (index, step) in item.steps.strings.enumerated() {
             let now = Date(timeIntervalSince1970: 1_798_540_000 + Double(index)), device = index.isMultiple(of: 2) ? "web_a" : "ios_b"
             switch step {
-            case "flip": state.count(CardCounters(flips: 1), device: device, now: now)
-            case "write": state.count(CardCounters(writes: 1), device: device, now: now)
+            case "flip": state.count(CardCounters(flips: 1), device: device)
+            case "write": state.count(CardCounters(writes: 1), device: device)
             default: state = state.reviewed(ReviewAction(rawValue: step)!, today: days[index], device: device, now: now)
             }
         }
@@ -41,6 +41,30 @@ struct StudyRulesTests {
         let merged = CardState.merge(["fc_0": card], ["fc_1": card])
         #expect(merged.keys.sorted() == ["fc_0", "fc_1"])
         #expect(CardState.merge(card, nil) == card)
+    }
+
+    /// Only a rating decides when a card comes back. Looking at it on a device with an old copy still counts.
+    @Test(arguments: [CardCounters(flips: 1), CardCounters(writes: 1)]) func anOldCopyKeepsTheNewerRating(_ change: CardCounters) throws {
+        let old = CardState().reviewed(.good, today: "2026-12-29", device: "ios_phone", now: Date(timeIntervalSince1970: 1_000))
+        let rated = old.reviewed(.easy, today: "2026-12-31", device: "web_laptop", now: Date(timeIntervalSince1970: 2_000))
+        var turned = old
+        turned.count(change, device: "ios_phone")
+        for merged in [CardState.merge(turned, rated), CardState.merge(rated, turned)] {
+            let merged = try #require(merged)
+            #expect(merged.intervalDays == 5 && merged.nextReviewDate == "2027-01-05" && merged.lastAction == .easy)
+            #expect(merged.counters == CardCounters(seen: 2, correct: 2) + change)
+        }
+        // The next rating on that device is the newest, so then that one decides.
+        let again = turned.reviewed(.retry, today: "2027-01-01", device: "ios_phone", now: Date(timeIntervalSince1970: 3_000))
+        #expect(CardState.merge(again, rated)?.lastAction == .retry && CardState.merge(rated, again)?.nextReviewDate == "2027-01-01")
+    }
+    /// A card that was only looked at has no schedule on either device, and is no longer new.
+    @Test func lookingAtANewCardOnTwoDevicesAddsUp() throws {
+        var phone = CardState(), laptop = CardState()
+        phone.count(CardCounters(flips: 1), device: "ios_phone")
+        laptop.count(CardCounters(flips: 2), device: "web_laptop")
+        let merged = try #require(CardState.merge(phone, laptop))
+        #expect(merged.counters.flips == 3 && merged.level == .familiar && merged.nextReviewDate.isEmpty && merged.lastAction == nil)
     }
 
     @Test(arguments: fixtures.streakAnswers.array) func streakGrowsAsOnTheWebsite(_ item: JSONValue) {

@@ -47,6 +47,7 @@ struct PlanView: View {
             }
         }
         .navigationTitle("Study plan")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .refreshable { await store.load() }
         .task { await store.load(); openLaunchSheet() }
@@ -67,14 +68,14 @@ struct PlanView: View {
             Menu("Add", systemImage: "plus") {
                 Button("New study goal", systemImage: "target") { router.open(.planGoal(nil)) }
                 Button("Add a session", systemImage: "calendar.badge.plus") { sheet = .editor(nil, store.today) }
-            }
+            }.tint(.ink)
             .disabled(!store.isLoaded)
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu("More", systemImage: "ellipsis") {
                 Button("Calendars and reminders", systemImage: "bell") { sheet = .calendars }
                 if store.canReset { Button("Reset study plan", systemImage: "arrow.counterclockwise") { sheet = .reset } }
-            }
+            }.tint(.ink)
         }
     }
 
@@ -117,7 +118,7 @@ private struct PlanTodaySection: View {
     var body: some View {
         if store.isEmpty {
             EmptyState("Plan your studying", message: "Choose what to study, your deadline and when you have time. You see the schedule before anything is saved.", icon: "calendar.badge.clock") {
-                Button("Set up my plan") { router.open(.planGoal(nil)) }.buttonStyle(.borderedProminent).tint(.brandFill).controlSize(.large)
+                Button("Set up my plan") { router.open(.planGoal(nil)) }.buttonStyle(.primaryCompact)
                 Button("Add a session yourself") { open(.editor(nil, store.today)) }
             }
             .frame(minHeight: 340)
@@ -288,7 +289,7 @@ private struct PlanScheduleSection: View {
 
         if store.isEmpty, store.visibleSessions.isEmpty {
             EmptyState("Your schedule starts with a goal", message: "Choose what to study, your deadline and when you have time.", icon: "calendar.badge.plus") {
-                Button("Set up my plan") { router.open(.planGoal(nil)) }.buttonStyle(.borderedProminent).tint(.brandFill).controlSize(.large)
+                Button("Set up my plan") { router.open(.planGoal(nil)) }.buttonStyle(.primaryCompact)
             }
         } else {
             VStack(alignment: .leading, spacing: 8) { ForEach(days, id: \.self) { day in

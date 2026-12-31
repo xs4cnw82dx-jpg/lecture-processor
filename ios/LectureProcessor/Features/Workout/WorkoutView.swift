@@ -25,7 +25,7 @@ struct WorkoutView: View {
         .toolbar {
             if store.data != nil {
                 ToolbarItem(placement: .topBarLeading) { Button("Assistant", systemImage: "sparkles") { router.openAssistant(from: .training) }.tint(.brand) }
-                ToolbarItem(placement: .topBarTrailing) { NavigationLink { WorkoutManageView() } label: { Label("Manage training", systemImage: "gearshape") } }
+                ToolbarItem(placement: .topBarTrailing) { NavigationLink { WorkoutManageView() } label: { Label("Manage training", systemImage: "gearshape") }.tint(.ink) }
             }
         }
         .fullScreenCover(isPresented: $store.showsLogger) { WorkoutLoggerView() }

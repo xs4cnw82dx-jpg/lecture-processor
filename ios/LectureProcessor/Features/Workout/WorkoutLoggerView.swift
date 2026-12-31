@@ -32,7 +32,7 @@ struct WorkoutLoggerView: View {
             Group {
                 if let log = store.active { training(log) } else if store.finished != nil { WorkoutSummaryView() } else {
                     EmptyState("No open workout", message: "Start one from the training screen.", icon: "figure.strengthtraining.traditional") {
-                        Button("Close") { dismiss() }.buttonStyle(.borderedProminent)
+                        Button("Close") { dismiss() }.buttonStyle(.primaryCompact)
                     }
                 }
             }
@@ -63,9 +63,9 @@ struct WorkoutLoggerView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Color.canvas, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close, the workout stays open", systemImage: "chevron.down") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Close, the workout stays open", systemImage: "chevron.down") { dismiss() }.tint(.ink) }
                 ToolbarItem(placement: .principal) { WorkoutLoggerTitle(log: log) }
-                ToolbarItem(placement: .confirmationAction) { Button("End") { sheet = .finish }.fontWeight(.semibold) }
+                ToolbarItem(placement: .confirmationAction) { Button("End") { sheet = .finish }.fontWeight(.semibold).tint(.ink) }
             }
             .alert("Remove this exercise?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { entry in
                 Button("Remove exercise", role: .destructive) { logger.remove(entry.id) }
@@ -217,7 +217,7 @@ struct WorkoutLoggerView: View {
         case .replace(let id): WorkoutExercisePicker(title: "Replace exercise", multiple: false) { if let first = $0.first { logger.replace(id, with: first) } }
         case .notes(let id): if let entry = logger.entry(id) { WorkoutNotesView(title: entry.name, text: entry.notes) { logger.setNotes($0, id) } }
         case .loads(let id): if let entry = logger.entry(id) { WorkoutLoadGuide(name: entry.name, exerciseID: entry.exerciseID, loadType: entry.loadType) }
-        case .history(let id): NavigationStack { WorkoutExerciseHistoryView(exerciseID: id).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { self.sheet = nil } } } }
+        case .history(let id): NavigationStack { WorkoutExerciseHistoryView(exerciseID: id).toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { self.sheet = nil } } } }
         case .finish: WorkoutFinishView(onDiscard: discard)
         }
     }
@@ -514,9 +514,9 @@ struct WorkoutOverviewSheet: View {
                         Section {
                             let isPaused = log.session.status == .paused
                             Button(isPaused ? "Continue the clock" : "Pause the clock", systemImage: isPaused ? "play" : "pause") { store.setPaused(!isPaused) }.foregroundStyle(Color.ink)
-                            Button("Discard workout", systemImage: "trash", role: .destructive) { confirmsDiscard = true }.foregroundStyle(Tone.danger.ink)
                         }
                         .frame(minHeight: 32)
+                        Section { DeleteButton("Discard workout") { confirmsDiscard = true } }
                     }
                     .listRowBackground(Color.surface)
                 }
@@ -525,7 +525,7 @@ struct WorkoutOverviewSheet: View {
                 .environment(\.editMode, .constant(.active))
                 .navigationTitle("\(WorkoutMath.completedSets(log.session)) of \(WorkoutMath.plannedSets(log.session)) sets done")
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+                .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } } }
                 .alert("Discard this workout?", isPresented: $confirmsDiscard) {
                     Button("Discard workout", role: .destructive) { dismiss(); onDiscard() }
                     Button("Cancel", role: .cancel) {}

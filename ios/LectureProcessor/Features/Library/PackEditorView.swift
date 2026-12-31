@@ -142,9 +142,9 @@ struct PackEditorView: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { if draft.isDirty { confirmsLeave = true } else { draft.keepNow(); dismiss() } }.disabled(saving) }
+        ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { if draft.isDirty { confirmsLeave = true } else { draft.keepNow(); dismiss() } }.disabled(saving) }
         ToolbarItem(placement: .confirmationAction) {
-            Button(action: checkAndSave) { if saving { ProgressView() } else { Text("Save").fontWeight(.semibold) } }
+            ConfirmButton("Save", isBusy: saving, action: checkAndSave)
                 .disabled(saving || !draft.loaded || (packID != nil && !draft.isDirty) || (packID == nil && draft.content == PackContent()))
         }
     }
@@ -229,7 +229,7 @@ struct PackEditorView: View {
     }
 
     private var preview: String {
-        String(draft.content.notes.prefix(400)).split(separator: "\n").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "#>*- ")) }.filter { !$0.isEmpty && !$0.hasPrefix("<!--") }.joined(separator: " ")
+        Markdown.plain(String(draft.content.notes.prefix(400)).split(separator: "\n").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "#>*- ")) }.filter { !$0.isEmpty && !$0.hasPrefix("<!--") }.joined(separator: " "))
     }
 
     // MARK: Lists
@@ -404,11 +404,11 @@ private struct CardEditor: View {
                 }
                 Section("Back") { TextField("Answer", text: card.back, axis: .vertical).lineLimit(3...16).limited(card.back, to: LibraryLimits.itemText) }
                 if draft.picturesEnabled, let packID = draft.packID { PictureEditor(packID: packID, ids: pictures(of: id)).id(id) }
-                Section { Button("Delete flashcard", role: .destructive) { confirmsDelete = true } }
+                Section { DeleteButton("Delete flashcard") { confirmsDelete = true } }
             }
             .navigationTitle("Flashcard \((index ?? 0) + 1) of \(draft.content.cards.count)")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.semibold) } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } } }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 ItemNavigation(position: index ?? 0, count: draft.content.cards.count, addTitle: "Add another", go: { id = draft.content.cards[$0].id }, add: {
                     guard !card.wrappedValue.isBlank else { front = true; return }
@@ -461,11 +461,11 @@ private struct QuestionEditor: View {
                     if !item.wrappedValue.isBlank, let problem = item.wrappedValue.problem { Text(verbatim: problem).foregroundStyle(Tone.danger.ink) } else { Text("Tap the circle of the correct answer.") }
                 }
                 Section("Explanation") { TextField("Optional", text: item.explanation, axis: .vertical).lineLimit(2...12).limited(item.explanation, to: LibraryLimits.itemText) }
-                Section { Button("Delete question", role: .destructive) { confirmsDelete = true } }
+                Section { DeleteButton("Delete question") { confirmsDelete = true } }
             }
             .navigationTitle("Question \((index ?? 0) + 1) of \(draft.content.questions.count)")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.semibold) } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } } }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 ItemNavigation(position: index ?? 0, count: draft.content.questions.count, addTitle: "Add another", go: { id = draft.content.questions[$0].id }, add: {
                     guard !item.wrappedValue.isBlank else { focused = true; return }

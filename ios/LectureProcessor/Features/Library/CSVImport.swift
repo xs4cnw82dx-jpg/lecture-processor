@@ -172,8 +172,8 @@ struct CSVImportSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .disabled(progress != nil)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(progress != nil) }
-                ToolbarItem(placement: .confirmationAction) { Button("Import", action: apply).fontWeight(.semibold).disabled(total == 0 || progress != nil) }
+                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() }.disabled(progress != nil) }
+                ToolbarItem(placement: .confirmationAction) { Button("Import", action: apply).tint(.brandFill).disabled(total == 0 || progress != nil) }
             }
             .overlay { if let progress { VStack(spacing: 12) { ProgressView(); Text(verbatim: progress).font(.subheadline) }.padding(24).background(.regularMaterial, in: .rect(cornerRadius: 16)) } }
         }
@@ -218,7 +218,7 @@ struct CSVImportSheet: View {
                 .navigationTitle("Paste CSV text")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { pasting = false } }
+                    ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { pasting = false } }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Use text") {
                             problems = []
@@ -226,7 +226,7 @@ struct CSVImportSheet: View {
                             add(title: loc("Pasted text"), CSVImport(pasted, expecting: kind))
                             pasting = false
                         }
-                        .disabled(pasted.trimmed.isEmpty)
+                        .tint(.brandFill).disabled(pasted.trimmed.isEmpty)
                     }
                 }
         }

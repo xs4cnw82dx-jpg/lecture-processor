@@ -66,6 +66,8 @@ struct WorkoutSetControls: View {
     }
     private var goal: WorkoutTip.Goal? { self.set.kind == .normal && !entry.sets[index].completed ? logger.goal(entry, index) : nil }
     private var repsCaption: Text {
+        // The range is for the sets after the warm-up.
+        guard set.kind != .warmup else { return Text("reps") }
         let range = store.rules.range(entry)
         guard let goal, abs(goal.kg - set.kg) < 0.001 else { return Text("reps · target \(range.lowerBound)–\(range.upperBound)") }
         return Text("reps · \(Text("goal \(goal.reps)").foregroundStyle(set.reps >= goal.reps ? Tone.success.ink : Color.muted).fontWeight(.semibold))")
@@ -124,7 +126,7 @@ struct WorkoutMainButtonStyle: ButtonStyle {
             .foregroundStyle(isQuiet ? tone.ink : .white)
             .padding(.horizontal, 12)
             .frame(maxWidth: .infinity, minHeight: 60)
-            .background(isQuiet ? tone.soft : tone == .danger ? Color(light: 0xB42318, dark: 0xC2414D) : .brandFill, in: .rect(cornerRadius: 18))
+            .background(isQuiet ? tone.soft : tone == .danger ? Color.deleteFill : .brandFill, in: .rect(cornerRadius: 18))
             .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.45)
             .contentShape(.rect)
     }
@@ -347,7 +349,7 @@ struct WorkoutNotesView: View {
                 }
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+                .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } } }
                 .onAppear { focused = true }
         }
         .presentationDetents([.medium, .large])
@@ -374,7 +376,7 @@ struct WorkoutLoadGuide: View {
             }
             .navigationTitle("Available weights")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
     }

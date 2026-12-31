@@ -19,12 +19,12 @@ struct WorkoutRoutinesView: View {
         .searchable(text: $search, prompt: "Search routines")
         .overlay {
             if routines.isEmpty {
-                if search.isEmpty { EmptyState("No routines", message: "Make one with your own exercises, sets and rest.", icon: "list.bullet.rectangle") { Button("New routine") { editing = WorkoutRoutine(["id": ""]) }.buttonStyle(.borderedProminent) } } else { ContentUnavailableView.search(text: search) }
+                if search.isEmpty { EmptyState("No routines", message: "Make one with your own exercises, sets and rest.", icon: "list.bullet.rectangle") { Button("New routine") { editing = WorkoutRoutine(["id": ""]) }.buttonStyle(.primaryCompact) } } else { ContentUnavailableView.search(text: search) }
             }
         }
         .navigationTitle("Routines")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("New routine", systemImage: "plus") { editing = WorkoutRoutine(["id": ""]) } } }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("New routine", systemImage: "plus") { editing = WorkoutRoutine(["id": ""]) }.tint(.ink) } }
         .refreshable { await store.refresh() }
         .sheet(item: $editing) { WorkoutRoutineEditor(routine: $0) }
         .workoutDeleteRoutine($deleting)
@@ -42,7 +42,7 @@ struct WorkoutRoutinesView: View {
         }
         .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 10))
         .swipeActions(edge: .trailing) {
-            Button("Delete", systemImage: "trash") { deleting = routine }.tint(.red)
+            Button("Delete", systemImage: "trash") { deleting = routine }.tint(.deleteFill)
             Button("Edit", systemImage: "pencil") { editing = routine }.tint(.brandFill)
         }
         .contextMenu {
@@ -77,7 +77,7 @@ extension WorkoutRoutine {
     func matches(_ search: String) -> Bool {
         if search.isEmpty { return true }
         let words = [name, focus] + exercises.map { WorkoutStore.shared.name(of: $0) }
-        return words.joined(separator: " ").localizedStandardContains(search)
+        return words.haveWords(of: search)
     }
     var setCount: Int { exercises.reduce(0) { $0 + $1.sets } }
 }
@@ -121,12 +121,12 @@ struct WorkoutRoutineView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button("Edit") { editing = routine }
+                    Button("Edit") { editing = routine }.tint(.ink)
                     Menu("Options", systemImage: "ellipsis") {
                         Button("Share routine", systemImage: "square.and.arrow.up") { shares = true }
                         Button("Duplicate", systemImage: "plus.square.on.square") { Task { do { try await store.duplicate(routine); Toasts.shared.show(loc("Routine duplicated")) } catch { Toasts.shared.show(error) } } }
                         Button("Delete", systemImage: "trash", role: .destructive) { deleting = routine }
-                    }
+                    }.tint(.ink)
                 }
             }
             .sheet(item: $editing) { WorkoutRoutineEditor(routine: $0) }
@@ -167,7 +167,7 @@ struct WorkoutRoutinePicker: View {
             .searchable(text: $search, prompt: "Search routines")
             .navigationTitle("Choose a routine")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } } }
             .sheet(isPresented: $creates) { WorkoutRoutineEditor(routine: WorkoutRoutine(["id": ""])) { onPick($0); dismiss() } }
         }
     }
@@ -217,9 +217,9 @@ struct WorkoutRoutineEditor: View {
             .navigationTitle(isNew ? "New routine" : "Edit routine")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { if draft == original { dismiss() } else { confirmsClose = true } } }
+                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { if draft == original { dismiss() } else { confirmsClose = true } } }
                 ToolbarItem(placement: .confirmationAction) {
-                    AsyncButton("Save") {
+                    AsyncConfirmButton("Save") {
                         // The revision may have been renewed after a conflict.
                         if let current = store.data?.routines.first(where: { $0.id == draft.id }) { draft.revision = current.revision }
                         let changed = try await store.save(draft)
@@ -227,7 +227,6 @@ struct WorkoutRoutineEditor: View {
                         Toasts.shared.show(changed > 0 ? loc("Routine saved, \(changed) planned workouts updated") : loc("Routine saved"))
                         dismiss()
                     }
-                    .fontWeight(.semibold)
                     .disabled(draft.name.trimmed.isEmpty || draft.exercises.isEmpty || draft == original)
                 }
             }
@@ -324,8 +323,8 @@ struct WorkoutPlanItemEditor: View {
             .navigationTitle(exercise?.name ?? item.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { onSave(item, pairedWithNext); dismiss() }.fontWeight(.semibold) }
+                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { ConfirmButton { onSave(item, pairedWithNext); dismiss() } }
             }
         }
     }
@@ -387,8 +386,8 @@ struct WorkoutExercisePicker: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .primaryAction) { Button("Create exercise", systemImage: "plus") { creates = true } }
+                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) { Button("Create exercise", systemImage: "plus") { creates = true }.tint(.ink) }
             }
             .sheet(isPresented: $creates) { WorkoutExerciseEditor(exercise: WorkoutExercise(["name": .string(search), "tracking_type": "weight_reps", "default_rest_seconds": 150])) }
         }
@@ -419,8 +418,8 @@ struct WorkoutExerciseLibrary: View {
                                 }
                             }
                             .swipeActions {
-                                Button("Archive", systemImage: "archivebox") { archive(exercise) }.tint(.red)
-                                Button("Edit", systemImage: "pencil") { editing = exercise }.tint(.brand)
+                                Button("Archive", systemImage: "archivebox") { archive(exercise) }.tint(.archiveFill)
+                                Button("Edit", systemImage: "pencil") { editing = exercise }.tint(.brandFill)
                             }
                             .contextMenu {
                                 Button("Edit", systemImage: "pencil") { editing = exercise }
@@ -445,7 +444,7 @@ struct WorkoutExerciseLibrary: View {
         .overlay { if groups.isEmpty, !search.isEmpty { ContentUnavailableView.search(text: search) } }
         .navigationTitle("Exercises")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Create exercise", systemImage: "plus") { editing = WorkoutExercise(["tracking_type": "weight_reps", "default_rest_seconds": 150]) } } }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Create exercise", systemImage: "plus") { editing = WorkoutExercise(["tracking_type": "weight_reps", "default_rest_seconds": 150]) }.tint(.ink) } }
         .sheet(item: $editing) { WorkoutExerciseEditor(exercise: $0) }
     }
 
@@ -501,14 +500,14 @@ struct WorkoutExerciseEditor: View {
             .navigationTitle(draft.id.isEmpty ? "Create exercise" : "Edit exercise")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { if draft == original { dismiss() } else { confirmsClose = true } } }
+                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { if draft == original { dismiss() } else { confirmsClose = true } } }
                 ToolbarItem(placement: .confirmationAction) {
-                    AsyncButton("Save") {
+                    AsyncConfirmButton("Save") {
                         draft.name = String(draft.name.prefix(100)); draft.muscle = String(draft.muscle.prefix(80)); draft.equipment = String(draft.equipment.prefix(120))
                         try await store.save(draft)
                         dismiss()
                     }
-                    .fontWeight(.semibold).disabled(draft.name.trimmed.isEmpty)
+                    .disabled(draft.name.trimmed.isEmpty)
                 }
             }
             .alert("Discard your changes?", isPresented: $confirmsClose) { Button("Discard changes", role: .destructive) { dismiss() }; Button("Cancel", role: .cancel) {} }
