@@ -37,6 +37,11 @@ nonisolated struct WorkoutActivityAttributes: ActivityAttributes {
         var needsTime = false
         /// The stopwatch runs since this moment.
         var timedSince: Date?
+        /// "RIR set 2": how many reps were left in the set that was just done.
+        var effortTitle: String?
+        /// The answer or the estimate.
+        var effortLeft: Int?
+        var effortIsOwn: Bool?
     }
     var title: String
     var start: Date
@@ -47,6 +52,7 @@ nonisolated enum ActivityCommand: String, Sendable { case focusToggle, focusFini
 
 enum ActivityCommands {
     static var handler: ((ActivityCommand) async -> Void)?
+    static var effort: ((Int) async -> Void)?
 }
 
 struct FocusToggleIntent: LiveActivityIntent {
@@ -68,6 +74,14 @@ struct WorkoutSkipRestIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Skip the rest"
     static let isDiscoverable = false
     func perform() async throws -> some IntentResult { await ActivityCommands.handler?(.workoutSkipRest); return .result() }
+}
+struct WorkoutEffortIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Set the reps in reserve"
+    static let isDiscoverable = false
+    @Parameter(title: "Reps in reserve") var left: Int
+    init() {}
+    init(left: Int) { self.left = left }
+    func perform() async throws -> some IntentResult { await ActivityCommands.effort?(left); return .result() }
 }
 struct WorkoutMoreRestIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Rest 30 seconds longer"

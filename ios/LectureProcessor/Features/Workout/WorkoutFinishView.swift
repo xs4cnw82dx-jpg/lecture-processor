@@ -89,6 +89,7 @@ struct WorkoutSummaryView: View {
                 WorkoutSessionTiles(session: session)
                 if store.settings.recordAlerts, !session.records.isEmpty { WorkoutRecordList(records: session.records) }
                 nextTime(session)
+                WorkoutMuscleSection(load: MuscleLoad([session]))
             }
             .safeAreaInset(edge: .bottom) {
                 Button("Done") { dismiss() }.buttonStyle(WorkoutMainButtonStyle()).workoutBottomBar()

@@ -224,10 +224,10 @@ final class AssistantModel {
     func paste(_ text: String) async {
         entries.removeAll { if case .problem = $0.content { true } else { false } }
         do {
-            let (summary, changes, leftOut) = try await AssistantHandoff.proposal(in: text)
-            entries.append(Entry(content: .proposal(AssistantProposal(summary: summary, changes: changes))))
+            let found = try await AssistantHandoff.proposal(in: text)
+            if found.changes.isEmpty { entries.append(Entry(content: .answer(loc("Nothing has to change.") + "\n\n" + found.summary))) } else { entries.append(Entry(content: .proposal(AssistantProposal(summary: found.summary, changes: found.changes)))) }
             AssistantDesk.shared.set(nil)
-            if leftOut > 0 { entries.append(Entry(content: .problem(loc("Left out because it could not be read: \(leftOut)"), canRetry: false))) }
+            if found.leftOut > 0 { entries.append(Entry(content: .problem(loc("Left out because it could not be read: \(found.leftOut)"), canRetry: false))) }
         } catch { entries.append(Entry(content: .problem(APIError.from(error).message, canRetry: false))) }
     }
 }

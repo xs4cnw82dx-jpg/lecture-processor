@@ -16,6 +16,7 @@ final class ActivityCenter {
         isFollowing = true
         restore()
         ActivityCommands.handler = { command in ActivityCenter.shared.run(command); await ActivityCenter.shared.work?.value }
+        ActivityCommands.effort = { left in ActivityCenter.shared.setLeft(left); await ActivityCenter.shared.work?.value }
         follow()
     }
 
@@ -73,13 +74,18 @@ final class ActivityCenter {
         let logger = WorkoutLogger.current ?? WorkoutLogger()
         let done = WorkoutMath.completedSets(session), total = max(done, session.exercises.reduce(0) { $0 + $1.sets.count })
         var state = WorkoutActivityAttributes.ContentState(exercise: session.title, set: "", target: "", done: done, total: total, restStart: rest.endsAt?.addingTimeInterval(-rest.total), restEnd: rest.endsAt, restTitle: loc("Rest"), finished: total == 0 ? "" : loc("All sets done"))
-        if let ref = logger.stopwatch?.ref ?? logger.selected ?? WorkoutFlow.firstOpen(in: session), let entry = logger.entry(ref.entry), let index = entry.sets.firstIndex(where: { $0.id == ref.set }) {
-            let set = logger.filled(entry, index)
+        if let (_, entry, index) = logger.inHand {
             state.exercise = entry.name
             state.set = loc("Set \(index + 1) of \(entry.sets.count)")
             state.needsTime = Self.needsTime(logger, entry, index)
             state.timedSince = logger.stopwatch?.start
-            state.target = entry.tracking == .duration ? (set.seconds > 0 ? WorkoutFormat.rest(set.seconds) : "") : (entry.usesWeight ? "\(WorkoutFormat.kg(set.kg)) × \(set.reps)" : loc("\(set.reps) reps"))
+            state.target = logger.target(entry, index)
+        }
+        if rest.isRunning, let (_, entry, index) = logger.asked {
+            let set = entry.sets[index]
+            state.effortTitle = loc("RIR set \(index + 1)")
+            state.effortLeft = WorkoutEffort.left(set.rpe)
+            state.effortIsOwn = set.isOwnEffort == true
         }
         return state
     }
@@ -93,9 +99,16 @@ final class ActivityCenter {
     /// The same button as on the logging screen: it starts the stopwatch when nothing was timed yet, and otherwise completes the set.
     private func completeSet() {
         let logger = WorkoutLogger.current ?? WorkoutLogger()
-        guard let session = logger.session, let ref = logger.stopwatch?.ref ?? logger.selected ?? WorkoutFlow.firstOpen(in: session), let entry = logger.entry(ref.entry), let index = entry.sets.firstIndex(where: { $0.id == ref.set }) else { return }
+        guard let (ref, entry, index) = logger.inHand else { return }
         logger.select(ref)
         if Self.needsTime(logger, entry, index) { logger.startStopwatch(ref) } else { logger.completeSelected() }
+    }
+
+    private func setLeft(_ left: Int) {
+        restore()
+        let logger = WorkoutLogger.current ?? WorkoutLogger()
+        if let ref = logger.asked?.ref { logger.setLeft(left, ref) }
+        follow()
     }
 
     private func run(_ command: ActivityCommand) {

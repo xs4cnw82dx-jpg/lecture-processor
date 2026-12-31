@@ -24,7 +24,7 @@ struct WorkoutSettingsView: View {
             Form {
                 Group {
                     Section("Logging") {
-                        Toggle(isOn: $draft.rpe) { label("Log effort (RPE)", "From 1 to 10 for every set") }
+                        Toggle(isOn: $draft.rpe) { label("Log reps in reserve (RIR)", "How many reps you had left. The app estimates it, and you can correct it.") }
                         Picker("Previous results", selection: $draft.previousScope) {
                             Text("Same routine").tag("same_routine")
                             Text("Any workout").tag("any_workout")

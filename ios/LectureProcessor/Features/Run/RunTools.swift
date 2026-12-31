@@ -117,7 +117,7 @@ extension AssistantTools {
         run.calories = try number("calories", 0...20_000)
         run.vo2max = try number("vo2max", 15...95)
         run.recoveryHours = try number("recovery_hours", 0...240)
-        run.splits = value.splits.array.map { RunSplit(km: $0.km.double, seconds: $0.seconds.int, heartRate: $0.heart_rate.intOrNil, cadence: $0.cadence.intOrNil) }
+        run.splits = Self.splits(value.splits.array)
         if !run.splits.isEmpty {
             guard run.splits.allSatisfy({ $0.km > 0 && (100.0...2400).contains($0.pace) }) else { throw APIError(message: "A split has an impossible pace. seconds is the time of that split alone.") }
             let distance = run.splits.reduce(0) { $0 + $1.km }
@@ -125,6 +125,16 @@ extension AssistantTools {
         }
         run.notes = String(value.notes.string.trimmed.prefix(2000))
         return run
+    }
+
+    /// Models often number the kilometres, 1, 2, 3, instead of giving their length, and copy the pace of a last short part as its time.
+    static func splits(_ list: [JSONValue]) -> [RunSplit] {
+        var splits = list.map { RunSplit(km: $0.length_km.doubleOrNil ?? $0.km.double, seconds: $0.seconds.int, heartRate: $0.heart_rate.intOrNil, cadence: $0.cadence.intOrNil) }
+        let ends = splits.map(\.km)
+        if ends.count > 1, abs(ends[0] - 1) < 0.01, abs(ends[1] - 2) < 0.01, zip(ends, ends.dropFirst()).allSatisfy({ $0 < $1 }) { for index in splits.indices.dropFirst() { splits[index].km = ((ends[index] - ends[index - 1]) * 100).rounded() / 100 } }
+        let full = splits.filter { $0.km >= 0.95 }.map(\.pace), usual = full.reduce(0, +) / Double(max(full.count, 1))
+        if let last = splits.last, last.km > 0, last.km < 0.6, usual > 0, (0.6...1.4).contains(Double(last.seconds) / usual) { splits[splits.count - 1].seconds = Int((Double(last.seconds) * last.km).rounded()) }
+        return splits
     }
 
     func race(_ input: JSONValue) throws -> AssistantChange {

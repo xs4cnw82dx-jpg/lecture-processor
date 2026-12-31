@@ -108,9 +108,32 @@ struct AssistantToolTests {
         let pack: JSONValue = ["title": "Hart", "flashcards": [["front": "Voor", "back": "Achter"]]]
         let answer: JSONValue = ["summary": "Twee dingen", "study_pack": pack, "changes": [["action": "create", "kind": "task", "title": "Lezen", "date": "2027-01-04"], ["action": "create", "title": "Fout", "date": "morgen"]]]
         let text = String(decoding: try JSONEncoder().encode(answer), as: UTF8.self)
-        let (summary, changes, leftOut) = try await AssistantHandoff.proposal(in: "Zo gedaan:\n```json\n\(text)\n```")
-        #expect(summary == "Twee dingen" && changes.map(\.title) == ["Lezen", "Hart"] && leftOut == 1)
+        let found = try await AssistantHandoff.proposal(in: "Zo gedaan:\n```json\n\(text)\n```")
+        #expect(found.summary == "Twee dingen" && found.changes.map(\.title) == ["Lezen", "Hart"] && found.leftOut == 1)
         await #expect(throws: APIError.self) { try await AssistantHandoff.proposal(in: "Alleen tekst") }
+    }
+
+    @Test func readsAnAnswerWithoutChanges() async throws {
+        let found = try await AssistantHandoff.proposal(in: "Alles past goed.\n```json\n{\"summary\": \"Houd dit gewicht aan\", \"changes\": []}\n```")
+        #expect(found.changes.isEmpty && found.summary == "Houd dit gewicht aan" && found.leftOut == 0)
+        // A block with changes goes before one without.
+        let both = try await AssistantHandoff.proposal(in: "{\"summary\": \"Niets\", \"changes\": []} {\"summary\": \"Iets\", \"changes\": [{\"action\": \"create\", \"title\": \"Lezen\"}]}")
+        #expect(both.changes.map(\.title) == ["Lezen"])
+    }
+
+    @Test func aWrongDetailDoesNotCostTheWholeLine() async throws {
+        let answer: JSONValue = [
+            "changes": [["action": "create", "kind": "task", "title": "Lezen", "date": "2027-01-04", "list": "Bestaat niet", "repeat": "weekly"]],
+            "study_pack": ["title": "Hart", "flashcards": [["front": "Voor", "back": "Achter"]], "questions": [
+                ["question": "Goed", "options": ["a", "b", "c", "d"], "answer": "a", "explanation": ""], ["question": "Fout", "options": ["a", "b"], "answer": "z", "explanation": ""],
+            ]],
+        ]
+        let found = try await AssistantHandoff.proposal(in: String(decoding: try JSONEncoder().encode(answer), as: UTF8.self))
+        #expect(found.changes.count == 2 && found.leftOut == 1)
+        // The task keeps its repeat and goes to the usual list.
+        #expect(found.changes.first?.draft?.repeats?.frequency == .weekly && found.changes.first?.draft?.listID == nil)
+        guard case .pack(let pack) = found.changes.last?.action else { Issue.record("No pack"); return }
+        #expect(pack.test_questions.array.count == 1 && pack.flashcards.array.count == 1)
     }
 
     /// Each job copies what it needs, and asks for an answer the app can read.
@@ -118,7 +141,10 @@ struct AssistantToolTests {
         let cards = await AssistantHandoff.text("Maak kaarten over: het hart", with: [.cards])
         #expect(cards.contains("study_pack") && !cards.contains("My planning") && cards.hasPrefix("Maak kaarten over: het hart"))
         let review = await AssistantHandoff.text("Terugblik", with: [.planning, .past, .focus])
-        #expect(review.contains("My focus time") && review.contains("from last week") && !review.contains("My training"))
+        #expect(review.contains("My focus time") && review.contains("from last week") && !review.contains("My gym training"))
+        // A photo of an example calendar late in the evening is no reason to do nothing.
+        let photo = await AssistantHandoff.text("Lees dit", with: [.planning, .file])
+        #expect(photo.contains(AssistantHandoff.fileRules) && !review.contains(AssistantHandoff.fileRules))
         #expect(AssistantJob.all(training: true).allSatisfy { !$0.handoff.isEmpty })
     }
 

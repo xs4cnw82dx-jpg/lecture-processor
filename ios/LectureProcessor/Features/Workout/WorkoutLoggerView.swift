@@ -85,12 +85,13 @@ struct WorkoutLoggerView: View {
                 panel(log).background { UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28).fill(Color.surface).ignoresSafeArea(edges: .bottom) }
             }
             .animation(reduceMotion ? nil : .snappy, value: rest.isRunning)
+            .animation(reduceMotion ? nil : .snappy, value: logger.asked == nil)
         }
     }
 
     private func pages(_ log: WorkoutLog) -> some View {
         VStack(spacing: 0) {
-            if log.session.exercises.count > 1 { WorkoutProgressStrip(entries: log.session.exercises, focus: logger.focus).padding(.horizontal, 16).padding(.vertical, 8) }
+            if log.session.exercises.count > 1 { WorkoutProgressStrip(entries: log.session.exercises, focus: logger.focus) { logger.show($0) }.padding(.horizontal, 14) }
             if log.session.exercises.isEmpty {
                 ScrollView {
                     WorkoutSyncBanner(onlyProblems: true).padding(.horizontal, 16)
@@ -120,6 +121,7 @@ struct WorkoutLoggerView: View {
     private func panel(_ log: WorkoutLog) -> some View {
         VStack(spacing: 10) {
             WorkoutRestBlock().transition(.opacity)
+            if let (ref, entry, index) = logger.asked { WorkoutEffortRow(logger: logger, entry: entry, index: index, showsName: logger.focus != ref.entry).id(ref) }
             if let ref = logger.selected, let entry = log.session.exercises.first(where: { $0.id == ref.entry }), let index = entry.sets.firstIndex(where: { $0.id == ref.set }) {
                 WorkoutSetControls(logger: logger, entry: entry, index: index).id(ref)
                 buttons(log) { WorkoutSetButton(logger: logger, entry: entry, index: index) }
@@ -277,17 +279,32 @@ struct WorkoutLoggerTitle: View {
 struct WorkoutProgressStrip: View {
     var entries: [WorkoutEntry]
     var focus: UUID?
+    /// A tap on a part goes to that exercise.
+    var onTap: ((UUID) -> Void)?
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: onTap == nil ? 4 : 0) {
             ForEach(entries) { entry in
-                let done = Double(entry.sets.count(where: \.completed)), all = Double(max(entry.sets.count, 1))
-                Capsule().fill(entry.id == focus ? Color.brand.opacity(0.3) : Color.line)
-                    .overlay(alignment: .leading) { GeometryReader { Capsule().fill(done == all ? Tone.success.ink : .brand).frame(width: done > 0 ? max($0.size.height, $0.size.width * done / all) : 0) } }
-                    .frame(height: entry.id == focus ? 7 : 4)
+                if let onTap {
+                    let done = entry.sets.count(where: \.completed)
+                    // Taller than the line itself, so it can be hit without looking.
+                    Button { onTap(entry.id) } label: { bar(entry).padding(.horizontal, 2).frame(maxWidth: .infinity, minHeight: 34).contentShape(.rect.inset(by: -5)) }
+                        .buttonStyle(WorkoutPressStyle())
+                        .accessibilityLabel(entry.name)
+                        .accessibilityValue("\(done) of \(entry.sets.count) sets")
+                        .accessibilityAddTraits(entry.id == focus ? .isSelected : [])
+                } else { bar(entry) }
             }
         }
-        .frame(height: 8)
-        .accessibilityHidden(true)
+        .frame(height: onTap == nil ? 8 : 34)
+        .accessibilityElement(children: onTap == nil ? .ignore : .contain)
+        .accessibilityHidden(onTap == nil)
+        .sensoryFeedback(.selection, trigger: focus)
+    }
+    private func bar(_ entry: WorkoutEntry) -> some View {
+        let done = Double(entry.sets.count(where: \.completed)), all = Double(max(entry.sets.count, 1))
+        return Capsule().fill(entry.id == focus ? Color.brand.opacity(0.3) : Color.line)
+            .overlay(alignment: .leading) { GeometryReader { Capsule().fill(done == all ? Tone.success.ink : .brand).frame(width: done > 0 ? max($0.size.height, $0.size.width * done / all) : 0) } }
+            .frame(height: entry.id == focus ? 7 : 4)
     }
 }
 
@@ -315,8 +332,11 @@ struct WorkoutExercisePage<Options: View>: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     WorkoutSyncBanner(onlyProblems: true)
-                    header.onGeometryChange(for: CGFloat.self, of: \.size.height) { headerHeight = $0 }
-                    if let tip, entry.sets.contains(where: { !$0.completed }) { WorkoutTipRow(tip: tip, action: onHistory) }
+                    VStack(alignment: .leading, spacing: 8) {
+                        header
+                        if let tip, entry.sets.contains(where: { !$0.completed }) { WorkoutTipRow(tip: tip, action: onHistory) }
+                    }
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { headerHeight = $0 }
                     sets
                     WorkoutRestAlertPrompt()
                     if let next, entry.sets.contains(where: { !$0.completed }) { upNext(next) }
@@ -399,7 +419,7 @@ struct WorkoutExercisePage<Options: View>: View {
     private func row(_ set: WorkoutSet, _ index: Int) -> some View {
         let ref = WorkoutSetRef(entry: entry.id, set: set.id), isSelected = logger.selected == ref
         let shown = logger.filled(entry, index)
-        let value = WorkoutFormat.result(kg: shown.kg, reps: shown.reps, rpe: 0, seconds: shown.seconds, tracking: entry.tracking, showRPE: false)
+        let value = WorkoutFormat.result(kg: shown.kg, reps: shown.reps, seconds: shown.seconds, tracking: entry.tracking)
         return HStack(spacing: 10) {
             Text(WorkoutFlow.label(entry, index))
                 .font(.subheadline.weight(.bold).monospacedDigit())
@@ -417,12 +437,12 @@ struct WorkoutExercisePage<Options: View>: View {
         }
         .padding(.horizontal, 10)
         .frame(minHeight: 50)
-        .onGeometryChange(for: CGFloat.self, of: \.size.height) { rowHeight = $0 }
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) { rowHeight = max(rowHeight, $0) }
         .background(isSelected ? Color.brandSoft : .clear, in: .rect(cornerRadius: 16))
         .contentShape(.rect)
         .onTapGesture { logger.select(ref) }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([WorkoutFlow.title(entry, index), value, detail(set) ?? "", entry.past(for: index).map { loc("last time \(WorkoutFormat.result(kg: $0.kg, reps: $0.reps, rpe: 0, tracking: entry.tracking, showRPE: false))") } ?? ""].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityLabel([WorkoutFlow.title(entry, index), value, detail(set) ?? "", entry.past(for: index).map { loc("last time \(WorkoutFormat.result(kg: $0.kg, reps: $0.reps, tracking: entry.tracking))") } ?? ""].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { logger.select(ref) }
         .overlay(alignment: .trailing) {
@@ -448,7 +468,7 @@ struct WorkoutExercisePage<Options: View>: View {
     private func detail(_ set: WorkoutSet) -> String? {
         var parts: [String] = []
         if set.kind == .drop || set.kind == .failure { parts.append(set.kind.name) }
-        if set.completed, set.kind != .warmup, set.rpe > 0, entry.tracking != .duration, WorkoutStore.shared.settings.rpe { parts.append("RPE \(WorkoutFormat.number(set.rpe))") }
+        if set.completed, WorkoutEffort.counts(set, entry.tracking), WorkoutStore.shared.settings.rpe, let effort = WorkoutEffort.text(set) { parts.append(effort) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 

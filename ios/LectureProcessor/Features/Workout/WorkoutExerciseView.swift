@@ -27,6 +27,7 @@ struct WorkoutExerciseHistoryView: View {
                     }
                 }
             }
+            if let exercise { WorkoutMuscleSection(load: MuscleLoad(planned: [(exercise.name, exercise.muscle, 1)]), title: "Muscles", showsSets: false) }
             if let exercise, !exercise.technique.isEmpty || !exercise.cues.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Technique").font(.headline).foregroundStyle(Color.ink)
@@ -49,13 +50,13 @@ struct WorkoutExerciseHistoryView: View {
     }
 
     private var entries: [(session: WorkoutSession, entry: WorkoutEntry)] {
-        store.fullHistory.compactMap { session in session.exercises.first { $0.exerciseID == exerciseID && $0.sets.contains(where: \.completed) }.map { (session, $0) } }.sorted { $0.0.date > $1.0.date }
+        store.fullHistory.compactMap { session in session.exercises.first { $0.exerciseID == exerciseID && $0.sets.contains(where: \.completed) }.map { (session, $0) } }.map { (day: $0.0.dayDone, item: $0) }.sorted { $0.day > $1.day }.map(\.item)
     }
 
     // MARK: Graphs
 
     private func graphs(_ all: [WorkoutResult], _ shown: [WorkoutResult], _ tracking: WorkoutTracking, _ tip: WorkoutTip?) -> some View {
-        let measures = WorkoutMeasure.all(for: tracking), selected = measure.flatMap { measures.contains($0) ? $0 : nil } ?? measures[0]
+        let measures = WorkoutMeasure.all(for: tracking).filter { $0 != .effort || shown.contains { !$0.left.isEmpty } }, selected = measure.flatMap { measures.contains($0) ? $0 : nil } ?? measures[0]
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 SectionTitle("Progress")
@@ -66,7 +67,7 @@ struct WorkoutExerciseHistoryView: View {
             }
             VStack(alignment: .leading, spacing: 14) {
                 if measures.count > 1 { Picker("Graph", selection: Binding(get: { selected }, set: { measure = $0 })) { ForEach(measures) { Text($0.name).tag($0) } }.pickerStyle(.segmented) }
-                WorkoutResultChart(results: shown.isEmpty ? all : shown, measure: selected, range: tip?.range ?? 8...12, ceiling: tip?.ceiling ?? 12)
+                WorkoutResultChart(results: (shown.isEmpty ? all : shown).filter { selected != .effort || !$0.left.isEmpty }, measure: selected, range: tip?.range ?? 8...12, ceiling: tip?.ceiling ?? 12)
                     .id(selected)
                 if selected == .strength, let trend = WorkoutCoach.trend(all), abs(trend.percent) >= 1 {
                     Label { Text("\(trend.percent > 0 ? "+" : "−")\(WorkoutFormat.number(abs(trend.percent), digits: 0))% in \(trend.weeks) weeks") } icon: { Image(systemName: trend.percent > 0 ? "arrow.up.right" : "arrow.down.right").foregroundStyle(trend.percent > 0 ? Tone.success.ink : Tone.warning.ink) }
@@ -96,7 +97,7 @@ struct WorkoutExerciseHistoryView: View {
 
     private func earlier(_ session: WorkoutSession, _ entry: WorkoutEntry) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack { Text(WorkoutFormat.date(session.date)).font(.headline).foregroundStyle(Color.ink); Spacer(); Text(verbatim: WorkoutFormat.kg(WorkoutMath.volume(entry, bodyweight: session.bodyweightKg), digits: 0)).font(.footnote).foregroundStyle(Color.muted) }
+            HStack { Text(WorkoutFormat.date(session.dayDone)).font(.headline).foregroundStyle(Color.ink); Spacer(); Text(verbatim: WorkoutFormat.kg(WorkoutMath.volume(entry, bodyweight: session.bodyweightKg), digits: 0)).font(.footnote).foregroundStyle(Color.muted) }
             WorkoutSetTable(sets: entry.sets.filter(\.completed), tracking: entry.tracking)
             if !entry.notes.isEmpty { Label(entry.notes, systemImage: "note.text").font(.footnote).foregroundStyle(Color.inkSoft) }
         }
@@ -115,13 +116,13 @@ enum WorkoutPeriod: String, CaseIterable, Identifiable {
 }
 
 enum WorkoutMeasure: String, Identifiable {
-    case reps, weight, strength, volume, time, rest
+    case reps, weight, strength, volume, effort, time, rest
     var id: String { rawValue }
     static func all(for tracking: WorkoutTracking) -> [WorkoutMeasure] {
         switch tracking {
         case .duration: [.time]
-        case .bodyweight: [.reps, .volume]
-        default: [.reps, .weight, .strength, .volume]
+        case .bodyweight: [.reps, .volume, .effort]
+        default: [.reps, .weight, .strength, .volume, .effort]
         }
     }
     var name: LocalizedStringKey {
@@ -130,6 +131,7 @@ enum WorkoutMeasure: String, Identifiable {
         case .weight: "Weight"
         case .strength: "Strength"
         case .volume: "Volume"
+        case .effort: "RIR"
         case .time: "Time"
         case .rest: "Rest"
         }
@@ -140,6 +142,7 @@ enum WorkoutMeasure: String, Identifiable {
         case .weight: result.kg
         case .strength: result.strength
         case .volume: result.volume
+        case .effort: result.left.isEmpty ? 0 : Double(result.left.reduce(0, +)) / Double(result.left.count)
         case .time: Double(result.seconds)
         case .rest: Double(result.rest ?? 0)
         }
@@ -150,6 +153,7 @@ enum WorkoutMeasure: String, Identifiable {
         case .weight: WorkoutFormat.kg(result.kg, digits: 2)
         case .strength: WorkoutFormat.kg(result.strength)
         case .volume: WorkoutFormat.kg(result.volume, digits: 0)
+        case .effort: result.left.isEmpty ? "–" : loc("\(result.left.map(WorkoutEffort.number).joined(separator: ", ")) RIR")
         case .time, .rest: Format.duration(value(result))
         }
     }
@@ -158,6 +162,7 @@ enum WorkoutMeasure: String, Identifiable {
         case .reps: "The dot is your lowest set, the bar runs up to your highest. When the dot reaches the dashed line, the weight goes up."
         case .strength: tracking == .weightedBodyweight || tracking == .assistedBodyweight ? "What you could lift once, estimated from your best set. Your body weight is included." : "What you could lift once, estimated from your best set."
         case .volume: "Weight times reps, of all sets together."
+        case .effort: "Reps in reserve: how many you had left, on average over your sets. Muscles grow best with 0 to 3 left."
         default: nil
         }
     }
@@ -200,6 +205,7 @@ struct WorkoutResultChart: View {
         switch measure {
         case .reps: return Double(max(0, min(range.lowerBound, results.flatMap(\.reps).min() ?? 0) - 2))...Double(max(ceiling, results.flatMap(\.reps).max() ?? 0) + 2)
         case .volume, .time: return 0...max(high * 1.1, 1)
+        case .effort: return -0.3...4.3
         case .rest: return 0...max(high, Double(results.map(\.plannedRest).max() ?? 0)) * 1.2
         default: let margin = max((high - low) * 0.25, 1); return max(0, low - margin)...(high + margin)
         }

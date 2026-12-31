@@ -13,6 +13,7 @@ struct WorkoutManageView: View {
             Group {
                 Section("Plan and routines") {
                     NavigationLink { WorkoutPlanView() } label: { row("Training plan", "calendar", store.cycle?.progress() ?? loc("None")) }
+                    NavigationLink { RunPlanView() } label: { row("Running plan", "figure.run", RunStore.shared.plan == nil ? loc("None") : loc("\(RunStore.shared.coming.count) to go")) }
                     if let cycle = store.cycle, cycle.plan == nil {
                         Toggle(isOn: Binding(get: { profile?.optionalDay ?? true }, set: setOptionalDay)) {
                             label("Optional fourth workout", "plus.circle")
@@ -30,6 +31,7 @@ struct WorkoutManageView: View {
                     NavigationLink { WorkoutBodyWeightView() } label: { row("Body weight", "figure", profile.map { WorkoutFormat.kg($0.bodyweightKg) } ?? "") }
                 }
                 Section("App") {
+                    NavigationLink { TrainingCalendarView() } label: { row("Calendar", "calendar.badge.plus", TrainingCalendar.shared.isOn ? loc("On") : loc("Off")) }
                     NavigationLink { TrainingRemindersView() } label: { row("Notifications", "bell", TrainingReminders.shared.settings.isOn ? loc("On") : loc("Off")) }
                     Button { showsSettings = true } label: { row("Logging and rest timer", "timer", nil, opens: true) }
                     NavigationLink { WorkoutSharesView() } label: { row("Shared links", "link", "\(store.data?.shares.count { !$0.revoked } ?? 0)") }

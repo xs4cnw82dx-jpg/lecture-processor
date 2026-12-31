@@ -22,6 +22,48 @@ private func tip(_ history: [WorkoutSession], sets: Int = 3, rules: WorkoutRules
 }
 
 struct WorkoutCoachTests {
+    @Test func repsLeftBringTheNextWeightEarlier() throws {
+        func done(_ left: Int, isOwn: Bool = true) -> [WorkoutSession] {
+            var session = workout(4, 12, [10, 10, 10])
+            for index in session.exercises[0].sets.indices { session.exercises[0].sets[index].rpe = WorkoutEffort.rpe(left); session.exercises[0].sets[index].isOwnEffort = isOwn ? true : nil }
+            return [session]
+        }
+        // Four or more left in every set: twelve were possible with two to spare.
+        let easy = try #require(tip(done(4)))
+        #expect(easy.step == .addWeight && easy.wasEasy && easy.goals.allSatisfy { $0.kg == 13 && $0.reps >= 8 })
+        // An estimate only asks for more reps, and with little left nothing changes.
+        #expect(tip(done(4, isOwn: false))?.goals.map(\.reps) == [12, 12, 12])
+        #expect(tip(done(1))?.goals.map(\.reps) == [11, 11, 11])
+        // An earlier version logged the planned effort by itself. Only what was changed by hand is an answer.
+        // The plan asked 8 for the first sets and 9 for the last one.
+        #expect(workout(4, 12, [10, 10, 10], rpe: 8).exercises[0].sets.map(\.isOwnEffort) == [nil, nil, true])
+        #expect(workout(4, 12, [10, 10, 10], rpe: 8).exercises[0].sets.map(\.rpe) == [0, 0, 8])
+    }
+
+    @Test func aTryWithAnotherWeightIsNotRepeated() throws {
+        func mixed(_ daysAgo: Int, _ sets: [(kg: Double, reps: Int)]) -> WorkoutSession {
+            var session = workout(daysAgo, 12, sets.map(\.reps))
+            for index in sets.indices { session.exercises[0].sets[index].kg = sets[index].kg }
+            return session
+        }
+        // Too heavy at first, then the real weight.
+        #expect(tip([mixed(4, [(15, 3), (13, 9), (13, 9)])])?.goals == [.init(kg: 13, reps: 10), .init(kg: 13, reps: 10), .init(kg: 13, reps: 10)])
+        // The same order twice in a row is a choice.
+        let pattern: [(kg: Double, reps: Int)] = [(15, 8), (13, 9), (13, 9)]
+        #expect(tip([mixed(8, pattern), mixed(4, pattern)])?.goals.map(\.kg) == [15, 13, 13])
+    }
+
+    @Test func learnsTheWeightsOfAMachine() throws {
+        let stack = try #require(WorkoutGymLoad.stack([62, 69, 55, 62, 41, 48]))
+        #expect(WorkoutMath.nextLoad(62, in: stack) == 69 && WorkoutMath.previousLoad(48, in: stack) == 41 && WorkoutMath.nextLoad(69, in: stack) == 76)
+        #expect(stack == stack.sorted() && stack.allSatisfy { $0 > 0 })
+        // 35 was never used but has to be there, and 30.3 is 28 with a small plate on top.
+        let wide = try #require(WorkoutGymLoad.stack([28, 30.3, 41, 48, 55, 62, 69]))
+        #expect(WorkoutMath.nextLoad(30.3, in: wide) == 35 && WorkoutMath.nextLoad(62, in: wide) == 69 && WorkoutMath.previousLoad(28, in: wide) == 21)
+        // A stack with the usual steps, and too little to learn from.
+        #expect(WorkoutGymLoad.stack([20, 25, 30, 32.5]) == nil && WorkoutGymLoad.stack([62, 69]) == nil)
+    }
+
     @Test func repsGoUpBeforeTheWeight() throws {
         let next = try #require(tip([workout(4, 12, [10, 9, 8])]))
         #expect(next.step == .addReps && next.goals == [.init(kg: 12, reps: 11), .init(kg: 12, reps: 10), .init(kg: 12, reps: 9)])

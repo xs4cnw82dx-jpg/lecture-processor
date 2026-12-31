@@ -30,7 +30,7 @@ final class AssistantDesk {
             guard model.hasKey else { self.job = job; return }
             model.reset()
             model.send(job.prompt, files: files, title: job.title)
-            router.isShowingAssistant = true
+            router.openAssistant(from: job.isTraining ? .training : .today)
         }
     }
 

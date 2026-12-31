@@ -19,6 +19,7 @@ struct AssistantView: View {
     @State private var error: APIError?
     @FocusState private var isTyping: Bool
     @Environment(\.dismiss) private var dismiss
+    @Environment(Router.self) private var router
 
     var body: some View {
         NavigationStack {
@@ -74,14 +75,9 @@ struct AssistantView: View {
                     Text("What shall we do?").font(.title2.bold()).foregroundStyle(Color.ink)
                     Text(model.hasKey ? "Hold a job to do it in the Claude or ChatGPT app instead." : "\(model.provider.name) does the thinking, you decide here what changes.").font(.subheadline).foregroundStyle(Color.muted)
                 }
-                VStack(spacing: 0) {
-                    let jobs = AssistantJob.all(training: AppSession.shared.isAdmin)
-                    ForEach(jobs) { job in
-                        row(job)
-                        if job.id != jobs.last?.id { Divider().padding(.leading, 66) }
-                    }
-                }
-                .card(padding: 0)
+                let jobs = AssistantJob.all(training: AppSession.shared.isAdmin), training = jobs.filter(\.isTraining), others = jobs.filter { !$0.isTraining }
+                // The jobs of the tab this was opened from come first.
+                if training.isEmpty { list(others) } else if router.assistantTab == .training { list(training, "Training"); list(others, "Planning and studying") } else { list(others, "Planning and studying"); list(training, "Training") }
                 if AssistantDesk.shared.current == nil { AssistantPasteCard(model: model) }
             }
             .padding(16)
@@ -89,6 +85,19 @@ struct AssistantView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
+    }
+
+    private func list(_ jobs: [AssistantJob], _ title: LocalizedStringKey? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let title { SectionTitle(title) }
+            VStack(spacing: 0) {
+                ForEach(jobs) { job in
+                    row(job)
+                    if job.id != jobs.last?.id { Divider().padding(.leading, 66) }
+                }
+            }
+            .card(padding: 0)
+        }
     }
 
     @ViewBuilder private func row(_ job: AssistantJob) -> some View {
@@ -393,7 +402,7 @@ extension AssistantChange {
         case .runPlan(let items):
             let lines = items.prefix(12).map { [RunFormat.day($0.day), $0.title, $0.pace].filter { !$0.isEmpty }.joined(separator: " · ") }
             return (remark.map { [$0] } ?? []) + lines + (items.count > 12 ? [loc("and \(items.count - 12) more up to \(RunFormat.day(items.last?.day ?? .now))")] : [])
-        case .routine(let routine): return routine.exercises.map { "\($0.name): \($0.sets) × \($0.repMin)–\($0.repMax)\($0.startKg > 0 ? ", \(WorkoutFormat.kg($0.startKg))" : "")" }
+        case .routine(let routine): return routine.exercises.map { "\(WorkoutStore.shared.name(of: $0)): \($0.sets) × \($0.repMin)–\($0.repMax)\($0.startKg > 0 ? ", \(WorkoutFormat.kg($0.startKg))" : "")" }
         }
     }
 }

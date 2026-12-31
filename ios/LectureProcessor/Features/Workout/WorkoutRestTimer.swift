@@ -12,8 +12,6 @@ final class WorkoutRestTimer {
     private(set) var total = 0.0
     /// Increases when a rest ends while the app is open.
     private(set) var completed = 0
-    /// Text for the notification: the set that follows.
-    var next = ""
     var isRunning: Bool { endsAt != nil }
 
     @ObservationIgnored private var countdown: Task<Void, Never>?
@@ -155,6 +153,8 @@ final class WorkoutRestTimer {
         guard left > 1, WorkoutStore.shared.settings.restNotifications else { return }
         let content = UNMutableNotificationContent()
         content.title = loc("Rest is over")
+        // Read now and not at the start of the rest: meanwhile another exercise or weight can be chosen.
+        let next = WorkoutLogger.inHandText
         content.body = next.isEmpty ? loc("Your next set is ready.") : next
         content.sound = WorkoutStore.shared.settings.timerSound ? .default : nil
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: left, repeats: false)

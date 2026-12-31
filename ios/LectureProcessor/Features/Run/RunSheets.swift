@@ -68,7 +68,7 @@ struct RunAddSheet: View {
     private func openAssistant() async {
         dismiss()
         try? await Task.sleep(for: .milliseconds(600))
-        router.isShowingAssistant = true
+        router.openAssistant(from: .training)
     }
 }
 

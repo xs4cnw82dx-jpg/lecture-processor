@@ -50,7 +50,7 @@ struct RunsView: View {
     var body: some View {
         let runs = store.runs
         Screen(spacing: 24) {
-            if let waiting = AssistantDesk.shared.current { AssistantWaitingCard(waiting: waiting) { router.isShowingAssistant = true } }
+            if let waiting = AssistantDesk.shared.current { AssistantWaitingCard(waiting: waiting) { router.openAssistant(from: .training) } }
             // The race of the plan is the big one. One on the way stands above it when it comes first.
             ForEach(store.races.prefix(2)) { raceCard($0) }
             RunNextCard()

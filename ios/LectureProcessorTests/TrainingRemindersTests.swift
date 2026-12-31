@@ -15,6 +15,8 @@ struct TrainingRemindersTests {
         let workouts = [workout("2027-01-04"), workout("2027-01-05", status: "completed"), workout("2027-01-09")], runs = [run("2027-01-05", .easy), run("2027-01-06", .tempo), run("2027-01-10", .long, itemID: "x")]
         // The run of Sunday is in the calendar, which warns by itself. The evening before stays.
         #expect(times(TrainingReminders.items(settings, workouts: workouts, runs: runs, now: now)) == ["gym 4 16:30", "run 5 07:00", "eve 5 20:30", "run 6 07:00", "eve 8 20:30", "gym 9 09:00", "eve 9 20:30"])
+        // The same for a workout that is in the calendar.
+        #expect(times(TrainingReminders.items(settings, workouts: workouts, runs: [], now: now, isInCalendar: { $0 == "gym-2027-01-09" })) == ["gym 4 16:30", "eve 8 20:30"])
         settings.forGym = false
         settings.eveningBefore = false
         settings.lead = 15

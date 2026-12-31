@@ -21,7 +21,7 @@ struct TodayView: View {
             .background(Color.canvas)
             .navigationTitle("Today")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("Assistant", systemImage: "sparkles") { router.isShowingAssistant = true }.tint(.brand) }
+                ToolbarItem(placement: .topBarLeading) { Button("Assistant", systemImage: "sparkles") { router.openAssistant(from: .today) }.tint(.brand) }
                 ToolbarItem(placement: .topBarTrailing) { Button("Focus timer", systemImage: "timer") { router.openFocus() }.tint(.ink) }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("More", systemImage: "ellipsis") {
@@ -122,7 +122,8 @@ struct TodayView: View {
     }
 
     private func row(_ item: PlannerItem, showsDay: Bool = false, _ now: Date) -> some View {
-        PlannerRow(item: item, showsDay: showsDay, now: now)
+        // A planned workout or run opens the training. Holding it gives the menu to change it.
+        PlannerRow(item: item, showsDay: showsDay, now: now, onOpen: item.training.map { training in { router.show(.training, training.hasPrefix("run-") ? .runPlan : nil) } })
             .swipeActions(edge: .leading) { if item.kind == .task { Button("Complete", systemImage: "checkmark") { withAnimation { PlannerActions.complete(item) } }.tint(Color(light: 0x0F8A4B, dark: 0x2C9A5E)) } }
             .swipeActions(edge: .trailing) {
                 if item.list.isWritable, item.kind == .task || !item.isRepeating {
@@ -143,8 +144,8 @@ struct TodayView: View {
 
     @ViewBuilder private var extras: some View {
         let today = StudyProgressStore.shared.today, sessions = plan.sessions(on: today).filter { !$0.packID.isEmpty && $0.status != .skipped }
-        let training = session.isAdmin ? workouts.occurrences.filter { $0.date == Format.dayKey(.now) && $0.status != .skipped } : []
-        // A run that is in the calendar is already in the list above.
+        let training = session.isAdmin ? workouts.occurrences.filter { $0.date == Format.dayKey(.now) && $0.status != .skipped && ($0.status == .completed || !TrainingCalendar.shared.isInCalendar("gym-" + $0.id)) } : []
+        // What is in the calendar is already in the list above.
         let runs = session.isAdmin ? RunStore.shared.planned(on: .now).filter { $0.itemID == nil || $0.runID != nil } : []
         if !sessions.isEmpty || (home.today?.reviewCount ?? 0) > 0 || !training.isEmpty || !runs.isEmpty || workouts.active != nil {
             Section {
@@ -161,7 +162,7 @@ struct TodayView: View {
                     PlannerExtraRow(icon: "figure.strengthtraining.traditional", tone: .success, title: log.session.title, detail: loc("In progress")) { router.show(.training); workouts.showsLogger = true }
                 } else {
                     ForEach(training) { item in
-                        PlannerExtraRow(icon: "figure.strengthtraining.traditional", tone: .success, title: item.focus.isEmpty ? item.name : item.focus, detail: [TrainingReminders.shared.gymTime(on: .now) ?? "", loc("\(item.exercises.count) exercises")].filter { !$0.isEmpty }.joined(separator: " · "), isDone: item.status == .completed) { router.show(.training) }
+                        PlannerExtraRow(icon: "figure.strengthtraining.traditional", tone: .success, title: item.name, detail: [TrainingReminders.shared.gymTime(on: .now) ?? "", loc("\(item.exercises.count) exercises")].filter { !$0.isEmpty }.joined(separator: " · "), isDone: item.status == .completed) { router.show(.training) }
                     }
                 }
                 ForEach(runs) { item in

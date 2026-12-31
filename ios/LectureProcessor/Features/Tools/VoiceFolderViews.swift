@@ -25,25 +25,31 @@ struct VoiceFolderRow: View {
 /// A spoken note with how far it was heard.
 struct ListenNoteRow: View {
     var note: ListenNote
-    private var isPlaying: Bool { AudioPlayer.shared.sourceID == VoiceShelf.playerPrefix + note.id && AudioPlayer.shared.isPlaying }
+    private var isPlaying: Bool { VoiceShelf.shared.isPlaying(note) }
     private var detail: String { note.isDone || note.position < 3 ? VoiceText.length(note.seconds) : loc("\(VoiceText.length(note.seconds - note.position)) left") }
     var body: some View {
         HStack(spacing: 14) {
-            ZStack {
-                Circle().stroke(Color.line, lineWidth: 3)
-                if note.position >= 3 || note.isDone { Circle().trim(from: 0, to: note.isDone ? 1 : min(1, note.position / max(1, note.seconds))).stroke(note.isDone ? Tone.success.ink : Color.brand, style: .init(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90)) }
-                Image(systemName: isPlaying ? "speaker.wave.2.fill" : note.isDone ? "checkmark" : "play.fill").font(.footnote.weight(.semibold)).foregroundStyle(note.isDone && !isPlaying ? Tone.success.ink : Color.brand)
+            // Its own button, so listening and pausing need no other page.
+            Button { VoiceShelf.shared.toggle(note) } label: {
+                ZStack {
+                    Circle().stroke(Color.line, lineWidth: 3)
+                    if note.position >= 3 || note.isDone { Circle().trim(from: 0, to: note.isDone ? 1 : min(1, note.position / max(1, note.seconds))).stroke(note.isDone ? Tone.success.ink : Color.brand, style: .init(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90)) }
+                    Image(systemName: isPlaying ? "pause.fill" : note.isDone ? "checkmark" : "play.fill").font(.footnote.weight(.semibold)).foregroundStyle(note.isDone && !isPlaying ? Tone.success.ink : Color.brand)
+                }
+                .frame(width: 38, height: 38)
+                .contentShape(.circle.inset(by: -8))
             }
-            .frame(width: 38, height: 38)
+            .buttonStyle(.borderless)
+            .accessibilityLabel(isPlaying ? "Pause \(note.title)" : "Play \(note.title)")
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: note.title).font(.headline).foregroundStyle(Color.ink).lineLimit(2)
                 if !note.about.isEmpty { Text(verbatim: note.about).font(.subheadline).foregroundStyle(Color.muted).lineLimit(2) }
                 Text(verbatim: detail).font(.caption.monospacedDigit()).foregroundStyle(Color.muted)
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityValue(note.isDone ? Text("Heard") : Text(""))
         }
         .padding(.vertical, 4)
-        .accessibilityElement(children: .combine)
-        .accessibilityValue(note.isDone ? Text("Heard") : Text(""))
     }
 }
 

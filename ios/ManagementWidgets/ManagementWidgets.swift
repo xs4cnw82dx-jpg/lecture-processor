@@ -105,7 +105,7 @@ struct WorkoutActivityWidget: Widget {
                     } else if state.done < state.total { WorkoutSetButton(state: state, size: 50) } else { Text(verbatim: state.finished).font(.subheadline.weight(.semibold)).foregroundStyle(rest) }
                 }
                 .frame(minHeight: 50)
-                if isResting, let end = state.restEnd, let start = state.restStart { ProgressView(timerInterval: start...max(end, start.addingTimeInterval(1)), countsDown: true, label: { EmptyView() }, currentValueLabel: { EmptyView() }).tint(rest) } else { ProgressView(value: Double(state.done), total: Double(max(1, state.total))).tint(accent) }
+                if isResting, let title = state.effortTitle { WorkoutEffortButtons(title: title, state: state) } else if isResting, let end = state.restEnd, let start = state.restStart { ProgressView(timerInterval: start...max(end, start.addingTimeInterval(1)), countsDown: true, label: { EmptyView() }, currentValueLabel: { EmptyView() }).tint(rest) } else { ProgressView(value: Double(state.done), total: Double(max(1, state.total))).tint(accent) }
             }
             .padding(16)
             .foregroundStyle(.white)
@@ -129,6 +129,28 @@ private struct WorkoutSetButton: View {
     var size: CGFloat = 44
     var body: some View {
         if state.needsTime { ActionButton(intent: WorkoutSetIntent(), icon: "stopwatch", label: "Start stopwatch", isMain: true, size: size) } else { ActionButton(intent: WorkoutSetIntent(), icon: "checkmark", label: "Complete the set", isMain: true, size: size) }
+    }
+}
+/// One tap says how many reps were left in the last set. The estimate has an outline, the answer is filled.
+private struct WorkoutEffortButtons: View {
+    var title: String
+    var state: WorkoutActivityAttributes.ContentState
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(verbatim: title).font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.65)).lineLimit(1).minimumScaleFactor(0.8)
+            Spacer(minLength: 2)
+            ForEach(0..<5, id: \.self) { left in
+                let isChosen = state.effortLeft == left, isOwn = isChosen && state.effortIsOwn == true
+                Button(intent: WorkoutEffortIntent(left: left)) {
+                    Text(verbatim: left == 4 ? "4+" : "\(left)").font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(isOwn ? .black : .white)
+                        .frame(width: 42, height: 32)
+                        .background(isOwn ? AnyShapeStyle(accent) : AnyShapeStyle(.white.opacity(0.14)), in: .rect(cornerRadius: 10))
+                        .overlay { if isChosen, !isOwn { RoundedRectangle(cornerRadius: 10).strokeBorder(accent, lineWidth: 2) } }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(left == 4 ? "4 or more reps left" : "\(left) reps left")
+            }
+        }
     }
 }
 private struct WorkoutTimedText: View {

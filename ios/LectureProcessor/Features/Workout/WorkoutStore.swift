@@ -32,6 +32,7 @@ final class WorkoutStore {
     @ObservationIgnored private var archivedAt = Date.distantPast
     /// Workouts that were deleted here. They never come back, whatever the website sends.
     private(set) var deletions: [WorkoutDeletion] = []
+    @ObservationIgnored private var machine: (stamp: ResultStamp, loads: [Double])?
     @ObservationIgnored private var results: (stamp: ResultStamp, values: [String: [WorkoutResult]])?
     /// The logging screen is open. `WorkoutView` presents it; set this after `start` to open it from elsewhere.
     var showsLogger = false
@@ -245,13 +246,23 @@ final class WorkoutStore {
     var occurrences: [WorkoutOccurrence] {
         guard let data else { return [] }
         return data.occurrences.map { item in
-            guard let log = queue.logs.last(where: { $0.session.occurrenceID == item.id }) else { return item }
             var item = item
+            guard let log = queue.logs.last(where: { $0.session.occurrenceID == item.id }) else {
+                if isExtra(item) { item.status = .planned }
+                return item
+            }
             item.status = log.closing == .finish ? .completed : log.closing == .discard ? .planned : .active
             return item
         }
         // Only the built-in plan has one switch for its optional workouts.
         .filter { $0.optional && data.activeCycle?.plan == nil ? data.profile.optionalDay || $0.status != .planned : true }
+    }
+    /// A workout of the plan that was done before the plan began was an extra one. The plan still asks for it on its own day.
+    private func isExtra(_ item: WorkoutOccurrence) -> Bool {
+        guard item.status == .completed, let start = data?.activeCycle?.startMonday, Format.dayKey(.now) <= item.date || item.date >= start,
+              let session = history.first(where: { $0.occurrenceID == item.id }), session.dayDone < start else { return false }
+        // The website keeps the first one with the plan, so doing it again is a workout next to it.
+        return !history.contains { $0.occurrenceID.isEmpty && $0.cycleID == item.cycleID && $0.week == item.week && $0.day == item.day && $0.dayDone >= start }
     }
     var cycle: WorkoutCycle? { data?.activeCycle }
     var week: Int { cycle.map { WorkoutMath.week(of: $0.startMonday, weeks: $0.weekCount) } ?? 0 }
@@ -271,6 +282,8 @@ final class WorkoutStore {
 
     private struct ResultStamp: Equatable { var loadedAt: Date?; var unsent: [String]; var archive: Int; var finished: String?; var deleted: Int }
 
+    private var resultStamp: ResultStamp { ResultStamp(loadedAt: data?.loadedAt, unsent: unsentWorkouts.map(\.id), archive: archive.count, finished: finished?.id, deleted: deletions.count) }
+
     /// Everything that is known, newest first. The workout that was just finished counts, also while it is being sent.
     var fullHistory: [WorkoutSession] {
         var known = history, ids = Set(known.map(\.id))
@@ -279,12 +292,24 @@ final class WorkoutStore {
     }
     /// All workouts with this exercise, oldest first.
     func results(for exerciseID: String) -> [WorkoutResult] {
-        let stamp = ResultStamp(loadedAt: data?.loadedAt, unsent: unsentWorkouts.map(\.id), archive: archive.count, finished: finished?.id, deleted: deletions.count)
+        let stamp = resultStamp
         if results?.stamp != stamp { results = (stamp, [:]) }
         if let known = results?.values[exerciseID] { return known }
         let found = WorkoutCoach.results(fullHistory, exerciseID: exerciseID)
         results?.values[exerciseID] = found
         return found
+    }
+
+    /// The weights to choose from. For machines these come from what was used on them.
+    func loads(for type: String) -> [Double] {
+        guard let data else { return [] }
+        guard type == WorkoutGymLoad.machine.rawValue else { return data.loads(for: type) }
+        let stamp = resultStamp
+        if let machine, machine.stamp == stamp { return machine.loads }
+        let logged = fullHistory.flatMap(\.exercises).filter { (data.exercise($0.exerciseID)?.loadType ?? $0.loadType) == type }.flatMap(\.sets).filter(\.completed).map(\.kg)
+        let loads = WorkoutGymLoad.stack(logged) ?? data.loads(for: type)
+        machine = (stamp, loads)
+        return loads
     }
 
     /// "3 × 8–12", with the range that counts.
@@ -297,7 +322,7 @@ final class WorkoutStore {
     var standouts: [(id: String, name: String, tip: WorkoutTip)] {
         let since = Format.dayKey(Date.now.addingTimeInterval(-42 * 86_400))
         var seen = Set<String>(), found: [(id: String, name: String, tip: WorkoutTip)] = []
-        for session in fullHistory where session.date >= since {
+        for session in fullHistory where session.dayDone >= since {
             for entry in session.exercises where seen.insert(entry.exerciseID).inserted {
                 if let tip = tip(for: entry.exerciseID), tip.step == .addWeight || tip.step == .lessWeight || tip.isStuck { found.append((entry.exerciseID, data?.exercise(entry.exerciseID)?.name ?? entry.name, tip)) }
             }
@@ -322,11 +347,11 @@ final class WorkoutStore {
         var session = session
         if session.date.isEmpty { session.date = Format.dayKey(.now) }
         guard let result = WorkoutResult(entry, in: session), let data else { return nil }
-        return WorkoutCoach.tip(comparable(entry.exerciseID, rules.range(entry)) + [result], sets: max(entry.targetSets, 1), loads: data.loads(for: entry.loadType), range: rules.range(entry), rules: rules)
+        return WorkoutCoach.tip(comparable(entry.exerciseID, rules.range(entry)) + [result], sets: max(entry.targetSets, 1), loads: loads(for: entry.loadType), range: rules.range(entry), rules: rules)
     }
     private func tip(for exerciseID: String, sets: Int, range: ClosedRange<Int>, loadType: String) -> WorkoutTip? {
         guard let data else { return nil }
-        return WorkoutCoach.tip(comparable(exerciseID, range), sets: sets, loads: data.loads(for: loadType), range: range, rules: rules)
+        return WorkoutCoach.tip(comparable(exerciseID, range), sets: sets, loads: loads(for: loadType), range: range, rules: rules)
     }
     /// With the ranges of the routines, a heavy and a light day of one exercise are two separate lines.
     private func comparable(_ exerciseID: String, _ range: ClosedRange<Int>) -> [WorkoutResult] {
@@ -360,7 +385,7 @@ final class WorkoutStore {
         session.date = occurrence.date
         session.optional = occurrence.optional
         // The website still calls this one completed when its workout was only deleted here.
-        let isLocked = deletions.contains { !$0.isSent && $0.session.occurrenceID == occurrence.id }
+        let isLocked = deletions.contains { !$0.isSent && $0.session.occurrenceID == occurrence.id } || isExtra(data?.occurrences.first { $0.id == occurrence.id } ?? occurrence)
         begin(session, plan: occurrence.exercises, request: isLocked ? WorkoutLog.separateStart(session, exercises: occurrence.exercises) : ["occurrence_id": .string(occurrence.id)])
     }
 
@@ -622,7 +647,11 @@ final class WorkoutStore {
         queueChanges += 1
         do { try disk?.save(queue) } catch { sync = .failed(loc("This device could not save the workout. Free up some storage.")) }
     }
-    private func saveData() { if let data { disk?.save(data) }; TrainingReminders.shared.update() }
+    private func saveData() {
+        if let data { disk?.save(data) }
+        TrainingReminders.shared.update()
+        if self === WorkoutStore.shared { TrainingCalendar.shared.update() }
+    }
 
     // MARK: Conflicts
 

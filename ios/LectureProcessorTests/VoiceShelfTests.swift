@@ -19,6 +19,20 @@ struct VoiceShelfTests {
         try JSONEncoder().encode(value).write(to: shelf.incoming.appending(path: "manifest.json"))
     }
 
+    @Test func theButtonOfAFolderPausesAndGoesOn() async throws {
+        let (shelf, root) = shelf()
+        defer { AudioPlayer.shared.stop(); try? FileManager.default.removeItem(at: root) }
+        try deliver(shelf, [("a", "b1", 1), ("b", "b1", 2)])
+        #expect(await shelf.takeIncoming() == 2)
+        #expect(shelf.upNext(in: "b1")?.id == "a")
+        // The second note was chosen by hand: then the button is about that one.
+        let first = try #require(shelf.note("a")), second = try #require(shelf.note("b"))
+        shelf.toggle(second)
+        #expect(shelf.upNext(in: "b1")?.id == "b" && shelf.isPlaying(second) && !shelf.isPlaying(first))
+        shelf.toggle(try #require(shelf.upNext(in: "b1")))
+        #expect(!AudioPlayer.shared.isPlaying && shelf.upNext(in: "b1")?.id == "b")
+    }
+
     @Test func takesNotesOverWithTheirFolders() async throws {
         let (shelf, root) = shelf()
         defer { try? FileManager.default.removeItem(at: root) }

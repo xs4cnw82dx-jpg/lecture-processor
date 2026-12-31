@@ -117,6 +117,8 @@ nonisolated struct PlannerItem: Identifiable, Hashable, Sendable {
     var doneAt: Date?
     var priority = PlannerPriority.none
     var list: PlannerList
+    /// "gym-" or "run-" with an id, for a planned workout or run; see `TrainingCalendar`.
+    var training: String?
     var place = ""
     var latitude: Double?
     var longitude: Double?

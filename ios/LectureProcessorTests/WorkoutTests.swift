@@ -130,7 +130,7 @@ struct WorkoutWeekTests {
     @Test func countsWorkoutsPerWeek() throws {
         let day = try #require(Format.day("2027-01-03"))
         let history = ["2026-12-28", "2027-01-03", "2026-12-27", "2026-09-01"].map { date in var session = WorkoutSession(id: date); session.date = date; return session }
-        #expect(WorkoutProgressView.perWeek(history, until: day).map(\.count) == [0, 0, 0, 0, 0, 0, 1, 2])
+        #expect(WorkoutWeekTotal.all(history, [], [], warmups: false, today: day).map(\.workouts) == [1, 2])
     }
 }
 
@@ -230,6 +230,54 @@ struct WorkoutWeekTests {
         logger.undo()
         #expect(logger.selected == first && !logger.canUndo)
         #expect(store.active?.session.hasLoggedSets == false)
+    }
+
+    @Test func theNotificationNamesTheSetInHand() async throws {
+        let (store, _, _) = await start(Self.plan)
+        let logger = WorkoutLogger(store: store), second = try #require(store.active?.session.exercises[1].id)
+        logger.takeOver()
+        logger.completeSelected()
+        #expect(WorkoutRestTimer.shared.isRunning)
+        #expect(WorkoutLogger.inHandText == loc("\("a"), set \(2)") + ": 22 kg × 9")
+        // During the rest another exercise comes on the screen, by a swipe or a tap on the bar.
+        logger.show(second)
+        #expect(WorkoutLogger.inHandText == loc("\("b"), set \(1)") + ": 18 kg × 8")
+        // A weight that is changed during the rest counts too, and one that still has to be chosen is left out.
+        logger.setKg(24, try #require(logger.selected))
+        #expect(WorkoutLogger.inHandText.hasSuffix(": 24 kg × 8"))
+        logger.setKg(0, try #require(logger.selected))
+        #expect(WorkoutLogger.inHandText.hasSuffix(": " + loc("\(8) reps")))
+        WorkoutRestTimer.shared.stop()
+    }
+
+    @Test func asksHowManyRepsWereLeft() async throws {
+        let (store, server, _) = await start(Self.plan)
+        let logger = WorkoutLogger(store: store), first = try #require(logger.selected)
+        #expect(logger.asked == nil)
+        logger.complete(first)
+        // Last time 22 kg went 11 times, so this set of 11 was close to the limit.
+        #expect(logger.asked?.ref == first)
+        func set(_ index: Int) -> WorkoutSet? { store.active?.session.exercises[0].sets[index] }
+        #expect(set(0)?.isOwnEffort == nil && (WorkoutEffort.left(set(0)?.rpe ?? 0) ?? 9) <= 1)
+        logger.setLeft(3, first)
+        #expect(set(0)?.rpe == 7 && set(0)?.isOwnEffort == true)
+        // The answer counts for the estimate of the next set: 14 were possible, minus some tiredness, and 9 are done.
+        logger.complete(try #require(logger.selected))
+        #expect(set(1)?.isOwnEffort == nil)
+        #expect(WorkoutEffort.left(set(1)?.rpe ?? 0) == 1)
+        // Now the first set of the next exercise is in hand, and the question is about the last one.
+        #expect(logger.asked?.index == 1 && logger.focus != first.entry)
+        logger.setLeft(4, try #require(logger.asked?.ref))
+        #expect(set(1)?.rpe == 6)
+        // The same answer again takes it back.
+        logger.setLeft(4, try #require(logger.asked?.ref))
+        #expect(set(1)?.isOwnEffort == nil && set(1)?.rpe == 9)
+        await store.flush()
+        #expect(server.last.exercises.array[0].sets.array.map(\.rpe.double) == [7, 9])
+        // Back from the website: it only keeps the number, but this device knows what was an answer.
+        let again = WorkoutEntry(try #require(store.active?.session.exercises[0].json))
+        #expect(again.sets.map(\.isOwnEffort) == [true, nil])
+        WorkoutRestTimer.shared.stop()
     }
 
     @Test func aChangedWeightStays() async throws {

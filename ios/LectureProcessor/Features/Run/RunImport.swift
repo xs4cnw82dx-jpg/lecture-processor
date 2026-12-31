@@ -23,6 +23,7 @@ enum RunImport {
         }
         if let maximum = value.user_max_heart_rate.intOrNil, (140...230).contains(maximum) { store.maxHeartRate = maximum }
         if !value.training_times.object.isEmpty { take(times: value.training_times) }
+        if value.training_calendar.bool, store === RunStore.shared { Task { if await TrainingCalendar.shared.turnOn() { Toasts.shared.show(loc("Your workouts and runs go into your calendar")) } } }
         var raceID: String?
         for (index, item) in ([value.race] + value.races.array).enumerated() where !item.object.isEmpty {
             guard let change = try? tools.race(item), case .race(var race) = change.action else { leftOut += 1; continue }
