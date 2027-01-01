@@ -26,6 +26,7 @@ enum Platform {
     /// The moment to send and save what is waiting.
     static let didEnterBackground = NSApplication.didResignActiveNotification
     static let willEnterForeground = NSApplication.didBecomeActiveNotification
+    static let willQuit = NSApplication.willTerminateNotification
     /// Midnight, and another time zone.
     static let dayChanged = Notification.Name.NSCalendarDayChanged
 
@@ -50,6 +51,7 @@ enum Platform {
     static let willResignActive = UIApplication.willResignActiveNotification
     static let didEnterBackground = UIApplication.didEnterBackgroundNotification
     static let willEnterForeground = UIApplication.willEnterForegroundNotification
+    static let willQuit = UIApplication.willTerminateNotification
     static let dayChanged = UIApplication.significantTimeChangeNotification
 
     static func copy(_ text: String) { UIPasteboard.general.string = text }

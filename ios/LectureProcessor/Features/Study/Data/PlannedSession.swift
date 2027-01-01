@@ -13,6 +13,13 @@ final class PlannedSession {
         var pack: JSONValue
         var acknowledged: Int
         var needsSync: Bool { run.revision > acknowledged || !run.pendingReviews.isEmpty }
+
+        /// Most of it is the pack, which has an open shape. Only the run itself needs the decoder.
+        static func read(_ files: StudyFiles, _ name: String) -> Stored? {
+            guard let value = files.read(name, as: JSONValue.self) else { return nil }
+            guard let data = try? JSONEncoder().encode(value.run), let run = try? JSONDecoder().decode(PlannedRun.self, from: data), let acknowledged = value.acknowledged.intOrNil else { return files.read(name, as: Stored.self) }
+            return Stored(run: run, session: value.session, pack: value.pack, acknowledged: acknowledged)
+        }
     }
 
     private(set) var run: PlannedRun
@@ -56,7 +63,7 @@ final class PlannedSession {
             let answer = try await APIClient.shared.json("POST", "/api/study-plan/items/\(sessionID.pathEscaped)/run", body: [:])
             guard store.uid == uid else { throw CancellationError() }
             let remote = PlannedRun(answer.run)
-            let copy = files.read("run-" + remote.id, as: Stored.self)
+            let copy = Stored.read(files, "run-" + remote.id)
             var run = PlannedRun.merge(remote: remote, local: copy?.run)
             // The mode was changed on another device: answers from here still count once.
             if let local = copy?.run, local.isSameWork(as: remote) { run.replay(local.pendingReviews) }
@@ -277,12 +284,12 @@ final class PlannedSession {
 
     /// The copies on this device of sessions in progress, by session.
     static func savedRuns(_ files: StudyFiles, of sessions: [PlanSession]) -> [String: PlannedRun] {
-        Dictionary(sessions.compactMap { session in files.read("run-" + session.raw.active_run_id.string, as: Stored.self).map { (session.id, $0.run) } }, uniquingKeysWith: { first, _ in first })
+        Dictionary(sessions.compactMap { session in Stored.read(files, "run-" + session.raw.active_run_id.string).map { (session.id, $0.run) } }, uniquingKeysWith: { first, _ in first })
     }
 
     /// Each copy holds a whole pack, so this reads them outside the main thread, and only those that are needed.
     @concurrent private nonisolated static func stored(in files: StudyFiles, without skipped: Set<String> = []) async -> [Stored] {
-        files.names(prefix: "run-").filter { !skipped.contains(String($0.dropFirst(4))) }.compactMap { files.read($0, as: Stored.self) }
+        files.names(prefix: "run-").filter { !skipped.contains(String($0.dropFirst(4))) }.compactMap { Stored.read(files, $0) }
     }
 
     /// Runs that changed on another device. They are merged when the session is opened again.

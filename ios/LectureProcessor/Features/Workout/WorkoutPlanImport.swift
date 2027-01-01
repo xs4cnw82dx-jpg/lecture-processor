@@ -7,7 +7,7 @@ final class WorkoutPlanImport {
     private(set) var file: JSONValue?
     private var url: URL { URL.applicationSupportDirectory.appending(path: "Runs/strength-waiting.json") }
 
-    private init() { file = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) } }
+    private init() { file = (try? Data(contentsOf: url)).flatMap { JSONValue(json: $0) } }
 
     var plan: WorkoutPlan? { file.map { WorkoutPlan($0.plan) } }
     /// The week the plan is made for.

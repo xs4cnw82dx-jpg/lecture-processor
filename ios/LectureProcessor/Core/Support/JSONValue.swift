@@ -12,19 +12,27 @@ nonisolated enum JSONValue: Codable, Hashable, Sendable, ExpressibleByStringLite
     case array([JSONValue])
     case object([String: JSONValue])
 
+    /// For a value inside another type. A wrong guess costs a hundred times more than a right one, so what there is most of goes first.
+    /// Read a whole file or answer with `init(json:)`, which does not have to guess.
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         if container.decodeNil() { self = .null }
-        else if let value = try? container.decode(Bool.self) { self = .bool(value) }
-        else if let value = try? container.decode(Double.self) { self = .number(value) }
         else if let value = try? container.decode(String.self) { self = .string(value) }
+        else if let value = try? container.decode(Double.self) { self = .number(value) }
+        else if let value = try? container.decode([String: JSONValue].self) { self = .object(value) }
         else if let value = try? container.decode([JSONValue].self) { self = .array(value) }
-        else { self = .object(try container.decode([String: JSONValue].self)) }
+        else { self = .bool(try container.decode(Bool.self)) }
     }
 
-    /// Reads an answer away from the main thread, because a full study history or training log takes a fifth of a second.
+    /// Reads a file or an answer. Nil when it is not JSON.
+    init?(json data: Data) {
+        guard let value = JSONReader.read(data) else { return nil }
+        self = value
+    }
+
+    /// Reads an answer away from the main thread, because a full study history or training log is large.
     @concurrent
-    static func read(_ data: Data) async -> JSONValue { data.isEmpty ? .null : (try? JSONDecoder().decode(JSONValue.self, from: data)) ?? .null }
+    static func read(_ data: Data) async -> JSONValue { JSONValue(json: data) ?? .null }
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()

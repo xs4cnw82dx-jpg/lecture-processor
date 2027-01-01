@@ -389,6 +389,23 @@ struct WorkoutWeekTests {
         #expect(WorkoutDisk(folder: folder).loadQueue().logs.first?.session.exercises[0].isWeightChosen == true)
     }
 
+    /// The app reads the log while it makes its first screen. What was written since then counts.
+    @Test func theLogThatWasReadAheadIsTheLogOnTheDisk() async throws {
+        let (_, _, folder) = await start(Self.plan)
+        let disk = WorkoutDisk(folder: folder), sessions = try #require(disk.loadData()).history
+        #expect(!sessions.isEmpty)
+        disk.save(archive: sessions)
+        disk.readAhead()
+        #expect(disk.loadData()?.history.map(\.id) == sessions.map(\.id))
+        #expect(disk.loadArchive().map(\.id) == sessions.map(\.id))
+        disk.readAhead()
+        disk.save(archive: [])
+        #expect(disk.loadArchive().isEmpty)
+        let other = WorkoutDisk(folder: URL.temporaryDirectory.appending(path: "workout-\(UUID().uuidString)"))
+        disk.readAhead()
+        #expect(other.loadData() == nil)
+    }
+
     /// The website has a change, but its answer got lost and the connection stays away for a while. That is not a change of somebody else.
     @Test func aLostAnswerIsNoConflict() async throws {
         let (store, _, _) = await start(Self.plan)

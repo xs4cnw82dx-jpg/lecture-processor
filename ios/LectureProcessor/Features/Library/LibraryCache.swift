@@ -23,7 +23,7 @@ nonisolated enum LibraryCache {
 
     @concurrent static func read(_ name: String, account: String) async -> (value: JSONValue, savedAt: Date)? {
         let url = file(root("Library"), account, name)
-        guard let data = try? Data(contentsOf: url), let value = try? JSONDecoder().decode(JSONValue.self, from: data) else { return nil }
+        guard let data = try? Data(contentsOf: url), let value = JSONValue(json: data) else { return nil }
         let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
         return (value, date)
     }
@@ -54,14 +54,23 @@ nonisolated enum LibraryCache {
 
     // MARK: Unsent work
 
-    @discardableResult
-    static func saveDraft(_ value: some Encodable, _ name: String, account: String) -> Bool { write(value, to: file(root("LibraryDrafts"), account, name)) }
+    /// Writing, reading and removing drafts happens in order, so an older version can never come after a newer one.
+    private static let drafting = DispatchQueue(label: "com.lectureprocessor.drafts", qos: .userInitiated)
 
-    static func draft<T: Decodable>(_ name: String, account: String, as type: T.Type = T.self) -> T? {
-        (try? Data(contentsOf: file(root("LibraryDrafts"), account, name))).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
+    /// Waits until the draft is on the disk.
+    @discardableResult
+    static func saveDraft(_ value: some Encodable, _ name: String, account: String) -> Bool { drafting.sync { write(value, to: file(root("LibraryDrafts"), account, name)) } }
+
+    /// While somebody types. A pack with a thousand items takes too long to do it in between two letters.
+    static func saveDraftLater(_ value: some Encodable & Sendable, _ name: String, account: String) async -> Bool {
+        await withCheckedContinuation { done in drafting.async { done.resume(returning: write(value, to: file(root("LibraryDrafts"), account, name))) } }
     }
 
-    static func removeDraft(_ name: String, account: String) { try? FileManager.default.removeItem(at: file(root("LibraryDrafts"), account, name)) }
+    static func draft<T: Decodable>(_ name: String, account: String, as type: T.Type = T.self) -> T? {
+        drafting.sync { try? Data(contentsOf: file(root("LibraryDrafts"), account, name)) }.flatMap { try? JSONDecoder().decode(T.self, from: $0) }
+    }
+
+    static func removeDraft(_ name: String, account: String) { drafting.sync { try? FileManager.default.removeItem(at: file(root("LibraryDrafts"), account, name)) } }
 
     /// Names of drafts with a prefix, after removing expired ones.
     static func drafts(_ prefix: String, account: String) -> [String] {

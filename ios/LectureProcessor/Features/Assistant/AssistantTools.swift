@@ -16,7 +16,7 @@ final class AssistantTools {
     static let changing: Set<String> = ["propose_changes", "propose_study_pack", "propose_routine", "propose_runs", "propose_race", "propose_run_plan"]
 
     static func all(training: Bool) -> [AssistantTool] {
-        let list = (try? JSONDecoder().decode(JSONValue.self, from: Data(definitions.utf8)))?.array ?? []
+        let list = JSONValue(json: Data(definitions.utf8))?.array ?? []
         return list.filter { training || !["get_training", "propose_routine", "get_running", "propose_runs", "propose_race", "propose_run_plan"].contains($0.name.string) }.map { AssistantTool(name: $0.name.string, description: $0.description.string, parameters: $0.parameters) }
     }
 

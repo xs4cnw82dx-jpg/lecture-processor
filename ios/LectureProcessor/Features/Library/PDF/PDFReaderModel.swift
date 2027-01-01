@@ -51,7 +51,11 @@ final class PDFReaderModel: NSObject {
     /// Selected text to look for.
     var wanted: String?
 
-    @ObservationIgnored private var texts: [String] = []
+    /// The text of the pages as the document on screen has it, by page.
+    @ObservationIgnored private var texts: [Int: String] = [:]
+    /// The same from the time the PDF was added. With it, only pages with a result have to be read.
+    @ObservationIgnored private var known: [String] = []
+    private var isTrimmed = false
     @ObservationIgnored private var boxes: [CGRect] = []
     @ObservationIgnored private var trimmed: [CGRect] = []
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
@@ -70,15 +74,20 @@ final class PDFReaderModel: NSObject {
         guard !isOpen else { return }
         let url = shelf.url(fileID), kept = shelf.margins(fileID)
         guard let file = shelf.file(fileID), let document = PDFDocument(url: url), document.pageCount > 0 else { isMissing = true; return }
-        trimmed = await Task.detached(priority: .userInitiated) {
-            if let known = ToolsStorage.read([CGRect].self, from: kept) { return known }
+        // The text was read when the PDF was added. Reading it from a whole book again takes seconds.
+        let words = shelf.textFile(fileID)
+        (trimmed, known) = await Task.detached(priority: .userInitiated) {
+            let words = ToolsStorage.read([String].self, from: words) ?? []
+            if let known = ToolsStorage.read([CGRect].self, from: kept) { return (known, words) }
             let boxes = PDFMargins.boxes(of: url)
             try? ToolsStorage.write(boxes, to: kept)
-            return boxes
+            return (boxes, words)
         }.value
         let pages = (0..<document.pageCount).compactMap(document.page)
         boxes = pages.map { $0.bounds(for: .cropBox) }
         if trimmed.count != pages.count { trimmed = boxes }
+        if known.count != pages.count { known = [] }
+        isTrimmed = trims
         if trims { for (page, box) in zip(pages, trimmed) { page.setBounds(box, for: .cropBox) } }
         pageCount = pages.count
         view.backgroundColor = .clear
@@ -135,6 +144,7 @@ final class PDFReaderModel: NSObject {
     }
     func set(trims: Bool) {
         guard let document = view.document else { return }
+        isTrimmed = trims
         let place = page
         for (index, box) in (trims ? trimmed : boxes).enumerated() { document.page(at: index)?.setBounds(box, for: .cropBox) }
         view.layoutDocumentView()
@@ -175,6 +185,11 @@ final class PDFReaderModel: NSObject {
         }
         if let root = document.outlineRoot { walk(root, 0) }
         return result
+    }
+
+    /// A page for the overview of all pages.
+    func picture(_ index: Int) -> PDFPictures.Page {
+        PDFPictures.Page(url: shelf.url(fileID), index: index, box: isTrimmed && trimmed.indices.contains(index) ? trimmed[index] : nil, marks: shelf.file(fileID)?.marks.filter { $0.page == index } ?? [])
     }
 
     // MARK: Places
@@ -231,9 +246,10 @@ final class PDFReaderModel: NSObject {
             var found: [Match] = []
             if query.count >= 2 {
                 for index in 0..<pageCount {
+                    if texts[index] == nil, known.indices.contains(index), PDFFinder.ranges(of: query, in: known[index]).isEmpty { continue }
                     guard let page = document.page(at: index) else { continue }
-                    if texts.count == index { texts.append(PDFFinder.flat(page.string ?? "")) }
-                    let text = texts[index]
+                    let text = texts[index] ?? PDFFinder.flat(page.string ?? "")
+                    texts[index] = text
                     for range in PDFFinder.ranges(of: query, in: text) {
                         guard let selection = page.selection(for: NSRange(range, in: text)) else { continue }
                         found.append(Match(id: found.count, page: index, selection: selection, snippet: PDFSnippet(text, range)))
@@ -268,7 +284,7 @@ final class PDFReaderModel: NSObject {
     #if os(iOS)
     private func menu() -> [UIMenuElement] {
         guard let text = selected else { return [] }
-        let colors = NotesHighlightColor.allCases.map { color in UIAction(title: color.label, image: UIImage(systemName: "circle.fill")?.withTintColor(color.ink, renderingMode: .alwaysOriginal)) { [weak self] _ in self?.mark(color) } }
+        let colors = NotesHighlightColor.allCases.map { color in UIAction(title: color.label, image: UIImage(systemName: "circle.fill")?.withTintColor(color.paper, renderingMode: .alwaysOriginal)) { [weak self] _ in self?.mark(color) } }
         return [UIAction(title: loc("Mark"), image: UIImage(systemName: "highlighter")) { [weak self] _ in self.map { $0.mark($0.lastColor) } },
                 UIAction(title: loc("Make flashcard"), image: UIImage(systemName: "rectangle.on.rectangle.angled")) { [weak self] _ in self?.cardText = text },
                 UIAction(title: loc("Find in PDF"), image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in self?.wanted = text },
@@ -278,7 +294,7 @@ final class PDFReaderModel: NSObject {
     private func menu() -> [NSMenuItem] {
         guard let text = selected else { return [] }
         return [MenuAction(loc("Mark"), icon: "highlighter") { [weak self] in self.map { $0.mark($0.lastColor) } },
-                MenuAction(loc("Color"), icon: "paintpalette", items: NotesHighlightColor.allCases.map { color in MenuAction(color.label, icon: "circle.fill", tint: color.ink) { [weak self] in self?.mark(color) } }),
+                MenuAction(loc("Color"), icon: "paintpalette", items: NotesHighlightColor.allCases.map { color in MenuAction(color.label, icon: "circle.fill", tint: color.paper) { [weak self] in self?.mark(color) } }),
                 MenuAction(loc("Make flashcard"), icon: "rectangle.on.rectangle.angled") { [weak self] in self?.cardText = text },
                 MenuAction(loc("Find in PDF"), icon: "magnifyingglass") { [weak self] in self?.wanted = text }]
     }
@@ -299,12 +315,7 @@ final class PDFReaderModel: NSObject {
     }
     private func draw(_ mark: PDFMark) {
         guard let page = view.document?.page(at: mark.page) else { return }
-        for rect in mark.rects {
-            let annotation = PDFAnnotation(bounds: rect, forType: .highlight, withProperties: nil)
-            annotation.color = mark.color.ink
-            annotation.userName = mark.id
-            page.addAnnotation(annotation)
-        }
+        mark.annotations.forEach(page.addAnnotation)
     }
     private func erase(_ mark: PDFMark) {
         guard let page = view.document?.page(at: mark.page) else { return }
@@ -332,9 +343,9 @@ final class PDFReaderModel: NSObject {
 extension PDFReaderModel: UIGestureRecognizerDelegate {}
 #endif
 
-extension NotesHighlightColor {
+nonisolated extension NotesHighlightColor {
     /// On the white paper of a PDF.
-    var ink: PlatformColor {
+    var paper: PlatformColor {
         switch self {
         case .yellow: PlatformColor(hex: 0xFDE047)
         case .green: PlatformColor(hex: 0x86EFAC)

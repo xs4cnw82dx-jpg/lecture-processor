@@ -13,6 +13,8 @@ struct ManagementMacApp: App {
         MacInbox.take()
         AppLanguage.saved.activate()
         AppSession.shared.restore()
+        // The training stands on the first screen. Its file is read while the screen is being made.
+        if AppSession.shared.isAdmin, let uid = AuthStore.shared.account?.uid { WorkoutDisk(folder: WorkoutDisk.root.appending(path: uid.fileNameSafe)).readAhead() }
     }
 
     var body: some Scene {

@@ -251,7 +251,7 @@ enum AssistantHandoff {
                     depth -= 1
                     if depth == 0 {
                         // A line break inside a text is not allowed in JSON, but it does happen.
-                        let block = search[start...index], value = (try? JSONDecoder().decode(JSONValue.self, from: Data(block.utf8))) ?? (try? JSONDecoder().decode(JSONValue.self, from: Data(closed(block).utf8)))
+                        let block = search[start...index], value = (JSONValue(json: Data(block.utf8))) ?? (JSONValue(json: Data(closed(block).utf8)))
                         if let value {
                             let isJob = value.summary.string == example
                             if isJob { hasJob = true } else if !isEmpty(value) || value.summary.stringOrNil != nil { blocks.append(value) }

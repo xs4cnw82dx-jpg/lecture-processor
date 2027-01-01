@@ -127,13 +127,20 @@ nonisolated struct WorkoutDisk {
     /// The copies of the website are written away from the main thread and in order, because a full log takes a tenth of a second. Reading waits for that.
     /// The queue is not a copy: it is written at once.
     private static let copies = DispatchQueue(label: "workout-files", qos: .utility)
-    private func write(_ value: some Encodable & Sendable, to url: URL) { Self.copies.async { try? JSONEncoder().encode(value).write(to: url, options: .atomic) } }
+    private func write(_ value: some Encodable & Sendable, to url: URL) { Self.copies.async { Self.ahead = nil; try? JSONEncoder().encode(value).write(to: url, options: .atomic) } }
 
-    func loadData() -> WorkoutData? { Self.copies.sync { (try? Data(contentsOf: dataURL)).flatMap { try? JSONDecoder().decode(WorkoutData.self, from: $0) } } }
+    /// What was read while the app was still making its first screen. Only used on `copies`, and only once.
+    private nonisolated(unsafe) static var ahead: (folder: URL, data: WorkoutData?, archive: [WorkoutSession])?
+    func readAhead() { Self.copies.async(qos: .userInitiated, flags: .enforceQoS) { Self.ahead = (folder, readData(), readArchive()) } }
+    private func readData() -> WorkoutData? { (try? Data(contentsOf: dataURL)).flatMap { try? JSONDecoder().decode(WorkoutData.self, from: $0) } }
+    private func readArchive() -> [WorkoutSession] { (try? Data(contentsOf: archiveURL)).flatMap { try? JSONDecoder().decode([WorkoutSession].self, from: $0) } ?? [] }
+
+    func loadData() -> WorkoutData? { Self.copies.sync { Self.ahead?.folder == folder ? Self.ahead?.data : readData() } }
     func save(_ data: WorkoutData) { write(data, to: dataURL) }
 
     private var archiveURL: URL { folder.appending(path: "archive.json") }
-    func loadArchive() -> [WorkoutSession] { Self.copies.sync { (try? Data(contentsOf: archiveURL)).flatMap { try? JSONDecoder().decode([WorkoutSession].self, from: $0) } ?? [] } }
+    /// The last of the two that is read when the log opens.
+    func loadArchive() -> [WorkoutSession] { Self.copies.sync { defer { Self.ahead = nil }; return Self.ahead?.folder == folder ? Self.ahead?.archive ?? [] : readArchive() } }
     func save(archive: [WorkoutSession]) { write(archive, to: archiveURL) }
     /// When the older workouts were written last.
     var archivedAt: Date? { Self.copies.sync { (try? FileManager.default.attributesOfItem(atPath: archiveURL.path))?[.modificationDate] as? Date } }

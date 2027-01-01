@@ -18,6 +18,9 @@ struct PackEditorView: View {
     private enum Sheet: Identifiable { case card(UUID), question(UUID), notes, folder, importCSV; var id: String { String(describing: self) } }
 
     @State private var draft: PackDraft
+    /// The list as it was when a sheet opened. Behind the sheet nobody sees it, and with a thousand items it takes too long to follow every letter.
+    @State private var behind: PackContent?
+    private var shown: PackContent { behind ?? draft.content }
     @State private var pane = Pane.details
     @State private var sheet: Sheet?
     @State private var confirmsLeave = false
@@ -56,8 +59,10 @@ struct PackEditorView: View {
         .task { await store.start() }
         .task { await load() }
         .onChange(of: scenePhase) { _, phase in if phase != .active { draft.keepNow() } }
+        .keeps(draft)
         .onDisappear { draft.keepNow() }
         .sheet(item: $sheet, content: sheetContent)
+        .onChange(of: sheet?.id) { _, id in behind = id == nil ? nil : draft.content }
         .sheet(item: $draft.conflict) { conflict in
             PackConflictSheet(conflict: conflict, packID: packID ?? "") { fields in draft.resolve(conflict, keepingMine: fields); save() }
         }
@@ -135,8 +140,8 @@ struct PackEditorView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             Picker("Part", selection: $pane) {
                 Text("Details").tag(Pane.details)
-                Text("Flashcards \(draft.content.cards.count)").tag(Pane.cards)
-                Text("Questions \(draft.content.questions.count)").tag(Pane.questions)
+                Text("Flashcards \(shown.cards.count)").tag(Pane.cards)
+                Text("Questions \(shown.questions.count)").tag(Pane.questions)
             }
             .pickerStyle(.segmented).labelsHidden()
             .padding(.horizontal, 16).padding(.vertical, 8)
@@ -150,7 +155,7 @@ struct PackEditorView: View {
         ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { if draft.isDirty { confirmsLeave = true } else { draft.keepNow(); dismiss() } }.disabled(saving) }
         ToolbarItem(placement: .confirmationAction) {
             ConfirmButton("Save", isBusy: saving, action: checkAndSave)
-                .disabled(saving || !draft.loaded || (packID != nil && !draft.isDirty) || (packID == nil && draft.content == PackContent()))
+                .disabled(saving || !draft.loaded || (packID != nil && !draft.isDirty) || (packID == nil && shown == PackContent()))
         }
     }
 
@@ -161,7 +166,7 @@ struct PackEditorView: View {
             Button { pane == .cards ? addCard() : addQuestion() } label: {
                 Label(pane == .cards ? "Add flashcard" : "Add question", systemImage: "plus").font(.app(.headline)).foregroundStyle(.white).padding(.horizontal, 18).frame(minHeight: 46).background(Color.brandFill, in: .capsule)
             }
-            .disabled((pane == .cards ? draft.content.cards.count : draft.content.questions.count) >= LibraryLimits.items)
+            .disabled((pane == .cards ? shown.cards.count : shown.questions.count) >= LibraryLimits.items)
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .padding(.horizontal, 16).padding(.vertical, 8)
@@ -191,7 +196,7 @@ struct PackEditorView: View {
                     HStack {
                         Text("Folder").foregroundStyle(Color.ink)
                         Spacer()
-                        Text(verbatim: store.folder(draft.content.folderID)?.name ?? loc("No folder")).foregroundStyle(Color.muted)
+                        Text(verbatim: store.folder(shown.folderID)?.name ?? loc("No folder")).foregroundStyle(Color.muted)
                         Image(systemName: "chevron.up.chevron.down").font(.app(.footnote)).foregroundStyle(Color.muted)
                     }
                     .contentShape(.rect)
@@ -205,7 +210,7 @@ struct PackEditorView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("Notes").font(.app(.body).weight(.semibold)).foregroundStyle(Color.ink)
                             Group {
-                                if draft.content.notes.trimmed.isEmpty { Text("Write or paste notes in Markdown") } else { Text(verbatim: preview) }
+                                if shown.notes.trimmed.isEmpty { Text("Write or paste notes in Markdown") } else { Text(verbatim: preview) }
                             }
                             .font(.app(.subheadline)).foregroundStyle(Color.muted).lineLimit(3).multilineTextAlignment(.leading)
                         }
@@ -234,39 +239,39 @@ struct PackEditorView: View {
     }
 
     private var preview: String {
-        Markdown.plain(String(draft.content.notes.prefix(400)).split(separator: "\n").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "#>*- ")) }.filter { !$0.isEmpty && !$0.hasPrefix("<!--") }.joined(separator: " "))
+        Markdown.plain(String(shown.notes.prefix(400)).split(separator: "\n").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "#>*- ")) }.filter { !$0.isEmpty && !$0.hasPrefix("<!--") }.joined(separator: " "))
     }
 
     // MARK: Lists
 
     @ViewBuilder private var cards: some View {
-        if draft.content.cards.isEmpty {
+        if shown.cards.isEmpty {
             EmptyState("No flashcards yet", message: "Add one, or import a CSV file.", icon: "rectangle.on.rectangle.angled").listRowBackground(Color.clear)
         } else {
             Section {
-                ForEach(Array(draft.content.cards.enumerated()), id: \.element.id) { index, card in
+                ForEach(Array(shown.cards.enumerated()), id: \.element.id) { index, card in
                     ItemRow(number: index + 1, title: card.front, detail: card.back, placeholder: "New flashcard", pictures: card.imageIDs.count, problem: card.isComplete || card.isBlank ? nil : loc("Front and back are required.")) { sheet = .card(card.id) }
-                        .macMenu { MoveButtons(index: index, count: draft.content.cards.count) { draft.content.cards.move(fromOffsets: $0, toOffset: $1) }; Button("Delete", systemImage: "trash", role: .destructive) { draft.content.cards.removeAll { $0.id == card.id } } }
+                        .macMenu { MoveButtons(index: index, count: shown.cards.count) { draft.content.cards.move(fromOffsets: $0, toOffset: $1) }; Button("Delete", systemImage: "trash", role: .destructive) { draft.content.cards.removeAll { $0.id == card.id } } }
                 }
                 .onDelete { draft.content.cards.remove(atOffsets: $0) }
                 .onMove { draft.content.cards.move(fromOffsets: $0, toOffset: $1) }
-            } header: { listHeader(LibraryCount.cards(draft.content.cards.count)) } footer: { footer(count: draft.content.cards.count, duplicates: draft.duplicateCards, isTranslated: draft.content.cards.contains { CardTranslations.shared.dutch([$0.front, $0.back]) != nil }) }
+            } header: { listHeader(LibraryCount.cards(shown.cards.count)) } footer: { footer(count: shown.cards.count, duplicates: shown.duplicateCards, isTranslated: shown.cards.contains { CardTranslations.shared.dutch([$0.front, $0.back]) != nil }) }
             .listRowBackground(Color.row)
         }
     }
 
     @ViewBuilder private var questions: some View {
-        if draft.content.questions.isEmpty {
+        if shown.questions.isEmpty {
             EmptyState("No practice questions yet", message: "Add one, or import a CSV file.", icon: "checklist").listRowBackground(Color.clear)
         } else {
             Section {
-                ForEach(Array(draft.content.questions.enumerated()), id: \.element.id) { index, question in
+                ForEach(Array(shown.questions.enumerated()), id: \.element.id) { index, question in
                     ItemRow(number: index + 1, title: question.question, detail: question.options[question.correct], placeholder: "New question", pictures: 0, problem: question.isBlank ? nil : question.problem) { sheet = .question(question.id) }
-                        .macMenu { MoveButtons(index: index, count: draft.content.questions.count) { draft.content.questions.move(fromOffsets: $0, toOffset: $1) }; Button("Delete", systemImage: "trash", role: .destructive) { draft.content.questions.removeAll { $0.id == question.id } } }
+                        .macMenu { MoveButtons(index: index, count: shown.questions.count) { draft.content.questions.move(fromOffsets: $0, toOffset: $1) }; Button("Delete", systemImage: "trash", role: .destructive) { draft.content.questions.removeAll { $0.id == question.id } } }
                 }
                 .onDelete { draft.content.questions.remove(atOffsets: $0) }
                 .onMove { draft.content.questions.move(fromOffsets: $0, toOffset: $1) }
-            } header: { listHeader(LibraryCount.questions(draft.content.questions.count)) } footer: { footer(count: draft.content.questions.count, duplicates: draft.duplicateQuestions, areQuestions: true, isTranslated: draft.content.questions.contains { CardTranslations.shared.dutch([$0.question] + $0.options.filter { !$0.isEmpty } + [$0.explanation]) != nil }) }
+            } header: { listHeader(LibraryCount.questions(shown.questions.count)) } footer: { footer(count: shown.questions.count, duplicates: shown.duplicateQuestions, areQuestions: true, isTranslated: shown.questions.contains { CardTranslations.shared.dutch([$0.question] + $0.options.filter { !$0.isEmpty } + [$0.explanation]) != nil }) }
             .listRowBackground(Color.row)
         }
     }

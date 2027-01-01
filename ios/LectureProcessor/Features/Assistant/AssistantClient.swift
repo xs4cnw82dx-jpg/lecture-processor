@@ -78,7 +78,7 @@ nonisolated struct AssistantClient: Sendable {
                 var reader = AssistantReader(provider: provider)
                 for try await line in bytes.lines {
                     try Task.checkCancellation()
-                    guard line.hasPrefix("data:"), let value = try? JSONDecoder().decode(JSONValue.self, from: Data(line.dropFirst(5).utf8)) else { continue }
+                    guard line.hasPrefix("data:"), let value = JSONValue(json: Data(line.dropFirst(5).utf8)) else { continue }
                     if let event = try reader.take(value) { hasStarted = true; await onEvent(event) }
                 }
                 return try reader.finish()
@@ -133,7 +133,7 @@ nonisolated struct AssistantReader {
             }
         case "content_block_stop":
             guard let block = blocks[index], ["tool_use", "server_tool_use"].contains(block.type.string) else { return nil }
-            let raw = pieces[index] ?? "", input = raw.isEmpty ? block.input : try? JSONDecoder().decode(JSONValue.self, from: Data(raw.utf8))
+            let raw = pieces[index] ?? "", input = raw.isEmpty ? block.input : JSONValue(json: Data(raw.utf8))
             // What was not JSON goes back as an empty input; the result explains what was wrong.
             blocks[index]?["input"] = input ?? [:]
             if block.type.string == "tool_use" { turn.calls.append(AssistantCall(id: block.id.string, name: block.name.string, input: input, raw: raw)) }
@@ -170,7 +170,7 @@ nonisolated struct AssistantReader {
             turn.history = response.output.array
             for item in response.output.array where item.type.string == "function_call" {
                 let raw = item.arguments.string
-                turn.calls.append(AssistantCall(id: item.call_id.string, name: item.name.string, input: try? JSONDecoder().decode(JSONValue.self, from: Data(raw.utf8)), raw: raw))
+                turn.calls.append(AssistantCall(id: item.call_id.string, name: item.name.string, input: JSONValue(json: Data(raw.utf8)), raw: raw))
             }
             let cached = response.usage.input_tokens_details.cached_tokens.int
             turn.usage = AssistantUsage(input: max(0, response.usage.input_tokens.int - cached), cached: cached, output: response.usage.output_tokens.int)

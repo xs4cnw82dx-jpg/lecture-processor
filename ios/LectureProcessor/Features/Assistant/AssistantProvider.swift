@@ -73,7 +73,7 @@ nonisolated enum AssistantProvider: String, Codable, CaseIterable, Identifiable,
 
     /// Decides on the status and the type of the error, never on the words of the message.
     func error(_ http: HTTPURLResponse, _ data: Data) -> APIError {
-        let payload = (try? JSONDecoder().decode(JSONValue.self, from: data)) ?? .null, type = payload.error.type.string, code = payload.error.code.string
+        let payload = JSONValue(json: data) ?? .null, type = payload.error.type.string, code = payload.error.code.string
         let wait = http.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init)
         let message = switch http.statusCode {
         case 401: loc("\(name) does not accept this API key. Check it in the assistant settings.")

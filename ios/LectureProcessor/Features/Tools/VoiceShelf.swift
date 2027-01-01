@@ -301,7 +301,7 @@ final class VoiceShelf {
     func takeIncoming() async -> Int {
         guard !uid.isEmpty else { return 0 }
         let source = incoming, account = uid, manifest = source.appending(path: "manifest.json")
-        guard FileManager.default.fileExists(atPath: manifest.path), let value = await Task.detached(operation: { (try? Data(contentsOf: manifest)).flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) } }).value, account == uid else { return 0 }
+        guard FileManager.default.fileExists(atPath: manifest.path), let value = await Task.detached(operation: { (try? Data(contentsOf: manifest)).flatMap { JSONValue(json: $0) } }).value, account == uid else { return 0 }
         let rows = value.notes.array
         guard !rows.isEmpty, rows.allSatisfy({ !$0.id.string.isEmpty && FileManager.default.fileExists(atPath: source.appending(path: "audio").appending(path: $0.file.string).path) }) else { return 0 }
         for item in value.folders.array where folder(item.id.string) == nil && !item.name.string.isEmpty { saved.folders.append(VoiceFolder(id: item.id.string, name: item.name.string, parentID: item.parent_id.stringOrNil)) }

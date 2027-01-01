@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 nonisolated struct DraftCard: Identifiable, Codable, Hashable, Sendable {
     var id = UUID()
@@ -10,6 +11,8 @@ nonisolated struct DraftCard: Identifiable, Codable, Hashable, Sendable {
     var origin: Int?
     var isComplete: Bool { !front.trimmed.isEmpty && !back.trimmed.isEmpty }
     var isBlank: Bool { front.trimmed.isEmpty && back.trimmed.isEmpty && imageIDs.isEmpty }
+    /// The server would keep the same.
+    func isSame(as other: DraftCard) -> Bool { front.isSame(as: other.front) && back.isSame(as: other.back) && imageIDs == other.imageIDs }
     var json: JSONValue {
         var value: JSONValue = ["front": .string(front.trimmed), "back": .string(back.trimmed)]
         if !imageIDs.isEmpty { value["image_ids"] = JSONValue(imageIDs) }
@@ -25,6 +28,10 @@ nonisolated struct DraftQuestion: Identifiable, Codable, Hashable, Sendable {
     var explanation = ""
     var origin: Int?
     var isBlank: Bool { question.trimmed.isEmpty && options.allSatisfy(\.trimmed.isEmpty) && explanation.trimmed.isEmpty }
+    /// The server would keep the same.
+    func isSame(as other: DraftQuestion) -> Bool {
+        question.isSame(as: other.question) && options.count == other.options.count && zip(options, other.options).allSatisfy { $0.isSame(as: $1) } && options[correct].isSame(as: other.options[other.correct]) && explanation.isSame(as: other.explanation)
+    }
     /// Why the server would leave this question out.
     var problem: String? {
         if question.trimmed.isEmpty { return loc("Write a question.") }
@@ -35,6 +42,11 @@ nonisolated struct DraftQuestion: Identifiable, Codable, Hashable, Sendable {
     var json: JSONValue {
         ["question": .string(question.trimmed), "options": JSONValue(options.map(\.trimmed)), "answer": .string(options[correct].trimmed), "explanation": .string(explanation.trimmed)]
     }
+}
+
+private nonisolated extension String {
+    /// Apart from spaces around it. Most texts are equal to the letter, and then nothing has to be cut off.
+    func isSame(as other: String) -> Bool { self == other || trimmed == other.trimmed }
 }
 
 nonisolated enum PackField: String, CaseIterable, Codable, Sendable {
@@ -105,7 +117,44 @@ nonisolated struct PackContent: Codable, Hashable, Sendable {
         }
     }
 
-    func changes(from other: PackContent) -> [PackField] { PackField.allCases.filter { value($0) != other.value($0) } }
+    func changes(from other: PackContent) -> [PackField] { PackField.allCases.filter { isChanged($0, from: other) } }
+
+    /// The same as comparing `value(_:)`, without making JSON of every item. This runs after each letter.
+    func isChanged(_ field: PackField, from other: PackContent) -> Bool {
+        func differs<Item>(_ mine: [Item], _ theirs: [Item], _ isBlank: (Item) -> Bool, _ isSame: (Item, Item) -> Bool) -> Bool {
+            var (left, right) = (mine.startIndex, theirs.startIndex)
+            while true {
+                // Almost always the items at the same place are the same. Only where they are not, empty ones have to be skipped.
+                if left < mine.count, right < theirs.count, isSame(mine[left], theirs[right]) { left += 1; right += 1; continue }
+                if left < mine.count, isBlank(mine[left]) { left += 1; continue }
+                if right < theirs.count, isBlank(theirs[right]) { right += 1; continue }
+                return left < mine.count || right < theirs.count
+            }
+        }
+        return switch field {
+        case .title: !title.isSame(as: other.title)
+        case .folder: folderID != other.folderID
+        case .course: !course.isSame(as: other.course)
+        case .subject: !subject.isSame(as: other.subject)
+        case .semester: !semester.isSame(as: other.semester)
+        case .block: !block.isSame(as: other.block)
+        case .notes: notes != other.notes
+        case .cards: differs(cards, other.cards, \.isBlank) { $0.isSame(as: $1) }
+        case .questions: differs(questions, other.questions, \.isBlank) { $0.isSame(as: $1) }
+        }
+    }
+
+    /// Cards the server removes because an equal one exists.
+    var duplicateCards: Int {
+        var seen = Set<String>()
+        return cards.filter(\.isComplete).count { !seen.insert("\($0.front.trimmed.lowercased())\n\($0.back.trimmed.lowercased())").inserted }
+    }
+
+    /// Questions the server removes because another one asks the same, also when the options are different.
+    var duplicateQuestions: Int {
+        var seen = Set<String>()
+        return questions.filter { !$0.isBlank && $0.problem == nil }.count { !seen.insert($0.question.trimmed.lowercased()).inserted }
+    }
 
     /// Finds the saved position of cards and questions again after the saved pack changed.
     mutating func findOrigins(in saved: PackContent) {
@@ -156,7 +205,7 @@ struct PackConflict: Identifiable {
 /// The state of the editor. Unsaved work is on disk within half a second, so it survives leaving the app.
 @Observable
 final class PackDraft {
-    private struct Stored: Codable {
+    private nonisolated struct Stored: Codable, Sendable {
         var baseline: PackContent
         var content: PackContent
         var revision: String
@@ -166,9 +215,15 @@ final class PackDraft {
     }
 
     let packID: String?
-    var content = PackContent() { didSet { if loaded, content != oldValue { keep() } } }
-    private(set) var baseline = PackContent()
-    private(set) var loaded = false
+    var content = PackContent() { didSet { if loaded, content != oldValue { compare(); keep() } } }
+    private(set) var baseline = PackContent() { didSet { compare() } }
+    private(set) var loaded = false { didSet { compare() } }
+    /// Something is not saved yet. It is kept, because several buttons ask for it at every redraw.
+    private(set) var isDirty = false
+    private func compare() {
+        let next = loaded && !content.changes(from: baseline).isEmpty
+        if next != isDirty { isDirty = next }
+    }
     private(set) var error: APIError?
     private(set) var restoredAt: Date?
     private(set) var picturesEnabled = false
@@ -185,8 +240,6 @@ final class PackDraft {
     private var draftName: String { "pack-\(packID ?? "new")" }
 
     init(packID: String?) { self.packID = packID }
-
-    var isDirty: Bool { loaded && !content.changes(from: baseline).isEmpty }
 
     // MARK: Loading
 
@@ -268,14 +321,18 @@ final class PackDraft {
         keeping?.cancel()
         keeping = Task {
             try? await Task.sleep(for: .milliseconds(400))
-            if !Task.isCancelled { keepNow() }
+            guard !Task.isCancelled, loaded, let account = LibraryAccount.current else { return }
+            guard isDirty else { return keepNow() }
+            let isStored = await LibraryCache.saveDraftLater(stored, draftName, account: account)
+            if isStored != isKept { isKept = isStored }
         }
     }
+    private var stored: Stored { Stored(baseline: baseline, content: content, revision: revision, savedAt: .now, sendsNotes: sendsNotes) }
 
     func keepNow() {
         keeping?.cancel()
         guard loaded, let account = LibraryAccount.current else { return }
-        if isDirty { isKept = LibraryCache.saveDraft(Stored(baseline: baseline, content: content, revision: revision, savedAt: .now, sendsNotes: sendsNotes), draftName, account: account) } else { LibraryCache.removeDraft(draftName, account: account); isKept = true }
+        if isDirty { isKept = LibraryCache.saveDraft(stored, draftName, account: account) } else { LibraryCache.removeDraft(draftName, account: account); isKept = true }
     }
 
     // MARK: Notes that send themselves
@@ -324,17 +381,8 @@ final class PackDraft {
 
     var incompleteCards: Int { content.cards.count { !$0.isBlank && !$0.isComplete } }
     var incompleteQuestions: Int { content.questions.count { !$0.isBlank && $0.problem != nil } }
-    /// Cards the server removes because an equal one exists.
-    var duplicateCards: Int {
-        var seen = Set<String>()
-        return content.cards.filter(\.isComplete).count { !seen.insert("\($0.front.trimmed.lowercased())\n\($0.back.trimmed.lowercased())").inserted }
-    }
-
-    /// Questions the server removes because another one asks the same, also when the options are different.
-    var duplicateQuestions: Int {
-        var seen = Set<String>()
-        return content.questions.filter { !$0.isBlank && $0.problem == nil }.count { !seen.insert($0.question.trimmed.lowercased()).inserted }
-    }
+    var duplicateCards: Int { content.duplicateCards }
+    var duplicateQuestions: Int { content.duplicateQuestions }
 
     func removeIncomplete() {
         content.cards.removeAll { !$0.isComplete }
@@ -420,5 +468,13 @@ final class PackDraft {
         let moved = NotesHighlights.moved(NotesHighlights.normalized(marks.ranges), from: before.text, to: after.text)
         LibraryOutbox.store(NotesHighlights(baseKey: NotesHighlights.baseKey(packID: new.id, notes: new.notes), ranges: moved, updatedAt: Date.now.timeIntervalSince1970), packID: new.id)
         try? await LibraryOutbox.send(new.id)
+    }
+}
+
+extension View {
+    /// The last letters too, when another app comes in front or the app quits. While typing, a draft is written half a second later.
+    func keeps(_ draft: PackDraft) -> some View {
+        onReceive(NotificationCenter.default.publisher(for: Platform.willResignActive)) { _ in draft.keepNow() }
+            .onReceive(NotificationCenter.default.publisher(for: Platform.willQuit)) { _ in draft.keepNow() }
     }
 }
