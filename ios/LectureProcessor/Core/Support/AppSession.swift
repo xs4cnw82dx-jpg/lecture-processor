@@ -42,7 +42,7 @@ final class AppSession {
 
     /// Reads the last profile. Called before the first screen, because the tabs depend on it.
     func restore() {
-        guard !loaded, let data = UserDefaults.standard.data(forKey: Self.cacheKey), let saved = try? JSONDecoder().decode(JSONValue.self, from: data), saved.uid.string == AuthStore.shared.account?.uid else { return }
+        guard !loaded, let data = UserDefaults.standard.data(forKey: Self.cacheKey), let saved = JSONValue(json: data), saved.uid.string == AuthStore.shared.account?.uid else { return }
         apply(saved)
         loaded = true
     }

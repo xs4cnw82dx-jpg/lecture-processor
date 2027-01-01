@@ -156,7 +156,7 @@ final class AuthStore {
         request.httpBody = try JSONEncoder().encode(body)
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
-            let payload = (try? JSONDecoder().decode(JSONValue.self, from: data)) ?? .null
+            let payload = JSONValue(json: data) ?? .null
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Self.error(payload.error.message.string) }
             return payload
         } catch { throw APIError.from(error) }

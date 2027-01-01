@@ -14,7 +14,9 @@ nonisolated final class StudyFiles: Sendable {
 
     func read<Value: Decodable>(_ name: String, as type: Value.Type = Value.self) -> Value? {
         let url = url(name)
-        return Self.queue.sync { (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Value.self, from: $0) } }
+        guard let data = Self.queue.sync(execute: { try? Data(contentsOf: url) }) else { return nil }
+        if Value.self == JSONValue.self { return JSONValue(json: data) as? Value }
+        return try? JSONDecoder().decode(Value.self, from: data)
     }
     /// Without reading it. A pack can be a few hundred kilobytes.
     func has(_ name: String) -> Bool {

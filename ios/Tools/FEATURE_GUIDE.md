@@ -87,6 +87,13 @@ Read the website's own code before writing Swift: the template in `templates/`, 
 - Never lose user work: keep drafts, confirm destructive actions, and keep an edit on screen when saving fails.
 - Write small views and an `@Observable` model per screen when there is state worth testing. Comments only where the reason is not obvious.
 
+## Speed
+
+- The first screen waits for nothing that talks to the system or the network. A question to EventKit, notifications or a large file goes to a detached task, and the screen shows what was known last time (`plannerAccess`, `WorkoutDisk.readAhead`).
+- Make a `JSONValue` with `JSONValue(json:)`, never with `JSONDecoder`: for a large file that is about 25 times faster.
+- Nothing that grows with a pack runs for every letter in a view body. `PackDraft.isDirty` is kept, and `PackContent.changes(from:)` compares without making JSON. While somebody types a draft is written in the background; `keepNow()` writes it at once when the screen closes or the app leaves the front.
+- Pictures of PDF pages come from `PDFPictures`, which draws them off the main thread and keeps them. Call `forget` when a file is replaced.
+
 ## Language
 
 Add Dutch for every new text to `Resources/Localizable.xcstrings`. Use the website's words: leerkaarten, oefentoets, studiepakket, hulpmiddelen. English messages from the server are translated in `Resources/Server.xcstrings`.

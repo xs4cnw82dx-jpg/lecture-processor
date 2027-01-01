@@ -4,6 +4,16 @@ import Testing
 import SwiftUI
 @testable import LectureProcessor
 
+private extension PlatformImage {
+    var pngData: Data? {
+        #if os(iOS)
+        pngData()
+        #else
+        tiffRepresentation
+        #endif
+    }
+}
+
 @Suite(.serialized) struct PDFTests {
     /// A PDF with these texts, one for each page, on A4 with wide margins.
     private func make(_ pages: [String]) throws -> URL {
@@ -54,6 +64,23 @@ import SwiftUI
         #expect(boxes[0].height < 80 && boxes[1].height > 150 && boxes[2].height == 842)
         let document = try #require(PDFDocument(url: url)), page = try #require(document.page(at: 1)), text = try #require(page.selection(for: page.bounds(for: .mediaBox)))
         #expect(boxes[1].contains(text.bounds(for: page)))
+    }
+
+    /// Drawn outside the main thread, but the same as the page in the reader: with the margins cut off and with what is marked.
+    @Test func picturesOfPagesShowWhatTheReaderShows() async throws {
+        let url = try make(["Een regel op een verder lege pagina", "Twee"]), boxes = PDFMargins.boxes(of: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        func pixels(_ page: PDFPictures.Page) async throws -> Data { try #require(await PDFPictures.shared.picture(page)?.pngData) }
+        let plain = PDFPictures.Page(url: url, index: 0), cut = PDFPictures.Page(url: url, index: 0, box: boxes[0])
+        let marked = PDFPictures.Page(url: url, index: 0, marks: [PDFMark(page: 0, rects: [CGRect(x: 100, y: 690, width: 200, height: 20)], text: "regel")])
+        let first = try await pixels(plain)
+        #expect(try await pixels(cut) != first)
+        #expect(try await pixels(marked) != first)
+        // Neither the cut nor the mark stays behind on the page.
+        await PDFPictures.shared.forget(url)
+        _ = try await (pixels(cut), pixels(marked))
+        #expect(try await pixels(plain) == first)
+        #expect(await PDFPictures.shared.picture(PDFPictures.Page(url: url, index: 7)) == nil)
     }
 
     @Test func keepsPDFsWithTheirPack() async throws {

@@ -36,7 +36,7 @@ enum GoogleSignIn {
         request.httpBody = Data((form.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B").utf8)
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         let (data, _) = try await URLSession.shared.data(for: request)
-        guard let token = (try? JSONDecoder().decode(JSONValue.self, from: data))?.id_token.stringOrNil else {
+        guard let token = JSONValue(json: data)?.id_token.stringOrNil else {
             throw APIError(message: loc("Google sign-in did not finish. Please try again."))
         }
         return token
@@ -48,7 +48,7 @@ enum GoogleSignIn {
         guard parts.count == 3 else { return nil }
         var text = parts[1].replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
         while text.count % 4 != 0 { text += "=" }
-        return Data(base64Encoded: text).flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }?.email.stringOrNil
+        return Data(base64Encoded: text).flatMap { JSONValue(json: $0) }?.email.stringOrNil
     }
 
     private static func authenticate(_ url: URL, scheme: String) async throws -> URL {

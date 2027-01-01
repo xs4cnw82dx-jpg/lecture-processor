@@ -13,7 +13,9 @@ nonisolated enum ToolsStorage {
     }
 
     static func read<T: Decodable>(_ type: T.Type, from url: URL) -> T? {
-        (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(type, from: $0) }
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        if T.self == JSONValue.self { return JSONValue(json: data) as? T }
+        return try? JSONDecoder().decode(type, from: data)
     }
 
     static func write(_ value: some Encodable, to url: URL) throws {
@@ -109,7 +111,7 @@ final class ToolsDownloader: NSObject, URLSessionDownloadDelegate {
                 answer = try await run(path, token: token, headers: headers, target: target, progress: progress)
             }
             guard answer.0 != nil else {
-                let payload = (try? JSONDecoder().decode(JSONValue.self, from: answer.2)) ?? .null
+                let payload = JSONValue(json: answer.2) ?? .null
                 throw APIError(status: answer.1.statusCode, code: payload.error_code.string, message: payload.error.stringOrNil ?? loc("Could not download this file. Please try again."), payload: payload)
             }
         } catch { throw APIError.from(error) }

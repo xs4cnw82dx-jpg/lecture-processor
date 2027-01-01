@@ -193,8 +193,7 @@ final class FocusStore {
     /// Waits for the end while the app is open and leaves a notification for when it is not.
     private func schedule() {
         waiting?.cancel()
-        let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: ["focus-1", "focus-2"])
+        Self.bell.async { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["focus-1", "focus-2"]) }
         guard let run = saved.run, let end = run.endsAt, end > .now else { return }
         waiting = Task { [weak self] in
             // Without a tolerance of its own a long sleep can end many seconds late, and then the next round would not start.
@@ -218,8 +217,11 @@ final class FocusStore {
         content.interruptionLevel = .active
         content.userInfo = ["focus": true]
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, date.timeIntervalSinceNow), repeats: false)
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+        nonisolated(unsafe) let request = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
+        Self.bell.async { UNUserNotificationCenter.current().add(request) }
     }
+    /// The first word with the system about notifications takes a while. Here they stay in order: first away with the old ones, then the new.
+    private static let bell = DispatchQueue(label: "com.lectureprocessor.focus-bell", qos: .userInitiated)
 
     private func askForNotifications() {
         #if DEBUG

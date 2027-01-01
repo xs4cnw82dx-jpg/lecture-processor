@@ -10,7 +10,7 @@ final class PlannerStore {
     /// A day that another screen asks Planning to show.
     var asked: Date?
     static let shared = PlannerStore()
-    enum Access { case unknown, granted, denied }
+    nonisolated enum Access: String, Sendable { case unknown, granted, denied }
 
     private(set) var taskAccess = Access.unknown
     private(set) var eventAccess = Access.unknown
@@ -55,7 +55,9 @@ final class PlannerStore {
         NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { _ in MainActor.assumeIsolated { PlannerStore.shared.reload(after: 0.3) } }
         NotificationCenter.default.addObserver(forName: Platform.didBecomeActive, object: nil, queue: .main) { _ in MainActor.assumeIsolated { PlannerStore.shared.returned() } }
         NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { _ in MainActor.assumeIsolated { PlannerStore.shared.reload() } }
-        checkAccess()
+        // Asking the system takes longer than all the rest of the start. What it said last time is almost always still right, and `load` asks again.
+        if let known = UserDefaults.standard.stringArray(forKey: "plannerAccess"), known.count == 2 { (taskAccess, eventAccess) = (Access(rawValue: known[0]) ?? .unknown, Access(rawValue: known[1]) ?? .unknown) }
+        else { take(Self.access()) }
     }
 
     // MARK: Access
@@ -63,8 +65,16 @@ final class PlannerStore {
     /// A test on a Mac runs next to the real calendar, so it never asks for it.
     @ObservationIgnored private var isPretending = false
 
-    private func checkAccess() {
+    private func checkAccess() async {
         if isPretending { return }
+        take(await Task.detached(priority: .userInitiated) { Self.access() }.value)
+    }
+    private func take(_ next: (Access, Access)) {
+        guard !isPretending, next != (taskAccess, eventAccess) || UserDefaults.standard.stringArray(forKey: "plannerAccess") == nil else { return }
+        (taskAccess, eventAccess) = next
+        UserDefaults.standard.set([next.0.rawValue, next.1.rawValue], forKey: "plannerAccess")
+    }
+    private nonisolated static func access() -> (Access, Access) {
         func access(_ type: EKEntityType) -> Access {
             switch EKEventStore.authorizationStatus(for: type) {
             case .fullAccess: .granted
@@ -73,7 +83,7 @@ final class PlannerStore {
             default: .denied
             }
         }
-        (taskAccess, eventAccess) = (access(.reminder), access(.event))
+        return (access(.reminder), access(.event))
     }
 
     /// Asks for what was not asked before.
@@ -81,7 +91,7 @@ final class PlannerStore {
         if isPretending { return }
         if taskAccess == .unknown { _ = try? await store.requestFullAccessToReminders() }
         if eventAccess == .unknown { _ = try? await store.requestFullAccessToEvents() }
-        checkAccess()
+        await checkAccess()
         store.reset()
         await load()
     }
@@ -92,9 +102,11 @@ final class PlannerStore {
     /// A Mac hears about every change while it runs, also behind other windows. A phone sleeps in between, so it has to look again.
     private var isFresh: Bool { Platform.isMac && isLoaded && abs(loadedAt.timeIntervalSinceNow) < 600 && Calendar.current.isDateInToday(loadedAt) }
     private func returned() {
-        let access = (taskAccess, eventAccess)
-        checkAccess()
-        if !isFresh || access != (taskAccess, eventAccess) { reload() }
+        Task {
+            let access = (taskAccess, eventAccess)
+            await checkAccess()
+            if !isFresh || access != (taskAccess, eventAccess) { reload() }
+        }
     }
     /// For a screen that opens.
     func open() async { if !isFresh { await load() } }
@@ -124,7 +136,7 @@ final class PlannerStore {
     }
 
     func load() async {
-        checkAccess()
+        await checkAccess()
         if loaded.duration == 0 { loaded = DateInterval(start: Calendar.current.startOfDay(for: .now).addingTimeInterval(-7 * 86_400), duration: 60 * 86_400) }
         // Side by side, so tasks do not wait for the calendar.
         async let appointments: Void = loadEvents()
@@ -158,8 +170,11 @@ final class PlannerStore {
     private func loadEvents() async {
         if isPretending { return }
         guard eventAccess == .granted else { (events, calendars, objects) = ([], [], [:]); arrange(); return }
-        let all = store.calendars(for: .event)
-        usualCalendar = store.defaultCalendarForNewEvents?.calendarIdentifier
+        nonisolated(unsafe) let source = store
+        nonisolated struct Calendars: @unchecked Sendable { var all: [EKCalendar]; var usual: String? }
+        let now = await Task.detached(priority: .userInitiated) { Calendars(all: source.calendars(for: .event), usual: source.defaultCalendarForNewEvents?.calendarIdentifier) }.value, all = now.all
+        guard eventAccess == .granted else { return }
+        usualCalendar = now.usual
         calendars = all.map(Self.list).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         let visible = all.filter { !hiddenCalendars.contains($0.calendarIdentifier) }
         guard !visible.isEmpty else { (events, objects) = ([], [:]); arrange(); return }

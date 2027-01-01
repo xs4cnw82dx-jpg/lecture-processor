@@ -278,7 +278,7 @@ struct PDFContentsSheet: View {
                     ForEach(0..<model.pageCount, id: \.self) { index in
                         Button { model.go(to: index); close() } label: {
                             VStack(spacing: 6) {
-                                PDFPageThumb(document: model.view.document, index: index)
+                                PDFPageThumb(page: model.picture(index))
                                     .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(index == model.page ? Color.brand : .line, lineWidth: index == model.page ? 3 : 1) }
                                     .overlay(alignment: .topTrailing) { if file?.bookmarks.contains(index) == true { Image(systemName: "bookmark.fill").foregroundStyle(Color.brandFill).padding(.trailing, 8).offset(y: -3) } }
                                 Text(verbatim: "\(index + 1)").font(.app(.caption).weight(index == model.page ? .bold : .regular).monospacedDigit()).foregroundStyle(index == model.page ? Color.brand : .muted)
@@ -313,7 +313,7 @@ struct PDFContentsSheet: View {
                 if !marks.isEmpty {
                     Section {
                         ForEach(marks) { mark in
-                            row(mark.page) { HStack(alignment: .top, spacing: 10) { RoundedRectangle(cornerRadius: 2).fill(Color(mark.color.ink)).frame(width: 5); Text(verbatim: mark.text).font(.app(.subheadline)).foregroundStyle(Color.ink).multilineTextAlignment(.leading) } } action: { model.go(to: mark.page, top: mark.rects.first.map { Double($0.maxY) + 90 }) }
+                            row(mark.page) { HStack(alignment: .top, spacing: 10) { RoundedRectangle(cornerRadius: 2).fill(Color(mark.color.paper)).frame(width: 5); Text(verbatim: mark.text).font(.app(.subheadline)).foregroundStyle(Color.ink).multilineTextAlignment(.leading) } } action: { model.go(to: mark.page, top: mark.rects.first.map { Double($0.maxY) + 90 }) }
                                 .rowActions {
                                     Button("Remove", systemImage: "trash", role: .destructive) { withAnimation { model.remove(mark) } }.tint(.deleteFill)
                                     Button("Flashcard", systemImage: "rectangle.on.rectangle.angled") { close(); model.cardText = mark.text }.tint(.brandFill)
@@ -334,17 +334,13 @@ struct PDFContentsSheet: View {
 }
 
 private struct PDFPageThumb: View {
-    var document: PDFDocument?
-    var index: Int
+    var page: PDFPictures.Page
     @State private var image: PlatformImage?
     var body: some View {
-        ZStack { Color.white; if let image { Image(platform: image).resizable().scaledToFit() } }
+        ZStack { Color.white; if let image = image ?? PDFPictures.known(page) { Image(platform: image).resizable().scaledToFit() } }
             .aspectRatio(0.72, contentMode: .fit)
             .clipShape(.rect(cornerRadius: 6))
-            .task(id: index) {
-                await Task.yield()
-                image = document?.page(at: index)?.thumbnail(of: CGSize(width: 260, height: 360), for: .cropBox)
-            }
+            .task(id: page) { if let drawn = await PDFPictures.shared.picture(page) { image = drawn } }
     }
 }
 
@@ -549,8 +545,9 @@ private struct PackPDFCard: View {
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
         .task(id: file.id) {
-            let url = PDFShelf.shared.url(file.id)
-            cover = await Task.detached { PDFDocument(url: url)?.page(at: 0)?.thumbnail(of: CGSize(width: 162, height: 216), for: .cropBox) }.value
+            let page = PDFPictures.Page(url: PDFShelf.shared.url(file.id), index: 0, size: CGSize(width: 162, height: 216))
+            cover = PDFPictures.known(page)
+            if cover == nil { cover = await PDFPictures.shared.picture(page) }
         }
     }
 }

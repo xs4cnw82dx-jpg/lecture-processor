@@ -39,7 +39,7 @@ final class StudyPackImport {
             (waiting, made) = (nil, [:])
         }
         guard waiting == nil, let data = try? Data(contentsOf: file) else { return }
-        waiting = (try? JSONDecoder().decode(JSONValue.self, from: data)).flatMap { Self.isUsable($0) ? $0 : nil }
+        waiting = JSONValue(json: data).flatMap { Self.isUsable($0) ? $0 : nil }
         made = ToolsStorage.read([String: String].self, from: ledger) ?? [:]
     }
     /// Every pack needs an id, a title, something to study, and a folder that is in the file.

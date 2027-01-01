@@ -13,7 +13,7 @@ enum RunImport {
         let done = file.deletingLastPathComponent().appending(path: "incoming-done.json")
         try? FileManager.default.removeItem(at: done)
         try? FileManager.default.moveItem(at: file, to: done)
-        guard let value = try? JSONDecoder().decode(JSONValue.self, from: data) else { return (0, 0, 1) }
+        guard let value = JSONValue(json: data) else { return (0, 0, 1) }
         let tools = AssistantTools()
         var leftOut = 0, runs = 0, planned = 0
         for item in value.runs.array {

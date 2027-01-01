@@ -612,6 +612,7 @@ private struct WritingSheet: View {
     var body: some View {
         NotesEditor(text: $draft.content.notes, cursor: cursor)
             .onChange(of: scenePhase) { _, phase in if phase != .active { draft.keepNow() } }
+            .keeps(draft)
             .onDisappear(perform: onClose)
     }
 }

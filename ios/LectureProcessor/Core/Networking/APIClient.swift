@@ -201,7 +201,7 @@ final class APIClient {
     }
 
     private static func error(_ http: HTTPURLResponse, _ data: Data) -> APIError {
-        let payload = (try? JSONDecoder().decode(JSONValue.self, from: data)) ?? .null
+        let payload = JSONValue(json: data) ?? .null
         let fallback = switch http.statusCode {
         case 401: loc("Please sign in again.")
         case 403: loc("Your account does not have access to this.")

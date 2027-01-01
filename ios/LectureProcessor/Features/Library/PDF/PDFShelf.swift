@@ -136,6 +136,7 @@ final class PDFShelf {
         return url
     }
     func url(_ id: String) -> URL { folder(home.appending(path: "files")).appending(path: id.fileNameSafe + ".pdf") }
+    func textFile(_ id: String) -> URL { text(id) }
     private func text(_ id: String) -> URL { folder(home.appending(path: "text")).appending(path: id.fileNameSafe + ".json") }
     /// The white margins of the pages, worked out when a PDF is opened for the first time.
     func margins(_ id: String) -> URL { folder(home.appending(path: "margins")).appending(path: id.fileNameSafe + ".json") }
@@ -165,6 +166,7 @@ final class PDFShelf {
         guard account == uid else { try? FileManager.default.removeItem(at: staged); throw CancellationError() }
         try? FileManager.default.removeItem(at: target)
         try FileManager.default.moveItem(at: staged, to: target)
+        await PDFPictures.shared.forget(target)
         try? ToolsStorage.write(pages, to: text(id))
         texts[id] = pages
         let file = PackPDF(id: id, packID: packID, title: title ?? source.deletingPathExtension().lastPathComponent, pages: pages.count)
