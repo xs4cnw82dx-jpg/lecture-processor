@@ -27,7 +27,7 @@ struct RootView: View {
         // Today, Planning and the lock screen show the training too, so this does not wait for the Training tab.
         .onReturn { if session.isAdmin { await WorkoutStore.shared.activate() } }
         // The file can arrive while the app is open.
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in RunImport.takeAndTell(); VoiceShelf.shared.takeAndTell(); StudyPackImport.shared.activate(); PDFShelf.shared.takeAndTell() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in RunImport.takeAndTell(); VoiceShelf.shared.takeAndTell(); StudyPackImport.shared.activate(); CardTranslations.shared.activate(); PDFShelf.shared.takeAndTell() }
         .task(id: auth.account?.uid) {
             #if DEBUG
             await PreviewLaunch.prepare(auth: auth, router: router)
@@ -40,6 +40,7 @@ struct RootView: View {
                 AudioPlayer.shared.stop()
                 VoiceNoteStore.shared.activate()
                 PDFShelf.shared.activate()
+                CardTranslations.shared.activate()
                 SpokenMomentStore.shared.activate()
                 FocusStore.shared.activate()
                 RunStore.shared.activate()
@@ -51,7 +52,7 @@ struct RootView: View {
             VoiceNoteStore.shared.activate()
             FocusStore.shared.activate()
             RunStore.shared.activate()
-            RunImport.takeAndTell(); VoiceShelf.shared.takeAndTell(); StudyPackImport.shared.activate(); PDFShelf.shared.takeAndTell()
+            RunImport.takeAndTell(); VoiceShelf.shared.takeAndTell(); StudyPackImport.shared.activate(); CardTranslations.shared.activate(); PDFShelf.shared.takeAndTell()
             WorkoutStore.shared.restore()
             await session.refresh()
             // Today, Planning and the lock screen show the training too, also before that tab was opened.

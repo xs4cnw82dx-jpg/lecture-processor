@@ -244,7 +244,7 @@ struct PackEditorView: View {
                 }
                 .onDelete { draft.content.cards.remove(atOffsets: $0) }
                 .onMove { draft.content.cards.move(fromOffsets: $0, toOffset: $1) }
-            } header: { listHeader(LibraryCount.cards(draft.content.cards.count)) } footer: { footer(count: draft.content.cards.count, duplicates: draft.duplicateCards) }
+            } header: { listHeader(LibraryCount.cards(draft.content.cards.count)) } footer: { footer(count: draft.content.cards.count, duplicates: draft.duplicateCards, isTranslated: draft.content.cards.contains { CardTranslations.shared.dutch([$0.front, $0.back]) != nil }) }
             .listRowBackground(Color.surface)
         }
     }
@@ -259,7 +259,7 @@ struct PackEditorView: View {
                 }
                 .onDelete { draft.content.questions.remove(atOffsets: $0) }
                 .onMove { draft.content.questions.move(fromOffsets: $0, toOffset: $1) }
-            } header: { listHeader(LibraryCount.questions(draft.content.questions.count)) } footer: { footer(count: draft.content.questions.count, duplicates: draft.duplicateQuestions, areQuestions: true) }
+            } header: { listHeader(LibraryCount.questions(draft.content.questions.count)) } footer: { footer(count: draft.content.questions.count, duplicates: draft.duplicateQuestions, areQuestions: true, isTranslated: draft.content.questions.contains { CardTranslations.shared.dutch([$0.question] + $0.options.filter { !$0.isEmpty } + [$0.explanation]) != nil }) }
             .listRowBackground(Color.surface)
         }
     }
@@ -273,7 +273,8 @@ struct PackEditorView: View {
         .textCase(nil)
     }
 
-    @ViewBuilder private func footer(count: Int, duplicates: Int, areQuestions: Bool = false) -> some View {
+    @ViewBuilder private func footer(count: Int, duplicates: Int, areQuestions: Bool = false, isTranslated: Bool) -> some View {
+        if isTranslated { Text("You change the English text here. What you change has no Dutch text any more. To change the Dutch text, press and hold the card or question in the pack.") }
         if duplicates > 0, areQuestions { Text("Some questions have the same text. Only the first of each is saved, so make the texts different.").foregroundStyle(Tone.warning.ink) }
         else if duplicates > 0 { Text("Some flashcards are the same. Each one is saved once.") }
         else if count >= LibraryLimits.items { Text("A pack holds up to 500 items.") }

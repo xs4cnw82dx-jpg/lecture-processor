@@ -34,7 +34,7 @@ struct StudySettingsView: View {
                 } header: { Text("Cards and questions") }
                 Section {
                     Toggle("Case sensitive", isOn: $model.settings.caseSensitive)
-                    Toggle("Ignore articles (a, an, the)", isOn: $model.settings.ignoreArticles)
+                    Toggle("Ignore articles (a, the, de, het, een)", isOn: $model.settings.ignoreArticles)
                     Toggle("Ignore ; , and /", isOn: $model.settings.ignoreDeterminers)
                     Toggle("Ignore text in brackets", isOn: $model.settings.ignoreBrackets)
                 } header: { Text("Typed answers") }

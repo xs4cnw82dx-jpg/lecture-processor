@@ -101,14 +101,19 @@ nonisolated struct MatchBoard: Hashable, Sendable {
 
     /// - Parameter sides: The texts of a card. Without them only the two tiles of one card belong together.
     init(cards: [String], sides: (String) -> (front: String, back: String)? = { _ in nil }, random: StudyQueue.Random = { .random(in: 0..<1) }) {
-        // Capitals count: Na and NA are different answers.
-        func shown(_ text: String) -> String { text.precomposedStringWithCanonicalMapping.replacing(/\s+/, with: " ").trimmed }
         let picked = StudyQueue.shuffled(cards, random: random).prefix(Self.pairs).map { id in
             let texts = sides(id) ?? (id + "-front", id + "-back")
-            return [Cell(cardID: id, isFront: true, text: shown(texts.front)), Cell(cardID: id, isFront: false, text: shown(texts.back))]
+            return [Cell(cardID: id, isFront: true, text: Self.clean(texts.front)), Cell(cardID: id, isFront: false, text: Self.clean(texts.back))]
         }
         open = picked.map { Card(id: $0[0].cardID, texts: $0.map(\.text).sorted()) }
         cells = StudyQueue.shuffled(picked.flatMap { $0 }, random: random)
+    }
+    /// Capitals count: Na and NA are different answers.
+    private static func clean(_ text: String) -> String { text.precomposedStringWithCanonicalMapping.replacing(/\s+/, with: " ").trimmed }
+    /// The same board in other words.
+    mutating func reword(_ sides: (String) -> (front: String, back: String)?) {
+        for index in cells.indices { if let texts = sides(cells[index].cardID) { cells[index].text = Self.clean(cells[index].isFront ? texts.front : texts.back) } }
+        for index in open.indices { if let texts = sides(open[index].id) { open[index].texts = [texts.front, texts.back].map(Self.clean).sorted() } }
     }
     var matchedPairs: Int { cells.count { $0.isMatched } / 2 }
     var isFinished: Bool { cells.allSatisfy(\.isMatched) }

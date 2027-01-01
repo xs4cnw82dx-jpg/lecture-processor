@@ -39,6 +39,7 @@ final class StudySessionModel {
     private(set) var bestTimes: [Double] = []
 
     @ObservationIgnored let store = StudyProgressStore.shared
+    @ObservationIgnored private let translations: CardTranslations
     @ObservationIgnored private var cards: [String: SessionCard] = [:]
     @ObservationIgnored private var questions: [String: SessionQuestion] = [:]
     @ObservationIgnored private var activity: StudyActivity?
@@ -48,8 +49,9 @@ final class StudySessionModel {
     /// Sessions of the plan that were completed with this, because it studied all their cards.
     private(set) var completedSessions: [String] = []
 
-    init(_ request: StudyRequest) {
+    init(_ request: StudyRequest, translations: CardTranslations = .shared) {
         self.request = request
+        self.translations = translations
         mode = StudyMode(request.mode)
         onlyDue = request.dueOnly || request.packIDs.isEmpty
     }
@@ -60,8 +62,10 @@ final class StudySessionModel {
     var hasNotes: Bool { packs.count == 1 && !packs[0].notes.trimmed.isEmpty && !isDueReview }
     var cardCount: Int { packs.reduce(0) { $0 + $1.cards.count } }
     var questionCount: Int { packs.reduce(0) { $0 + $1.questions.count } }
-    func card(_ id: String?) -> SessionCard? { id.flatMap { cards[$0] } }
-    func question(_ id: String?) -> SessionQuestion? { id.flatMap { questions[$0] } }
+    /// A card or question in the language on screen. Answers and progress use `cards` and `questions`, with the words of the account.
+    func card(_ id: String?) -> SessionCard? { id.flatMap { cards[$0] }.map { translations.shown($0) } }
+    func question(_ id: String?) -> SessionQuestion? { id.flatMap { questions[$0] }.map { translations.shown($0) } }
+    var hasTranslations: Bool { translations.has(packs) }
     func state(_ card: SessionCard) -> CardState? { store.state(card.packID, card.cardID) }
     var mastery: MasteryOverview { MasteryOverview(packs.flatMap(\.cards).map(state), today: store.today) }
 
@@ -217,7 +221,7 @@ final class StudySessionModel {
         case .match:
             let order = cardQueue()
             guard order.count >= (planned == nil ? MatchBoard.pairs : 2) else { return stop(.tooFewCards) }
-            match = MatchBoard(cards: order) { [cards] id in cards[id].map { ($0.front, $0.back) } }
+            match = MatchBoard(cards: order, sides: matchSides)
             bestTimes = packs.count == 1 ? store.files.read("match-" + packs[0].id) ?? [] : []
             matchSeconds = 0
             matchSince = .now
@@ -428,6 +432,10 @@ final class StudySessionModel {
 
     // Match
 
+    private func matchSides(_ id: String) -> (front: String, back: String)? { card(id).map { ($0.front, $0.back) } }
+    /// Tiles with the same text belong together, so the board has to know the words on screen.
+    func languageChanged() { if mode == .match { match.reword(matchSides) } }
+
     var matchTime: Double { matchSeconds + (matchSince.map { Date.now.timeIntervalSince($0) } ?? 0) }
     func tapMatch(_ id: String) -> MatchBoard.Move {
         let move = match.tap(id)
@@ -455,7 +463,19 @@ final class StudySessionModel {
         choices = []
         guard let step = learn.current, step.task == .choose, let card = cards[step.id] else { return }
         let others = Set(packs.first { $0.id == card.packID }?.cards.map(\.back) ?? []).union(cards.values.map(\.back))
-        choices = (others.filter { !$0.isEmpty && $0 != card.back }.shuffled().prefix(3) + [card.back]).shuffled()
+        // Two different English answers can have the same Dutch one.
+        var used = Set([translations.shown(card, in: .dutch).back]), wrong: [String] = []
+        for back in others.shuffled() where wrong.count < 3 && !back.isEmpty && back != card.back {
+            if used.insert(onScreen(back, in: .dutch)).inserted { wrong.append(back) }
+        }
+        choices = (wrong + [card.back]).shuffled()
+    }
+    /// An answer to choose from in the language on screen. What is chosen is kept in the words of the account.
+    func onScreen(_ back: String, in language: CardLanguage? = nil) -> String {
+        guard let card = learn.current.flatMap({ cards[$0.id] }) else { return back }
+        // The same words can belong to several cards: first this card, then its pack.
+        let source = card.back == back ? card : packs.first { $0.id == card.packID }?.cards.first { $0.back == back } ?? cards.values.first { $0.back == back }
+        return source.map { translations.shown($0, in: language).back } ?? back
     }
     func choose(_ option: String) {
         guard choice == nil, let step = learn.current else { return }
@@ -655,9 +675,9 @@ final class StudySessionModel {
 extension StudySessionModel {
     func answerForScreenshot(correct: Bool) {
         func pick(_ options: [String], _ answer: String) -> String { correct ? answer : options.first { $0 != answer } ?? answer }
-        if mode == .test, let question = question(test.current) { answer(pick(question.options, question.answer)) }
-        if mode == .learn, planned == nil { choose(pick(choices.isEmpty ? question(learn.current?.id)?.options ?? [] : choices, choiceAnswer)) }
-        if mode == .learn, let question = plannedQuestion { answerPlannedQuestion(pick(question.options, question.answer)) }
+        if mode == .test, let question = test.current.flatMap({ questions[$0] }) { answer(pick(question.options, question.answer)) }
+        if mode == .learn, planned == nil { choose(pick(choices.isEmpty ? learn.current.flatMap { questions[$0.id] }?.options ?? [] : choices, choiceAnswer)) }
+        if mode == .learn, let question = plannedItemID.flatMap({ questions[$0] }) { answerPlannedQuestion(pick(question.options, question.answer)) }
         if mode == .match, let cell = match.cells.first(where: { !$0.isMatched }) { _ = tapMatch(cell.id); if correct { _ = tapMatch(cell.cardID + (cell.isFront ? "-back" : "-front")) } }
     }
     func answerEverything() async {

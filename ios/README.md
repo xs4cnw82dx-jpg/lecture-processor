@@ -94,6 +94,8 @@ PDFs go in `Library/Application Support/PDF/incoming/`: the files in `files/`, a
 
 Study packs go in `Library/Application Support/Listening/packs-incoming.json`: `title`, `folders`, and `packs` (`id`, `title`, `folder_id`, `flashcards`, `test_questions`, and `note_id` for the spoken note about the same subject). They wait on the Study tab until you add them, and then become normal packs on your account. After a lost connection it goes on where it was.
 
+Dutch texts for cards and questions that are in English go in `Library/Application Support/Translations/incoming.json`. `texts` has the Dutch parts of each item, under a key made from the English on the account: the first sixteen hexadecimal digits of the SHA-256 of the parts, without spaces around them and with the character U+001F in between. The parts are front and back, or the question, its options and the explanation. Use the front as the website saved it: it adds a question mark to some (`normalize_flashcard_front`). `english` can hold better English under the same keys. Texts that are in the app already stay, unless the new file has the same key. The texts are only on this device. **NL | EN** at the top of a study session, and under the cards of a pack, chooses the language.
+
 ## Signing in
 
 Use the email address and password of your account on the website.

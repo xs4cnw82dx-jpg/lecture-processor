@@ -14,7 +14,10 @@ struct LearnView: View {
                         next
                     } else if let card = model.card(step.id) {
                         if step.task == .choose {
-                            ChoicePanel(prompt: card.front, options: model.choices, answer: card.back, chosen: model.choice, choose: choose)
+                            let shown = model.choices.map { model.onScreen($0) }
+                            ChoicePanel(prompt: card.front, options: shown, answer: card.back, chosen: model.choice.map { model.onScreen($0) }) { option in
+                                if let index = shown.firstIndex(of: option) { choose(model.choices[index]) }
+                            }
                             next
                         } else { recall(card) }
                     }
