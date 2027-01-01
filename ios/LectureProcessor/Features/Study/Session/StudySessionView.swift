@@ -88,6 +88,15 @@ struct StudySessionView: View {
         } else { Button("Close") { dismiss() }.buttonStyle(.primaryCompact) }
     }
 
+    /// Also with the result, which shows the cards to repeat.
+    private var showsLanguage: Bool {
+        switch model.phase {
+        case .studying: model.mode != .notes && model.hasTranslations
+        case .summary: !model.summary.missed.isEmpty && model.hasTranslations
+        default: false
+        }
+    }
+
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             CloseButton { dismiss() }
@@ -100,6 +109,7 @@ struct StudySessionView: View {
             .foregroundStyle(Color.ink)
             .accessibilityElement(children: .combine)
         }
+        if showsLanguage { ToolbarItem(placement: .topBarTrailing) { CardLanguageSwitch { model.languageChanged() } } }
         if case .studying = model.phase {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("Options", systemImage: "ellipsis") {

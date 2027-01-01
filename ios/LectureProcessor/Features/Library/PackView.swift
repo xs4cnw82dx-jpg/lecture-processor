@@ -12,6 +12,7 @@ struct PackView: View {
     @State private var sheet: Sheet?
     @State private var editorStart: PackEditorStart?
     @State private var writing: Writing?
+    @State private var translating: CardTranslationDraft?
     @State private var conflict: PackConflict?
     @State private var marker: NotesMarker?
     @State private var picker = NotesPicker()
@@ -34,6 +35,7 @@ struct PackView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var store = LibraryStore.shared
     private var player = AudioPlayer.shared
+    private var translations = CardTranslations.shared
 
     init(packID: String) {
         self.packID = packID
@@ -84,6 +86,7 @@ struct PackView: View {
         .sheet(item: $writing) { writing in
             WritingSheet(draft: writing.draft, cursor: writing.cursor) { Task { await model.finishWriting(writing.draft); conflict = model.notesDraft?.conflict } }
         }
+        .sheet(item: $translating) { CardTranslationEditor(draft: $0) }
         .sheet(item: $conflict) { found in PackConflictSheet(conflict: found, packID: packID) { fields in Task { await model.resolve(found, keepingMine: fields); conflict = model.notesDraft?.conflict } } }
         .sheet(item: $editorStart, onDismiss: reload) { start in NavigationStack { PackEditorView(packID: packID, start: start) } }
         .alert("Delete “\(model.pack?.summary.displayTitle ?? "")”?", isPresented: $confirmsDelete) {
@@ -226,13 +229,13 @@ struct PackView: View {
         case .sections: NotesTextPane(text: pack.interviewSections)
         case .cards:
             ForEach(Array(pack.cards.enumerated()), id: \.offset) { index, card in
-                CardRow(number: index + 1, card: card, packID: pack.id, level: level(index), hidesAnswer: hidesAnswers)
-                    .contextMenu { Button("Edit flashcard", systemImage: "pencil") { editorStart = .card(index) } }
+                CardRow(number: index + 1, card: translations.shown(card), packID: pack.id, level: level(index), hidesAnswer: hidesAnswers)
+                    .contextMenu { Button("Edit flashcard", systemImage: "pencil") { if editsDutch(pack) { translating = CardTranslationDraft(card) } else { editorStart = .card(index) } } }
             }
         case .questions:
             ForEach(Array(pack.questions.enumerated()), id: \.offset) { index, question in
-                QuestionRow(number: index + 1, question: question, hidesAnswer: hidesAnswers)
-                    .contextMenu { Button("Edit question", systemImage: "pencil") { editorStart = .question(index) } }
+                QuestionRow(number: index + 1, question: translations.shown(question), hidesAnswer: hidesAnswers)
+                    .contextMenu { Button("Edit question", systemImage: "pencil") { if editsDutch(pack) { translating = CardTranslationDraft(question) } else { editorStart = .question(index) } } }
             }
         case .transcript:
             if pack.segments.isEmpty { sourcePane(.transcript) } else {
@@ -272,6 +275,9 @@ struct PackView: View {
         let parts = visible.ids.compactMap { $0.hasPrefix("notes-") ? Int($0.dropFirst(6)) : nil }.sorted()
         return (parts.count > 2 ? parts[1] : parts.first).flatMap { model.document.place(of: $0, in: pack.notes) }
     }
+
+    /// What is on screen is what gets edited.
+    private func editsDutch(_ pack: LibraryPackDetail) -> Bool { translations.language == .dutch && translations.has(pack) }
 
     private func level(_ index: Int) -> String { model.stats.flatMap { $0.levels.indices.contains(index) ? $0.levels[index] : nil } ?? "" }
 
@@ -355,6 +361,7 @@ struct PackView: View {
                 if !model.undoStack.isEmpty { BarButton("Undo", icon: "arrow.uturn.backward") { withAnimation(.snappy) { model.undo() } } }
             case .cards, .questions:
                 BarButton(hidesAnswers ? "Show answers" : "Hide answers", icon: hidesAnswers ? "eye" : "eye.slash") { withAnimation(.snappy) { hidesAnswers.toggle() } }
+                if translations.has(pack) { CardLanguageSwitch().padding(.leading, 6) }
             default: EmptyView()
             }
             if player.sourceID == pack.id {
@@ -542,6 +549,7 @@ struct PackView: View {
         if name == "find", state.count > 1 { search.isActive = true; search.query = state[1]; find() }
         if name == "jump", let index = Int(state.last ?? ""), model.document.headings.indices.contains(index), let block = model.document.blocks.first(where: { $0.id == model.document.headings[index].id }) { target = NotesTarget(range: block.webRange, toTop: true) }
         if name == "card" { editorStart = .card(0) }
+        if name == "dutch" { translating = model.pack?.questions.first.map(CardTranslationDraft.init) }
         if name == "offline" { APIClient.shared.tokenProvider = { _ in throw APIError.offline }; model = PackModel(packID: packID); reload() }
         if name == "play" { Task { await model.play(from: model.pack?.audioSections.dropFirst().first?.start ?? 0) } }
         if name == "marked" { for match in model.document.matches("system").prefix(3) { model.paint(match, .yellow) }; for (word, color) in [("output of the brain", NotesHighlightColor.green), ("nociceptors in the tissue", .blue), ("Sharp, well localised", .pink)] { model.document.matches(word).prefix(1).forEach { model.paint($0, color) } } }

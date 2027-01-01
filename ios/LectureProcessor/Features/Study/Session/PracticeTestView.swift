@@ -28,10 +28,11 @@ struct PracticeTestView: View {
 /// A question with its options. After a choice it shows the right answer and why.
 struct QuestionPanel: View {
     var question: SessionQuestion
+    /// In the words of the account, as is what `choose` gets.
     var chosen: String?
     var choose: (String) -> Void
     var body: some View {
-        ChoicePanel(prompt: question.text, options: question.options, answer: question.answer, explanation: question.explanation, chosen: chosen, choose: choose)
+        ChoicePanel(prompt: question.text, options: question.options, answer: question.answer, explanation: question.explanation, chosen: chosen.map(question.onScreen)) { choose(question.onAccount($0)) }
     }
 }
 

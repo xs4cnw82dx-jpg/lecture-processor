@@ -24,6 +24,8 @@ Pages that turn sideways use `PageTurner`, not a paging `ScrollView`: that one s
 
 `App/ActivityCenter` follows `FocusStore` and the open workout, and starts, updates and ends the Live Activities. The clocks there count by themselves. Buttons on the lock screen are `LiveActivityIntent`s in `Shared`, which run in the app. iOS does not always run them in the order of the taps, so a button says itself what it is about. The widget gets translated texts, because it does not know the language of the app. `WorkoutLogger.asked` is the question about reps in reserve in the app, which needs the room for the next set; `askedOutside` is the one on the lock screen.
 
+`CardTranslations` puts Dutch texts over English cards and questions. Screens show `model.card(_:)`, `model.question(_:)` or `CardTranslations.shared.shown(_:)`. Answers, progress and saved places always keep the words of the account, so translate what is tapped back with `onAccount(_:)` before it goes to the session model.
+
 ## Contract first
 
 Read the website's own code before writing Swift: the template in `templates/`, the script in `static/js/`, and the service in `lecture_processor/services/`. The service is the truth for payloads, limits and error codes. Port behaviour, limits, copy and edge cases (empty, loading, error, offline, conflict, not enough credits). Leave out what only makes sense in a desktop browser, such as keyboard shortcuts, hover and drag handles for a mouse; use the native equivalent.

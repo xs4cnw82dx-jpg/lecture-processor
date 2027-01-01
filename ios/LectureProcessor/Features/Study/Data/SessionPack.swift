@@ -47,6 +47,8 @@ nonisolated struct SessionQuestion: Identifiable, Hashable, Sendable {
     var options: [String]
     var answer: String
     var explanation: String
+    /// The options on the account, when the question is shown in another language.
+    var accountOptions: [String]?
     var cardID: String { "q_\(index)" }
     var id: String { packID + "/" + cardID }
 }

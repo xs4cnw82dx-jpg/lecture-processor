@@ -137,7 +137,7 @@ nonisolated enum StudyQueue {
         if !settings.caseSensitive { text = text.lowercased() }
         if settings.ignoreBrackets { text = text.replacing(/\([^)]*\)/, with: "").replacing(/\[[^\]]*\]/, with: "") }
         if settings.ignoreArticles {
-            text = text.replacing(/\b(a|an|the)\b/.ignoresCase().wordBoundaryKind(.simple).asciiOnlyCharacterClasses(), with: "")
+            text = text.replacing(/\b(a|an|the|de|het|een)\b/.ignoresCase().wordBoundaryKind(.simple).asciiOnlyCharacterClasses(), with: "")
         }
         if settings.ignoreDeterminers { text = text.replacing(/[;,\/]/, with: "") }
         return text.replacing(/\s+/, with: " ").trimmed

@@ -9670,6 +9670,36 @@
         }
       }
     },
+    "Dutch": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nederlands"
+          }
+        }
+      }
+    },
+    "Dutch text": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nederlandse tekst"
+          }
+        }
+      }
+    },
+    "Dutch texts added: %lld": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nederlandse teksten toegevoegd: %lld"
+          }
+        }
+      }
+    },
     "Each image must be 20 MB or smaller.": {
       "localizations": {
         "nl": {
@@ -10016,6 +10046,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Uithouding"
+          }
+        }
+      }
+    },
+    "English": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engels"
           }
         }
       }
@@ -12736,12 +12776,12 @@
         }
       }
     },
-    "Ignore articles (a, an, the)": {
+    "Ignore articles (a, the, de, het, een)": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lidwoorden negeren (a, an, the)"
+            "value": "Lidwoorden negeren (a, the, de, het, een)"
           }
         }
       }
@@ -13772,6 +13812,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Naam van de taal"
+          }
+        }
+      }
+    },
+    "Language of the cards": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taal van de kaarten"
           }
         }
       }
@@ -25960,6 +26010,16 @@
         }
       }
     },
+    "Text": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tekst"
+          }
+        }
+      }
+    },
     "Text combine": {
       "localizations": {
         "nl": {
@@ -30990,6 +31050,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Je kunt dit ongedaan maken zolang het pakket open is."
+          }
+        }
+      }
+    },
+    "You change the English text here. What you change has no Dutch text any more. To change the Dutch text, press and hold the card or question in the pack.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier verander je de Engelse tekst. Wat je verandert, heeft daarna geen Nederlandse tekst meer. Wil je de Nederlandse tekst veranderen, houd de kaart of vraag dan ingedrukt in het pakket."
           }
         }
       }

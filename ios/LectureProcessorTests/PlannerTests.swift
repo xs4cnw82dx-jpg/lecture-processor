@@ -460,6 +460,9 @@ struct PlannerItemTests {
     @Test func aLimitGoesOnWithTheNextCards() async throws {
         let store = StudyProgressStore.shared, id = "test-next-round"
         store.activate()
+        // A run that just ended can be closed before its files are gone.
+        store.forget(id)
+        store.files.remove("place-\(id)-flashcards")
         let cards: [JSONValue] = (0..<50).map { ["front": .string("Card \($0)"), "back": .string("Answer \($0)")] }, pack: JSONValue = ["study_pack_id": .string(id), "title": "Test", "content_revision": "1", "flashcards": .array(cards)]
         SessionPackLoader.keep(pack, in: store.cache)
         let kept: StudySettings? = store.files.read("settings")
