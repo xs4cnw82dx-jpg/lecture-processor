@@ -190,6 +190,9 @@ extension View {
         onReceive(NotificationCenter.default.publisher(for: Platform.willEnterForeground)) { _ in Task { await action() } }
     }
 
+    /// Runs when somebody leaves the app for another one, and when they come back.
+    func onLeaving(_ leave: @escaping () -> Void, back: @escaping () -> Void) -> some View { modifier(LeavingApp(leave: leave, back: back)) }
+
     /// Screens that use the whole height, such as a study session.
     func hidesTabBar(_ isHidden: Bool = true) -> some View {
         #if os(iOS)
@@ -261,6 +264,15 @@ extension View {
         #endif
     }
 
+    /// A row or card that opens something lights up under the mouse.
+    func lightsUp(_ radius: CGFloat = 0) -> some View {
+        #if os(iOS)
+        self
+        #else
+        modifier(MacHover(radius: radius))
+        #endif
+    }
+
     /// A shortcut with the command key for a button on the page. Only on a Mac.
     func command(_ key: KeyEquivalent, _ modifiers: EventModifiers = .command) -> some View {
         #if os(iOS)
@@ -297,12 +309,30 @@ extension View {
         #endif
     }
 
+    /// For a name or an address that only wraps because it is long: Return does not begin a new line, but finishes the sheet.
+    func wrapsOnly() -> some View {
+        #if os(iOS)
+        self
+        #else
+        environment(\.returnIsLine, false)
+        #endif
+    }
+
+    /// For a field in which a message is written: Return sends it. On a phone its own button does that.
+    func returnSends(_ send: @escaping () -> Void) -> some View {
+        #if os(iOS)
+        self
+        #else
+        environment(\.returnSends, send)
+        #endif
+    }
+
     /// Gets the page again: pull down on an iPhone, ⌘R on a Mac.
     func reloads(_ action: @escaping @Sendable () async -> Void) -> some View {
         #if os(iOS)
         refreshable(action: action)
         #else
-        focusedSceneValue(\.reload, ReloadAction(run: action))
+        modifier(MacReloads(action: ReloadAction(run: action)))
         #endif
     }
 
@@ -313,6 +343,81 @@ extension View {
         #else
         modifier(MacColumn())
         #endif
+    }
+}
+
+private struct LeavingApp: ViewModifier {
+    var leave: () -> Void
+    var back: () -> Void
+    #if os(iOS)
+    @Environment(\.scenePhase) private var phase
+    func body(content: Content) -> some View { content.onChange(of: phase) { _, phase in if phase == .active { back() } else if phase == .background { leave() } } }
+    #else
+    // A window on a Mac is never in the background; another app comes in front of it.
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: Platform.willResignActive)) { _ in leave() }
+            .onReceive(NotificationCenter.default.publisher(for: Platform.didBecomeActive)) { _ in back() }
+    }
+    #endif
+}
+
+/// The buttons under a page: below each other for a thumb, and next to each other for a mouse.
+struct ActionStack<Content: View>: View {
+    @ViewBuilder var content: () -> Content
+    var body: some View {
+        #if os(iOS)
+        VStack(spacing: 10, content: content)
+        #else
+        FlowLayout(spacing: 10) { content() }.frame(maxWidth: .infinity, alignment: .leading)
+        #endif
+    }
+}
+
+/// A control with its name in front. On a phone they stand at the two sides by themselves; on a Mac only in a form.
+struct ControlRow<Control: View>: View {
+    private let title: LocalizedStringKey
+    private let icon: String?
+    private let control: () -> Control
+    init(_ title: LocalizedStringKey, icon: String? = nil, @ViewBuilder control: @escaping () -> Control) { (self.title, self.icon, self.control) = (title, icon, control) }
+    var body: some View {
+        #if os(iOS)
+        control()
+        #else
+        HStack {
+            if let icon { Label(title, systemImage: icon) } else { Text(title) }
+            Spacer(minLength: 12)
+            control().labelsHidden().toggleStyle(.switch)
+        }
+        .foregroundStyle(Color.ink)
+        #endif
+    }
+}
+
+/// One step up or down in a list that can be sorted, for the menu of a row.
+struct MoveButtons: View {
+    var index: Int
+    var count: Int
+    /// The place to take it from, and the place to put it, as in `move(fromOffsets:toOffset:)`.
+    var move: (IndexSet, Int) -> Void
+    var body: some View {
+        if index > 0 { Button("Move up", systemImage: "arrow.up") { withAnimation { move([index], index - 1) } } }
+        if index + 1 < count { Button("Move down", systemImage: "arrow.down") { withAnimation { move([index], index + 2) } } }
+    }
+}
+
+/// The key that does the same as a button, for who studies with a keyboard. Nothing on a phone.
+struct KeyHint: View {
+    var key: String
+    var isOnFill = false
+    init(_ key: String, isOnFill: Bool = false) { (self.key, self.isOnFill) = (key, isOnFill) }
+    var body: some View {
+        if Platform.isMac {
+            Text(verbatim: key).font(.app(.caption).weight(.semibold)).foregroundStyle(isOnFill ? Color.white.opacity(0.85) : Color.muted)
+                .padding(.horizontal, 6).frame(minWidth: 20, minHeight: 18)
+                .background((isOnFill ? Color.white : Color.primary).opacity(isOnFill ? 0.18 : 0.07), in: .rect(cornerRadius: 5))
+                .accessibilityHidden(true)
+        }
     }
 }
 
@@ -498,6 +603,8 @@ struct FlowLayout: Layout {
 struct CreditCostView: View {
     var actions: [String]
     var overnight = false
+    /// Closes the sheet this stands in, because the page with credits opens behind it.
+    var close: (() -> Void)?
     @Environment(AppSession.self) private var session
     @Environment(Router.self) private var router
     var body: some View {
@@ -507,7 +614,7 @@ struct CreditCostView: View {
                 if cost == 0 { Text("Included in your account") } else { Text("Uses \(cost) credits · you have \(session.credits)") }
                 Spacer(minLength: 0)
                 if !session.canAfford(actions, overnight: overnight) {
-                    Button("Get credits") { router.open(.credits) }.fontWeight(.semibold)
+                    Button("Get credits") { close?(); router.open(.credits) }.fontWeight(.semibold)
                 }
             }
             .font(.app(.footnote))

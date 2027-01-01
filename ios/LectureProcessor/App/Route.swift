@@ -35,6 +35,7 @@ enum Route: Hashable {
     case sharedWorkout(token: String)
     case runs
     case runPlan
+    case training(TrainingPage)
     // Account
     case credits
     case purchaseHistory
@@ -44,6 +45,9 @@ enum Route: Hashable {
     case help
     case page(InfoPage)
 }
+
+/// What the Gym and Running pages open.
+enum TrainingPage: Hashable { case manage, routines, progress, history, plan, routine(String), occurrence(String), session(WorkoutSession), run(String) }
 
 /// What to study. A planned session carries its id, so the result counts towards the plan.
 struct StudyRequest: Hashable {
@@ -88,7 +92,12 @@ final class Router {
     func openFocus() {
         // Another sheet has to leave first.
         PlannerSheets.shared.sheet = nil
+        #if os(macOS)
+        // Also when it is open already, behind another window.
+        AppDelegate.show(MacWindow.focus)
+        #else
         isShowingFocus = true
+        #endif
     }
     /// From the lock screen. Nothing may lie over the tabs, because the logging screen cannot open behind it.
     private func openTraining() {
@@ -174,6 +183,18 @@ struct RouteView: View {
         case .sharedWorkout(let token): SharedWorkoutView(token: token)
         case .runs: RunsView()
         case .runPlan: RunPlanView()
+        case .training(let page):
+            switch page {
+            case .manage: WorkoutManageView()
+            case .routines: WorkoutRoutinesView()
+            case .progress: WorkoutProgressView()
+            case .history: WorkoutHistoryView()
+            case .plan: WorkoutPlanView()
+            case .routine(let id): WorkoutRoutineView(routineID: id)
+            case .occurrence(let id): WorkoutOccurrenceView(occurrenceID: id)
+            case .session(let session): WorkoutSessionView(session: session)
+            case .run(let id): RunDetailView(runID: id)
+            }
         case .credits: CreditsView()
         case .purchaseHistory: PurchaseHistoryView()
         case .settings: SettingsView()

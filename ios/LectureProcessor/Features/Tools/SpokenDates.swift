@@ -679,7 +679,8 @@ nonisolated struct SpokenDateReader {
         // What stands before a removed time at the end: "bellen op", "meet on".
         while let last = words.last?.lowercased().trimmingCharacters(in: .punctuationCharacters), ["op", "om", "on", "at", "in", "de", "the", "of", "van", "voor", "is", "are", "zijn", "en", "and", "er", "dan", "then", "ook", "from", "please", "alsjeblieft"].contains(last), words.count > 1 { words.removeLast() }
         let title = words.joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: " ,.:;-–"))
-        guard title.count > 2 else { return "" }
+        // Two letters are what is left of a sentence, such as "om". Unless they are a word of their own: "TV".
+        guard title.count > 2 || title.count == 2 && title.allSatisfy(\.isUppercase) else { return "" }
         let short = title.count > 90 ? String(title.prefix(90)).split(separator: " ").dropLast().joined(separator: " ") + "…" : title
         return short.prefix(1).uppercased() + short.dropFirst()
     }

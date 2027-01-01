@@ -3,7 +3,7 @@ import SwiftUI
 /// Loads pictures that need the user's sign-in. Kept in memory only.
 final class RemoteImageStore {
     static let shared = RemoteImageStore()
-    private let cache = NSCache<NSString, PlatformImage>()
+    private let cache: NSCache<NSString, PlatformImage> = { let cache = NSCache<NSString, PlatformImage>(); cache.totalCostLimit = 120 * 1024 * 1024; return cache }()
     private var loading: [String: Task<PlatformImage, Error>] = [:]
 
     func image(_ path: String) async throws -> PlatformImage {
@@ -17,7 +17,8 @@ final class RemoteImageStore {
         loading[path] = task
         defer { loading[path] = nil }
         let image = try await task.value
-        cache.setObject(image, forKey: path as NSString)
+        let size = image.pixels
+        cache.setObject(image, forKey: path as NSString, cost: Int(size.width * size.height * 4))
         return image
     }
     func clear() { cache.removeAllObjects() }

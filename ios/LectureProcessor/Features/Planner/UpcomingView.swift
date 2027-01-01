@@ -51,9 +51,9 @@ struct UpcomingView: View {
         .toolbar {
             #if os(macOS)
             ToolbarItemGroup(placement: .navigation) {
-                Button("Earlier days", systemImage: "chevron.left") { step(-1) }.keyboardShortcut(.leftArrow)
+                Button("Earlier days", systemImage: "chevron.left") { step(-1) }.keyboardShortcut(isCovered ? nil : KeyboardShortcut(.leftArrow))
                 Button("Today") { go(first) }.keyboardShortcut("t", modifiers: [.command, .shift])
-                Button("Later days", systemImage: "chevron.right") { step(1) }.keyboardShortcut(.rightArrow)
+                Button("Later days", systemImage: "chevron.right") { step(1) }.keyboardShortcut(isCovered ? nil : KeyboardShortcut(.rightArrow))
             }
             ToolbarItem(placement: .principal) { Picker("View", selection: $layout) { ForEach(Layout.allCases) { Text($0.name).tag($0) } }.pickerStyle(.segmented) }
             PlannerAddItems(day: day)
@@ -75,13 +75,26 @@ struct UpcomingView: View {
             }.tint(.ink) }
         }
         .overlay(alignment: .bottomTrailing) { if store.hasAnyAccess, !Platform.isMac { PlannerAddButtons(day: day) } }
+        #if os(macOS)
+        .reloads { await store.load() }
+        #endif
         .sheet(isPresented: $showsSettings) { PlannerSettingsView() }
-        .task { show(day); await store.load(); await PlanStore.shared.update() }
+        .onChange(of: store.asked, initial: true) { _, asked in
+            // A day that was chosen on another screen.
+            guard let asked else { return }
+            store.asked = nil
+            day = Calendar.current.startOfDay(for: asked)
+            top = day
+        }
+        .task { show(day); await store.open(); await PlanStore.shared.open() }
         .onChange(of: day) { _, value in show(value) }
         .onReturn { followToday() }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in followToday() }
         .sensoryFeedback(.selection, trigger: day)
     }
+
+    /// While something is added or changed, ⌘ with an arrow belongs to its text.
+    private var isCovered: Bool { PlannerSheets.shared.sheet != nil || showsSettings }
 
     /// Pages are counted from today, so another day needs new ones.
     private var pages: String { "\(layout.rawValue) \(first.timeIntervalSinceReferenceDate)" }
@@ -221,6 +234,7 @@ struct PlannerCalendarStrip: View {
         _page = State(initialValue: page(of: day))
     }
 
+    private static let row: CGFloat = Platform.isMac ? 36 : 46
     private var origin: Date { isMonth ? calendar.dateInterval(of: .month, for: .now)!.start : calendar.dateInterval(of: .weekOfYear, for: .now)!.start }
     private func start(_ page: Int) -> Date { calendar.date(byAdding: isMonth ? .month : .weekOfYear, value: page, to: origin) ?? origin }
     private func page(of date: Date) -> Int {
@@ -238,7 +252,7 @@ struct PlannerCalendarStrip: View {
             .padding(.horizontal, 10)
             .accessibilityHidden(true)
             PageTurner(page: $page) { number in grid(start(number)).padding(.horizontal, 10) }
-                .frame(height: isMonth ? 46 * 6 : 48)
+                .frame(height: isMonth ? Self.row * 6 : 48)
                 .id(isMonth)
         }
         .onChange(of: isMonth) { page = page(of: day) }
@@ -261,10 +275,10 @@ struct PlannerCalendarStrip: View {
             VStack(spacing: 3) {
                 Text(verbatim: "\(calendar.component(.day, from: date))").font(.app(.body).weight(isToday || isChosen ? .bold : .regular).monospacedDigit())
                     .foregroundStyle(isChosen ? .white : isToday ? Color.brand : isOutside || date < calendar.startOfDay(for: .now) ? Color.muted.opacity(isOutside ? 0.5 : 1) : .ink)
-                    .frame(width: 36, height: 36).background { if isChosen { Circle().fill(Color.brandFill) } }
+                    .frame(width: Platform.isMac ? 26 : 36, height: Platform.isMac ? 26 : 36).background { if isChosen { Circle().fill(Color.brandFill) } }
                 HStack(spacing: 3) { ForEach(Array(items.prefix(3).enumerated()), id: \.offset) { Circle().fill($0.element.kind == .task && $0.element.priority != .none ? $0.element.priority.color : $0.element.list.color).frame(width: 4.5, height: 4.5) } }.frame(height: 5).opacity(isOutside ? 0.4 : 1)
             }
-            .frame(maxWidth: .infinity, minHeight: 46)
+            .frame(maxWidth: .infinity, minHeight: Self.row)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

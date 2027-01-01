@@ -121,11 +121,11 @@ struct WorkoutMainButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.app(.title3).weight(.semibold))
+            .font(Platform.isMac ? .app(.headline) : .app(.title3).weight(.semibold))
             .lineLimit(1).minimumScaleFactor(0.7)
             .foregroundStyle(isQuiet ? tone.ink : .white)
             .padding(.horizontal, Platform.isMac ? 24 : 12)
-            .frame(maxWidth: Platform.isMac ? 360 : .infinity, minHeight: Platform.isMac ? 42 : 60)
+            .frame(maxWidth: Platform.isMac ? nil : .infinity, minHeight: Platform.isMac ? 38 : 60)
             .background(isQuiet ? tone.soft : tone == .danger ? Color.deleteFill : .brandFill, in: .rect(cornerRadius: Platform.isMac ? 10 : 18))
             .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.45)
             .contentShape(.rect)
@@ -228,7 +228,7 @@ struct WorkoutStepper: View {
             .frame(maxWidth: .infinity)
             .contentShape(.rect)
             .onTapGesture { focused = true }
-            if focused {
+            if focused, !Platform.isMac {
                 Button { focused = false } label: { key("checkmark").foregroundStyle(.white).background(Color.brandFill, in: .rect(cornerRadius: 18)) }.buttonStyle(WorkoutPressStyle()).accessibilityLabel("Close the keyboard")
             } else { button("plus", up: true) }
         }
@@ -236,7 +236,14 @@ struct WorkoutStepper: View {
         .sensoryFeedback(.selection, trigger: value)
         .onChange(of: value) { if !focused { text = value } }
         // An empty field with the old value as a hint, so typing replaces it.
-        .onChange(of: focused) { _, focused in text = focused ? "" : value }
+        .onChange(of: focused) { _, focused in
+            #if os(iOS)
+            text = focused ? "" : value
+            #else
+            // The first field of a sheet is chosen by itself here, so the value stays and is selected.
+            if focused { Task { MacTyping.editor?.selectAll(nil) } } else { text = value }
+            #endif
+        }
         .onChange(of: text) { _, text in if focused, let number = WorkoutFormat.parse(text) { onType(min(max(number, 0), 100_000)) } }
         .accessibilityElement(children: .contain)
     }

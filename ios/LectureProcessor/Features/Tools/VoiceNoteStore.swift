@@ -81,6 +81,7 @@ final class VoiceNoteStore {
         recordings = read([VoiceRecording].self, "voice-recordings") ?? []
         // Before anything else looks at the queue: nothing is being sent when the app starts.
         for index in recordings.indices where recordings[index].state == .uploading { recordings[index].state = .checking }
+        Self.finishWriting()
         notes = read([VoiceNote].self, "voice-notes") ?? []
         loaded = !notes.isEmpty
         toolJobs = read([String: String].self, "voice-tool-jobs") ?? [:]
@@ -483,6 +484,14 @@ final class VoiceNoteStore {
         saveRecordings()
     }
     private func saveRecordings() { save(recordings, "voice-recordings") }
+    /// The notes are a copy of what is on the server, and with all transcripts a large one. Other files are written at once: the queue may never be lost.
+    private static let disk = DispatchQueue(label: "com.lectureprocessor.voice-notes", qos: .utility)
+    static func finishWriting() { disk.sync {} }
+    private func save(_ notes: [VoiceNote], _ name: String) {
+        guard !uid.isEmpty else { return }
+        let url = ToolsStorage.folder(uid).appending(path: "\(name).json")
+        Self.disk.async { try? ToolsStorage.write(notes, to: url) }
+    }
     private func save(_ value: some Encodable, _ name: String) {
         guard !uid.isEmpty else { return }
         try? ToolsStorage.write(value, to: ToolsStorage.folder(uid).appending(path: "\(name).json"))

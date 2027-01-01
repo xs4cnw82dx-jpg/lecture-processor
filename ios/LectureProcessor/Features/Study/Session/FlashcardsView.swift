@@ -63,6 +63,7 @@ struct RatingButtons: View {
                         .foregroundStyle(action.tone.ink)
                         .frame(maxWidth: .infinity, minHeight: Platform.isMac ? 46 : 56)
                         .background(action.tone.soft, in: .rect(cornerRadius: Metrics.buttonRadius))
+                        .overlay(alignment: .leading) { KeyHint("\(index + 1)").padding(.leading, 10) }
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
@@ -71,7 +72,7 @@ struct RatingButtons: View {
                 }
             }
         } else {
-            Button("Show answer") { withAnimation(.smooth(duration: 0.4)) { model.flip() } }
+            Button { withAnimation(.smooth(duration: 0.4)) { model.flip() } } label: { HStack(spacing: 10) { Text("Show answer"); KeyHint(loc("Space"), isOnFill: true) } }
                 .buttonStyle(.primary)
                 .key(.space, loc("Space"))
                 .frame(minHeight: Platform.isMac ? 46 : 56)

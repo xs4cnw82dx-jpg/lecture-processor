@@ -20,7 +20,7 @@ struct WorkoutHistoryView: View {
                 ForEach(months, id: \.key) { month in
                     Section(WorkoutFormat.date(month.key + "-01", .dateTime.month(.wide).year())) {
                         ForEach(month.sessions) { session in
-                            NavigationLink { WorkoutSessionView(session: session) } label: { WorkoutSessionRow(session: session, isUnsent: store.unsentWorkouts.contains { $0.id == session.id }) }
+                            NavigationLink(value: Route.training(.session(session))) { WorkoutSessionRow(session: session, isUnsent: store.unsentWorkouts.contains { $0.id == session.id }) }
                                 .swipeActions { Button("Delete", systemImage: "trash") { deleting = session }.tint(.deleteFill) }
                                 .contextMenu { Button("Delete", systemImage: "trash", role: .destructive) { deleting = session } }
                         }

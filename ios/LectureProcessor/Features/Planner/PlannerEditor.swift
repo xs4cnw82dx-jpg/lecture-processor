@@ -111,7 +111,7 @@ struct PlannerEditor: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
-            TextField("Title", text: $draft.title, axis: .vertical).font(.app(.title2).bold()).foregroundStyle(Color.ink).focused($focusesTitle)
+            TextField("Title", text: $draft.title, axis: .vertical).wrapsOnly().font(.app(.title2).bold()).foregroundStyle(Color.ink).focused($focusesTitle)
             TextField("Notes", text: $draft.notes, axis: .vertical).font(.app(.body)).foregroundStyle(Color.inkSoft).lineLimit(1...12)
             Picker("Kind", selection: Binding(get: { draft.kind }, set: setKind)) {
                 Text("Task").tag(PlannerItem.Kind.task)
@@ -245,21 +245,25 @@ struct PlannerDateSheet: View {
                         if copy.kind == .task { choice(loc("No date"), "circle.slash", .muted, detail: "") { copy.move(to: nil, hasTime: false); finish() } }
                     }
                     .card(padding: 0)
+                    #if os(iOS)
                     DatePicker("Date", selection: Binding(get: { copy.start ?? .now }, set: { copy.setDay($0) }), displayedComponents: .date).datePickerStyle(.graphical).tint(.brandFill).card(padding: 8)
+                    #else
+                    MacMonth(day: copy.start) { copy.setDay($0) }.card(padding: 10)
+                    #endif
                     VStack(spacing: 0) {
-                        Toggle(isOn: Binding(get: { copy.hasTime }, set: setTime)) { Label("Time", systemImage: "clock") }.padding(.horizontal, 14).frame(minHeight: 52)
+                        ControlRow("Time", icon: "clock") { Toggle(isOn: Binding(get: { copy.hasTime }, set: setTime)) { Label("Time", systemImage: "clock") } }.padding(.horizontal, 14).frame(minHeight: 52)
                         if copy.hasTime, let start = copy.start {
                             Divider().padding(.leading, 52)
-                            DatePicker("Starts", selection: Binding(get: { start }, set: { copy.move(to: $0, hasTime: true) }), displayedComponents: .hourAndMinute).padding(.horizontal, 14).frame(minHeight: 52)
+                            ControlRow("Starts") { DatePicker("Starts", selection: Binding(get: { start }, set: { copy.move(to: $0, hasTime: true) }), displayedComponents: .hourAndMinute) }.padding(.horizontal, 14).frame(minHeight: 52)
                             if copy.kind == .event {
                                 Divider().padding(.leading, 52)
-                                DatePicker("Ends", selection: Binding(get: { copy.end ?? start.addingTimeInterval(3600) }, set: { copy.end = $0 > start ? $0 : start.addingTimeInterval(900) }), in: start..., displayedComponents: [.date, .hourAndMinute]).padding(.horizontal, 14).frame(minHeight: 52)
+                                ControlRow("Ends") { DatePicker("Ends", selection: Binding(get: { copy.end ?? start.addingTimeInterval(3600) }, set: { copy.end = $0 > start ? $0 : start.addingTimeInterval(900) }), in: start..., displayedComponents: [.date, .hourAndMinute]) }.padding(.horizontal, 14).frame(minHeight: 52)
                             }
                         }
                         if copy.kind == .event, !copy.hasTime, let start = copy.start {
                             Divider().padding(.leading, 52)
                             // A holiday can take more days.
-                            DatePicker(selection: Binding(get: { max(copy.end ?? start, start) }, set: { copy.end = Calendar.current.isDate($0, inSameDayAs: start) ? nil : Calendar.current.startOfDay(for: $0) }), in: start..., displayedComponents: .date) { Label("Last day", systemImage: "calendar") }.padding(.horizontal, 14).frame(minHeight: 52)
+                            ControlRow("Last day", icon: "calendar") { DatePicker(selection: Binding(get: { max(copy.end ?? start, start) }, set: { copy.end = Calendar.current.isDate($0, inSameDayAs: start) ? nil : Calendar.current.startOfDay(for: $0) }), in: start..., displayedComponents: .date) { Label("Last day", systemImage: "calendar") } }.padding(.horizontal, 14).frame(minHeight: 52)
                         }
                         if copy.start != nil {
                             Divider().padding(.leading, 52)

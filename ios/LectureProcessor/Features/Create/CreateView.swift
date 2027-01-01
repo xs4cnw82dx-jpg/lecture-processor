@@ -18,35 +18,22 @@ struct CreateView: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            Screen {
+            Screen(maxWidth: Platform.isMac ? Metrics.wideWidth : Metrics.readableWidth) {
                 Text(verbatim: mode.summary).foregroundStyle(Color.muted)
                 notices.id("notices")
-                Group {
-                    title
-                    if mode.needsSlides { slides }
-                    if mode.needsAudio {
-                        CreateSection(mode == .interview ? "Interview recording" : "Lecture recording", hint: "MP3, M4A, WAV, WEBM or a video · at most 500 MB") {
-                            CreateAudioPicker(slot: form.audio, recordingName: form.cleanTitle.isEmpty ? mode.itemName : form.cleanTitle)
-                        }
+                if Platform.isMac {
+                    Columns {
+                        Group { title; sources }.disabled(form.upload != nil).column(spacing: 16)
+                        Group { options.disabled(form.upload != nil); estimate; start }.column(spacing: 16)
                     }
-                    if mode.hasStudyTools {
-                        CreateSection("Study tools") { CreateStudyToolsEditor(tools: $form.tools) }
-                    } else {
-                        CreateSection("Extras") { CreateExtrasEditor(extras: $form.extras) }
-                    }
-                    CreateLanguageEditor(language: $form.language, remembers: true).card()
-                }
-                .disabled(form.upload != nil)
-                if form.totalBytes > 0 {
-                    Label { Text(verbatim: mode.estimate) } icon: { Image(systemName: "clock") }.font(.app(.footnote)).foregroundStyle(Color.muted)
+                } else {
+                    Group { title; sources; options }.disabled(form.upload != nil)
+                    estimate
                 }
             }
             .onChange(of: form.problem?.message) { _, message in if message != nil { withAnimation { proxy.scrollTo("notices", anchor: .center) } } }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            CreateStartBar(label: mode.startLabel, actions: form.actions, missing: form.missing, upload: form.upload,
-                           blockedUntil: center.blockedUntil, start: form.start, cancel: form.cancelUpload)
-        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if !Platform.isMac { start } }
         #if DEBUG
         .modifier(CreateDemoScroll())
         #endif
@@ -72,6 +59,30 @@ struct CreateView: View {
         .onChange(of: form.arrivedPack) { _, pack in if let pack { replace(with: .pack(pack)) } }
         .sensoryFeedback(.success, trigger: form.startedJob) { $1 != nil }
         .sensoryFeedback(.error, trigger: form.problem?.message) { $1 != nil }
+    }
+
+    private var start: some View {
+        CreateStartBar(label: mode.startLabel, actions: form.actions, missing: form.missing, upload: form.upload,
+                       blockedUntil: center.blockedUntil, start: form.start, cancel: form.cancelUpload)
+    }
+    @ViewBuilder private var estimate: some View {
+        if form.totalBytes > 0 { Label { Text(verbatim: mode.estimate) } icon: { Image(systemName: "clock") }.font(.app(.footnote)).foregroundStyle(Color.muted) }
+    }
+    @ViewBuilder private var sources: some View {
+        if mode.needsSlides { slides }
+        if mode.needsAudio {
+            CreateSection(mode == .interview ? "Interview recording" : "Lecture recording", hint: "MP3, M4A, WAV, WEBM or a video · at most 500 MB") {
+                CreateAudioPicker(slot: form.audio, recordingName: form.cleanTitle.isEmpty ? mode.itemName : form.cleanTitle)
+            }
+        }
+    }
+    @ViewBuilder private var options: some View {
+        if mode.hasStudyTools {
+            CreateSection("Study tools") { CreateStudyToolsEditor(tools: $form.tools) }
+        } else {
+            CreateSection("Extras") { CreateExtrasEditor(extras: $form.extras) }
+        }
+        CreateLanguageEditor(language: $form.language, remembers: true).card()
     }
 
     @ViewBuilder private var notices: some View {

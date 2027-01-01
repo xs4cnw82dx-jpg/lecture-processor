@@ -72,7 +72,7 @@ final class LibraryStore {
             savedAt = copy.savedAt
             loaded = true
         }
-        if savedAt != nil || !loaded || -refreshedAt.timeIntervalSinceNow > 30 { await refresh() }
+        if savedAt != nil || !loaded || -refreshedAt.timeIntervalSinceNow > (Platform.isMac ? 300 : 30) { await refresh() }
     }
 
     /// These packs exist. One that is not in the list was made on another screen, so the next start asks the server.

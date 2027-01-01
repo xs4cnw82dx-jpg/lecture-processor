@@ -7,10 +7,11 @@ struct ReaderToolView: View {
     var source: ReaderSource
     @State private var model: ReaderModel
     @Environment(AppSession.self) private var session
+    @Environment(Router.self) private var router
 
     init(source: ReaderSource) {
         self.source = source
-        _model = State(initialValue: ReaderModel(source: source))
+        _model = State(initialValue: .of(source))
     }
 
     var body: some View {
@@ -30,7 +31,7 @@ struct ReaderToolView: View {
                     form.disabled(run.isBusy).opacity(run.isBusy ? 0.6 : 1)
                     ToolRunError(run: run)
                     if run.isBusy { ToolRunProgress(run: run) } else {
-                        VStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 10) {
                             CreditCostView(actions: ["tools_extraction"])
                             Button("Extract") { model.start() }
                                 .buttonStyle(.primary)
@@ -40,8 +41,26 @@ struct ReaderToolView: View {
                 }
             }
         }
+        #if os(iOS)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        #else
+        // One place in the sidebar for all three.
+        .navigationTitle("Reader")
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("Reader", selection: Binding(get: { source }, set: { source in
+                    UserDefaults.standard.set(source.rawValue, forKey: "readerSource")
+                    router.show(.more, .reader(source))
+                })) {
+                    Text("Document").tag(ReaderSource.document)
+                    Text("Images").tag(ReaderSource.image)
+                    Text("Web address").tag(ReaderSource.url)
+                }
+                .pickerStyle(.segmented)
+            }
+        }
+        #endif
         .errorAlert($model.error)
         .sensoryFeedback(.success, trigger: run.phase) { $1 == .done }
         .onAppear { run.isVisible = true }

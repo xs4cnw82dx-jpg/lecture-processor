@@ -3,15 +3,29 @@ import SwiftUI
 /// The start of the Create tab: what is running, one item at a time, and batches.
 struct CreateHubView: View {
     @State private var center = CreateCenter.current()
-    @State private var status = BatchListModel()
+    @State private var status = BatchListModel.hub
     @AppStorage("createBatchInstant") private var instant = false
     @Environment(AppSession.self) private var session
     @Environment(JobCenter.self) private var jobs
     @Environment(Router.self) private var router
 
     var body: some View {
-        Screen(spacing: 24) {
+        Screen(spacing: 24, maxWidth: Platform.isMac ? Metrics.wideWidth : Metrics.readableWidth) {
             CreateRunningSection(center: center, batches: status)
+            Columns(side: 480, spacing: 24, room: 940) { single; several }
+        }
+        #if DEBUG
+        .modifier(CreateDemoScroll())
+        #endif
+        .navigationTitle("New study material")
+        .navigationBarTitleDisplayMode(.inline)
+        .reloads { await reload() }
+        .task { await status.load(); await center.settle(jobs: jobs, batches: status.items ?? []) }
+        .onChange(of: jobs.finishedCount) { Task { await center.settle(jobs: jobs, batches: status.items ?? []) } }
+        .modifier(CreatePolling(seconds: 20, active: status.hasActive) { await status.load() })
+    }
+
+    private var single: some View {
             VStack(alignment: .leading, spacing: 12) {
                 SectionTitle("One at a time")
                 VStack(spacing: 0) {
@@ -24,6 +38,9 @@ struct CreateHubView: View {
                 }
                 .card(padding: 0)
             }
+    }
+
+    private var several: some View {
             VStack(alignment: .leading, spacing: 12) {
                 SectionTitle("Several at once") { NavigationLink("Batch status", value: Route.batchList) }
                 Picker("Processing speed", selection: $instant) {
@@ -42,16 +59,6 @@ struct CreateHubView: View {
                 }
                 .card(padding: 0)
             }
-        }
-        #if DEBUG
-        .modifier(CreateDemoScroll())
-        #endif
-        .navigationTitle("New study material")
-        .navigationBarTitleDisplayMode(.inline)
-        .reloads { await reload() }
-        .task { await status.load(); await center.settle(jobs: jobs, batches: status.items ?? []) }
-        .onChange(of: jobs.finishedCount) { Task { await center.settle(jobs: jobs, batches: status.items ?? []) } }
-        .modifier(CreatePolling(seconds: 20, active: status.hasActive) { await status.load() })
     }
 
     private func reload() async {
@@ -94,6 +101,7 @@ struct CreateHubView: View {
             .foregroundStyle(Color.ink)
             .padding(14)
             .contentShape(.rect)
+            .lightsUp()
         }
         .buttonStyle(.plain)
     }

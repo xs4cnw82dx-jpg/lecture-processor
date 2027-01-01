@@ -8,7 +8,7 @@ struct RunHomeCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionTitle("Running")
-            NavigationLink { RunsView() } label: {
+            NavigationLink(value: Route.runs) {
                 HStack(spacing: 14) {
                     Image(systemName: "figure.run").font(.app(.title3)).foregroundStyle(Color.brand).frame(width: 28)
                     VStack(alignment: .leading, spacing: 2) {
@@ -57,31 +57,17 @@ struct RunsView: View {
 
     var body: some View {
         let runs = store.runs
-        Screen(spacing: 24) {
-            RunCopyNotice()
+        Screen(spacing: 24, maxWidth: Platform.isMac ? Metrics.wideWidth : Metrics.readableWidth) {
             if let waiting = AssistantDesk.shared.current { AssistantWaitingCard(waiting: waiting) { router.openAssistant(from: .training) } }
-            // The race of the plan is the big one. One on the way stands above it when it comes first.
-            ForEach(store.races.prefix(2)) { raceCard($0) }
-            RunNextCard()
-            if runs.isEmpty {
-                EmptyState("No runs yet", message: "Choose screenshots of a run, and Claude or ChatGPT reads the distance, pace and heart rate.", icon: "figure.run") { Button("Add run", systemImage: "plus") { showsAdd = true }.buttonStyle(.primaryCompact) }
-            } else {
-                week(runs)
-                if runs.count > 1 { trend(runs) }
-                list(runs)
-            }
-            if store.races.isEmpty {
-                Button { race = RunRaceDraft() } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "flag.checkered").font(.app(.title3)).foregroundStyle(Color.brand).frame(width: 28)
-                        VStack(alignment: .leading, spacing: 2) { Text("Train for a race").font(.app(.body).weight(.medium)).foregroundStyle(Color.ink); Text("With a date and a goal time, your plan works towards that day").font(.app(.footnote)).foregroundStyle(Color.muted) }
-                        Spacer(minLength: 0)
-                        WorkoutChevron()
-                    }
-                    .multilineTextAlignment(.leading).contentShape(.rect)
+            if Platform.isMac {
+                Columns {
+                    history(runs).column()
+                    Group { ahead; if store.races.isEmpty { raceLink }; RunCopyNotice() }.column()
                 }
-                .buttonStyle(.plain)
-                .card()
+            } else {
+                ahead
+                history(runs)
+                if store.races.isEmpty { raceLink }
             }
         }
         .navigationTitle("Running")
@@ -105,6 +91,34 @@ struct RunsView: View {
             Button("Save") { store.maxHeartRate = Int(heartRate).flatMap { (140...230).contains($0) ? $0 : nil } }
             Button("Cancel", role: .cancel) {}
         } message: { Text("Strava shows it under Heart Rate Zones. The app uses it to see how easy your runs are.") }
+    }
+
+    @ViewBuilder private var ahead: some View {
+        // The race of the plan is the big one. One on the way stands above it when it comes first.
+        ForEach(store.races.prefix(2)) { raceCard($0) }
+        RunNextCard()
+    }
+    @ViewBuilder private func history(_ runs: [RunLog]) -> some View {
+        if runs.isEmpty {
+            EmptyState("No runs yet", message: "Choose screenshots of a run, and Claude or ChatGPT reads the distance, pace and heart rate.", icon: "figure.run") { Button("Add run", systemImage: "plus") { showsAdd = true }.buttonStyle(.primaryCompact) }
+        } else {
+            week(runs)
+            if runs.count > 1 { trend(runs) }
+            list(runs)
+        }
+    }
+    private var raceLink: some View {
+        Button { race = RunRaceDraft() } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "flag.checkered").font(.app(.title3)).foregroundStyle(Color.brand).frame(width: 28)
+                VStack(alignment: .leading, spacing: 2) { Text("Train for a race").font(.app(.body).weight(.medium)).foregroundStyle(Color.ink); Text("With a date and a goal time, your plan works towards that day").font(.app(.footnote)).foregroundStyle(Color.muted) }
+                Spacer(minLength: 0)
+                WorkoutChevron()
+            }
+            .multilineTextAlignment(.leading).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .card()
     }
 
     private func export() {
@@ -200,7 +214,7 @@ struct RunsView: View {
             SectionTitle("Runs")
             VStack(spacing: 0) {
                 ForEach(shown) { run in
-                    NavigationLink { RunDetailView(runID: run.id) } label: {
+                    NavigationLink(value: Route.training(.run(run.id))) {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(verbatim: "\(RunFormat.km(run.km)) · \(run.kind.name)").font(.app(.body).weight(.medium)).foregroundStyle(Color.ink)
@@ -214,7 +228,7 @@ struct RunsView: View {
                             .monospacedDigit()
                             WorkoutChevron()
                         }
-                        .padding(.horizontal, 16).padding(.vertical, 11).contentShape(.rect)
+                        .padding(.horizontal, 16).padding(.vertical, Platform.isMac ? 8 : 11).contentShape(.rect).lightsUp()
                     }
                     .buttonStyle(.plain)
                     if run.id != shown.last?.id || runs.count > 8 { Divider().padding(.leading, 16) }

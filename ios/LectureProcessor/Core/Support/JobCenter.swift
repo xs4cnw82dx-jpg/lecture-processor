@@ -154,7 +154,8 @@ final class JobCenter {
                         return
                     }
                 }
-                try? await Task.sleep(for: .seconds(min(20, 2.5 + Double(failures) * 3)))
+                // Behind another app nobody watches the steps. The notification at the end still comes soon.
+                try? await Task.sleep(for: .seconds(max(Platform.isMac && !Platform.isActive ? 8 : 0, min(20, 2.5 + Double(failures) * 3))))
             }
         }
     }

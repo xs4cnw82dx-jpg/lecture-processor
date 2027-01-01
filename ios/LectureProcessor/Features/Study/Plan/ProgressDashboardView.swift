@@ -6,7 +6,7 @@ struct ProgressDashboardView: View {
     private var store = PlanStore.shared
     @State private var asksReset = false
     var body: some View {
-        Screen(spacing: 20) {
+        Screen(spacing: 20, maxWidth: Platform.isMac ? Metrics.wideWidth : Metrics.readableWidth) {
             LoadState(value: store.isLoaded ? store : nil, error: store.error, retry: { await store.load() }) { store in
                 VStack(alignment: .leading, spacing: 20) { PlanProgressSection(store: store) }
             }
@@ -21,7 +21,7 @@ struct ProgressDashboardView: View {
             Button("Cancel", role: .cancel) {}
         } message: { Text("Your streak goes back to 0, also on the website. Your answers, cards and study time stay. This cannot be undone.") }
         .reloads { await store.load() }
-        .task { await store.load() }
+        .task { await store.open() }
     }
 }
 
@@ -33,15 +33,30 @@ struct PlanProgressSection: View {
     private var home: HomeModel { .shared }
 
     var body: some View {
-        let progress = store.progress
+        if Platform.isMac {
+            Columns {
+                Group { answers; week }.column(spacing: 20)
+                goals.column(spacing: 20)
+            }
+        } else {
+            answers
+            week
+            goals
+        }
+    }
+
+    private var answers: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionTitle("Answers per day") { Button("Daily goal") { showsGoal = true }.buttonStyle(.roomy) }
             StudyActivityChart(streak: study.streak, today: study.today, goal: study.dailyGoal)
         }
         .task { await study.refreshStreak(); if home.due == nil { await home.load() } }
         .sheet(isPresented: $showsGoal) { DailyGoalSheet() }
+    }
 
-        VStack(alignment: .leading, spacing: 12) {
+    private var week: some View {
+        let progress = store.progress
+        return VStack(alignment: .leading, spacing: 12) {
             SectionTitle("This week")
             VStack(alignment: .leading, spacing: 10) {
                 let share = progress.plannedMinutes > 0 ? min(1, Double(progress.completedMinutes) / Double(progress.plannedMinutes)) : 0
@@ -69,8 +84,11 @@ struct PlanProgressSection: View {
                 .allowsHitTesting(home.dueCount > 0)
             }
         }
+    }
 
-        VStack(alignment: .leading, spacing: 12) {
+    private var goals: some View {
+        let progress = store.progress
+        return VStack(alignment: .leading, spacing: 12) {
             SectionTitle("Goals")
             if progress.goals.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {

@@ -186,7 +186,7 @@ struct PackEditorView: View {
     @ViewBuilder private var details: some View {
         Group {
             Section {
-                TextField("Title", text: $draft.content.title, axis: .vertical).font(.app(.headline)).focused($titleFocused).limited($draft.content.title, to: LibraryLimits.title)
+                TextField("Title", text: $draft.content.title, axis: .vertical).wrapsOnly().font(.app(.headline)).focused($titleFocused).limited($draft.content.title, to: LibraryLimits.title)
                 Button { sheet = .folder } label: {
                     HStack {
                         Text("Folder").foregroundStyle(Color.ink)
@@ -246,7 +246,7 @@ struct PackEditorView: View {
             Section {
                 ForEach(Array(draft.content.cards.enumerated()), id: \.element.id) { index, card in
                     ItemRow(number: index + 1, title: card.front, detail: card.back, placeholder: "New flashcard", pictures: card.imageIDs.count, problem: card.isComplete || card.isBlank ? nil : loc("Front and back are required.")) { sheet = .card(card.id) }
-                        .macMenu { Button("Delete", systemImage: "trash", role: .destructive) { draft.content.cards.removeAll { $0.id == card.id } } }
+                        .macMenu { MoveButtons(index: index, count: draft.content.cards.count) { draft.content.cards.move(fromOffsets: $0, toOffset: $1) }; Button("Delete", systemImage: "trash", role: .destructive) { draft.content.cards.removeAll { $0.id == card.id } } }
                 }
                 .onDelete { draft.content.cards.remove(atOffsets: $0) }
                 .onMove { draft.content.cards.move(fromOffsets: $0, toOffset: $1) }
@@ -262,7 +262,7 @@ struct PackEditorView: View {
             Section {
                 ForEach(Array(draft.content.questions.enumerated()), id: \.element.id) { index, question in
                     ItemRow(number: index + 1, title: question.question, detail: question.options[question.correct], placeholder: "New question", pictures: 0, problem: question.isBlank ? nil : question.problem) { sheet = .question(question.id) }
-                        .macMenu { Button("Delete", systemImage: "trash", role: .destructive) { draft.content.questions.removeAll { $0.id == question.id } } }
+                        .macMenu { MoveButtons(index: index, count: draft.content.questions.count) { draft.content.questions.move(fromOffsets: $0, toOffset: $1) }; Button("Delete", systemImage: "trash", role: .destructive) { draft.content.questions.removeAll { $0.id == question.id } } }
                 }
                 .onDelete { draft.content.questions.remove(atOffsets: $0) }
                 .onMove { draft.content.questions.move(fromOffsets: $0, toOffset: $1) }
@@ -463,7 +463,7 @@ private struct QuestionEditor: View {
                             .buttonStyle(.plain)
                             .accessibilityLabel("Option \(["A", "B", "C", "D"][option]) is correct")
                             .accessibilityAddTraits(correct ? .isSelected : [])
-                            TextField("Option \(["A", "B", "C", "D"][option])", text: item.options[option], axis: .vertical).limited(item.options[option], to: LibraryLimits.itemText)
+                            TextField("Option \(["A", "B", "C", "D"][option])", text: item.options[option], axis: .vertical).wrapsOnly().limited(item.options[option], to: LibraryLimits.itemText)
                         }
                     }
                 } header: { Text("Options") } footer: {

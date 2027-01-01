@@ -30,7 +30,7 @@ struct RootView: View {
         .overlay { ToastOverlay(clearance: clearance) }
         .task { LibraryAccount.watch() }
         // Today, Planning and the lock screen show the training too, so this does not wait for the Training tab.
-        .onReturn { if session.isAdmin { await WorkoutStore.shared.activate() } }
+        .onReturn { if session.isAdmin { await WorkoutStore.shared.activate(after: Platform.isMac ? 600 : 60) } }
         // The file can arrive while the app is open.
         .onReceive(NotificationCenter.default.publisher(for: Platform.didBecomeActive)) { _ in RunImport.takeAndTell(); VoiceShelf.shared.takeAndTell(); StudyPackImport.shared.activate(); CardTranslations.shared.activate(); PDFShelf.shared.takeAndTell() }
         .task(id: auth.account?.uid) {
@@ -38,19 +38,7 @@ struct RootView: View {
             await PreviewLaunch.prepare(auth: auth, router: router)
             #endif
             guard auth.isSignedIn else {
-                session.reset()
-                jobs.reset()
-                router.reset()
-                RemoteImageStore.shared.clear()
-                AudioPlayer.shared.stop()
-                VoiceNoteStore.shared.activate()
-                PDFShelf.shared.activate()
-                CardTranslations.shared.activate()
-                SpokenMomentStore.shared.activate()
-                FocusStore.shared.activate()
-                RunStore.shared.activate()
-                // Nobody else on this phone needs to hear about the training.
-                TrainingReminders.shared.update()
+                AccountEnd.clean(router)
                 return
             }
             SpokenMomentStore.shared.activate()
@@ -65,6 +53,28 @@ struct RootView: View {
             await jobs.resume()
             await CreateCenter.current().settle(jobs: jobs, batches: [])
         }
+    }
+}
+
+/// After signing out nothing of the account stays in sight or goes on.
+enum AccountEnd {
+    static func clean(_ router: Router) {
+        AppSession.shared.reset()
+        JobCenter.shared.reset()
+        router.reset()
+        RemoteImageStore.shared.clear()
+        AudioPlayer.shared.stop()
+        ReaderModel.forget()
+        PlanGoalModel.forget()
+        BatchListModel.forget()
+        VoiceNoteStore.shared.activate()
+        PDFShelf.shared.activate()
+        CardTranslations.shared.activate()
+        SpokenMomentStore.shared.activate()
+        FocusStore.shared.activate()
+        RunStore.shared.activate()
+        // Nobody else on this phone needs to hear about the training.
+        TrainingReminders.shared.update()
     }
 }
 

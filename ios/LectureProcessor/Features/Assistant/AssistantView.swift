@@ -38,7 +38,7 @@ struct AssistantView: View {
         .fullScreenCover(isPresented: $showsCamera) { CameraPicker { add($0) }.ignoresSafeArea() }
         .photosPicker(isPresented: $showsPhotos, selection: $photos, maxSelectionCount: 8, matching: .images)
         .fileImporter(isPresented: $showsFiles, allowedContentTypes: [.pdf, .image]) { result in if case .success(let url) = result { add(url) } }
-        .takesFiles([.pdf, .image]) { $0.forEach { add($0) } }
+        .takesFiles(model.hasKey ? [.pdf, .image] : []) { $0.forEach { add($0) } }
         .onChange(of: photos) { _, items in guard !items.isEmpty else { return }; photos = []; Task { await use(items) } }
         .errorAlert($error)
         .sensoryFeedback(.success, trigger: model.waiting) { old, new in old == nil && new != nil }
@@ -197,7 +197,7 @@ struct AssistantView: View {
                     Button("PDF or file", systemImage: "doc") { showsFiles = true }
                 } label: { Image(systemName: "plus").font(.app(.headline)).foregroundStyle(Color.ink).frame(width: 44, height: 44).background(Color.surfaceSoft, in: .circle) }
                 .accessibilityLabel("Add a file")
-                TextField("Ask or instruct…", text: $text, axis: .vertical).lineLimit(1...6).focused($isTyping).padding(.horizontal, 14).padding(.vertical, 11).background(Color.surfaceSoft, in: .rect(cornerRadius: 22))
+                TextField("Ask or instruct…", text: $text, axis: .vertical).lineLimit(1...6).focused($isTyping).returnSends { if canSend, !model.isRunning { send() } }.padding(.horizontal, 14).padding(.vertical, 11).background(Color.surfaceSoft, in: .rect(cornerRadius: 22))
                 Button(model.isRunning ? "Stop" : "Send", systemImage: model.isRunning ? "stop.fill" : "arrow.up") { if model.isRunning { model.stop() } else { send() } }
                     .labelStyle(.iconOnly).font(.app(.headline).weight(.bold)).foregroundStyle(.white).buttonStyle(AreaButtonStyle(width: 44, height: 44)).background(Color.brandFill.opacity(canSend || model.isRunning ? 1 : 0.4), in: .circle).disabled(!canSend && !model.isRunning)
             }

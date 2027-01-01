@@ -63,6 +63,16 @@ final class HomeModel {
         await load()
     }
 
+    /// How many jobs had finished at the last load. Each of them can have made a pack.
+    @ObservationIgnored private var finishedJobs = 0
+    /// For a screen that opens. Going back and forth between screens does not ask for everything again.
+    func open(finished: Int = 0) async {
+        store.activate()
+        let isFresh = uid == store.uid && isLoaded && finished == finishedJobs && Date.now.timeIntervalSince(loadedAt) < 90 && Calendar.current.isDateInToday(loadedAt)
+        finishedJobs = finished
+        if !isFresh { await load() }
+    }
+
     func load() async {
         store.activate()
         if uid != store.uid {

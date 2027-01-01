@@ -234,18 +234,12 @@ struct PlannerAddButtons: View {
     var day: Date?
     var body: some View {
         HStack(spacing: 12) {
-            Button("Add by voice", systemImage: "waveform") { PlannerSheets.shared.sheet = .voice }
-                .buttonStyle(AreaButtonStyle(width: 56, height: 56)).background(Color(light: 0xFFFFFF, dark: 0x3A3A3D), in: .circle).foregroundStyle(Color.brand)
+            FloatingVoiceButton("Add by voice") { PlannerSheets.shared.sheet = .voice }
             // Without a day it is today at the moment of the tap, because this can be on screen since yesterday.
             Button("Add task", systemImage: "plus") { PlannerSheets.shared.add(on: day ?? .now) }
                 .buttonStyle(AreaButtonStyle(width: 60, height: 60)).background(Color.brandFill, in: .circle).foregroundStyle(.white)
         }
-        .labelStyle(.iconOnly)
-        .font(.app(.title2).weight(.semibold))
-        .buttonStyle(PressButtonStyle())
-        .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
-        .padding(.trailing, 18)
-        .padding(.bottom, 14)
+        .floatingButtons()
     }
 }
 

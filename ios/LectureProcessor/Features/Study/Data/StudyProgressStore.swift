@@ -147,6 +147,8 @@ final class StudyProgressStore {
         if let name = remote.timezone.stringOrNil, TimeZone(identifier: name) != nil { timezone = name }
         if let goal = remote.daily_goal.intOrNil { dailyGoal = DailyGoal.clamped(goal, fallback: dailyGoal) }
         let cards = remote.card_states.object.filter { !$0.key.isEmpty }.mapValues(CardState.map)
+        // Screens draw again after every change of the ledger.
+        guard !cards.isEmpty || !remote.streak_data.object.isEmpty else { return saveSummary() }
         cards.keys.forEach(prepare)
         ledger.merge(cards: cards, streak: remote.streak_data.object.isEmpty ? nil : StreakData(remote.streak_data)).forEach(save)
         saveSummary()
@@ -402,11 +404,19 @@ final class StudyProgressStore {
         saveSummary()
     }
 
-    private func syncInBackground() {
+    /// The app stops: what could still be taken back is final now, and everything is on the disk.
+    func finishForQuit() {
         guard !uid.isEmpty else { return }
         releaseHeld()
-        delay?.cancel()
         StudyFiles.finishWriting()
+    }
+
+    private func syncInBackground() {
+        guard !uid.isEmpty else { return }
+        // On a Mac this is every step to another window. The last ratings can still be taken back then; they are on the disk already.
+        if !Platform.isMac { releaseHeld() }
+        delay?.cancel()
+        if !Platform.isMac { StudyFiles.finishWriting() }
         guard hasUnsyncedChanges else { return }
         let time = BackgroundTime("study-progress")
         Task {

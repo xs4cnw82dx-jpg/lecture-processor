@@ -82,7 +82,7 @@ final class SpokenMomentStore {
         presenting = Task { [weak self] in
             while !Task.isCancelled, let self, !self.waiting.isEmpty {
                 if self.prompt == nil, Platform.isActive, !Platform.isCovered { self.prompt = self.waiting.removeFirst() }
-                try? await Task.sleep(for: .seconds(0.8))
+                try? await Task.sleep(for: .seconds(Platform.isActive ? 0.8 : 3))
             }
             self?.presenting = nil
         }

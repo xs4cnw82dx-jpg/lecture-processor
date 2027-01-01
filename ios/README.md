@@ -50,6 +50,9 @@ The physio workspace, the xPED course studio, Book Studio and the Video Overlay 
 
 The same screens, with a sidebar instead of tabs and the things a Mac app should have:
 
+- **The library and Voice notes** keep their list in sight, with the open pack or note next to it. The arrow keys walk through the list, and a click with ⌘ or ⇧ chooses several packs.
+- **Today** has the month, studying and training, the timer and tomorrow next to the list. Study, Gym, Running and the forms also use two columns.
+- **Studying** takes the whole window.
 - **Planning** opens with a week. Drag an appointment or task to another time or day, drag its lower edge to make it longer, and double-click an empty hour to add something. Of something that repeats only that one moves.
 - **Menus and shortcuts:** ⌘N adds a task or appointment, ⇧⌘N does that by voice, ⌘1 to ⌘8 go to the places in the sidebar, ⌘[ goes back, ⌘R reloads, ⌘J opens the assistant, ⌘T shows the timer, ⌘K plays and pauses, and ⌘+ and ⌘− change the text size.
 - **Studying with the keyboard:** Space shows the answer, 1 to 4 rate a card or choose an answer, ← and → go to another card, Return goes on and Escape closes.

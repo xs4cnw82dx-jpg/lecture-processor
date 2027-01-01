@@ -7,7 +7,7 @@ import Observation
 final class PlannedSession {
     enum Status: Equatable { case saved, saving, onDevice, slotComplete, problem(String), conflict(String), unavailable, finished }
     /// The copy on this device.
-    private struct Stored: Codable {
+    private nonisolated struct Stored: Codable, Sendable {
         var run: PlannedRun
         var session: JSONValue
         var pack: JSONValue
@@ -64,7 +64,7 @@ final class PlannedSession {
             return PlannedSession(run: run, session: answer.session, pack: answer.pack, acknowledged: remote.revision, files: files, uid: uid)
         } catch {
             let error = APIError.from(error)
-            guard let copy = stored(in: files).first(where: { $0.run.sessionID == sessionID }) else { throw error }
+            guard let copy = await stored(in: files).first(where: { $0.run.sessionID == sessionID }) else { throw error }
             if error.status == 404 { files.remove("run-" + copy.run.id) }
             guard error.status == 0, error.code != "cancelled" else { throw error }
             let planned = PlannedSession(run: copy.run, session: copy.session, pack: copy.pack, acknowledged: copy.acknowledged, files: files, uid: uid)
@@ -280,8 +280,9 @@ final class PlannedSession {
         Dictionary(sessions.compactMap { session in files.read("run-" + session.raw.active_run_id.string, as: Stored.self).map { (session.id, $0.run) } }, uniquingKeysWith: { first, _ in first })
     }
 
-    private static func stored(in files: StudyFiles) -> [Stored] {
-        files.names(prefix: "run-").compactMap { files.read($0, as: Stored.self) }
+    /// Each copy holds a whole pack, so this reads them outside the main thread, and only those that are needed.
+    @concurrent private nonisolated static func stored(in files: StudyFiles, without skipped: Set<String> = []) async -> [Stored] {
+        files.names(prefix: "run-").filter { !skipped.contains(String($0.dropFirst(4))) }.compactMap { files.read($0, as: Stored.self) }
     }
 
     /// Runs that changed on another device. They are merged when the session is opened again.
@@ -290,7 +291,7 @@ final class PlannedSession {
     /// Sends answers of sessions that were closed without a connection.
     static func syncWaiting(files: StudyFiles) async {
         let store = StudyProgressStore.shared, uid = store.uid
-        for var copy in stored(in: files) where copy.needsSync && !openRuns.contains(copy.run.id) && !conflicts.contains(copy.run.id) {
+        for var copy in await stored(in: files, without: openRuns.union(conflicts)) where copy.needsSync && store.uid == uid && !openRuns.contains(copy.run.id) && !conflicts.contains(copy.run.id) {
             // The server ignores a revision that it already has, also when this one holds more answers.
             copy.run.revision += 1
             do {

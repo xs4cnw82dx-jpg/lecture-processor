@@ -89,22 +89,93 @@ import Testing
     }
 }
 
-struct MacShellTests {
+@Suite(.serialized) struct MacShellTests {
+    private static let places: [MacPlace] = [.today, .upcoming, .study, .library, .plan, .progress, .create, .training, .runs, .runPlan, .voiceNotes, .reader, .transcriber, .downloader, .credits, .help, .admin]
+
     @Test func theSidebarFollowsTheRoutes() {
         let router = Router()
         #expect(router.place == .today && !router.canGoBack)
-        router.show(.library)
-        #expect(router.place == .library && router.stack.wrappedValue.isEmpty)
-        router.open(.pack("p"))
-        #expect(router.place == .library && router.stack.wrappedValue == [.pack("p")] && router.canGoBack)
+        for place in Self.places { router.show(place); #expect(router.place == place && router.spot.open.isEmpty && !router.canGoBack) }
+        router.show(.progress)
+        router.open(.planGoal(nil))
+        #expect(router.place == .progress && router.stack.wrappedValue == [.planGoal(nil)] && router.canGoBack)
         router.goBack()
-        #expect(router.paths[.study] == [.library] && !router.canGoBack)
-        // From a notification or a link: on top of the first screen of the tab.
-        router.show(.study, .pack("q"))
-        #expect(router.place == .study && router.stack.wrappedValue == [.pack("q")])
-        router.show(.study, .folder("f"))
-        #expect(router.place == .folder("f") && router.stack.wrappedValue.isEmpty)
-        for place in MacPlace.all { router.show(place); #expect(router.place == place && router.stack.wrappedValue.isEmpty) }
+        #expect(router.paths[.study] == [.progress] && !router.canGoBack)
+        // The reader is one place with three first pages.
+        router.show(.more, .reader(.image))
+        #expect(router.place == .reader && router.spot.open.isEmpty)
+        // The pages of the gym have an address too, so going back works there.
+        router.show(.training)
+        router.open(.training(.history))
+        #expect(router.place == .training && router.canGoBack && router.spot.isDeep)
+    }
+
+    /// The library keeps its list, with the open pack next to it.
+    @Test func aPackStandsNextToItsList() {
+        let router = Router()
+        router.show(.library)
+        router.openFromList(.pack("a"))
+        #expect(router.spot.list == .library && router.spot.beside == .pack("a") && router.spot.over.isEmpty && !router.canGoBack)
+        // Another one takes its place.
+        router.openFromList(.pack("b"))
+        #expect(router.paths[.study] == [.library, .pack("b")])
+        // What is opened from the pack lies over both.
+        router.open(.pdf("p"))
+        #expect(router.spot.beside == .pack("b") && router.spot.over == [.pdf("p")] && router.canGoBack)
+        router.goBack()
+        #expect(router.paths[.study] == [.library, .pack("b")])
+        router.openFromList(.folder("f"))
+        #expect(router.spot.list == .folder("f") && router.spot.detail.isEmpty && router.place == .library)
+        router.openFromList(.pack("c"))
+        #expect(router.spot.list == .folder("f") && router.spot.beside == .pack("c"))
+        router.openFromList(.folder("g"))
+        #expect(router.paths[.study] == [.library, .folder("g")])
+        // Back to the library itself, and not once more on top of it.
+        router.openFromList(.library)
+        #expect(router.paths[.study] == [.library])
+    }
+
+    /// From the overview or a notification. Going back leads to where it was opened.
+    @Test func aPackFromElsewhereGoesBackToThere() {
+        let router = Router()
+        router.show(.study)
+        router.open(.pack("q"))
+        #expect(router.place == .library && router.spot.beside == .pack("q") && router.canGoBack)
+        router.goBack()
+        #expect(router.place == .study && router.paths[.study] == [])
+        router.show(.study, .study(StudyRequest(packIDs: ["q"], mode: .learn)))
+        #expect(router.place == .study && router.stack.wrappedValue.count == 1)
+        // Studying from the list: the session lies over everything, so it can close itself.
+        router.show(.library)
+        router.open(.study(StudyRequest(packIDs: ["q"], mode: .learn)))
+        #expect(router.spot.beside == nil && router.spot.over.count == 1)
+        router.detailStack.wrappedValue = []
+        #expect(router.paths[.study] == [.library])
+    }
+
+    /// Chooses every row as a click does. Two rows once looked right and did nothing, because a badge hid what they stood for.
+    @Test func everyRowOfTheSidebarOpensSomething() async throws {
+        let router = Router()
+        let host = NSHostingView(rootView: MacSidebar().environment(router).environment(AppSession.shared).environment(AuthStore.shared).environment(JobCenter.shared).frame(width: 240, height: 900))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 240, height: 900), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        func find(_ view: NSView) -> NSOutlineView? { view as? NSOutlineView ?? view.subviews.lazy.compactMap(find).first }
+        var table: NSOutlineView?
+        for _ in 0..<40 where (table?.numberOfRows ?? 0) < 8 { host.layoutSubtreeIfNeeded(); table = find(host); try await Task.sleep(for: .milliseconds(50)) }
+        let list = try #require(table)
+        var opened: [MacPlace] = []
+        for row in 0..<list.numberOfRows where list.delegate?.outlineView?(list, shouldSelectItem: list.item(atRow: row) as Any) ?? true {
+            router.show(.credits)
+            try await Task.sleep(for: .milliseconds(30))
+            list.selectRowIndexes([row], byExtendingSelection: false)
+            guard list.selectedRow == row else { continue }
+            try await Task.sleep(for: .milliseconds(30))
+            #expect(router.place != .credits, "Row \(row) does nothing")
+            opened.append(router.place)
+        }
+        #expect(opened.contains(.create) && opened.contains(.library) && opened.contains(.downloader) && Set(opened).count == opened.count && opened.count >= 11)
+        window.close()
     }
 
     /// The stack of the screen that closes empties its path after the next one has opened.

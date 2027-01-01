@@ -81,7 +81,7 @@ private struct PlannerTimelinePage: View {
                     ForEach(0..<count, id: \.self) { index in column(date(index)).frame(maxWidth: .infinity).zIndex(dragged == date(index) ? 1 : 0) }
                 }
                 .padding(.top, 8)
-                .padding(.bottom, 170)
+                .padding(.bottom, Platform.isMac ? 16 : 170)
             }
             .scrollPosition($vertical)
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, value in y = value }

@@ -43,10 +43,20 @@ final class ReaderModel {
     private(set) var importing = false
     private var template: ReaderTemplate?
 
-    init(source: ReaderSource) {
+    private init(source: ReaderSource) {
         self.source = source
         run = .named("reader-\(source.rawValue)")
     }
+
+    /// The file and the question stay when somebody looks at another page in between.
+    private static var all: [ReaderSource: ReaderModel] = [:]
+    static func of(_ source: ReaderSource) -> ReaderModel {
+        if let model = all[source] { return model }
+        let model = ReaderModel(source: source)
+        all[source] = model
+        return model
+    }
+    static func forget() { all = [:] }
 
     var isReady: Bool {
         switch source {

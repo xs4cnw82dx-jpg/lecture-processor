@@ -7,6 +7,8 @@ import Observation
 /// user's other devices and stay when this app is deleted. This store reads and changes them.
 @Observable
 final class PlannerStore {
+    /// A day that another screen asks Planning to show.
+    var asked: Date?
     static let shared = PlannerStore()
     enum Access { case unknown, granted, denied }
 
@@ -51,7 +53,7 @@ final class PlannerStore {
 
     private init() {
         NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { _ in MainActor.assumeIsolated { PlannerStore.shared.reload(after: 0.3) } }
-        NotificationCenter.default.addObserver(forName: Platform.didBecomeActive, object: nil, queue: .main) { _ in MainActor.assumeIsolated { PlannerStore.shared.reload() } }
+        NotificationCenter.default.addObserver(forName: Platform.didBecomeActive, object: nil, queue: .main) { _ in MainActor.assumeIsolated { PlannerStore.shared.returned() } }
         NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { _ in MainActor.assumeIsolated { PlannerStore.shared.reload() } }
         checkAccess()
     }
@@ -86,6 +88,17 @@ final class PlannerStore {
 
     // MARK: Reading
 
+    @ObservationIgnored private var loadedAt = Date.distantPast
+    /// A Mac hears about every change while it runs, also behind other windows. A phone sleeps in between, so it has to look again.
+    private var isFresh: Bool { Platform.isMac && isLoaded && abs(loadedAt.timeIntervalSinceNow) < 600 && Calendar.current.isDateInToday(loadedAt) }
+    private func returned() {
+        let access = (taskAccess, eventAccess)
+        checkAccess()
+        if !isFresh || access != (taskAccess, eventAccess) { reload() }
+    }
+    /// For a screen that opens.
+    func open() async { if !isFresh { await load() } }
+
     /// Loads again shortly, so that several changes in a row cost one load.
     func reload(after seconds: Double = 0.05) {
         pending?.cancel()
@@ -118,6 +131,7 @@ final class PlannerStore {
         await loadTasks()
         await appointments
         isLoaded = true
+        loadedAt = .now
     }
 
     private func loadTasks() async {
@@ -133,9 +147,9 @@ final class PlannerStore {
         async let done = fetch(store.predicateForCompletedReminders(withCompletionDateStarting: today, ending: nil, calendars: nil))
         let answer = await (open, done)
         guard !Task.isCancelled else { return }
-        tasks = answer.0.sorted(by: PlannerItem.order)
-        doneTasks = answer.1.sorted { ($0.doneAt ?? .distantPast) > ($1.doneAt ?? .distantPast) }
-        arrange()
+        let found = answer.0.sorted(by: PlannerItem.order), finished = answer.1.sorted { ($0.doneAt ?? .distantPast) > ($1.doneAt ?? .distantPast) }
+        if finished != doneTasks { doneTasks = finished }
+        if found != tasks { tasks = found; arrange() }
     }
 
     private nonisolated struct Found: @unchecked Sendable { var items: [PlannerItem] = []; var objects: [String: EKEvent] = [:] }

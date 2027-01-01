@@ -22,13 +22,10 @@ struct PlanView: View {
     @Environment(Router.self) private var router
 
     var body: some View {
-        Screen(spacing: 20) {
-            Picker("View", selection: $section) {
-                Text("Today").tag(Section.today)
-                Text("Schedule").tag(Section.schedule)
-                Text("Progress").tag(Section.progress)
-            }
-            .pickerStyle(.segmented).labelsHidden()
+        Screen(spacing: 20, maxWidth: Platform.isMac && section != .schedule ? Metrics.wideWidth : Metrics.readableWidth) {
+            #if os(iOS)
+            picker
+            #endif
             if let removed = store.removed { removedBanner(removed) }
             if store.hasUnfinishedRestart, !store.isRestarting { PlanRestartBanner(store: store, error: $error) }
             if store.isLoaded, let error = store.error {
@@ -50,8 +47,8 @@ struct PlanView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .reloads { await store.load() }
-        .task { await store.load(); openLaunchSheet() }
-        .onReturn { await store.load() }
+        .task { await store.open(); openLaunchSheet() }
+        .onReturn { await store.open() }
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .editor(let session, let day): PlanSessionEditor(session: session, day: day)
@@ -63,7 +60,20 @@ struct PlanView: View {
         .errorAlert($error)
     }
 
+    private var picker: some View {
+        Picker("View", selection: $section) {
+            Text("Today").tag(Section.today)
+            Text("Schedule").tag(Section.schedule)
+            // On a Mac, Progress is a place in the sidebar.
+            if !Platform.isMac { Text("Progress").tag(Section.progress) }
+        }
+        .pickerStyle(.segmented).labelsHidden()
+    }
+
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        #if os(macOS)
+        ToolbarItem(placement: .principal) { picker }
+        #endif
         ToolbarItem(placement: .topBarTrailing) {
             Menu("Add", systemImage: "plus") {
                 Button("New study goal", systemImage: "target") { router.open(.planGoal(nil)) }
@@ -124,22 +134,34 @@ private struct PlanTodaySection: View {
             .frame(minHeight: 340)
         } else {
             let today = HomeModel.shared.today ?? StudyToday(), first = today.next?.session ?? store.upcoming
-            if !today.left.isEmpty { StudyWorkTitle(work: today.left, day: nil) } else if !today.items.isEmpty { Label("Done for today", systemImage: "checkmark.circle.fill").font(.app(.headline)).foregroundStyle(Tone.success.ink) }
-            next(first)
-            if store.needsCatchUp, let goal = store.restartable.first { catchUp(goal) }
-            // The next session is at the top already, with the same actions.
             let sessions = store.sessions(on: store.today).filter { $0.id != first?.id }
-            if !sessions.isEmpty || first?.date != store.today {
-                VStack(alignment: .leading, spacing: 12) {
-                    SectionTitle(first?.date == store.today ? "Also today" : "Today") { Button("Add session") { open(.editor(nil, store.today)) }.buttonStyle(.roomy) }
-                    if sessions.isEmpty { Text("No sessions today.").font(.app(.subheadline)).foregroundStyle(Color.muted).card() }
-                    PlanSessionList(sessions: sessions, store: store, open: open, error: $error)
+            if !today.left.isEmpty { StudyWorkTitle(work: today.left, day: nil) } else if !today.items.isEmpty { Label("Done for today", systemImage: "checkmark.circle.fill").font(.app(.headline)).foregroundStyle(Tone.success.ink) }
+            if Platform.isMac {
+                Columns {
+                    work(first, sessions, today).column(spacing: 20)
+                    // Starting over is in the menu at the top.
+                    goals.column(spacing: 20)
                 }
+            } else {
+                work(first, sessions, today)
+                goals
+                Button { open(.reset) } label: { Label("Reset study plan", systemImage: "arrow.counterclockwise") }.buttonStyle(.secondary)
             }
-            if !today.reviews.isEmpty { reviews(today) }
-            goals
-            Button { open(.reset) } label: { Label("Reset study plan", systemImage: "arrow.counterclockwise") }.buttonStyle(.secondary)
         }
+    }
+
+    @ViewBuilder private func work(_ first: PlanSession?, _ sessions: [PlanSession], _ today: StudyToday) -> some View {
+        next(first)
+        if store.needsCatchUp, let goal = store.restartable.first { catchUp(goal) }
+        // The next session is at the top already, with the same actions.
+        if !sessions.isEmpty || first?.date != store.today {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionTitle(first?.date == store.today ? "Also today" : "Today") { Button("Add session") { open(.editor(nil, store.today)) }.buttonStyle(.roomy) }
+                if sessions.isEmpty { Text("No sessions today.").font(.app(.subheadline)).foregroundStyle(Color.muted).card() }
+                PlanSessionList(sessions: sessions, store: store, open: open, error: $error)
+            }
+        }
+        if !today.reviews.isEmpty { reviews(today) }
     }
 
     /// Cards that are due but not part of a session today. With the sessions above they are the number at the top.

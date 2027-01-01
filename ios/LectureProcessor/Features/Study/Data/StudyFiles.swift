@@ -16,6 +16,11 @@ nonisolated final class StudyFiles: Sendable {
         let url = url(name)
         return Self.queue.sync { (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Value.self, from: $0) } }
     }
+    /// Without reading it. A pack can be a few hundred kilobytes.
+    func has(_ name: String) -> Bool {
+        let path = url(name).path(percentEncoded: false)
+        return Self.queue.sync { FileManager.default.fileExists(atPath: path) }
+    }
     func write<Value: Encodable>(_ name: String, _ value: @escaping @Sendable () -> Value) {
         let url = url(name), folder = folder
         Self.queue.async {

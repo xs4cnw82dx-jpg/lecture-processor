@@ -22,29 +22,46 @@ struct CreditsView: View {
     @State private var checkoutSession: String?
 
     var body: some View {
-        Screen {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Your balance").font(.app(.subheadline)).foregroundStyle(Color.muted)
-                Text(verbatim: "\(session.credits)").font(.system(size: 46, weight: .bold).monospacedDigit()).foregroundStyle(Color.ink).contentTransition(.numericText())
-                Text(session.unlimited.count == 3 ? "All tools are included in your account." : "One balance for all your study tools.").font(.app(.subheadline)).foregroundStyle(Color.muted)
+        Screen(maxWidth: Platform.isMac ? 960 : Metrics.readableWidth) {
+            if Platform.isMac {
+                Columns(side: 400) {
+                    Group { balance; offers }.column(spacing: 16)
+                    Group { if !costs.isEmpty { costGuide }; history }.column(spacing: 16)
+                }
+            } else {
+                balance
+                offers
+                if !costs.isEmpty { costGuide }
+                history
             }
-            .card()
-            SectionTitle("Buy credits")
-            LoadState(value: bundles, error: error, retry: load) { bundles in
-                VStack(spacing: 10) { ForEach(bundles) { bundleRow($0) } }
-            }
-            Text("Payment is handled by Stripe in a secure browser window.").font(.app(.footnote)).foregroundStyle(Color.muted)
-            if !costs.isEmpty { costGuide }
-            NavigationLink(value: Route.purchaseHistory) {
-                HStack { Label("Purchase history", systemImage: "clock.arrow.circlepath"); Spacer(); Image(systemName: "chevron.right").font(.app(.footnote).bold()).foregroundStyle(Color.muted) }.foregroundStyle(Color.ink)
-            }
-            .card()
         }
         .navigationTitle("Credits")
         .navigationBarTitleDisplayMode(.inline)
         .task { if bundles == nil { await load() } }
         .reloads { await load(); await session.refresh() }
         .sheet(item: $checkout, onDismiss: { Task { await finishCheckout() } }) { CheckoutPage(url: $0.url) }
+    }
+
+    private var balance: some View {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Your balance").font(.app(.subheadline)).foregroundStyle(Color.muted)
+                Text(verbatim: "\(session.credits)").font(.system(size: 46, weight: .bold).monospacedDigit()).foregroundStyle(Color.ink).contentTransition(.numericText())
+                Text(session.unlimited.count == 3 ? "All tools are included in your account." : "One balance for all your study tools.").font(.app(.subheadline)).foregroundStyle(Color.muted)
+            }
+            .card()
+    }
+    @ViewBuilder private var offers: some View {
+            SectionTitle("Buy credits")
+            LoadState(value: bundles, error: error, retry: load) { bundles in
+                VStack(spacing: 10) { ForEach(bundles) { bundleRow($0) } }
+            }
+            Text("Payment is handled by Stripe in a secure browser window.").font(.app(.footnote)).foregroundStyle(Color.muted)
+    }
+    private var history: some View {
+            NavigationLink(value: Route.purchaseHistory) {
+                HStack { Label("Purchase history", systemImage: "clock.arrow.circlepath"); Spacer(); Image(systemName: "chevron.right").font(.app(.footnote).bold()).foregroundStyle(Color.muted) }.foregroundStyle(Color.ink)
+            }
+            .card()
     }
 
     private func bundleRow(_ bundle: CreditBundle) -> some View {

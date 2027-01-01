@@ -62,7 +62,9 @@ enum SessionPackLoader {
     }
     /// Fetches packs that are likely to be studied next.
     static func prepare(_ ids: [String]) async {
-        for id in ids.prefix(8) where saved(id) == nil { _ = try? await load(id) }
+        let store = StudyProgressStore.shared
+        store.activate()
+        for id in ids.prefix(8) where !store.cache.has("pack-" + id) { _ = try? await load(id) }
     }
 
     /// Loads a pack, or its last copy on this device without a connection.

@@ -78,8 +78,14 @@ final class CardTranslations {
     // MARK: Texts
 
     nonisolated static func key(_ source: [String]) -> String {
-        SHA256.hash(data: Data(source.map(\.trimmed).joined(separator: "\u{1F}").utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+        let text = source.map(\.trimmed).joined(separator: "\u{1F}")
+        if let known = keys.object(forKey: text as NSString) { return known as String }
+        let digits = Array("0123456789abcdef"), key = String(SHA256.hash(data: Data(text.utf8)).prefix(8).flatMap { [digits[Int($0 >> 4)], digits[Int($0 & 15)]] })
+        keys.setObject(key as NSString, forKey: text as NSString)
+        return key
     }
+    /// A screen asks for the same cards at every redraw.
+    private nonisolated(unsafe) static let keys: NSCache<NSString, NSString> = { let cache = NSCache<NSString, NSString>(); cache.countLimit = 6000; return cache }()
     /// The Dutch for a card (front, back) or a question (question, options, explanation).
     func dutch(_ source: [String]) -> [String]? {
         guard !file.texts.isEmpty || !own.isEmpty else { return nil }

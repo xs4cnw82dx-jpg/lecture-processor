@@ -84,6 +84,13 @@ final class PlanStore {
     }
     /// Everything the first time, because a session can have a pack that is in no goal. After that the short answer is enough.
     func update() async { if hasAllPacks { await refresh() } else { await load() } }
+    @ObservationIgnored private var loadedAt = Date.distantPast
+    /// For a screen that opens, and for coming back to the app. What changes here loads by itself.
+    func open() async {
+        activate()
+        guard !isLoaded || !hasAllPacks || error != nil || Date.now.timeIntervalSince(loadedAt) > 90 || !Calendar.current.isDateInToday(loadedAt) else { return }
+        await update()
+    }
     private func start(_ work: @escaping () async -> Void) async {
         activate()
         let task = Task { await work() }
@@ -108,6 +115,7 @@ final class PlanStore {
             guard number == loadNumber, uid == account else { return }
             range = (min(first, week), max(last, weekEnd))
             error = nil
+            loadedAt = .now
             defer { resumeRestart() }
             guard full else { return apply(withPacks(value)) }
             hasAllPacks = true

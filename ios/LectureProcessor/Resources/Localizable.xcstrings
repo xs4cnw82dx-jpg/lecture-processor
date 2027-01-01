@@ -4455,9 +4455,39 @@
     "Allow access to Calendars in Settings to add this.": {
       "localizations": {
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geef in Instellingen toegang tot Agenda’s om dit toe te voegen."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Geef in Systeeminstellingen toegang tot Agenda’s om dit toe te voegen."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Geef in Instellingen toegang tot Agenda’s om dit toe te voegen."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Allow access to Calendars in System Settings to add this."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Allow access to Calendars in Settings to add this."
+                }
+              }
+            }
           }
         }
       }
@@ -4465,9 +4495,39 @@
     "Allow access to Photos in Settings to save videos there.": {
       "localizations": {
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geef in Instellingen toegang tot Foto’s om video’s daar te bewaren."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Geef in Systeeminstellingen toegang tot Foto’s om video’s daar te bewaren."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Geef in Instellingen toegang tot Foto’s om video’s daar te bewaren."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Allow access to Photos in System Settings to save videos there."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Allow access to Photos in Settings to save videos there."
+                }
+              }
+            }
           }
         }
       }
@@ -4475,9 +4535,39 @@
     "Allow access to Reminders in Settings to add this.": {
       "localizations": {
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geef in Instellingen toegang tot Herinneringen om dit toe te voegen."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Geef in Systeeminstellingen toegang tot Herinneringen om dit toe te voegen."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Geef in Instellingen toegang tot Herinneringen om dit toe te voegen."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Allow access to Reminders in System Settings to add this."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Allow access to Reminders in Settings to add this."
+                }
+              }
+            }
           }
         }
       }
@@ -4485,9 +4575,39 @@
     "Allow microphone access in Settings to add things by voice.": {
       "localizations": {
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geef in Instellingen toegang tot de microfoon om dingen in te spreken."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Geef in Systeeminstellingen toegang tot de microfoon om dingen in te spreken."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Geef in Instellingen toegang tot de microfoon om dingen in te spreken."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Allow microphone access in System Settings to add things by voice."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Allow microphone access in Settings to add things by voice."
+                }
+              }
+            }
           }
         }
       }
@@ -4495,9 +4615,39 @@
     "Allow microphone access in Settings to record.": {
       "localizations": {
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geef in Instellingen toegang tot de microfoon om op te nemen."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Geef in Systeeminstellingen toegang tot de microfoon om op te nemen."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Geef in Instellingen toegang tot de microfoon om op te nemen."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Allow microphone access in System Settings to record."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Allow microphone access in Settings to record."
+                }
+              }
+            }
           }
         }
       }
@@ -4505,9 +4655,39 @@
     "Allow notifications for this app in Settings to get reminders.": {
       "localizations": {
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sta in Instellingen meldingen voor deze app toe om herinneringen te krijgen."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Sta in Systeeminstellingen meldingen voor deze app toe om herinneringen te krijgen."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Sta in Instellingen meldingen voor deze app toe om herinneringen te krijgen."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Allow notifications for this app in System Settings to get reminders."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Allow notifications for this app in Settings to get reminders."
+                }
+              }
+            }
           }
         }
       }
@@ -4515,9 +4695,39 @@
     "Allow speech recognition in Settings to add things by voice.": {
       "localizations": {
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zet spraakherkenning aan in Instellingen om dingen in te spreken."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zet spraakherkenning aan in Systeeminstellingen om dingen in te spreken."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zet spraakherkenning aan in Instellingen om dingen in te spreken."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Allow speech recognition in System Settings to add things by voice."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Allow speech recognition in Settings to add things by voice."
+                }
+              }
+            }
           }
         }
       }
@@ -6607,9 +6817,39 @@
     "Choose a colour. Drag the handles first to change the size.": {
       "localizations": {
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kies een kleur. Versleep eerst de grepen om de lengte te wijzigen."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Kies een kleur."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Kies een kleur. Versleep eerst de grepen om de lengte te wijzigen."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Choose a colour."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Choose a colour. Drag the handles first to change the size."
+                }
+              }
+            }
           }
         }
       }
@@ -6674,6 +6914,16 @@
         }
       }
     },
+    "Choose a note in the list, or record a new one.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies een notitie in de lijst, of neem een nieuwe op."
+          }
+        }
+      }
+    },
     "Choose a photo": {
       "localizations": {
         "nl": {
@@ -6700,6 +6950,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kies een routine"
+          }
+        }
+      }
+    },
+    "Choose a study pack in the list.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies een studiepakket in de lijst."
           }
         }
       }
@@ -9516,6 +9776,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Doe per oefening één zware set en vul het gewicht en de herhalingen in. Het advies vertelt met welk gewicht je begint."
+          }
+        }
+      }
+    },
+    "Document": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Document"
           }
         }
       }
@@ -13436,6 +13706,16 @@
         }
       }
     },
+    "In the library and in Voice notes the arrow keys go to another row, and a click with ⌘ or ⇧ chooses several packs to move or delete together. ⌘F searches the open page and ⌥⌘F the list.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In de bibliotheek en in Spraaknotities ga je met de pijltjestoetsen naar een andere regel, en met een klik met ⌘ of ⇧ kies je meer pakketten om samen te verplaatsen of te verwijderen. ⌘F zoekt op de open pagina en ⌥⌘F in de lijst."
+          }
+        }
+      }
+    },
     "In the planning you can drag an appointment to another time or day. Drag its lower edge to make it longer, and double-click an empty hour to add something.": {
       "localizations": {
         "nl": {
@@ -16029,6 +16309,16 @@
         }
       }
     },
+    "Move down": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omlaag"
+          }
+        }
+      }
+    },
     "Move folder": {
       "localizations": {
         "nl": {
@@ -16075,6 +16365,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vooraan zetten"
+          }
+        }
+      }
+    },
+    "Move up": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omhoog"
           }
         }
       }
@@ -16635,6 +16935,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Volgende kaart"
+          }
+        }
+      }
+    },
+    "Next month": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volgende maand"
           }
         }
       }
@@ -17981,12 +18291,32 @@
         }
       }
     },
+    "Nothing open": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niets geopend"
+          }
+        }
+      }
+    },
     "Nothing pinned": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Niets vastgezet"
+          }
+        }
+      }
+    },
+    "Nothing planned": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niets gepland"
           }
         }
       }
@@ -18494,9 +18824,39 @@
     "Open Settings": {
       "localizations": {
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Instellingen openen"
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Systeeminstellingen openen"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Instellingen openen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Open System Settings"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Open Settings"
+                }
+              }
+            }
           }
         }
       }
@@ -20257,6 +20617,16 @@
         }
       }
     },
+    "Previous month": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorige maand"
+          }
+        }
+      }
+    },
     "Previous passage": {
       "localizations": {
         "nl": {
@@ -21189,6 +21559,16 @@
         }
       }
     },
+    "Reader": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lezer"
+          }
+        }
+      }
+    },
     "Reading the sound…": {
       "localizations": {
         "nl": {
@@ -21492,9 +21872,39 @@
     "Recordings stay here after transcription, because copies on the server are temporary. You also find them in the Files app.": {
       "localizations": {
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Opnamen blijven na de transcriptie hier staan, omdat kopieën op de server tijdelijk zijn. Je vindt ze ook in de app Bestanden."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Opnamen blijven na de transcriptie hier staan, omdat kopieën op de server tijdelijk zijn."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Opnamen blijven na de transcriptie hier staan, omdat kopieën op de server tijdelijk zijn. Je vindt ze ook in de app Bestanden."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Recordings stay here after transcription, because copies on the server are temporary."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Recordings stay here after transcription, because copies on the server are temporary. You also find them in the Files app."
+                }
+              }
+            }
           }
         }
       }
@@ -21512,9 +21922,39 @@
     "Recordings you make in the app stay in Files, in the folder Management, until you delete them.": {
       "localizations": {
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Opnamen die je in de app maakt, blijven in Bestanden staan, in de map Management, tot je ze verwijdert."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Opnamen die je in de app maakt, blijven op deze Mac tot je ze verwijdert."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Opnamen die je in de app maakt, blijven in Bestanden staan, in de map Management, tot je ze verwijdert."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Recordings you make in the app stay on this Mac until you delete them."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Recordings you make in the app stay in Files, in the folder Management, until you delete them."
+                }
+              }
+            }
           }
         }
       }
@@ -23575,6 +24015,16 @@
         }
       }
     },
+    "Search": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoeken"
+          }
+        }
+      }
+    },
     "Search folders": {
       "localizations": {
         "nl": {
@@ -23868,9 +24318,39 @@
     "Select text to highlight it.": {
       "localizations": {
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Selecteer tekst om die te markeren."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Selecteer tekst en klik er met rechts op om die te markeren."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Selecteer tekst om die te markeren."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Select text and right-click it to highlight it."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Select text to highlight it."
+                }
+              }
+            }
           }
         }
       }
@@ -24217,6 +24697,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Instellingen opgeslagen"
+          }
+        }
+      }
+    },
+    "Settings…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instellingen…"
           }
         }
       }
@@ -25210,9 +25700,39 @@
     "Speech recognition is not available right now. Check that dictation is on in Settings, or try again with a connection.": {
       "localizations": {
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Spraakherkenning werkt nu niet. Kijk of dicteren aanstaat in Instellingen, of probeer het opnieuw met verbinding."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Spraakherkenning werkt nu niet. Kijk of dicteren aanstaat in Systeeminstellingen, of probeer het opnieuw met verbinding."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Spraakherkenning werkt nu niet. Kijk of dicteren aanstaat in Instellingen, of probeer het opnieuw met verbinding."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Speech recognition is not available right now. Check that dictation is on in System Settings, or try again with a connection."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Speech recognition is not available right now. Check that dictation is on in Settings, or try again with a connection."
+                }
+              }
+            }
           }
         }
       }
@@ -26843,6 +27363,46 @@
         }
       }
     },
+    "Tap the button with the sound wave and talk. The transcript gets a title and tags.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Click the button with the sound wave and talk. The transcript gets a title and tags."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tap the button with the sound wave and talk. The transcript gets a title and tags."
+                }
+              }
+            }
+          }
+        },
+        "nl": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Klik op de knop met de geluidsgolf en praat. Het transcript krijgt een titel en tags."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tik op de knop met de geluidsgolf en praat. Het transcript krijgt een titel en tags."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Tap the circle of the correct answer.": {
       "localizations": {
         "en": {
@@ -26876,46 +27436,6 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "Tik op het rondje van het juiste antwoord."
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "Tap the microphone and talk. The transcript gets a title and tags.": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "device": {
-              "mac": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Click the microphone and talk. The transcript gets a title and tags."
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Tap the microphone and talk. The transcript gets a title and tags."
-                }
-              }
-            }
-          }
-        },
-        "nl": {
-          "variations": {
-            "device": {
-              "mac": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Klik op de microfoon en praat. Het transcript krijgt een titel en tags."
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Tik op de microfoon en praat. Het transcript krijgt een titel en tags."
                 }
               }
             }
@@ -30574,9 +31094,39 @@
     "Turn this on in Settings under Privacy & Security to see and add your tasks and appointments here.": {
       "localizations": {
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zet dit aan in Instellingen bij Privacy en beveiliging om je taken en afspraken hier te zien en toe te voegen."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zet dit aan in Systeeminstellingen bij Privacy en beveiliging om je taken en afspraken hier te zien en toe te voegen."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zet dit aan in Instellingen bij Privacy en beveiliging om je taken en afspraken hier te zien en toe te voegen."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Turn this on in System Settings under Privacy & Security to see and add your tasks and appointments here."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Turn this on in Settings under Privacy & Security to see and add your tasks and appointments here."
+                }
+              }
+            }
           }
         }
       }
@@ -33686,9 +34236,39 @@
     "iOS can remove these when the device runs low on space. Save what you want to keep.": {
       "localizations": {
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iOS kan deze verwijderen als het apparaat weinig ruimte heeft. Bewaar wat je wilt houden."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "macOS kan deze verwijderen als de schijf bijna vol is. Bewaar wat je wilt houden."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "iOS kan deze verwijderen als het apparaat weinig ruimte heeft. Bewaar wat je wilt houden."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "macOS can remove these when the disk is almost full. Save what you want to keep."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "iOS can remove these when the device runs low on space. Save what you want to keep."
+                }
+              }
+            }
           }
         }
       }

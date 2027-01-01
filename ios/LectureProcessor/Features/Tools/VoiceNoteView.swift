@@ -124,7 +124,7 @@ struct VoiceNoteView: View {
                 Button("Try again") { store.forgetToolJob(packID); makingTools = true }
             }
         }
-        VStack(spacing: 10) {
+        ActionStack {
             if hasStudyTools { NavigationLink(value: Route.pack(packID)) { Text("Study flashcards and questions") }.buttonStyle(.primary) }
             Button(hasStudyTools ? "Make new study tools" : "Make flashcards and questions", systemImage: "rectangle.on.rectangle.angled") { makingTools = true }
                 .buttonStyle(.secondary)
@@ -347,7 +347,7 @@ private struct VoiceNoteEditor: View {
         NavigationStack {
             Form { Group {
                 Section("Title") {
-                    TextField("Title", text: $title, axis: .vertical).lineLimit(1...3)
+                    TextField("Title", text: $title, axis: .vertical).wrapsOnly().lineLimit(1...3)
                         .onChange(of: title) { _, value in if value.count > 120 { title = String(value.prefix(120)) } }
                 }
                 Section {
@@ -424,7 +424,7 @@ private struct VoiceStudyToolsSheet: View {
                     if features != "test" { amount("Flashcards", ["10", "20", "30"], $flashcards) }
                     if features != "flashcards" { amount("Test questions", ["5", "10", "15"], $questions) }
                 } footer: { Text("What you make replaces the flashcards or questions this note already has.") }
-                Section { CreditCostView(actions: ["regenerate_study_tools"]) }
+                Section { CreditCostView(actions: ["regenerate_study_tools"], close: { dismiss() }) }
             }.listRowBackground(Color.row) }
             .appBackground()
             .safeAreaInset(edge: .bottom) {

@@ -622,7 +622,7 @@ final class StudySessionModel {
     func becameInactive() {
         guard case .studying = phase else { planned?.suspend(); return }
         if planned == nil {
-            store.releaseHeld()
+            if !Platform.isMac { store.releaseHeld() }
             activity = currentActivity()
             if let activity { store.save(activity) }
         }

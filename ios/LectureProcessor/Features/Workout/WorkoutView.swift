@@ -25,7 +25,7 @@ struct WorkoutView: View {
         .toolbar {
             if store.data != nil {
                 ToolbarItem(placement: .assistant) { Button("Assistant", systemImage: "sparkles") { router.openAssistant(from: .training) }.tint(.brand) }
-                ToolbarItem(placement: .topBarTrailing) { NavigationLink { WorkoutManageView() } label: { Label("Manage training", systemImage: "gearshape") }.tint(.ink) }
+                ToolbarItem(placement: .topBarTrailing) { NavigationLink(value: Route.training(.manage)) { Label("Manage training", systemImage: "gearshape") }.tint(.ink) }
             }
         }
         .fullScreenCover(isPresented: $store.showsLogger) { WorkoutLoggerView() }
@@ -74,20 +74,32 @@ struct WorkoutHome: View {
 
     var body: some View {
         let days = WorkoutWeekDay.week(of: .now, occurrences: store.occurrences, history: store.history)
-        Screen(spacing: 24) {
+        Screen(spacing: 24, maxWidth: Platform.isMac ? Metrics.wideWidth : Metrics.readableWidth) {
             WorkoutSyncBanner()
             WorkoutPlanImportCard()
-            if let log = store.active { WorkoutOpenCard(log: log) } else if let next = store.nextWorkout {
-                WorkoutNextCard(item: next, isDoneToday: days.contains { $0.isToday && $0.state == .done })
-            } else { startCard }
-            WorkoutWeekCard(days: days, cycle: data.activeCycle)
-            RunHomeCard()
-            starts
-            entries
+            if Platform.isMac {
+                Columns {
+                    Group { now(days); WorkoutWeekCard(days: days, cycle: data.activeCycle) }.column()
+                    // Running has a place of its own in the sidebar.
+                    Group { entries; starts }.column()
+                }
+            } else {
+                now(days)
+                WorkoutWeekCard(days: days, cycle: data.activeCycle)
+                RunHomeCard()
+                starts
+                entries
+            }
         }
         .reloads { await store.refresh() }
         .sheet(isPresented: $showsPlan) { WorkoutNewPlanView() }
         .workoutUndoBar()
+    }
+
+    @ViewBuilder private func now(_ days: [WorkoutWeekDay]) -> some View {
+        if let log = store.active { WorkoutOpenCard(log: log) } else if let next = store.nextWorkout {
+            WorkoutNextCard(item: next, isDoneToday: days.contains { $0.isToday && $0.state == .done })
+        } else { startCard }
     }
 
     /// Nothing is planned: a workout can start without a plan.
@@ -136,7 +148,7 @@ struct WorkoutHome: View {
                     .padding(.leading, 16).padding(.trailing, 10).frame(minHeight: 64)
                     Divider().padding(.leading, 16)
                 }
-                NavigationLink { WorkoutRoutinesView() } label: {
+                NavigationLink(value: Route.training(.routines)) {
                     HStack {
                         Text("All routines").font(.app(.body).weight(.medium)).foregroundStyle(Color.ink)
                         Spacer()
@@ -153,11 +165,11 @@ struct WorkoutHome: View {
 
     private var entries: some View {
         VStack(spacing: 0) {
-            NavigationLink { WorkoutProgressView() } label: {
+            NavigationLink(value: Route.training(.progress)) {
                 entry("Progress", "chart.line.uptrend.xyaxis", store.history.isEmpty ? Text("Weekly sets and records") : Text("\(data.statistics.completedWorkouts) workouts · \(WorkoutFormat.hours(data.statistics.seconds))"))
             }
             Divider().padding(.leading, 58)
-            NavigationLink { WorkoutHistoryView() } label: {
+            NavigationLink(value: Route.training(.history)) {
                 entry("History", "clock.arrow.circlepath", store.history.first.map { Text(verbatim: [WorkoutFormat.date($0.dayDone), $0.title].joined(separator: " · ")) } ?? Text("No workouts yet"))
             }
         }
@@ -175,7 +187,7 @@ struct WorkoutHome: View {
             Spacer(minLength: 0)
             WorkoutChevron()
         }
-        .padding(.horizontal, 16).frame(minHeight: 64).contentShape(.rect)
+        .padding(.horizontal, 16).frame(minHeight: Platform.isMac ? 54 : 64).contentShape(.rect).lightsUp()
     }
 }
 
@@ -233,7 +245,7 @@ struct WorkoutNextCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            NavigationLink { WorkoutOccurrenceView(occurrenceID: item.id) } label: {
+            NavigationLink(value: Route.training(.occurrence(item.id))) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 4) {
@@ -295,7 +307,7 @@ struct WorkoutWeekCard: View {
                     summary.font(.app(.subheadline)).foregroundStyle(Color.muted)
                     Spacer(minLength: 8)
                     if let cycle {
-                        NavigationLink { WorkoutPlanView() } label: {
+                        NavigationLink(value: Route.training(.plan)) {
                             HStack(spacing: 6) { Text(verbatim: cycle.progress()).font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink); WorkoutChevron() }.frame(minHeight: 44).contentShape(.rect)
                         }
                         .buttonStyle(.plain)
@@ -310,8 +322,8 @@ struct WorkoutWeekCard: View {
     }
 
     @ViewBuilder private func cell(_ day: WorkoutWeekDay) -> some View {
-        if let item = day.occurrence, day.state != .done || day.session == nil { NavigationLink { WorkoutOccurrenceView(occurrenceID: item.id) } label: { face(day) }.buttonStyle(.plain) }
-        else if let session = day.session { NavigationLink { WorkoutSessionView(session: session) } label: { face(day) }.buttonStyle(.plain) }
+        if let item = day.occurrence, day.state != .done || day.session == nil { NavigationLink(value: Route.training(.occurrence(item.id))) { face(day) }.buttonStyle(.plain) }
+        else if let session = day.session { NavigationLink(value: Route.training(.session(session))) { face(day) }.buttonStyle(.plain) }
         else { face(day) }
     }
 
@@ -346,7 +358,11 @@ struct WorkoutWeekCard: View {
         .accessibilityLabel(label(day))
     }
 
-    private func hasRun(_ day: WorkoutWeekDay) -> Bool { RunStore.shared.runs.contains { Format.dayKey($0.date) == day.key } }
+    /// Only the runs around this week: a day key takes a while to make, and there can be hundreds of runs.
+    private func hasRun(_ day: WorkoutWeekDay) -> Bool {
+        guard let date = Format.day(day.key) else { return false }
+        return RunStore.shared.runs.contains { abs($0.date.timeIntervalSince(date)) < 2 * 86_400 && Format.dayKey($0.date) == day.key }
+    }
     private func label(_ day: WorkoutWeekDay) -> String {
         let state = switch day.state {
         case .done: loc("Done")
@@ -367,7 +383,7 @@ struct WorkoutRoutineRow: View {
     var body: some View {
         let isActive = store.activeRoutineID == routine.id
         HStack(spacing: 12) {
-            NavigationLink { WorkoutRoutineView(routineID: routine.id) } label: {
+            NavigationLink(value: Route.training(.routine(routine.id))) {
                 WorkoutRoutineTitle(routine: routine, active: isActive ? store.active : nil).frame(maxWidth: .infinity, minHeight: 64, alignment: .leading).contentShape(.rect)
             }
             .buttonStyle(.plain)
