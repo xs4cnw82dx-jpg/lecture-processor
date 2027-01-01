@@ -38,7 +38,7 @@ struct FocusStatisticsView: View {
             Group {
                 Section {
                     VStack(alignment: .leading, spacing: 16) {
-                        Picker("Period", selection: $period.animation(.snappy)) { ForEach(Period.allCases, id: \.self) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
+                        Picker("Period", selection: $period.animation(.snappy)) { ForEach(Period.allCases, id: \.self) { Text($0.title).tag($0) } }.pickerStyle(.segmented).labelsHidden()
                         header(total, records, interval, now)
                         chart(records, interval)
                     }
@@ -56,7 +56,7 @@ struct FocusStatisticsView: View {
                 labels(records, interval, total)
                 history(interval)
             }
-            .listRowBackground(Color.surface)
+            .listRowBackground(Color.row)
         }
         .appBackground()
         .navigationTitle("Focus time")
@@ -80,9 +80,9 @@ struct FocusStatisticsView: View {
     private func header(_ total: Double, _ records: [FocusRecord], _ interval: DateInterval, _ now: Date) -> some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: FocusText.duration(total)).font(.largeTitle.bold()).foregroundStyle(Color.ink).contentTransition(.numericText()).minimumScaleFactor(0.6).lineLimit(1)
-                Text(verbatim: title(interval)).font(.subheadline).foregroundStyle(Color.muted)
-                if let change = change(total, records, interval, now) { Text(change).font(.caption).foregroundStyle(Color.muted) }
+                Text(verbatim: FocusText.duration(total)).font(.app(.largeTitle).bold()).foregroundStyle(Color.ink).contentTransition(.numericText()).minimumScaleFactor(0.6).lineLimit(1)
+                Text(verbatim: title(interval)).font(.app(.subheadline)).foregroundStyle(Color.muted)
+                if let change = change(total, records, interval, now) { Text(change).font(.app(.caption)).foregroundStyle(Color.muted) }
             }
             Spacer()
             HStack(spacing: 8) {
@@ -93,7 +93,7 @@ struct FocusStatisticsView: View {
     }
 
     private func arrow(_ title: LocalizedStringKey, _ icon: String, action: @escaping () -> Void) -> some View {
-        Button(title, systemImage: icon, action: action).labelStyle(.iconOnly).buttonStyle(.borderless).font(.body.weight(.semibold))
+        Button(title, systemImage: icon, action: action).labelStyle(.iconOnly).buttonStyle(.borderless).font(.app(.body).weight(.semibold))
             .frame(width: 44, height: 44).background(Color.surfaceSoft, in: .circle).contentShape(.circle)
     }
 
@@ -131,7 +131,7 @@ struct FocusStatisticsView: View {
         .environment(\.locale, AppLanguage.current)
         .frame(height: 190)
         .accessibilityLabel("Focus time per bar")
-        .overlay { if bars.isEmpty { Text("No focus time in this period").font(.subheadline).foregroundStyle(Color.muted) } }
+        .overlay { if bars.isEmpty { Text("No focus time in this period").font(.app(.subheadline)).foregroundStyle(Color.muted) } }
     }
 
     private func bars(_ records: [FocusRecord], _ interval: DateInterval) -> [Bar] {
@@ -175,8 +175,8 @@ struct FocusStatisticsView: View {
 
     private func fact(_ title: LocalizedStringKey, _ value: String) -> some View {
         VStack(spacing: 3) {
-            Text(verbatim: value).font(.headline.monospacedDigit()).foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.7)
-            Text(title).font(.caption).foregroundStyle(Color.muted)
+            Text(verbatim: value).font(.app(.headline).monospacedDigit()).foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.7)
+            Text(title).font(.app(.caption)).foregroundStyle(Color.muted)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
@@ -210,7 +210,7 @@ struct FocusStatisticsView: View {
             Section {
                 ForEach(items.sorted { $0.start > $1.start }) { record in
                     Button { editing = record } label: { FocusRecordRow(record: record) }
-                        .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { withAnimation { store.remove(record) }; Toasts.shared.show(loc("Deleted"), action: ("Undo", { withAnimation { store.put(record) } })) }.tint(.deleteFill) }
+                        .rowActions { Button("Delete", systemImage: "trash", role: .destructive) { withAnimation { store.remove(record) }; Toasts.shared.show(loc("Deleted"), action: ("Undo", { withAnimation { store.put(record) } })) }.tint(.deleteFill) }
                 }
             } header: { Text(verbatim: day.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(AppLanguage.current))) }
         }
@@ -229,7 +229,7 @@ private struct FocusRecordRow: View {
             Capsule().fill(FocusPalette.color(label)).frame(width: 4, height: 34)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: record.note.isEmpty ? FocusText.name(label) : record.note).foregroundStyle(Color.ink).lineLimit(1)
-                Text(verbatim: (record.start..<max(record.end, record.start.addingTimeInterval(1))).formatted(.interval.hour().minute().locale(AppLanguage.current))).font(.caption).foregroundStyle(Color.muted)
+                Text(verbatim: (record.start..<max(record.end, record.start.addingTimeInterval(1))).formatted(.interval.hour().minute().locale(AppLanguage.current))).font(.app(.caption)).foregroundStyle(Color.muted)
             }
             Spacer()
             if record.isComplete { Image(systemName: "checkmark.circle.fill").foregroundStyle(Tone.success.ink).imageScale(.small).accessibilityLabel("Complete round") }
@@ -268,7 +268,7 @@ struct FocusRecordEditor: View {
                     } footer: { Text("Lower the focus time if you took a break in between.") }
                     if !isNew { Section { DeleteButton("Delete focus time") { confirmsDelete = true } } }
                 }
-                .listRowBackground(Color.surface)
+                .listRowBackground(Color.row)
             }
             .appBackground()
             .navigationTitle(isNew ? "Add time" : "Edit time")

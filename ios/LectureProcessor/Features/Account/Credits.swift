@@ -1,4 +1,6 @@
+#if os(iOS)
 import SafariServices
+#endif
 import SwiftUI
 
 private struct CreditBundle: Identifiable, Hashable {
@@ -22,38 +24,38 @@ struct CreditsView: View {
     var body: some View {
         Screen {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Your balance").font(.subheadline).foregroundStyle(Color.muted)
+                Text("Your balance").font(.app(.subheadline)).foregroundStyle(Color.muted)
                 Text(verbatim: "\(session.credits)").font(.system(size: 46, weight: .bold).monospacedDigit()).foregroundStyle(Color.ink).contentTransition(.numericText())
-                Text(session.unlimited.count == 3 ? "All tools are included in your account." : "One balance for all your study tools.").font(.subheadline).foregroundStyle(Color.muted)
+                Text(session.unlimited.count == 3 ? "All tools are included in your account." : "One balance for all your study tools.").font(.app(.subheadline)).foregroundStyle(Color.muted)
             }
             .card()
             SectionTitle("Buy credits")
             LoadState(value: bundles, error: error, retry: load) { bundles in
                 VStack(spacing: 10) { ForEach(bundles) { bundleRow($0) } }
             }
-            Text("Payment is handled by Stripe in a secure browser window.").font(.footnote).foregroundStyle(Color.muted)
+            Text("Payment is handled by Stripe in a secure browser window.").font(.app(.footnote)).foregroundStyle(Color.muted)
             if !costs.isEmpty { costGuide }
             NavigationLink(value: Route.purchaseHistory) {
-                HStack { Label("Purchase history", systemImage: "clock.arrow.circlepath"); Spacer(); Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(Color.muted) }.foregroundStyle(Color.ink)
+                HStack { Label("Purchase history", systemImage: "clock.arrow.circlepath"); Spacer(); Image(systemName: "chevron.right").font(.app(.footnote).bold()).foregroundStyle(Color.muted) }.foregroundStyle(Color.ink)
             }
             .card()
         }
         .navigationTitle("Credits")
         .navigationBarTitleDisplayMode(.inline)
         .task { if bundles == nil { await load() } }
-        .refreshable { await load(); await session.refresh() }
-        .sheet(item: $checkout, onDismiss: { Task { await finishCheckout() } }) { SafariView(url: $0.url).ignoresSafeArea() }
+        .reloads { await load(); await session.refresh() }
+        .sheet(item: $checkout, onDismiss: { Task { await finishCheckout() } }) { CheckoutPage(url: $0.url) }
     }
 
     private func bundleRow(_ bundle: CreditBundle) -> some View {
         AsyncButton { try await buy(bundle) } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: bundle.name).font(.headline).foregroundStyle(Color.ink)
-                    if bundle.badge.isEmpty { Text(verbatim: bundle.description).font(.caption).foregroundStyle(Color.muted) } else { Badge(verbatim: bundle.badge, tone: .brand) }
+                    Text(verbatim: bundle.name).font(.app(.headline)).foregroundStyle(Color.ink)
+                    if bundle.badge.isEmpty { Text(verbatim: bundle.description).font(.app(.caption)).foregroundStyle(Color.muted) } else { Badge(verbatim: bundle.badge, tone: .brand) }
                 }
                 Spacer()
-                Text(verbatim: Format.money(cents: bundle.cents, currency: bundle.currency)).font(.headline).foregroundStyle(Color.brand)
+                Text(verbatim: Format.money(cents: bundle.cents, currency: bundle.currency)).font(.app(.headline)).foregroundStyle(Color.brand)
             }
             .multilineTextAlignment(.leading)
             .card()
@@ -78,7 +80,7 @@ struct CreditsView: View {
                     Text("Now").gridColumnAlignment(.trailing)
                     Text("Overnight").gridColumnAlignment(.trailing)
                 }
-                .font(.caption.weight(.semibold)).foregroundStyle(Color.muted)
+                .font(.app(.caption).weight(.semibold)).foregroundStyle(Color.muted)
                 ForEach(Self.guide.filter { costs[$0.action] != nil }, id: \.action) { item in
                     Divider()
                     GridRow {
@@ -86,7 +88,7 @@ struct CreditsView: View {
                         Text(verbatim: "\(costs[item.action]!.instant)").monospacedDigit()
                         Text(verbatim: costs[item.action]!.overnight.map(String.init) ?? "–").monospacedDigit()
                     }
-                    .font(.subheadline)
+                    .font(.app(.subheadline))
                 }
             }
             .foregroundStyle(Color.ink)
@@ -131,6 +133,19 @@ extension CreditsView {
     static func sessionID(in url: URL) -> String? { url.pathComponents.first { $0.hasPrefix("cs_") } }
 }
 
+/// The payment page of Stripe.
+private struct CheckoutPage: View {
+    var url: URL
+    var body: some View {
+        #if os(iOS)
+        SafariView(url: url).ignoresSafeArea()
+        #else
+        BrowserCheckout(url: url)
+        #endif
+    }
+}
+
+#if os(iOS)
 /// The system browser inside the app. "Done" closes the sheet or goes back.
 struct SafariView: UIViewControllerRepresentable {
     var url: URL
@@ -147,6 +162,7 @@ struct SafariView: UIViewControllerRepresentable {
         func safariViewControllerDidFinish(_ controller: SFSafariViewController) { dismiss?() }
     }
 }
+#endif
 
 struct PurchaseHistoryView: View {
     @State private var purchases: [JSONValue]?
@@ -162,11 +178,11 @@ struct PurchaseHistoryView: View {
                         ForEach(Array(purchases.enumerated()), id: \.offset) { _, purchase in
                             HStack {
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(verbatim: purchase.bundle_name.string).font(.headline).foregroundStyle(Color.ink)
-                                    Text(verbatim: Format.date(purchase.created_at.double > 0 ? purchase.created_at.double : purchase.fulfilled_at.double)).font(.caption).foregroundStyle(Color.muted)
+                                    Text(verbatim: purchase.bundle_name.string).font(.app(.headline)).foregroundStyle(Color.ink)
+                                    Text(verbatim: Format.date(purchase.created_at.double > 0 ? purchase.created_at.double : purchase.fulfilled_at.double)).font(.app(.caption)).foregroundStyle(Color.muted)
                                 }
                                 Spacer()
-                                Text(verbatim: Format.money(cents: purchase.price_cents.int, currency: purchase.currency.stringOrNil ?? "eur")).font(.headline).foregroundStyle(Color.ink)
+                                Text(verbatim: Format.money(cents: purchase.price_cents.int, currency: purchase.currency.stringOrNil ?? "eur")).font(.app(.headline)).foregroundStyle(Color.ink)
                             }
                             .card()
                         }
@@ -177,7 +193,7 @@ struct PurchaseHistoryView: View {
         .navigationTitle("Purchase history")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
-        .refreshable { await load() }
+        .reloads { await load() }
     }
 
     private func load() async {

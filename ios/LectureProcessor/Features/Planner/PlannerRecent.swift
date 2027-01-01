@@ -56,12 +56,12 @@ struct PlannerRecentView: View {
                 ForEach(batches) { batch in
                     let found = batch.entries.map { (entry: $0, item: store.current($0.itemID)) }
                     Section {
-                        ForEach(found, id: \.entry.id) { entry, item in row(entry, item).listRowBackground(Color.surface) }
+                        ForEach(found, id: \.entry.id) { entry, item in row(entry, item).listRowBackground(Color.row) }
                     } header: {
                         HStack {
-                            Text(verbatim: "\(PlannerText.day(batch.date)) \(PlannerText.time(batch.date)) · \(name(batch.origin))").font(.subheadline.weight(.semibold)).lineLimit(1).textCase(nil)
+                            Text(verbatim: "\(PlannerText.day(batch.date)) \(PlannerText.time(batch.date)) · \(name(batch.origin))").font(.app(.subheadline).weight(.semibold)).lineLimit(1).textCase(nil)
                             Spacer()
-                            if found.count(where: { $0.item != nil }) > 1 { Button("Delete all") { removing = batch }.font(.footnote).textCase(nil) } else if found.allSatisfy({ $0.item == nil }) { Button("Clear") { withAnimation { log.remove(Set(batch.entries.map(\.id))) } }.font(.footnote).textCase(nil) }
+                            if found.count(where: { $0.item != nil }) > 1 { Button("Delete all") { removing = batch }.font(.app(.footnote)).textCase(nil) } else if found.allSatisfy({ $0.item == nil }) { Button("Clear") { withAnimation { log.remove(Set(batch.entries.map(\.id))) } }.font(.app(.footnote)).textCase(nil) }
                         }
                     }
                 }
@@ -85,7 +85,7 @@ struct PlannerRecentView: View {
     private func row(_ entry: PlannerLogEntry, _ item: PlannerItem?) -> some View {
         Button { editing = item } label: {
             HStack(alignment: .top, spacing: 12) {
-                Image(systemName: item?.kind == .event ? "calendar" : "circle").font(.body.weight(.medium)).foregroundStyle(item == nil ? Color.muted : item!.list.color).frame(width: 24)
+                Image(systemName: item?.kind == .event ? "calendar" : "circle").font(.app(.body).weight(.medium)).foregroundStyle(item == nil ? Color.muted : item!.list.color).frame(width: 24)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: item?.title ?? entry.title).foregroundStyle(item == nil ? Color.muted : .ink).strikethrough(item == nil)
                     FlowLayout(spacing: 10) {
@@ -95,15 +95,14 @@ struct PlannerRecentView: View {
                             if !item.place.isEmpty { PlannerDetail(text: item.place.components(separatedBy: "\n")[0], icon: "mappin.and.ellipse") }
                         } else { PlannerDetail(text: loc("Completed"), icon: "checkmark.circle") }
                     }
-                    .font(.footnote)
+                    .font(.app(.footnote))
                 }
                 Spacer(minLength: 0)
             }
             .multilineTextAlignment(.leading).contentShape(.rect)
         }
         .buttonStyle(.plain).disabled(item == nil)
-        .swipeActions(edge: .trailing) { Button("Delete", systemImage: "trash", role: .destructive) { withAnimation { if let item { PlannerActions.delete(item, wholeSeries: true) } else { log.remove([entry.id]) } } }.tint(.deleteFill) }
-        .swipeActions(edge: .leading) { if let item { Button(item.kind == .task ? "Make appointment" : "Make task", systemImage: item.kind == .task ? "calendar" : "circle") { change(entry, item) }.tint(.brandFill) } }
+        .rowActions { if let item { Button(item.kind == .task ? "Make appointment" : "Make task", systemImage: item.kind == .task ? "calendar" : "circle") { change(entry, item) }.tint(.brandFill) } } trailing: { Button("Delete", systemImage: "trash", role: .destructive) { withAnimation { if let item { PlannerActions.delete(item, wholeSeries: true) } else { log.remove([entry.id]) } } }.tint(.deleteFill) }
     }
 
     private func name(_ origin: PlannerLogEntry.Origin) -> String {
@@ -151,7 +150,7 @@ struct PlannerUndatedView: View {
                             HStack(spacing: 4) {
                                 PlannerCheck(item: item)
                                 Button { editing = item } label: {
-                                    HStack { Text(verbatim: item.title).foregroundStyle(Color.ink); if item.priority != .none { Image(systemName: "flag.fill").font(.caption).foregroundStyle(item.priority.color).accessibilityLabel(item.priority.name) }; Spacer(minLength: 0) }.multilineTextAlignment(.leading).contentShape(.rect)
+                                    HStack { Text(verbatim: item.title).foregroundStyle(Color.ink); if item.priority != .none { Image(systemName: "flag.fill").font(.app(.caption)).foregroundStyle(item.priority.color).accessibilityLabel(item.priority.name) }; Spacer(minLength: 0) }.multilineTextAlignment(.leading).contentShape(.rect)
                                 }
                                 .buttonStyle(.plain)
                                 Menu("Choose a day", systemImage: "calendar.badge.plus") {
@@ -162,8 +161,8 @@ struct PlannerUndatedView: View {
                                 }
                                 .labelStyle(.iconOnly).foregroundStyle(Color.brand).menuStyle(.button).buttonStyle(AreaButtonStyle(width: 44, height: 44))
                             }
-                            .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { PlannerActions.delete(item) }.tint(.deleteFill) }
-                            .listRowBackground(Color.surface)
+                            .rowActions { Button("Delete", systemImage: "trash", role: .destructive) { PlannerActions.delete(item) }.tint(.deleteFill) }
+                            .listRowBackground(Color.row)
                         }
                     } header: { Text(verbatim: name).textCase(nil) }
                 }

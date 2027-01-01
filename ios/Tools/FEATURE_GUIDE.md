@@ -1,4 +1,4 @@
-# Conventions for the iOS app
+# Conventions for the iPhone and Mac app
 
 The app is a native SwiftUI port of the Lecture Processor website. It uses the website's JSON API and accounts. The backend does not change for the app.
 
@@ -25,6 +25,22 @@ Pages that turn sideways use `PageTurner`, not a paging `ScrollView`: that one s
 `App/ActivityCenter` follows `FocusStore` and the open workout, and starts, updates and ends the Live Activities. The clocks there count by themselves. Buttons on the lock screen are `LiveActivityIntent`s in `Shared`, which run in the app. iOS does not always run them in the order of the taps, so a button says itself what it is about. The widget gets translated texts, because it does not know the language of the app. `WorkoutLogger.asked` is the question about reps in reserve in the app, which needs the room for the next set; `askedOutside` is the one on the lock screen.
 
 `CardTranslations` puts Dutch texts over English cards and questions. Screens show `model.card(_:)`, `model.question(_:)` or `CardTranslations.shared.shown(_:)`. Answers, progress and saved places always keep the words of the account, so translate what is tapped back with `onAccount(_:)` before it goes to the session model.
+
+## iPhone and Mac
+
+One target builds both apps. A screen in `Features` is written once, for the phone, and does not ask on which device it runs.
+
+- `Core/Platform` has one name for what both can do: `Platform` (copying, opening, notifications of the app), `PlatformColor`, `PlatformFont`, `PlatformImage`, `SoundSession`, `Haptics`. Never use UIKit or AppKit in `Features` outside `#if os(…)`.
+- `Mac/PhoneModifiers.swift` gives the Mac what only iOS has, such as `keyboardType` and `navigationBarTitleDisplayMode`, mostly doing nothing. It also has its own `NavigationStack` (gives sheets a size), `TextField` and `ToolbarItem` (Mac looks), so shared code gets those by itself.
+- `Mac/` has what is really different: `ManagementMacApp` (windows, sidebar, menus), `MacMenuBar`, `MacText` (text, notes and PDF with AppKit), `MacTimelineDrag`, `MacInbox`. Everything there is inside `#if os(macOS)`.
+- `MacPlace` is a place in the sidebar: a tab with at most one route. `Router` stays the only source of where you are, so `router.show` and `router.open` work the same.
+- Fonts: always `.font(.app(.subheadline))`, never `.font(.subheadline)`. macOS has no text size setting and its small styles are too small; `TypeScale` has the sizes for the Mac.
+- Rows in lists and forms have `.listRowBackground(Color.row)`.
+- A row that can be swiped needs the same with the right mouse button: `.rowActions`, or a `contextMenu` next to `swipeActions`.
+- `.reloads { }` instead of `refreshable`, `.takesFiles` next to every `fileImporter`, `.key(.space, …)` for studying with a keyboard, `.command("f")` for other shortcuts.
+- A sheet without a navigation stack gets `.standsAlone()`.
+- Texts that say tap, swipe, hold or iPhone have a second version for the Mac in `Localizable.xcstrings`, as a variation by device.
+- Tests and previews on a Mac run next to the user's own data. They have another bundle identifier, and never ask for the calendar, the microphone or notifications. `-LPPlannerSample YES` gives a made-up week in memory.
 
 ## Contract first
 
@@ -75,6 +91,9 @@ Add Dutch for every new text to `Resources/Localizable.xcstrings`. Use the websi
 ios/Tools/check.sh                                         # type check
 LP_DEVICE=<simulator id> ios/Tools/test.sh                 # unit tests
 LP_DEVICE=<simulator id> ios/Tools/shoot.sh /tmp/shots "tab/today" "tab/upcoming?dark"
+ios/Tools/check.sh mac                                     # the same for the Mac
+LP_DEVICE=mac ios/Tools/test.sh
+LP_EXTRA="-LPPlannerSample YES" python3 ios/Tools/shoot_mac.py /tmp/shots "tab/upcoming" "=menu Focus>Start"
 ```
 
 Use only the preview server for testing, never lectureprocessor.com. Sign in with `student@example.edu` and `preview-only`. Ask for confirmation with `.alert` and a Cancel button: on iOS 26 a `confirmationDialog` on a whole screen appears far from the button.

@@ -226,7 +226,7 @@ final class FocusStore {
         if UserDefaults.standard.bool(forKey: "LPAutoSignIn") { return }
         #endif
         guard saved.mode == .pomodoro else { return }
-        Task { if (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) == true { schedule() } }
+        Task { if await Platform.askForNotifications() { schedule() } }
     }
 
     // MARK: Labels and history

@@ -32,6 +32,7 @@ struct CreateAudioActions: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .takesFiles(CreateFileKind.audio.types) { slot.choose($0[0]) }
             .fileImporter(isPresented: Binding(get: { action == .file }, set: { if !$0, action == .file { action = nil } }), allowedContentTypes: CreateFileKind.audio.types) { result in
                 switch result {
                 case .success(let url): slot.choose(url)
@@ -64,9 +65,9 @@ struct CreateAudioPicker: View {
             if let activity = slot.activity {
                 HStack(spacing: 12) {
                     ProgressView().frame(width: 40, height: 40)
-                    Text(verbatim: activity).font(.subheadline)
+                    Text(verbatim: activity).font(.app(.subheadline))
                     Spacer(minLength: 0)
-                    Button("Stop") { slot.stop() }.font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44))
+                    Button("Stop") { slot.stop() }.font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44))
                 }
             } else if let audio = slot.audio {
                 chosen(audio)
@@ -75,7 +76,7 @@ struct CreateAudioPicker: View {
                     ForEach(choices) { item in
                         Button { action = item } label: {
                             Label(item.title, systemImage: item.icon)
-                                .font(.subheadline.weight(.semibold))
+                                .font(.app(.subheadline).weight(.semibold))
                                 .frame(maxWidth: .infinity, minHeight: 48)
                                 .padding(.horizontal, 6)
                                 .foregroundStyle(Color.brand)
@@ -120,7 +121,7 @@ struct CreateAudioPicker: View {
             }
             if listening { AudioPlayerBar(id: slot.playerID, title: audio.name) { try await slot.playableURL() } }
             if let link = audio.link { CreateExpiryNote(link: link) { slot.forgetImport(); slot.importLink() } }
-            if audio.file?.isRecording == true { Text("The recording stays on this phone until you delete it.").font(.footnote).foregroundStyle(Color.muted) }
+            if audio.file?.isRecording == true { Text("The recording stays on this phone until you delete it.").font(.app(.footnote)).foregroundStyle(Color.muted) }
         }
     }
 }
@@ -159,6 +160,9 @@ struct CreateShareAudioButton: View {
 /// The share sheet for actions in menus, which close before a SwiftUI sheet can appear.
 enum CreateShare {
     static func present(_ url: URL) {
+        #if os(macOS)
+        MacFiles.save(url)
+        #else
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
         guard var top = scene?.keyWindow?.rootViewController else { return }
         while let next = top.presentedViewController { top = next }
@@ -166,6 +170,7 @@ enum CreateShare {
         sheet.popoverPresentationController?.sourceView = top.view
         sheet.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.maxY - 80, width: 1, height: 1)
         top.present(sheet, animated: true)
+        #endif
     }
 }
 
@@ -178,7 +183,7 @@ struct CreateExpiryNote: View {
                 Banner("The imported audio has expired.", tone: .warning, icon: "clock.badge.exclamationmark.fill") { Button("Import again", action: renew) }
             } else {
                 Text("Available until \(link.expiresAt.formatted(date: .omitted, time: .shortened)). After that it is imported again when you start.")
-                    .font(.footnote).foregroundStyle(Color.muted)
+                    .font(.app(.footnote)).foregroundStyle(Color.muted)
             }
         }
     }
@@ -194,12 +199,12 @@ struct CreateFileRow<Trailing: View>: View {
         HStack(spacing: 12) {
             IconTile(icon: icon, tone: .success)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: name).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(2).truncationMode(.middle)
-                Text(verbatim: detail).font(.caption).foregroundStyle(Color.muted)
+                Text(verbatim: name).font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink).lineLimit(2).truncationMode(.middle)
+                Text(verbatim: detail).font(.app(.caption)).foregroundStyle(Color.muted)
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
-            trailing().labelStyle(.iconOnly).font(.title3).foregroundStyle(Color.muted).menuStyle(.button).buttonStyle(AreaButtonStyle(width: 44, height: 44))
+            trailing().labelStyle(.iconOnly).font(.app(.title3)).foregroundStyle(Color.muted).menuStyle(.button).buttonStyle(AreaButtonStyle(width: 44, height: 44))
         }
     }
 }
@@ -215,7 +220,7 @@ struct CreateLinkSheet: View {
         NavigationStack {
             Screen {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Address of the recording").font(.headline)
+                    Text("Address of the recording").font(.app(.headline))
                     TextField("https://…/index.m3u8", text: $slot.address, axis: .vertical)
                         .lineLimit(1...4)
                         .keyboardType(.URL)
@@ -238,7 +243,7 @@ struct CreateLinkSheet: View {
                 }
                 .card()
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("How to find the address").font(.headline)
+                    Text("How to find the address").font(.app(.headline))
                     Text("You need a computer for this. Send the address to your phone and paste it here.").foregroundStyle(Color.muted)
                     step(1, "Open the lecture recording in a browser and press play.")
                     step(2, "Open the developer tools: Cmd + Option + I on a Mac, Ctrl + Shift + I on Windows.")
@@ -247,7 +252,7 @@ struct CreateLinkSheet: View {
                     Link(destination: URL(string: "https://youtu.be/Sz3W9l8J1q0")!) { Label("Watch the Brightspace walkthrough", systemImage: "play.rectangle.fill") }
                         .fontWeight(.semibold).frame(minHeight: 44)
                 }
-                .font(.subheadline)
+                .font(.app(.subheadline))
                 .card()
             }
             .navigationTitle("Import from a link")
@@ -264,7 +269,7 @@ struct CreateLinkSheet: View {
 
     private func step(_ number: Int, _ text: LocalizedStringKey) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(verbatim: "\(number)").font(.caption.bold().monospacedDigit()).foregroundStyle(Color.brand)
+            Text(verbatim: "\(number)").font(.app(.caption).bold().monospacedDigit()).foregroundStyle(Color.brand)
                 .frame(width: 22, height: 22).background(Color.brandSoft, in: .circle)
             Text(text)
         }
@@ -305,7 +310,7 @@ struct CreateRecordingsSheet: View {
                                 ShareLink(item: item.url)
                                 Button("Delete", systemImage: "trash", role: .destructive) { deleting = item }
                             }
-                            .listRowBackground(Color.surface)
+                            .listRowBackground(Color.row)
                     }
                     .appBackground()
                     .overlay { if items == nil { ProgressView() } }
@@ -333,13 +338,13 @@ struct CreateRecordingsSheet: View {
                 player.load(item.url, id: "recording-\(item.id)", title: item.id)
                 player.toggle()
             }
-            .labelStyle(.iconOnly).font(.title).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44))
+            .labelStyle(.iconOnly).font(.app(.title)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44))
             Button { onPick(item.url); dismiss() } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: (item.id as NSString).deletingPathExtension).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
+                        Text(verbatim: (item.id as NSString).deletingPathExtension).font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink)
                         Text(verbatim: [Format.dateTime(item.date.timeIntervalSince1970), item.duration.map(Format.duration), Format.bytes(item.size)].compactMap { $0 }.joined(separator: " · "))
-                            .font(.caption).foregroundStyle(Color.muted)
+                            .font(.app(.caption)).foregroundStyle(Color.muted)
                     }
                     Spacer()
                     if center.recordingsInUse.contains(item.id) { Badge("In use", tone: .brand) }

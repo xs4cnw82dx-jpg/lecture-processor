@@ -26,7 +26,7 @@ struct WorkoutProgressView: View {
                 }
             }
             .background(Color.canvas)
-            .refreshable { await store.refresh() }
+            .reloads { await store.refresh() }
             .navigationTitle("Progress")
             .navigationBarTitleDisplayMode(.inline)
         }
@@ -74,15 +74,15 @@ struct WorkoutProgressView: View {
         let results = store.results(for: id)
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.name).font(.body.weight(.medium)).foregroundStyle(Color.ink)
-                Text(Self.best(results) ?? (item.seconds > 0 ? Format.duration(Double(item.seconds)) : loc("\(item.mostReps) reps"))).font(.footnote.monospacedDigit()).foregroundStyle(Color.muted)
+                Text(item.name).font(.app(.body).weight(.medium)).foregroundStyle(Color.ink)
+                Text(Self.best(results) ?? (item.seconds > 0 ? Format.duration(Double(item.seconds)) : loc("\(item.mostReps) reps"))).font(.app(.footnote).monospacedDigit()).foregroundStyle(Color.muted)
             }
             Spacer(minLength: 0)
             let change = Self.change(points)
             VStack(alignment: .trailing, spacing: 3) {
                 if results.count > 1 { WorkoutSparkline(values: results.suffix(12).map { $0.tracking == .duration ? Double($0.seconds) : $0.strength }) }
                 if abs(change) >= 1 {
-                    Text(verbatim: "\(change > 0 ? "+" : "−")\(WorkoutFormat.number(abs(change), digits: 0))%").font(.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(change > 0 ? Tone.success.ink : Color.muted)
+                    Text(verbatim: "\(change > 0 ? "+" : "−")\(WorkoutFormat.number(abs(change), digits: 0))%").font(.app(.footnote).weight(.semibold).monospacedDigit()).foregroundStyle(change > 0 ? Tone.success.ink : Color.muted)
                         .accessibilityLabel("Estimated strength changed by \(WorkoutFormat.number(change, digits: 0))%")
                 }
             }
@@ -147,11 +147,11 @@ struct WorkoutTrendChart: View {
             let change = values.count > 1 ? last.value - values[values.count - 2].value : 0
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(verbatim: WorkoutFormat.kg(shown.value)).font(.title2.bold().monospacedDigit()).foregroundStyle(Color.ink)
-                    Text(shown.date.formatted(.dateTime.day().month().locale(AppLanguage.current))).font(.footnote).foregroundStyle(Color.muted)
+                    Text(verbatim: WorkoutFormat.kg(shown.value)).font(.app(.title2).bold().monospacedDigit()).foregroundStyle(Color.ink)
+                    Text(shown.date.formatted(.dateTime.day().month().locale(AppLanguage.current))).font(.app(.footnote)).foregroundStyle(Color.muted)
                     Spacer()
                     if selected == nil, abs(change) >= 0.05 {
-                        Text(verbatim: "\(change > 0 ? "+" : "−")\(WorkoutFormat.kg(abs(change)))").font(.footnote.weight(.medium).monospacedDigit()).foregroundStyle(Color.muted)
+                        Text(verbatim: "\(change > 0 ? "+" : "−")\(WorkoutFormat.kg(abs(change)))").font(.app(.footnote).weight(.medium).monospacedDigit()).foregroundStyle(Color.muted)
                             .accessibilityLabel("Changed by \(WorkoutFormat.kg(change)) since the entry before")
                     }
                 }

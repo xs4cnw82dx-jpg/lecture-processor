@@ -10,10 +10,10 @@ struct RunHomeCard: View {
             SectionTitle("Running")
             NavigationLink { RunsView() } label: {
                 HStack(spacing: 14) {
-                    Image(systemName: "figure.run").font(.title3).foregroundStyle(Color.brand).frame(width: 28)
+                    Image(systemName: "figure.run").font(.app(.title3)).foregroundStyle(Color.brand).frame(width: 28)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(title).font(.body.weight(.medium)).foregroundStyle(Color.ink)
-                        Text(detail).font(.footnote).foregroundStyle(Color.muted).lineLimit(2)
+                        Text(title).font(.app(.body).weight(.medium)).foregroundStyle(Color.ink)
+                        Text(detail).font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(2)
                     }
                     Spacer(minLength: 0)
                     WorkoutChevron()
@@ -37,6 +37,13 @@ struct RunHomeCard: View {
     }
 }
 
+/// Runs are in a file on each device. Without a word about that, a Mac would seem to miss the last ones.
+struct RunCopyNotice: View {
+    var body: some View {
+        if Platform.isMac { Banner("Runs and the running plan are kept on each device. What you log or change on your iPhone does not appear here by itself.", tone: .neutral, icon: "iphone") }
+    }
+}
+
 struct RunsView: View {
     @State private var showsAdd = false
     @State private var exported: SharedFile?
@@ -51,6 +58,7 @@ struct RunsView: View {
     var body: some View {
         let runs = store.runs
         Screen(spacing: 24) {
+            RunCopyNotice()
             if let waiting = AssistantDesk.shared.current { AssistantWaitingCard(waiting: waiting) { router.openAssistant(from: .training) } }
             // The race of the plan is the big one. One on the way stands above it when it comes first.
             ForEach(store.races.prefix(2)) { raceCard($0) }
@@ -65,8 +73,8 @@ struct RunsView: View {
             if store.races.isEmpty {
                 Button { race = RunRaceDraft() } label: {
                     HStack(spacing: 12) {
-                        Image(systemName: "flag.checkered").font(.title3).foregroundStyle(Color.brand).frame(width: 28)
-                        VStack(alignment: .leading, spacing: 2) { Text("Train for a race").font(.body.weight(.medium)).foregroundStyle(Color.ink); Text("With a date and a goal time, your plan works towards that day").font(.footnote).foregroundStyle(Color.muted) }
+                        Image(systemName: "flag.checkered").font(.app(.title3)).foregroundStyle(Color.brand).frame(width: 28)
+                        VStack(alignment: .leading, spacing: 2) { Text("Train for a race").font(.app(.body).weight(.medium)).foregroundStyle(Color.ink); Text("With a date and a goal time, your plan works towards that day").font(.app(.footnote)).foregroundStyle(Color.muted) }
                         Spacer(minLength: 0)
                         WorkoutChevron()
                     }
@@ -114,16 +122,16 @@ struct RunsView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(item.name).font(.title3.bold()).foregroundStyle(Color.ink)
-                        Text(verbatim: [RunFormat.day(item.date), RunFormat.km(item.km)].joined(separator: " · ")).font(.subheadline).foregroundStyle(Color.muted)
+                        Text(item.name).font(.app(.title3).bold()).foregroundStyle(Color.ink)
+                        Text(verbatim: [RunFormat.day(item.date), RunFormat.km(item.km)].joined(separator: " · ")).font(.app(.subheadline)).foregroundStyle(Color.muted)
                     }
                     Spacer()
-                    VStack(alignment: .trailing, spacing: 0) { Text(verbatim: "\(item.daysLeft())").font(.title.bold()).foregroundStyle(Color.brand); Text("days").font(.caption).foregroundStyle(Color.muted) }
+                    VStack(alignment: .trailing, spacing: 0) { Text(verbatim: "\(item.daysLeft())").font(.app(.title).bold()).foregroundStyle(Color.brand); Text("days").font(.app(.caption)).foregroundStyle(Color.muted) }
                 }
                 if let goal = item.goalSeconds { fact("Goal", "\(Format.duration(Double(goal))) · \(RunFormat.pace(Double(goal) / item.km))/km") }
                 if let guess = RunCoach.prediction(item.km, from: store.runs) {
                     fact("From your runs", loc("\(Format.duration(Double(guess.seconds))) or faster"))
-                    Text("Calculated from \(RunFormat.km(guess.run.km)) on \(RunFormat.day(guess.run.date)). An easy run gives a careful estimate.").font(.footnote).foregroundStyle(Color.muted)
+                    Text("Calculated from \(RunFormat.km(guess.run.km)) on \(RunFormat.day(guess.run.date)). An easy run gives a careful estimate.").font(.app(.footnote)).foregroundStyle(Color.muted)
                 }
             }
             .multilineTextAlignment(.leading)
@@ -133,7 +141,7 @@ struct RunsView: View {
         .card()
     }
     private func fact(_ title: LocalizedStringKey, _ value: String) -> some View {
-        HStack { Text(title).foregroundStyle(Color.muted); Spacer(); Text(verbatim: value).fontWeight(.semibold).foregroundStyle(Color.ink).monospacedDigit() }.font(.subheadline)
+        HStack { Text(title).foregroundStyle(Color.muted); Spacer(); Text(verbatim: value).fontWeight(.semibold).foregroundStyle(Color.ink).monospacedDigit() }.font(.app(.subheadline))
     }
 
     // MARK: Weeks
@@ -144,8 +152,8 @@ struct RunsView: View {
             SectionTitle("Distance per week")
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: RunFormat.km(current, digits: 1)).font(.title2.bold()).foregroundStyle(Color.ink)
-                    Text("This week").font(.subheadline).foregroundStyle(Color.muted)
+                    Text(verbatim: RunFormat.km(current, digits: 1)).font(.app(.title2).bold()).foregroundStyle(Color.ink)
+                    Text("This week").font(.app(.subheadline)).foregroundStyle(Color.muted)
                 }
                 Chart(weeks) { week in
                     BarMark(x: .value("Week", week.monday, unit: .weekOfYear), y: .value("Distance", week.km), width: .ratio(0.6)).foregroundStyle(week.id == weeks.last?.id ? Color.brand : Color.brand.opacity(0.4)).cornerRadius(4)
@@ -167,7 +175,7 @@ struct RunsView: View {
         }
     }
     private func note(_ icon: String, _ color: Color, _ text: String) -> some View {
-        Label { Text(verbatim: text).foregroundStyle(Color.inkSoft) } icon: { Image(systemName: icon).foregroundStyle(color) }.font(.subheadline)
+        Label { Text(verbatim: text).foregroundStyle(Color.inkSoft) } icon: { Image(systemName: icon).foregroundStyle(color) }.font(.app(.subheadline))
     }
 
     // MARK: Trend
@@ -176,9 +184,9 @@ struct RunsView: View {
         VStack(alignment: .leading, spacing: 10) {
             SectionTitle("Progress")
             VStack(alignment: .leading, spacing: 14) {
-                Picker("Graph", selection: $measure) { ForEach(RunMeasure.allCases) { Text($0.name).tag($0) } }.pickerStyle(.segmented)
+                Picker("Graph", selection: $measure) { ForEach(RunMeasure.allCases) { Text($0.name).tag($0) } }.pickerStyle(.segmented).labelsHidden()
                 RunTrendChart(runs: Array(runs.prefix(30).reversed()), measure: measure).id(measure)
-                Text(measure.note).font(.footnote).foregroundStyle(Color.muted)
+                Text(measure.note).font(.app(.footnote)).foregroundStyle(Color.muted)
             }
             .card()
         }
@@ -195,13 +203,13 @@ struct RunsView: View {
                     NavigationLink { RunDetailView(runID: run.id) } label: {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(verbatim: "\(RunFormat.km(run.km)) · \(run.kind.name)").font(.body.weight(.medium)).foregroundStyle(Color.ink)
-                                Text(verbatim: RunFormat.day(run.date) + (run.isMeasured ? "" : " · " + loc("As planned").lowercasedFirst)).font(.footnote).foregroundStyle(Color.muted)
+                                Text(verbatim: "\(RunFormat.km(run.km)) · \(run.kind.name)").font(.app(.body).weight(.medium)).foregroundStyle(Color.ink)
+                                Text(verbatim: RunFormat.day(run.date) + (run.isMeasured ? "" : " · " + loc("As planned").lowercasedFirst)).font(.app(.footnote)).foregroundStyle(Color.muted)
                             }
                             Spacer(minLength: 0)
                             VStack(alignment: .trailing, spacing: 2) {
-                                Text(verbatim: "\(RunFormat.pace(run.pace))/km").font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
-                                if let rate = run.heartRate { Label { Text(verbatim: "\(rate)") } icon: { Image(systemName: "heart.fill") }.labelStyle(WorkoutRestLabelStyle()).font(.footnote).foregroundStyle(Color.muted).accessibilityLabel("Average heart rate \(rate)") }
+                                Text(verbatim: "\(RunFormat.pace(run.pace))/km").font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink)
+                                if let rate = run.heartRate { Label { Text(verbatim: "\(rate)") } icon: { Image(systemName: "heart.fill") }.labelStyle(WorkoutRestLabelStyle()).font(.app(.footnote)).foregroundStyle(Color.muted).accessibilityLabel("Average heart rate \(rate)") }
                             }
                             .monospacedDigit()
                             WorkoutChevron()
@@ -211,7 +219,7 @@ struct RunsView: View {
                     .buttonStyle(.plain)
                     if run.id != shown.last?.id || runs.count > 8 { Divider().padding(.leading, 16) }
                 }
-                if runs.count > 8 { Button(showsAll ? "Show less" : "Show all \(runs.count)") { showsAll.toggle() }.font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 48, isWide: true)) }
+                if runs.count > 8 { Button(showsAll ? "Show less" : "Show all \(runs.count)") { showsAll.toggle() }.font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 48, isWide: true)) }
             }
             .card(padding: 0)
         }
@@ -259,9 +267,9 @@ struct RunTrendChart: View {
             let sign = measure == .pace ? -1.0 : 1, values = points.map { $0.value * sign }, low = values.min() ?? 0, high = values.max() ?? 1, margin = max((high - low) * 0.25, abs(high) * 0.02)
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(verbatim: measure.text(shown.value)).font(.title3.bold()).foregroundStyle(Color.ink)
+                    Text(verbatim: measure.text(shown.value)).font(.app(.title3).bold()).foregroundStyle(Color.ink)
                     Spacer()
-                    Text(verbatim: "\(RunFormat.km(shown.run.km, digits: 1)), \(RunFormat.day(shown.run.date))").font(.footnote).foregroundStyle(Color.muted)
+                    Text(verbatim: "\(RunFormat.km(shown.run.km, digits: 1)), \(RunFormat.day(shown.run.date))").font(.app(.footnote)).foregroundStyle(Color.muted)
                 }
                 if points.count > 1 {
                     Chart {
@@ -281,7 +289,7 @@ struct RunTrendChart: View {
                     .sensoryFeedback(.selection, trigger: selected == nil ? nil : shown.run.id)
                 }
             }
-        } else { Text("No heart rate in these runs.").font(.subheadline).foregroundStyle(Color.muted) }
+        } else { Text("No heart rate in these runs.").font(.app(.subheadline)).foregroundStyle(Color.muted) }
     }
 }
 
@@ -298,15 +306,15 @@ struct RunDetailView: View {
         if let run = store.run(runID) {
             Screen(spacing: 24) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: RunFormat.km(run.km)).font(.largeTitle.bold()).foregroundStyle(Color.ink)
-                    Text(verbatim: "\(run.kind.name) · \(run.date.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute().locale(AppLanguage.current)))").font(.subheadline).foregroundStyle(Color.muted)
+                    Text(verbatim: RunFormat.km(run.km)).font(.app(.largeTitle).bold()).foregroundStyle(Color.ink)
+                    Text(verbatim: "\(run.kind.name) · \(run.date.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute().locale(AppLanguage.current)))").font(.app(.subheadline)).foregroundStyle(Color.muted)
                 }
                 if !run.isMeasured { Banner("These are the numbers of your plan. Screenshots of this run replace them.", tone: .neutral, icon: "calendar.badge.checkmark") }
                 WorkoutFacts(facts: [("Time", Format.duration(Double(run.seconds))), ("Pace", RunFormat.pace(run.pace)), ("Heart rate", run.heartRate.map(String.init) ?? "–")])
                 let insights = RunCoach.insights(run, among: store.runs, maxHeartRate: store.maxHeartRate)
                 if !insights.isEmpty {
                     VStack(alignment: .leading, spacing: 14) {
-                        ForEach(insights) { item in Label { Text(verbatim: item.text).foregroundStyle(Color.ink) } icon: { Image(systemName: item.icon).foregroundStyle(item.isGood == true ? Tone.success.ink : item.isGood == false ? Tone.warning.ink : Color.brand) }.font(.subheadline) }
+                        ForEach(insights) { item in Label { Text(verbatim: item.text).foregroundStyle(Color.ink) } icon: { Image(systemName: item.icon).foregroundStyle(item.isGood == true ? Tone.success.ink : item.isGood == false ? Tone.warning.ink : Color.brand) }.font(.app(.subheadline)) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .card()
@@ -370,7 +378,7 @@ struct RunSplitTable: View {
                 Spacer()
                 if hasRate { Text("Heart rate") }
             }
-            .font(.caption.weight(.medium)).foregroundStyle(Color.muted).accessibilityHidden(true)
+            .font(.app(.caption).weight(.medium)).foregroundStyle(Color.muted).accessibilityHidden(true)
             ForEach(splits.indices, id: \.self) { index in
                 let split = splits[index], isPart = split.km < 0.95
                 // From 45% for the slowest to the full width for the fastest, so differences stay visible.
@@ -381,7 +389,7 @@ struct RunSplitTable: View {
                     GeometryReader { proxy in RoundedRectangle(cornerRadius: 4).fill(split.pace == fastest ? Color.brand : Color.brand.opacity(0.5)).frame(width: proxy.size.width * part) }.frame(height: 14)
                     if hasRate { Text(verbatim: split.heartRate.map(String.init) ?? "–").foregroundStyle(Color.ink).frame(width: 38, alignment: .trailing) }
                 }
-                .font(.subheadline.monospacedDigit())
+                .font(.app(.subheadline).monospacedDigit())
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(isPart ? loc("Last \(RunFormat.km(split.km))") : loc("Kilometre \(index + 1)"))
                 .accessibilityValue([RunFormat.pace(split.pace), split.heartRate.map { loc("heart rate \($0)") } ?? ""].filter { !$0.isEmpty }.joined(separator: ", "))

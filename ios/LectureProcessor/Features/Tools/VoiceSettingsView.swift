@@ -38,7 +38,7 @@ struct VoiceSettingsView: View {
                 }
                 if !store.finishedRecordings.isEmpty { Section { DeleteButton("Delete transcribed audio") { confirmDelete = true } } }
                 Section { CreditCostView(actions: ["voice_note"]) } header: { Text("Cost per transcript") } footer: { Text("Recording and saving on this device are free.") }
-            }.listRowBackground(Color.surface) }
+            }.listRowBackground(Color.row) }
             .appBackground()
             .navigationTitle("Voice note settings")
             .navigationBarTitleDisplayMode(.inline)

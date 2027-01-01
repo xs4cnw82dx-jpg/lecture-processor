@@ -41,7 +41,7 @@ struct BatchBuilderView: View {
         }
         .navigationTitle(loc("Batch · \(mode.title)"))
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
+        .hidesTabBar()
         .toolbar {
             if !batch.isEmpty, batch.upload == nil {
                 Button("Clear form", systemImage: "eraser") { confirmReset = true }
@@ -51,6 +51,7 @@ struct BatchBuilderView: View {
                     } message: { Text("The title and all files are removed from the form. Recordings stay on this phone.") }
             }
         }
+        .takesFiles(batch.pickedTypes.flatMap(\.types)) { urls in Task { await batch.add(urls) } }
         .fileImporter(isPresented: $picking, allowedContentTypes: batch.pickedTypes.flatMap(\.types), allowsMultipleSelection: true) { result in
             switch result {
             case .success(let urls): Task { await batch.add(urls) }
@@ -97,9 +98,9 @@ struct BatchBuilderView: View {
                 Text("Overnight").tag(false)
                 Text("Instant").tag(true)
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.segmented).labelsHidden()
             Text(batch.instant ? "Starts now, at the normal price. Two items run at the same time. At most 20 items." : isHalfPrice ? "Half the price. Results can take up to 24 hours. At most 100 items." : "Results can take up to 24 hours. At most 100 items.")
-                .font(.footnote).foregroundStyle(Color.muted)
+                .font(.app(.footnote)).foregroundStyle(Color.muted)
         }
     }
     private var isHalfPrice: Bool {
@@ -125,8 +126,8 @@ struct BatchBuilderView: View {
                 HStack(spacing: 12) {
                     if batch.adding != nil { ProgressView().frame(width: 40, height: 40) } else { IconTile(icon: "plus.rectangle.on.folder.fill") }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Add files").font(.headline).foregroundStyle(Color.brand)
-                        Text(verbatim: batch.adding ?? pickHint).font(.footnote).foregroundStyle(Color.muted)
+                        Text("Add files").font(.app(.headline)).foregroundStyle(Color.brand)
+                        Text(verbatim: batch.adding ?? pickHint).font(.app(.footnote)).foregroundStyle(Color.muted)
                     }
                     Spacer(minLength: 0)
                 }
@@ -142,7 +143,7 @@ struct BatchBuilderView: View {
                 BatchRowCard(batch: batch, row: row, number: index + 1) { editing = row }
             }
             Button(mode.addItemLabel, systemImage: "plus") { withAnimation(.snappy) { batch.addRow() } }
-                .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                .font(.app(.subheadline).weight(.semibold)).frame(minHeight: 44)
                 .disabled(batch.rows.count >= BatchMode.maxRows(instant: batch.instant))
         }
     }
@@ -168,8 +169,8 @@ struct BatchBuilderView: View {
                 Divider()
                 Toggle(isOn: $batch.combinedDocument) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("One combined Word document").font(.subheadline.weight(.semibold))
-                        Text("Added to the ZIP, next to the separate files.").font(.caption).foregroundStyle(Color.muted)
+                        Text("One combined Word document").font(.app(.subheadline).weight(.semibold))
+                        Text("Added to the ZIP, next to the separate files.").font(.app(.caption)).foregroundStyle(Color.muted)
                     }
                 }
                 .tint(.brandFill)
@@ -192,12 +193,12 @@ private struct BatchRowCard: View {
         Button(action: edit) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(verbatim: "\(batch.mode.itemName) \(number)").font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
+                    Text(verbatim: "\(batch.mode.itemName) \(number)").font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink)
                     Spacer()
                     if let price = session.cost(of: batch.actions(row), overnight: !batch.instant), price > 0 {
-                        Text("\(price) credits").font(.footnote).foregroundStyle(Color.muted)
+                        Text("\(price) credits").font(.app(.footnote)).foregroundStyle(Color.muted)
                     }
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Color.muted.opacity(0.6)).accessibilityHidden(true)
+                    Image(systemName: "chevron.right").font(.app(.caption).weight(.semibold)).foregroundStyle(Color.muted.opacity(0.6)).accessibilityHidden(true)
                 }
                 if batch.mode.needsSlides { slot("Add slides", icon: "doc.fill", file: row.files[.slides], busy: row.adding.contains(.slides)) }
                 if batch.mode.needsAudio { audio }
@@ -205,8 +206,8 @@ private struct BatchRowCard: View {
                     slot("Add slide text", icon: "doc.text.fill", file: row.files[.slideText], busy: row.adding.contains(.slideText), optional: row.files[.transcript] != nil)
                     slot("Add a transcript", icon: "text.quote", file: row.files[.transcript], busy: row.adding.contains(.transcript), optional: row.files[.slideText] != nil)
                 }
-                if row.guessed { Label("Matched by order. Check that these files belong together.", systemImage: "questionmark.circle.fill").font(.footnote).foregroundStyle(Tone.warning.ink) }
-                if let problem = row.problem ?? row.audio.problem { Label { Text(verbatim: problem) } icon: { Image(systemName: "exclamationmark.triangle.fill") }.font(.footnote).foregroundStyle(Tone.danger.ink) }
+                if row.guessed { Label("Matched by order. Check that these files belong together.", systemImage: "questionmark.circle.fill").font(.app(.footnote)).foregroundStyle(Tone.warning.ink) }
+                if let problem = row.problem ?? row.audio.problem { Label { Text(verbatim: problem) } icon: { Image(systemName: "exclamationmark.triangle.fill") }.font(.app(.footnote)).foregroundStyle(Tone.danger.ink) }
                 badges
             }
             .multilineTextAlignment(.leading)
@@ -245,9 +246,9 @@ private struct BatchRowCard: View {
     private func line(icon: String?, text: Text, detail: String? = nil, tone: Color, adds: Bool = false) -> some View {
         HStack(spacing: 10) {
             Group { if let icon { Image(systemName: icon) } else { ProgressView().controlSize(.small) } }.frame(width: 22).foregroundStyle(tone == .ink ? Color.muted : tone)
-            text.font(.subheadline).foregroundStyle(tone).lineLimit(1).truncationMode(.middle)
+            text.font(.app(.subheadline)).foregroundStyle(tone).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 0)
-            if let detail { Text(verbatim: detail).font(.caption).foregroundStyle(Color.muted).lineLimit(1).layoutPriority(1) }
+            if let detail { Text(verbatim: detail).font(.app(.caption)).foregroundStyle(Color.muted).lineLimit(1).layoutPriority(1) }
             else if adds { Image(systemName: "plus.circle.fill").foregroundStyle(tone) }
         }
     }
@@ -285,7 +286,7 @@ private struct BatchRowEditor: View {
                             Menu("Swap with another item", systemImage: "arrow.up.arrow.down") {
                                 ForEach(others) { other in Button("\(batch.label(other)): \(other.audio.audio?.name ?? "")") { batch.swapAudio(row, other) } }
                             }
-                            .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                            .font(.app(.subheadline).weight(.semibold)).frame(minHeight: 44)
                         }
                     }
                 }
@@ -298,7 +299,7 @@ private struct BatchRowEditor: View {
                 if batch.mode.hasStudyTools {
                     CreateSection("Study tools") {
                         Toggle("Different settings for this item", isOn: Binding(get: { row.tools != nil }, set: { row.tools = $0 ? batch.tools : nil }))
-                            .font(.subheadline.weight(.semibold)).tint(.brandFill).frame(minHeight: 44)
+                            .font(.app(.subheadline).weight(.semibold)).tint(.brandFill).frame(minHeight: 44)
                         if row.tools != nil {
                             Divider()
                             CreateStudyToolsEditor(tools: Binding(get: { row.tools ?? batch.tools }, set: { row.tools = $0 }))

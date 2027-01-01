@@ -1,6 +1,5 @@
 import Foundation
 import Observation
-import UIKit
 
 /// Which study tools to make, in the terms of the API.
 nonisolated struct CreateStudyTools: Codable, Hashable, Sendable {

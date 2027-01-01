@@ -8,7 +8,7 @@ struct RootView: View {
 
     /// Just above the tab bar, and above the add buttons and the timer when they are there.
     private var clearance: CGFloat {
-        guard auth.isSignedIn else { return 16 }
+        guard auth.isSignedIn, !Platform.isMac else { return 16 }
         let hasAddButtons = [.today, .upcoming].contains(router.tab) && router.paths[router.tab, default: []].isEmpty && PlannerStore.shared.hasAnyAccess
         return (hasAddButtons ? 130 : 60) + (FocusStore.shared.run != nil ? 52 : 0)
     }
@@ -16,9 +16,14 @@ struct RootView: View {
     var body: some View {
         Group {
             switch auth.state {
-            case .signedOut: SignInView()
-            case .unverified(let account): VerifyEmailView(email: account.email)
-            case .signedIn: MainTabs()
+            case .signedOut: SignInView().windowPage()
+            case .unverified(let account): VerifyEmailView(email: account.email).windowPage()
+            case .signedIn:
+                #if os(macOS)
+                MacMain()
+                #else
+                MainTabs()
+                #endif
             }
         }
         .animation(.smooth, value: auth.isSignedIn)
@@ -27,7 +32,7 @@ struct RootView: View {
         // Today, Planning and the lock screen show the training too, so this does not wait for the Training tab.
         .onReturn { if session.isAdmin { await WorkoutStore.shared.activate() } }
         // The file can arrive while the app is open.
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in RunImport.takeAndTell(); VoiceShelf.shared.takeAndTell(); StudyPackImport.shared.activate(); CardTranslations.shared.activate(); PDFShelf.shared.takeAndTell() }
+        .onReceive(NotificationCenter.default.publisher(for: Platform.didBecomeActive)) { _ in RunImport.takeAndTell(); VoiceShelf.shared.takeAndTell(); StudyPackImport.shared.activate(); CardTranslations.shared.activate(); PDFShelf.shared.takeAndTell() }
         .task(id: auth.account?.uid) {
             #if DEBUG
             await PreviewLaunch.prepare(auth: auth, router: router)
@@ -63,18 +68,14 @@ struct RootView: View {
     }
 }
 
-struct MainTabs: View {
+/// The sheets that can open from every screen.
+private struct MainSheets: ViewModifier {
     @Environment(Router.self) private var router
-    @Environment(JobCenter.self) private var jobs
     @Environment(AppSession.self) private var session
     @State private var askedLater = false
-    /// The number in the icon of Today. Nothing else draws the tabs again at midnight.
-    @State private var day = Calendar.current.component(.day, from: .now)
     @State private var moments = SpokenMomentStore.shared
     @State private var planner = PlannerSheets.shared
     @State private var runs = RunSheetCenter.shared
-
-    private var showsFocusBar: Bool { FocusStore.shared.run != nil && !router.isShowingFocus }
 
     private var asksLanguage: Bool {
         #if DEBUG
@@ -84,9 +85,43 @@ struct MainTabs: View {
         return session.loaded && !session.onboardingCompleted && !askedLater
     }
 
-    var body: some View {
+    func body(content: Content) -> some View {
         @Bindable var router = router
         @Bindable var desk = AssistantDesk.shared
+        content
+            .sheet(item: $runs.editing) { RunEditor($0) }
+            .sheet(item: $planner.sheet) { sheet in
+                switch sheet {
+                case .add(let draft): QuickAddView(draft).standsAlone()
+                case .edit(let item): PlannerEditor(PlannerDraft(item))
+                case .voice: VoiceAddView().standsAlone(height: 620)
+                case .recent: PlannerRecentView()
+                case .undated: PlannerUndatedView()
+                }
+            }
+            .sheet(item: $moments.prompt) { SpokenMomentSheet(prompt: $0) }
+            .sheet(isPresented: $router.isShowingAssistant) { AssistantView() }
+            .sheet(item: $desk.job) { AssistantHandoffSheet(job: $0) }
+            .sheet(isPresented: .constant(asksLanguage)) { WelcomeView { askedLater = true } }
+    }
+}
+
+extension View {
+    func mainSheets() -> some View { modifier(MainSheets()) }
+}
+
+#if os(iOS)
+struct MainTabs: View {
+    @Environment(Router.self) private var router
+    @Environment(JobCenter.self) private var jobs
+    @Environment(AppSession.self) private var session
+    /// The number in the icon of Today. Nothing else draws the tabs again at midnight.
+    @State private var day = Calendar.current.component(.day, from: .now)
+
+    private var showsFocusBar: Bool { FocusStore.shared.run != nil && !router.isShowingFocus }
+
+    var body: some View {
+        @Bindable var router = router
         TabView(selection: $router.tab) {
             Tab("Today", systemImage: "\(day).calendar", value: AppTab.today) { stack(.today) { TodayView() } }
             Tab("Planning", systemImage: "calendar", value: AppTab.upcoming) { stack(.upcoming) { UpcomingView() } }
@@ -98,22 +133,9 @@ struct MainTabs: View {
         }
         .focusBar(isShown: showsFocusBar)
         // At midnight and in another time zone. An app that was asleep gets it when it opens.
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in day = Calendar.current.component(.day, from: .now) }
-        .sheet(item: $runs.editing) { RunEditor($0) }
-        .sheet(item: $planner.sheet) { sheet in
-            switch sheet {
-            case .add(let draft): QuickAddView(draft)
-            case .edit(let item): PlannerEditor(PlannerDraft(item))
-            case .voice: VoiceAddView()
-            case .recent: PlannerRecentView()
-            case .undated: PlannerUndatedView()
-            }
-        }
-        .sheet(item: $moments.prompt) { SpokenMomentSheet(prompt: $0) }
+        .onReceive(NotificationCenter.default.publisher(for: Platform.dayChanged)) { _ in day = Calendar.current.component(.day, from: .now) }
         .fullScreenCover(isPresented: $router.isShowingFocus) { FocusView() }
-        .sheet(isPresented: $router.isShowingAssistant) { AssistantView() }
-        .sheet(item: $desk.job) { AssistantHandoffSheet(job: $0) }
-        .sheet(isPresented: .constant(asksLanguage)) { WelcomeView { askedLater = true } }
+        .mainSheets()
     }
 
     private func stack<Content: View>(_ tab: AppTab, @ViewBuilder root: () -> Content) -> some View {
@@ -123,6 +145,7 @@ struct MainTabs: View {
         .focusBarInset(isShown: showsFocusBar)
     }
 }
+#endif
 
 #if DEBUG
 /// Lets a test build open one screen directly on the preview server:
@@ -136,12 +159,20 @@ enum PreviewLaunch {
         if defaults.bool(forKey: "LPAutoSignIn"), !auth.isSignedIn {
             try? await auth.signIn(email: "student@example.edu", password: "preview-only")
         }
-        #if targetEnvironment(simulator)
+        #if os(macOS)
+        // Never the real calendar: these only exist in memory.
+        PlannerStore.shared.pretend()
+        #elseif targetEnvironment(simulator)
         if defaults.bool(forKey: "LPPlannerSample") { await PlannerStore.shared.fillSample() }
         #endif
         guard let value = defaults.string(forKey: "LPRoute"), !value.isEmpty else { return }
         // Wait for the reset that follows a sign-in.
         try? await Task.sleep(for: .milliseconds(400))
+        await go(value, router: router)
+    }
+
+    static func go(_ value: String, router: Router) async {
+        let defaults = UserDefaults.standard
         let parts = value.components(separatedBy: "/")
         let id = parts.count > 1 ? parts[1] : ""
         func number<T: RawRepresentable>(_ type: T.Type) -> T? where T.RawValue == String { T(rawValue: id) }

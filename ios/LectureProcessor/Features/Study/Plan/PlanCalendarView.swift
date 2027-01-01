@@ -23,14 +23,14 @@ struct PlanCalendarView: View {
                 if let newLink { linkSection(newLink) }
                 if store.feeds.contains(where: { !$0.isRevoked }) { feeds }
                 PlanGoogleSection(hasGoogleFeed: store.feeds.contains { !$0.isRevoked && $0.provider == "google" }, error: $error)
-            }.listRowBackground(Color.surface) }
+            }.listRowBackground(Color.row) }
             .appBackground()
             .navigationTitle("Calendars")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } } }
             .errorAlert($error)
             .alert("Notifications are off", isPresented: $isDenied) {
-                Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
+                Button("Open Settings") { if let url = Platform.settings { openURL(url) } }
                 Button("Cancel", role: .cancel) {}
             } message: { Text("Allow notifications for this app in Settings to get reminders.") }
         }
@@ -82,9 +82,9 @@ struct PlanCalendarView: View {
 
     private func linkSection(_ url: URL) -> some View {
         Section {
-            Text(verbatim: url.absoluteString).font(.footnote.monospaced()).lineLimit(3).textSelection(.enabled)
+            Text(verbatim: url.absoluteString).font(.app(.footnote).monospaced()).lineLimit(3).textSelection(.enabled)
             Button("Copy link", systemImage: "doc.on.doc") {
-                UIPasteboard.general.url = url
+                Platform.copy(url)
                 Toasts.shared.show(loc("Link copied"))
             }
             ShareLink(item: url) { Label("Share link", systemImage: "square.and.arrow.up") }
@@ -100,7 +100,7 @@ struct PlanCalendarView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: feed.name)
-                        Text(verbatim: feed.lastAccessed > 0 ? loc("Last read \(Format.relative(feed.lastAccessed))") : loc("Not read by a calendar yet")).font(.footnote).foregroundStyle(Color.muted)
+                        Text(verbatim: feed.lastAccessed > 0 ? loc("Last read \(Format.relative(feed.lastAccessed))") : loc("Not read by a calendar yet")).font(.app(.footnote)).foregroundStyle(Color.muted)
                     }
                     Spacer()
                     Menu {
@@ -167,12 +167,12 @@ private struct PlanGoogleSection: View {
 
     @ViewBuilder private var content: some View {
         LabeledContent("Status", value: statusName)
-        if let message = state.message.stringOrNil { Text(verbatim: message).font(.footnote).foregroundStyle(Color.muted) }
+        if let message = state.message.stringOrNil { Text(verbatim: message).font(.app(.footnote)).foregroundStyle(Color.muted) }
         if let email = state.email.stringOrNil { LabeledContent("Account", value: email) }
         if state.last_synced_at.double > 0 { LabeledContent("Last synced", value: Format.dateTime(state.last_synced_at.double)) }
         if !isConnected || status == "reconnect_required" {
             Button(isConnected ? "Reconnect Google account" : "Connect Google account", systemImage: "safari") { openURL(AppConfig.webURL("/plan?calendar=google")) }
-            Text("This opens the website in your browser. Sign in there, connect Google and come back.").font(.footnote).foregroundStyle(Color.muted)
+            Text("This opens the website in your browser. Sign in there, connect Google and come back.").font(.app(.footnote)).foregroundStyle(Color.muted)
         }
         if isConnected {
             Picker("Reminder", selection: $reminder) {

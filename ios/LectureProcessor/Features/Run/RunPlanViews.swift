@@ -13,10 +13,10 @@ struct RunNextCard: View {
                 VStack(alignment: .leading, spacing: 14) {
                     Button { editing = next } label: {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Next: \(PlannerText.day(next.day))").font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand)
-                            Text(verbatim: next.title).font(.title2.bold()).foregroundStyle(Color.ink)
-                            if !next.detail.isEmpty { Text(verbatim: next.detail).font(.subheadline).foregroundStyle(Color.inkSoft).fixedSize(horizontal: false, vertical: true) }
-                            if !next.hint.isEmpty { Label(next.hint, systemImage: "speedometer").font(.subheadline.weight(.medium)).foregroundStyle(Color.muted) }
+                            Text("Next: \(PlannerText.day(next.day))").font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.brand)
+                            Text(verbatim: next.title).font(.app(.title2).bold()).foregroundStyle(Color.ink)
+                            if !next.detail.isEmpty { Text(verbatim: next.detail).font(.app(.subheadline)).foregroundStyle(Color.inkSoft).fixedSize(horizontal: false, vertical: true) }
+                            if !next.hint.isEmpty { Label(next.hint, systemImage: "speedometer").font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.muted) }
                         }
                         .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
                     }
@@ -29,8 +29,8 @@ struct RunNextCard: View {
             } else {
                 VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(store.plan == nil ? "No plan yet" : "Your plan is done").font(.headline).foregroundStyle(Color.ink)
-                        Text(store.races.isEmpty ? "The app plans your runs from the distance and pace you are used to, next to your strength training." : "The app plans your runs up to \(store.races.first?.name ?? ""), from the distance and pace you are used to and next to your strength training.").font(.subheadline).foregroundStyle(Color.muted)
+                        Text(store.plan == nil ? "No plan yet" : "Your plan is done").font(.app(.headline)).foregroundStyle(Color.ink)
+                        Text(store.races.isEmpty ? "The app plans your runs from the distance and pace you are used to, next to your strength training." : "The app plans your runs up to \(store.races.first?.name ?? ""), from the distance and pace you are used to and next to your strength training.").font(.app(.subheadline)).foregroundStyle(Color.muted)
                     }
                     Button("Make a plan", systemImage: "calendar.badge.plus") { showsSetup = true }.buttonStyle(.primary)
                 }
@@ -73,7 +73,7 @@ final class RunSheetCenter {
 struct RunCalendarButton: View {
     var item: RunPlanItem
     var body: some View {
-        if item.itemID != nil { Label("In your calendar", systemImage: "checkmark.circle.fill").font(.subheadline.weight(.medium)).foregroundStyle(Tone.success.ink).frame(minHeight: 44) } else {
+        if item.itemID != nil || TrainingCalendar.shared.isInCalendar("run-" + item.id) { Label("In your calendar", systemImage: "checkmark.circle.fill").font(.app(.subheadline).weight(.medium)).foregroundStyle(Tone.success.ink).frame(minHeight: 44) } else if TrainingCalendar.isHere {
             Button("Add to calendar", systemImage: "calendar.badge.plus") {
                 do { try RunStore.shared.addToCalendar([item]); Toasts.shared.show(loc("Added to your calendar")) } catch { Toasts.shared.show(error) }
             }
@@ -105,7 +105,7 @@ struct RunPlanView: View {
                     // Weeks without a run count too.
                     let number = (calendar.dateComponents([.weekOfYear], from: weeks[0].monday, to: week.monday).weekOfYear ?? 0) + 1
                     Section {
-                        ForEach(week.items) { item in row(item, today).listRowBackground(Color.surface) }
+                        ForEach(week.items) { item in row(item, today).listRowBackground(Color.row) }
                     } header: {
                         HStack {
                             Text("Week \(number)").foregroundStyle(week.monday == current ? Color.brand : .muted)
@@ -130,8 +130,8 @@ struct RunPlanView: View {
                 Menu("More", systemImage: "ellipsis") {
                     let open = store.coming
                     Button("In my calendar", systemImage: "calendar.badge.clock") { showsCalendar = true }
-                    if !TrainingCalendar.shared.isOn, open.contains(where: { $0.itemID == nil }) { Button("Put all in my calendar", systemImage: "calendar.badge.plus") { addAll(open) } }
-                    if !TrainingCalendar.shared.isOn, open.contains(where: { $0.itemID != nil }) { Button("Take out of my calendar", systemImage: "calendar.badge.minus") { store.removeFromCalendar(open); Toasts.shared.show(loc("Removed from your calendar")) } }
+                    if TrainingCalendar.isHere, !TrainingCalendar.shared.isOn, open.contains(where: { $0.itemID == nil }) { Button("Put all in my calendar", systemImage: "calendar.badge.plus") { addAll(open) } }
+                    if TrainingCalendar.isHere, !TrainingCalendar.shared.isOn, open.contains(where: { $0.itemID != nil }) { Button("Take out of my calendar", systemImage: "calendar.badge.minus") { store.removeFromCalendar(open); Toasts.shared.show(loc("Removed from your calendar")) } }
                     Button("Change with Claude or ChatGPT", systemImage: "sparkles") { AssistantDesk.shared.start(.runPlan, router: router) }
                     if !open.isEmpty { Button("Change start date", systemImage: "calendar") { movesStart = true } }
                     Button("Make again", systemImage: "arrow.clockwise") { showsSetup = true }
@@ -154,14 +154,14 @@ struct RunPlanView: View {
         return Button { editing = item } label: {
             HStack(alignment: .top, spacing: 12) {
                 VStack(spacing: 1) {
-                    Text(verbatim: item.day.formatted(.dateTime.weekday(.abbreviated).locale(AppLanguage.current))).font(.caption.weight(.medium)).foregroundStyle(Color.muted)
-                    Text(verbatim: "\(Calendar.current.component(.day, from: item.day))").font(.headline.monospacedDigit()).foregroundStyle(item.day == today ? Color.brand : isMissed ? .muted : .ink)
+                    Text(verbatim: item.day.formatted(.dateTime.weekday(.abbreviated).locale(AppLanguage.current))).font(.app(.caption).weight(.medium)).foregroundStyle(Color.muted)
+                    Text(verbatim: "\(Calendar.current.component(.day, from: item.day))").font(.app(.headline).monospacedDigit()).foregroundStyle(item.day == today ? Color.brand : isMissed ? .muted : .ink)
                 }
                 .frame(width: 36)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: item.title).font(.body.weight(.medium)).foregroundStyle(isMissed ? Color.muted : .ink)
-                    if !item.detail.isEmpty { Text(verbatim: item.detail).font(.footnote).foregroundStyle(Color.muted) }
-                    if !item.hint.isEmpty { Text(verbatim: item.hint).font(.footnote.weight(.medium).monospacedDigit()).foregroundStyle(Color.muted) }
+                    Text(verbatim: item.title).font(.app(.body).weight(.medium)).foregroundStyle(isMissed ? Color.muted : .ink)
+                    if !item.detail.isEmpty { Text(verbatim: item.detail).font(.app(.footnote)).foregroundStyle(Color.muted) }
+                    if !item.hint.isEmpty { Text(verbatim: item.hint).font(.app(.footnote).weight(.medium).monospacedDigit()).foregroundStyle(Color.muted) }
                 }
                 Spacer(minLength: 0)
                 if isDone { Image(systemName: "checkmark.circle.fill").foregroundStyle(Tone.success.ink).accessibilityLabel("Done") } else if item.kind == .race { Image(systemName: "flag.checkered").foregroundStyle(Color.brand) } else if item.itemID != nil { Image(systemName: "calendar").foregroundStyle(Color.muted).accessibilityLabel("In your calendar") }
@@ -169,12 +169,12 @@ struct RunPlanView: View {
             .multilineTextAlignment(.leading).contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .swipeActions(edge: .trailing) {
+        .rowActions {
+            if store.canLogAsPlanned(item) { RunAsPlannedButton(item: item, isSwipe: true) }
+            if !isDone, item.itemID == nil, TrainingCalendar.isHere { Button("Calendar", systemImage: "calendar.badge.plus") { addAll([item]) }.tint(.brandFill) }
+        } trailing: {
             Button("Remove", systemImage: "trash", role: .destructive) { store.remove(item); Toasts.shared.show(loc("Taken out of your plan"), action: ("Undo", { var copy = item; copy.itemID = nil; RunStore.shared.put(copy) })) }.tint(.deleteFill)
         }
-        .swipeActions(edge: .leading) {
-            if store.canLogAsPlanned(item) { RunAsPlannedButton(item: item, isSwipe: true) }
-            if !isDone, item.itemID == nil { Button("Calendar", systemImage: "calendar.badge.plus") { addAll([item]) }.tint(.brandFill) } }
     }
 
     private func addAll(_ items: [RunPlanItem]) {
@@ -191,13 +191,13 @@ struct RunInPlanRow: View {
             WorkoutDateTile(day: Format.dayKey(item.day))
             VStack(alignment: .leading, spacing: 2) {
                 Label { Text(verbatim: item.title) } icon: { Image(systemName: item.kind == .race ? "flag.checkered" : "figure.run").foregroundStyle(Color.brand) }.labelStyle(WorkoutRestLabelStyle())
-                    .font(.body.weight(.medium)).foregroundStyle(Color.ink)
+                    .font(.app(.body).weight(.medium)).foregroundStyle(Color.ink)
                 let detail = isMissed ? loc("Missed") : [item.detail, item.hint].filter { !$0.isEmpty }.joined(separator: " · ")
-                if !detail.isEmpty { Text(verbatim: detail).font(.footnote).foregroundStyle(Color.muted).lineLimit(2) }
+                if !detail.isEmpty { Text(verbatim: detail).font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(2) }
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 4)
-            if isDone { Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Tone.success.ink).accessibilityLabel("Done") } else { WorkoutChevron() }
+            if isDone { Image(systemName: "checkmark.circle.fill").font(.app(.title3)).foregroundStyle(Tone.success.ink).accessibilityLabel("Done") } else { WorkoutChevron() }
         }
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
@@ -238,10 +238,10 @@ struct RunPlanEditor: View {
                         LabeledContent("To") { TextField("Optional", text: $to).keyboardType(.numbersAndPunctuation).multilineTextAlignment(.trailing) }
                     }
                     Section("What to do") { TextField("For example 2 km easy, 5 km faster", text: $item.detail, axis: .vertical).lineLimit(2...6) }
-                    if item.runID == nil { Section { Toggle("In my calendar", isOn: $inCalendar) } footer: { if let plan = store.plan { if let clock = store.clock(of: item, in: plan) { Text("At \(TrainingReminders.clock(clock)). You can move it in the calendar.") } else { Text("As a whole day, until you fill in the start time.") } } } }
+                    if item.runID == nil, TrainingCalendar.isHere { Section { Toggle("In my calendar", isOn: $inCalendar) } footer: { if let plan = store.plan { if let clock = store.clock(of: item, in: plan) { Text("At \(TrainingReminders.clock(clock)). You can move it in the calendar.") } else { Text("As a whole day, until you fill in the start time.") } } } }
                     if !isNew { Section { DeleteButton("Remove from plan") { store.remove(item); dismiss() } } }
                 }
-                .listRowBackground(Color.surface)
+                .listRowBackground(Color.row)
             }
             .appBackground()
             .navigationTitle(isNew ? "New run" : "Planned run")
@@ -256,7 +256,7 @@ struct RunPlanEditor: View {
                 from = item.paceFrom.map { RunFormat.pace(Double($0)) } ?? ""
                 to = item.paceTo.map { RunFormat.pace(Double($0)) } ?? ""
                 // With the switch on a new run goes there by itself.
-                inCalendar = item.itemID != nil || isNew && TrainingCalendar.shared.isOn
+                inCalendar = TrainingCalendar.isHere && (item.itemID != nil || isNew && TrainingCalendar.shared.isOn)
             }
         }
     }
@@ -328,7 +328,7 @@ struct RunPlanSetup: View {
                         HStack(spacing: 6) {
                             ForEach(1...7, id: \.self) { day in
                                 let isOn = days.contains(day)
-                                Button { if isOn { if days.count > 1 { days.remove(day) } } else { days.insert(day) } } label: { Text(verbatim: name(day, short: true)).font(.subheadline.weight(.semibold)).foregroundStyle(isOn ? .white : Color.inkSoft).frame(maxWidth: .infinity, minHeight: 44).background(isOn ? Color.brandFill : .surfaceSoft, in: .rect(cornerRadius: 12)) }
+                                Button { if isOn { if days.count > 1 { days.remove(day) } } else { days.insert(day) } } label: { Text(verbatim: name(day, short: true)).font(.app(.subheadline).weight(.semibold)).foregroundStyle(isOn ? .white : Color.inkSoft).frame(maxWidth: .infinity, minHeight: 44).background(isOn ? Color.brandFill : .surfaceSoft, in: .rect(cornerRadius: 12)) }
                                     .buttonStyle(.plain).accessibilityLabel(name(day)).accessibilityAddTraits(isOn ? .isSelected : [])
                             }
                         }
@@ -337,19 +337,21 @@ struct RunPlanSetup: View {
                     Section {
                         Stepper(value: $weeklyKm, in: 0...160, step: 5) { LabeledContent("You run now per week") { Text(verbatim: "\(weeklyKm) km").monospacedDigit() } }
                     } footer: { if let remark = RunPlanner.remark(items, race: race) { Text(verbatim: remark) } else { Text("The plan starts here and grows step by step, with an easier week every fourth week.") } }
-                    Section {
-                        // With the switch on they go there anyway.
-                        if !TrainingCalendar.shared.isOn { Toggle("Put them in my calendar", isOn: $inCalendar) }
-                        if inCalendar { DatePicker("Time", selection: $time, displayedComponents: .hourAndMinute) }
+                    if TrainingCalendar.isHere {
+                        Section {
+                            // With the switch on they go there anyway.
+                            if !TrainingCalendar.shared.isOn { Toggle("Put them in my calendar", isOn: $inCalendar) }
+                            if inCalendar { DatePicker("Time", selection: $time, displayedComponents: .hourAndMinute) }
+                        }
                     }
                     Section("First week") {
                         ForEach(first) { item in
-                            VStack(alignment: .leading, spacing: 2) { Text(verbatim: "\(PlannerText.day(item.day)) · \(item.title)").foregroundStyle(Color.ink); Text(verbatim: [item.detail, item.hint].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(Color.muted) }
+                            VStack(alignment: .leading, spacing: 2) { Text(verbatim: "\(PlannerText.day(item.day)) · \(item.title)").foregroundStyle(Color.ink); Text(verbatim: [item.detail, item.hint].filter { !$0.isEmpty }.joined(separator: " · ")).font(.app(.footnote)).foregroundStyle(Color.muted) }
                         }
                         if first.isEmpty { Text("Nothing left this week.").foregroundStyle(Color.muted) }
                     }
                 }
-                .listRowBackground(Color.surface)
+                .listRowBackground(Color.row)
             }
             .appBackground()
             .navigationTitle("Running plan")
@@ -368,7 +370,7 @@ struct RunPlanSetup: View {
                 days = Set(savedDays.split(separator: ",").compactMap { Int($0) })
                 if days.isEmpty { days = [2, 4, 7] }
                 raceID = (from ?? store.planRace ?? store.races.first)?.id ?? ""
-                inCalendar = TrainingCalendar.shared.isOn || store.isInCalendar()
+                inCalendar = TrainingCalendar.isHere && (TrainingCalendar.shared.isOn || store.isInCalendar())
                 weeklyKm = Int((RunPlanner.usual(store.runs) / 5).rounded()) * 5
                 if let clock = store.clock(of: RunPlanItem(day: .now, kind: .easy, km: 1)) { time = Calendar.current.date(bySettingHour: clock / 60, minute: clock % 60, second: 0, of: .now) ?? time }
                 if let next = store.coming.first?.day { start = next }

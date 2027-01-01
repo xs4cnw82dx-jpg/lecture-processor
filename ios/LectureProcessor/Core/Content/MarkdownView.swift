@@ -24,7 +24,7 @@ struct MarkdownBlockView: View {
         switch block.kind {
         case .heading(let level, let text):
             Text(Markdown.inline(text))
-                .font(level == 1 ? .title2.bold() : level == 2 ? .title3.bold() : .headline)
+                .font(level == 1 ? .app(.title2).bold() : level == 2 ? .app(.title3).bold() : .app(.headline))
                 .padding(.top, level <= 2 ? 10 : 4)
                 .accessibilityAddTraits(.isHeader)
         case .paragraph(let text):
@@ -47,7 +47,7 @@ struct MarkdownBlockView: View {
                 .padding(.vertical, 4)
                 .overlay(alignment: .leading) { Capsule().fill(Color.brand.opacity(0.5)).frame(width: 3) }
         case .code(let text, _):
-            ScrollView(.horizontal, showsIndicators: false) { Text(verbatim: text).font(.callout.monospaced()).padding(12) }
+            ScrollView(.horizontal, showsIndicators: false) { Text(verbatim: text).font(.app(.callout).monospaced()).padding(12) }
                 .background(Color.surfaceSoft, in: .rect(cornerRadius: Metrics.smallRadius))
         case .table(let header, let rows):
             MarkdownTable(header: header, rows: rows)
@@ -57,7 +57,7 @@ struct MarkdownBlockView: View {
                     .clipShape(.rect(cornerRadius: Metrics.smallRadius))
                     .accessibilityLabel(alt)
             } else if !alt.isEmpty {
-                Label(alt, systemImage: "photo").font(.callout).foregroundStyle(Color.muted)
+                Label(alt, systemImage: "photo").font(.app(.callout)).foregroundStyle(Color.muted)
             }
         case .rule:
             Divider().padding(.vertical, 4)
@@ -99,7 +99,7 @@ private struct MarkdownTable: View {
     private func row(_ cells: [String], _ minimum: CGFloat, _ maximum: CGFloat, bold: Bool) -> some View {
         GridRow {
             ForEach(Array(cells.enumerated()), id: \.offset) { _, cell in
-                Text(Markdown.inline(cell)).font(.subheadline.weight(bold ? .semibold : .regular)).padding(10)
+                Text(Markdown.inline(cell)).font(.app(.subheadline).weight(bold ? .semibold : .regular)).padding(10)
                     .frame(minWidth: minimum, maxWidth: maximum, maxHeight: .infinity, alignment: .topLeading)
                     .background(bold ? Color.surfaceSoft : .clear)
             }

@@ -34,9 +34,9 @@ struct WorkoutPlayButton: View {
             if isActive { store.showsLogger = true } else if store.active == nil { start(); store.showsLogger = true } else { asks = true }
         } label: {
             if isActive {
-                Text("Continue").font(.subheadline.weight(.semibold)).foregroundStyle(.white).lineLimit(1).padding(.horizontal, 14).frame(minHeight: 46).background(Color.brandFill, in: .capsule).contentShape(.capsule)
+                Text("Continue").font(.app(.subheadline).weight(.semibold)).foregroundStyle(.white).lineLimit(1).padding(.horizontal, 14).frame(minHeight: 46).background(Color.brandFill, in: .capsule).contentShape(.capsule)
             } else {
-                Image(systemName: "play.fill").font(.body).foregroundStyle(Color.brand).frame(width: 46, height: 46).background(Color.brandSoft, in: .circle).contentShape(.circle)
+                Image(systemName: "play.fill").font(.app(.body)).foregroundStyle(Color.brand).frame(width: 46, height: 46).background(Color.brandSoft, in: .circle).contentShape(.circle)
             }
         }
         .buttonStyle(WorkoutPressStyle())
@@ -55,12 +55,12 @@ struct WorkoutStartBar: View {
     var body: some View {
         VStack(spacing: 8) {
             if let log = store.active, isActive {
-                WorkoutRunningLabel(log: log).font(.subheadline)
+                WorkoutRunningLabel(log: log).font(.app(.subheadline))
                 Button("Continue workout", systemImage: "play.fill") { store.showsLogger = true }.buttonStyle(WorkoutMainButtonStyle())
             } else if let log = store.active {
                 let done = WorkoutMath.completedSets(log.session, warmups: true)
                 Text(done > 0 ? "“\(log.session.title)” is still open. Sets done: \(done)." : "“\(log.session.title)” is still open. No sets are done yet.")
-                    .font(.footnote).foregroundStyle(Color.muted).multilineTextAlignment(.center)
+                    .font(.app(.footnote)).foregroundStyle(Color.muted).multilineTextAlignment(.center)
                 Button("Discard it and start this one") { if done > 0 { asks = true } else { store.replaceOpen(start) } }.buttonStyle(WorkoutMainButtonStyle())
                 Button { store.showsLogger = true } label: { Text("Continue “\(log.session.title)”").lineLimit(1) }.buttonStyle(WorkoutMainButtonStyle(isQuiet: true))
             } else {
@@ -133,8 +133,8 @@ private struct WorkoutUndoOverlay: ViewModifier {
         content.overlay(alignment: .bottom) {
             if let message = undo.message {
                 HStack(spacing: 4) {
-                    Label(message, systemImage: "checkmark.circle.fill").font(.subheadline.weight(.medium)).foregroundStyle(.white)
-                    Button { undo.undo() } label: { Text("Undo").font(.subheadline.weight(.bold)).foregroundStyle(Color(light: 0xA9C4FF, dark: 0xA9C4FF)).padding(.horizontal, 14).frame(minHeight: 48).contentShape(.rect) }.buttonStyle(WorkoutPressStyle())
+                    Label(message, systemImage: "checkmark.circle.fill").font(.app(.subheadline).weight(.medium)).foregroundStyle(.white)
+                    Button { undo.undo() } label: { Text("Undo").font(.app(.subheadline).weight(.bold)).foregroundStyle(Color(light: 0xA9C4FF, dark: 0xA9C4FF)).padding(.horizontal, 14).frame(minHeight: 48).contentShape(.rect) }.buttonStyle(WorkoutPressStyle())
                 }
                 .padding(.leading, 18).padding(.trailing, 4)
                 .background(Color(light: 0x1F2C47, dark: 0x48484C), in: .capsule)

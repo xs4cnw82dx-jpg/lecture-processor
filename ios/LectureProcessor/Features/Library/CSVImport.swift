@@ -157,8 +157,8 @@ struct CSVImportSheet: View {
                 if !sources.isEmpty { results }
                 if !problems.isEmpty {
                     Section("Needs attention") {
-                        ForEach(Array(problems.prefix(25).enumerated()), id: \.offset) { _, problem in Label(problem, systemImage: "exclamationmark.triangle.fill").font(.subheadline).foregroundStyle(Tone.warning.ink) }
-                        if problems.count > 25 { Text("And \(problems.count - 25) more. Fix these first and import again.").font(.subheadline).foregroundStyle(Color.muted) }
+                        ForEach(Array(problems.prefix(25).enumerated()), id: \.offset) { _, problem in Label(problem, systemImage: "exclamationmark.triangle.fill").font(.app(.subheadline)).foregroundStyle(Tone.warning.ink) }
+                        if problems.count > 25 { Text("And \(problems.count - 25) more. Fix these first and import again.").font(.app(.subheadline)).foregroundStyle(Color.muted) }
                     }
                 }
                 Section {
@@ -175,9 +175,10 @@ struct CSVImportSheet: View {
                 ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() }.disabled(progress != nil) }
                 ToolbarItem(placement: .confirmationAction) { Button("Import", action: apply).tint(.brandFill).disabled(total == 0 || progress != nil) }
             }
-            .overlay { if let progress { VStack(spacing: 12) { ProgressView(); Text(verbatim: progress).font(.subheadline) }.padding(24).background(.regularMaterial, in: .rect(cornerRadius: 16)) } }
+            .overlay { if let progress { VStack(spacing: 12) { ProgressView(); Text(verbatim: progress).font(.app(.subheadline)) }.padding(24).background(.regularMaterial, in: .rect(cornerRadius: 16)) } }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .plainText], allowsMultipleSelection: true, onCompletion: read)
+        .takesFiles([.commaSeparatedText, .tabSeparatedText, .plainText]) { read(.success($0)) }
         .sheet(isPresented: $pasting) { pasteSheet }
         .sheet(item: $shared) { ShareSheet(items: [$0.url]).presentationDetents([.medium, .large]) }
         .errorAlert($failure)
@@ -186,7 +187,7 @@ struct CSVImportSheet: View {
     @ViewBuilder private var results: some View {
         if draft != nil {
             Section {
-                Picker("How to import", selection: $replaces) { Text("Add to existing").tag(false); Text("Replace existing").tag(true) }.pickerStyle(.segmented)
+                Picker("How to import", selection: $replaces) { Text("Add to existing").tag(false); Text("Replace existing").tag(true) }.pickerStyle(.segmented).labelsHidden()
             } footer: { if replaces { Text(sources.contains { $0.data.kind == .cards } ? "The flashcards in this pack are replaced." : "The questions in this pack are replaced.") } }
         }
         ForEach(sources) { source in
@@ -205,16 +206,16 @@ struct CSVImportSheet: View {
     }
     private func preview(_ title: String, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
-            Text(verbatim: detail).font(.subheadline).foregroundStyle(Color.muted)
+            Text(verbatim: title).font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink)
+            Text(verbatim: detail).font(.app(.subheadline)).foregroundStyle(Color.muted)
         }
         .lineLimit(2)
     }
 
     private var pasteSheet: some View {
         NavigationStack {
-            TextEditor(text: $pasted).font(.callout.monospaced()).scrollContentBackground(.hidden).padding(12).background(Color.canvas).autocorrectionDisabled().textInputAutocapitalization(.never)
-                .overlay(alignment: .topLeading) { if pasted.isEmpty { Text(verbatim: CSVImport.template(kind).text).font(.callout.monospaced()).foregroundStyle(Color.muted).padding(.horizontal, 17).padding(.top, 20).allowsHitTesting(false) } }
+            TextEditor(text: $pasted).font(.app(.callout).monospaced()).scrollContentBackground(.hidden).padding(12).background(Color.canvas).autocorrectionDisabled().textInputAutocapitalization(.never)
+                .overlay(alignment: .topLeading) { if pasted.isEmpty { Text(verbatim: CSVImport.template(kind).text).font(.app(.callout).monospaced()).foregroundStyle(Color.muted).padding(.horizontal, 17).padding(.top, 20).allowsHitTesting(false) } }
                 .navigationTitle("Paste CSV text")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

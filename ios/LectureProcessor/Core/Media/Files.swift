@@ -58,12 +58,12 @@ struct FilePickerRow: View {
             HStack(spacing: 12) {
                 IconTile(icon: file == nil ? icon : "checkmark", tone: file == nil ? .brand : .success)
                 VStack(alignment: .leading, spacing: 2) {
-                    if let file { Text(verbatim: file.name).font(.subheadline.weight(.semibold)).lineLimit(1).truncationMode(.middle) } else { Text(title).font(.subheadline.weight(.semibold)) }
-                    if let file { Text(verbatim: Format.bytes(file.size)).font(.caption).foregroundStyle(Color.muted) } else { Text(hint).font(.caption).foregroundStyle(Color.muted) }
+                    if let file { Text(verbatim: file.name).font(.app(.subheadline).weight(.semibold)).lineLimit(1).truncationMode(.middle) } else { Text(title).font(.app(.subheadline).weight(.semibold)) }
+                    if let file { Text(verbatim: Format.bytes(file.size)).font(.app(.caption)).foregroundStyle(Color.muted) } else { Text(hint).font(.app(.caption)).foregroundStyle(Color.muted) }
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                if file == nil { Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(Color.brand) }
+                if file == nil { Image(systemName: "plus.circle.fill").font(.app(.title3)).foregroundStyle(Color.brand) }
             }
             .foregroundStyle(Color.ink)
             .contentShape(.rect)
@@ -71,17 +71,20 @@ struct FilePickerRow: View {
         .buttonStyle(.plain)
         .overlay(alignment: .trailing) {
             if file != nil {
-                Button("Remove file", systemImage: "xmark.circle.fill") { file = nil }.labelStyle(.iconOnly).font(.title3).foregroundStyle(Color.muted).buttonStyle(AreaButtonStyle(width: 44, height: 44))
+                Button("Remove file", systemImage: "xmark.circle.fill") { file = nil }.labelStyle(.iconOnly).font(.app(.title3)).foregroundStyle(Color.muted).buttonStyle(AreaButtonStyle(width: 44, height: 44))
             }
         }
-        .fileImporter(isPresented: $picking, allowedContentTypes: types) { result in
-            do {
-                let picked = try PickedFile(importing: result.get())
-                guard picked.size <= maxBytes else { throw APIError(message: loc("This file is larger than \(Format.bytes(maxBytes)).")) }
-                file = picked
-            } catch { if (error as? CocoaError)?.code != .userCancelled { self.error = .from(error) } }
-        }
+        .fileImporter(isPresented: $picking, allowedContentTypes: types, onCompletion: take)
+        .takesFiles(types) { take(.success($0[0])) }
         .errorAlert($error)
+    }
+
+    private func take(_ result: Result<URL, Error>) {
+        do {
+            let picked = try PickedFile(importing: result.get())
+            guard picked.size <= maxBytes else { throw APIError(message: loc("This file is larger than \(Format.bytes(maxBytes)).")) }
+            file = picked
+        } catch { if (error as? CocoaError)?.code != .userCancelled { self.error = .from(error) } }
     }
 }
 
@@ -106,6 +109,7 @@ struct SharedFile: Identifiable {
     var id: URL { url }
 }
 
+#if os(iOS)
 struct ShareSheet: UIViewControllerRepresentable {
     var items: [Any]
     func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: items, applicationActivities: nil) }
@@ -135,3 +139,4 @@ struct CameraPicker: UIViewControllerRepresentable {
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { parent.dismiss() }
     }
 }
+#endif

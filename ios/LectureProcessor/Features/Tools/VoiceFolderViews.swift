@@ -14,8 +14,8 @@ struct VoiceFolderRow: View {
         HStack(spacing: 14) {
             IconTile(icon: summary.seconds > 0 && summary.left == 0 ? "checkmark" : "folder.fill", tone: summary.seconds > 0 && summary.left == 0 ? .success : .brand, size: 38)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: folder.name).font(.headline).foregroundStyle(Color.ink).lineLimit(2)
-                Text(verbatim: detail).font(.footnote).foregroundStyle(Color.muted)
+                Text(verbatim: folder.name).font(.app(.headline)).foregroundStyle(Color.ink).lineLimit(2)
+                Text(verbatim: detail).font(.app(.footnote)).foregroundStyle(Color.muted)
             }
         }
         .padding(.vertical, 4)
@@ -37,7 +37,7 @@ struct ListenNoteRow: View {
                 ZStack {
                     Circle().stroke(Color.line, lineWidth: 3)
                     if note.position >= 3 || note.isDone { Circle().trim(from: 0, to: note.isDone ? 1 : min(1, note.position / max(1, note.seconds))).stroke(note.isDone ? Tone.success.ink : Color.brand, style: .init(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90)) }
-                    Image(systemName: isPlaying ? "pause.fill" : note.isDone ? "checkmark" : "play.fill").font(.footnote.weight(.semibold)).foregroundStyle(note.isDone && !isPlaying ? Tone.success.ink : Color.brand)
+                    Image(systemName: isPlaying ? "pause.fill" : note.isDone ? "checkmark" : "play.fill").font(.app(.footnote).weight(.semibold)).foregroundStyle(note.isDone && !isPlaying ? Tone.success.ink : Color.brand)
                 }
                 .frame(width: 38, height: 38)
                 .contentShape(.circle.inset(by: -8))
@@ -45,15 +45,15 @@ struct ListenNoteRow: View {
             .buttonStyle(.borderless)
             .accessibilityLabel(isPlaying ? "Pause \(note.title)" : "Play \(note.title)")
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: note.title).font(.headline).foregroundStyle(Color.ink).lineLimit(2)
-                if !note.about.isEmpty { Text(verbatim: note.about).font(.subheadline).foregroundStyle(Color.muted).lineLimit(2) }
+                Text(verbatim: note.title).font(.app(.headline)).foregroundStyle(Color.ink).lineLimit(2)
+                if !note.about.isEmpty { Text(verbatim: note.about).font(.app(.subheadline)).foregroundStyle(Color.muted).lineLimit(2) }
                 if let sentence {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(verbatim: Format.duration(sentence.start)).fontWeight(.semibold).monospacedDigit().foregroundStyle(Color.brand)
                         Text(sentence.text.marking(search)).foregroundStyle(Color.muted)
                     }
-                    .font(.subheadline).padding(.top, 2)
-                } else { Text(verbatim: detail).font(.caption.monospacedDigit()).foregroundStyle(Color.muted) }
+                    .font(.app(.subheadline)).padding(.top, 2)
+                } else { Text(verbatim: detail).font(.app(.caption).monospacedDigit()).foregroundStyle(Color.muted) }
             }
             .accessibilityElement(children: .combine)
             .accessibilityValue(note.isDone ? Text("Heard") : Text(""))
@@ -92,7 +92,7 @@ struct VoiceFolderPicker: View {
                         Button("New folder", systemImage: "folder.badge.plus") { name = ""; asksName = true }.foregroundStyle(Color.brand)
                     }
                 }
-                .listRowBackground(Color.surface)
+                .listRowBackground(Color.row)
             }
             .appBackground()
             .navigationTitle(title)

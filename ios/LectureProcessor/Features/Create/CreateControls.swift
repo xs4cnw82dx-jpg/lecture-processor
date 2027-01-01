@@ -8,19 +8,19 @@ struct CreateStudyToolsEditor: View {
             tool("Flashcards", isOn: $tools.flashcards, amount: $tools.flashcardAmount, options: CreateStudyTools.flashcardAmounts)
             Divider()
             tool("Practice questions", isOn: $tools.questions, amount: $tools.questionAmount, options: CreateStudyTools.questionAmounts)
-            if tools.features == "none" { Text("Only notes are made.").font(.footnote).foregroundStyle(Color.muted) }
+            if tools.features == "none" { Text("Only notes are made.").font(.app(.footnote)).foregroundStyle(Color.muted) }
         }
         .animation(.snappy, value: tools)
     }
 
     private func tool(_ title: LocalizedStringKey, isOn: Binding<Bool>, amount: Binding<String>, options: [String]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Toggle(title, isOn: isOn).font(.subheadline.weight(.semibold)).tint(.brandFill).frame(minHeight: 44)
+            Toggle(title, isOn: isOn).font(.app(.subheadline).weight(.semibold)).tint(.brandFill).frame(minHeight: 44)
             if isOn.wrappedValue {
                 Picker(title, selection: amount) {
                     ForEach(options, id: \.self) { value in if value == "auto" { Text("Auto").tag(value) } else { Text(verbatim: value).tag(value) } }
                 }
-                .pickerStyle(.segmented)
+                .pickerStyle(.segmented).labelsHidden()
             }
         }
     }
@@ -37,15 +37,15 @@ struct CreateExtrasEditor: View {
                 if extra != CreateInterviewExtra.allCases.first { Divider() }
                 Toggle(isOn: Binding(get: { extras.contains(extra) }, set: { if $0 { extras.insert(extra) } else { extras.remove(extra) } })) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(extra.title).font(.subheadline.weight(.semibold))
-                        Text(extra.detail).font(.caption).foregroundStyle(Color.muted)
+                        Text(extra.title).font(.app(.subheadline).weight(.semibold))
+                        Text(extra.detail).font(.app(.caption)).foregroundStyle(Color.muted)
                     }
                 }
                 .tint(.brandFill)
                 .frame(minHeight: 44)
             }
             if let price = session.cost(of: ["interview_extra"], overnight: overnight), price > 0 {
-                Text("\(price) credits for each option").font(.footnote).foregroundStyle(Color.muted)
+                Text("\(price) credits for each option").font(.app(.footnote)).foregroundStyle(Color.muted)
             }
         }
     }
@@ -62,7 +62,7 @@ struct CreateLanguageEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Output language").font(.subheadline.weight(.semibold))
+                Text("Output language").font(.app(.subheadline).weight(.semibold))
                 Spacer()
                 Picker("Output language", selection: Binding(get: { current.key }, set: { language = CreateLanguage(key: $0, custom: $0 == "other" ? session.outputLanguageCustom : "") })) {
                     ForEach(OutputLanguage.options, id: \.key) { option in
@@ -102,8 +102,8 @@ struct CreateSection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
-                if let hint { Text(hint).font(.footnote).foregroundStyle(Color.muted) }
+                Text(title).font(.app(.headline)).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
+                if let hint { Text(hint).font(.app(.footnote)).foregroundStyle(Color.muted) }
             }
             content()
         }
@@ -121,15 +121,15 @@ struct CreateCostLine: View {
         if session.loaded, session.usesUnifiedCredits, session.cost(of: actions, overnight: overnight) != nil {
             CreditCostView(actions: actions, overnight: overnight)
         } else if session.loaded, !session.usesUnifiedCredits {
-            Text(verbatim: CreateCredits.legacyCost(actions, session: session)).font(.footnote).foregroundStyle(Color.muted)
+            Text(verbatim: CreateCredits.legacyCost(actions, session: session)).font(.app(.footnote)).foregroundStyle(Color.muted)
         } else if session.loadError != nil || session.loaded {
             HStack {
-                Text("Your credits could not be loaded.").font(.footnote).foregroundStyle(Color.muted)
+                Text("Your credits could not be loaded.").font(.app(.footnote)).foregroundStyle(Color.muted)
                 Spacer()
-                AsyncButton("Try again") { await session.refresh() }.font(.footnote.weight(.semibold))
+                AsyncButton("Try again") { await session.refresh() }.font(.app(.footnote).weight(.semibold))
             }
         } else {
-            Label { Text("Checking your credits…") } icon: { ProgressView().controlSize(.small) }.font(.footnote).foregroundStyle(Color.muted)
+            Label { Text("Checking your credits…") } icon: { ProgressView().controlSize(.small) }.font(.app(.footnote)).foregroundStyle(Color.muted)
         }
     }
 }
@@ -184,9 +184,9 @@ struct CreateStartBar: View {
         VStack(spacing: 10) {
             if let upload {
                 HStack {
-                    Text(verbatim: upload.status).font(.subheadline.weight(.medium)).monospacedDigit().foregroundStyle(Color.ink)
+                    Text(verbatim: upload.status).font(.app(.subheadline).weight(.medium)).monospacedDigit().foregroundStyle(Color.ink)
                     Spacer()
-                    if !upload.isSent { Button("Cancel", action: cancel).font(.subheadline.weight(.semibold)).frame(minHeight: 44) }
+                    if !upload.isSent { Button("Cancel", action: cancel).font(.app(.subheadline).weight(.semibold)).frame(minHeight: 44) }
                 }
                 if upload.activity == nil, upload.progress > 0, !upload.isSent { ProgressView(value: upload.progress) } else { ProgressView().progressViewStyle(.linear) }
             } else {
@@ -208,7 +208,7 @@ struct CreateStartBar: View {
 
     private func startButton(wait: Int) -> some View {
         VStack(spacing: 8) {
-            if let missing, wait <= 0 { Text(verbatim: missing).font(.footnote).foregroundStyle(Color.muted).frame(maxWidth: .infinity, alignment: .leading) }
+            if let missing, wait <= 0 { Text(verbatim: missing).font(.app(.footnote)).foregroundStyle(Color.muted).frame(maxWidth: .infinity, alignment: .leading) }
             Button(action: start) { if wait > 0 { Text("Try again in \(Format.duration(Double(wait)))") } else { Text(verbatim: label) } }
                 .buttonStyle(.primary)
                 .disabled(wait > 0 || missing != nil || !CreateCredits.allow(actions, overnight: overnight, session: session))

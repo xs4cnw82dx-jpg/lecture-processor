@@ -59,7 +59,7 @@ private struct NotesPartView: View {
                 let playing = audio.active() == audioSection && audio.isPlaying()
                 Button { audio.toggle(audioSection) } label: {
                     Label(playing ? "Pause this section" : "Play this section", systemImage: playing ? "pause.circle.fill" : "play.circle.fill")
-                        .labelStyle(.iconOnly).font(.title2).frame(width: 44, height: 44).contentShape(.rect)
+                        .labelStyle(.iconOnly).font(.app(.title2)).frame(width: 44, height: 44).contentShape(.rect)
                 }
                 .buttonStyle(.borderless).padding(.vertical, -6)
             }
@@ -110,7 +110,7 @@ private struct NotesTable: View {
                 if index > 0 { Divider() }
                 GridRow {
                     ForEach(Array(cells.enumerated()), id: \.offset) { _, runs in
-                        Text(styled(runs)).font(.subheadline.weight(index == 0 ? .semibold : .regular)).foregroundStyle(Color.ink)
+                        Text(styled(runs)).font(.app(.subheadline).weight(index == 0 ? .semibold : .regular)).foregroundStyle(Color.ink)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(10)
                             .frame(minWidth: minimum, maxWidth: maximum, maxHeight: .infinity, alignment: .topLeading)

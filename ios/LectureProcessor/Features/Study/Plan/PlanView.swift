@@ -28,7 +28,7 @@ struct PlanView: View {
                 Text("Schedule").tag(Section.schedule)
                 Text("Progress").tag(Section.progress)
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.segmented).labelsHidden()
             if let removed = store.removed { removedBanner(removed) }
             if store.hasUnfinishedRestart, !store.isRestarting { PlanRestartBanner(store: store, error: $error) }
             if store.isLoaded, let error = store.error {
@@ -49,7 +49,7 @@ struct PlanView: View {
         .navigationTitle("Study plan")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
-        .refreshable { await store.load() }
+        .reloads { await store.load() }
         .task { await store.load(); openLaunchSheet() }
         .onReturn { await store.load() }
         .sheet(item: $sheet) { sheet in
@@ -124,7 +124,7 @@ private struct PlanTodaySection: View {
             .frame(minHeight: 340)
         } else {
             let today = HomeModel.shared.today ?? StudyToday(), first = today.next?.session ?? store.upcoming
-            if !today.left.isEmpty { StudyWorkTitle(work: today.left, day: nil) } else if !today.items.isEmpty { Label("Done for today", systemImage: "checkmark.circle.fill").font(.headline).foregroundStyle(Tone.success.ink) }
+            if !today.left.isEmpty { StudyWorkTitle(work: today.left, day: nil) } else if !today.items.isEmpty { Label("Done for today", systemImage: "checkmark.circle.fill").font(.app(.headline)).foregroundStyle(Tone.success.ink) }
             next(first)
             if store.needsCatchUp, let goal = store.restartable.first { catchUp(goal) }
             // The next session is at the top already, with the same actions.
@@ -132,7 +132,7 @@ private struct PlanTodaySection: View {
             if !sessions.isEmpty || first?.date != store.today {
                 VStack(alignment: .leading, spacing: 12) {
                     SectionTitle(first?.date == store.today ? "Also today" : "Today") { Button("Add session") { open(.editor(nil, store.today)) }.buttonStyle(.roomy) }
-                    if sessions.isEmpty { Text("No sessions today.").font(.subheadline).foregroundStyle(Color.muted).card() }
+                    if sessions.isEmpty { Text("No sessions today.").font(.app(.subheadline)).foregroundStyle(Color.muted).card() }
                     PlanSessionList(sessions: sessions, store: store, open: open, error: $error)
                 }
             }
@@ -158,15 +158,15 @@ private struct PlanTodaySection: View {
                 HStack {
                     Badge(verbatim: "\(PlanText.day(session.date, today: store.today)) · \(session.time)", tone: .brand, icon: "clock")
                     Spacer()
-                    Text(verbatim: StudyText.minutes(session.duration)).font(.subheadline).foregroundStyle(Color.muted)
+                    Text(verbatim: StudyText.minutes(session.duration)).font(.app(.subheadline)).foregroundStyle(Color.muted)
                     Menu { PlanSessionMenu(session: session, store: store, open: open, error: $error, isShort: true) } label: {
                         Label("Session actions", systemImage: "ellipsis").labelStyle(.iconOnly).foregroundStyle(Color.muted).frame(width: 44, height: 44).contentShape(.rect)
                     }
                     .padding(.vertical, -10).padding(.trailing, -12)
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: session.title).font(.title3.bold()).foregroundStyle(Color.ink)
-                    Text(verbatim: StudyText.work(session)).font(.subheadline).foregroundStyle(Color.muted)
+                    Text(verbatim: session.title).font(.app(.title3).bold()).foregroundStyle(Color.ink)
+                    Text(verbatim: StudyText.work(session)).font(.app(.subheadline)).foregroundStyle(Color.muted)
                 }
                 if !session.packID.isEmpty { Button(session.hasRun ? "Continue session" : "Start session") { PlanStore.start(session, router) }.buttonStyle(.primary) }
                 HStack(spacing: 10) {
@@ -189,7 +189,7 @@ private struct PlanTodaySection: View {
     private var goals: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionTitle("Goals") { Button("New goal") { router.open(.planGoal(nil)) }.buttonStyle(.roomy) }
-            if store.activeGoals.isEmpty { Text("A goal connects your packs to a deadline and plans the sessions.").font(.subheadline).foregroundStyle(Color.muted).card() }
+            if store.activeGoals.isEmpty { Text("A goal connects your packs to a deadline and plans the sessions.").font(.app(.subheadline)).foregroundStyle(Color.muted).card() }
             ForEach(store.activeGoals) { goal in PlanGoalCard(goal: goal, store: store) }
         }
     }
@@ -207,14 +207,14 @@ private struct PlanGoalCard: View {
         Button { router.open(.planGoal(goal.id)) } label: {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top) {
-                    Text(verbatim: goal.title).font(.headline).foregroundStyle(Color.ink).multilineTextAlignment(.leading)
+                    Text(verbatim: goal.title).font(.app(.headline)).foregroundStyle(Color.ink).multilineTextAlignment(.leading)
                     Spacer()
                     Badge(verbatim: PlanText.countdown(goal.examDate, today: store.today), tone: goal.examDate <= store.today ? .danger : .brand)
                 }
-                Text(verbatim: goal.packIDs.map { store.pack($0)?.title ?? loc("Study pack") }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Color.muted).lineLimit(2).multilineTextAlignment(.leading)
+                Text(verbatim: goal.packIDs.map { store.pack($0)?.title ?? loc("Study pack") }.joined(separator: " · ")).font(.app(.subheadline)).foregroundStyle(Color.muted).lineLimit(2).multilineTextAlignment(.leading)
                 if let progress {
                     ProgressView(value: Double(progress.readiness), total: 100).tint(progress.isOnTrack ? Tone.success.ink : Tone.warning.ink)
-                    Text("\(progress.readiness)% ready · \(StudyDay.label(goal.examDate, .dateTime.day().month().year()))").font(.footnote).foregroundStyle(Color.muted)
+                    Text("\(progress.readiness)% ready · \(StudyDay.label(goal.examDate, .dateTime.day().month().year()))").font(.app(.footnote)).foregroundStyle(Color.muted)
                 }
             }
             .card()
@@ -271,8 +271,8 @@ private struct PlanScheduleSection: View {
                 Button("Previous week", systemImage: "chevron.left") { move(-7) }
                 Spacer()
                 VStack(spacing: 2) {
-                    Text(verbatim: "\(StudyDay.label(days[0])) – \(StudyDay.label(days[6], .dateTime.day().month().year()))").font(.headline).foregroundStyle(Color.ink)
-                    Text("\(StudyText.minutes(counted.reduce(0) { $0 + $1.duration })) in \(StudyText.sessions(counted.count))").font(.footnote).foregroundStyle(Color.muted)
+                    Text(verbatim: "\(StudyDay.label(days[0])) – \(StudyDay.label(days[6], .dateTime.day().month().year()))").font(.app(.headline)).foregroundStyle(Color.ink)
+                    Text("\(StudyText.minutes(counted.reduce(0) { $0 + $1.duration })) in \(StudyText.sessions(counted.count))").font(.app(.footnote)).foregroundStyle(Color.muted)
                 }
                 .accessibilityElement(children: .combine)
                 Spacer()
@@ -282,7 +282,7 @@ private struct PlanScheduleSection: View {
             .buttonStyle(StudyIconButtonStyle())
             HStack(spacing: 4) { ForEach(days, id: \.self) { day in cell(day, sessions.filter { $0.date == day }, colors) } }
             if !days.contains(store.today) {
-                Button("Back to this week") { Task { await store.showWeek(StudyDay.startOfWeek(store.today)) } }.font(.subheadline.weight(.semibold)).buttonStyle(.roomy).frame(maxWidth: .infinity, minHeight: 32)
+                Button("Back to this week") { Task { await store.showWeek(StudyDay.startOfWeek(store.today)) } }.font(.app(.subheadline).weight(.semibold)).buttonStyle(.roomy).frame(maxWidth: .infinity, minHeight: 32)
             }
         }
         .card(padding: 12)
@@ -296,10 +296,10 @@ private struct PlanScheduleSection: View {
                 let list = sessions.filter { $0.date == day }
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text(verbatim: StudyDay.label(day, .dateTime.weekday(.wide).day().month())).font(.headline).foregroundStyle(day == store.today ? Color.brand : .ink)
+                        Text(verbatim: StudyDay.label(day, .dateTime.weekday(.wide).day().month())).font(.app(.headline)).foregroundStyle(day == store.today ? Color.brand : .ink)
                         if store.activeGoals.contains(where: { $0.examDate == day }) { Badge("Deadline", tone: .danger, icon: "flag.fill") }
                         Spacer()
-                        if list.isEmpty { Text("Free").font(.subheadline).foregroundStyle(Color.muted) }
+                        if list.isEmpty { Text("Free").font(.app(.subheadline)).foregroundStyle(Color.muted) }
                         Button { open(.editor(nil, day)) } label: { Label("Add session", systemImage: "plus").labelStyle(.iconOnly).frame(width: 44, height: 40).contentShape(.rect) }.disabled(day < store.today)
                     }
                     PlanSessionList(sessions: list, store: store, open: open, error: $error)
@@ -315,8 +315,8 @@ private struct PlanScheduleSection: View {
     private func cell(_ day: String, _ sessions: [PlanSession], _ colors: [String: Int]) -> some View {
         let isToday = day == store.today
         return VStack(spacing: 5) {
-            Text(verbatim: StudyDay.label(day, .dateTime.weekday(.narrow))).font(.caption2.weight(.semibold)).foregroundStyle(Color.muted)
-            Text(verbatim: StudyDay.label(day, .dateTime.day())).font(.subheadline.weight(.semibold).monospacedDigit())
+            Text(verbatim: StudyDay.label(day, .dateTime.weekday(.narrow))).font(.app(.caption2).weight(.semibold)).foregroundStyle(Color.muted)
+            Text(verbatim: StudyDay.label(day, .dateTime.day())).font(.app(.subheadline).weight(.semibold).monospacedDigit())
                 .foregroundStyle(isToday ? .white : Color.ink)
                 .frame(width: 32, height: 32)
                 .background(isToday ? Color.brandFill : .clear, in: .circle)
@@ -352,18 +352,18 @@ private struct PlanSessionList: View {
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 4).padding(.vertical, 12)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: session.time).font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Color.ink)
-                Text(verbatim: StudyText.minutes(session.duration)).font(.caption).foregroundStyle(Color.muted)
+                Text(verbatim: session.time).font(.app(.subheadline).weight(.semibold).monospacedDigit()).foregroundStyle(Color.ink)
+                Text(verbatim: StudyText.minutes(session.duration)).font(.app(.caption)).foregroundStyle(Color.muted)
             }
             .frame(minWidth: 52, alignment: .leading)
             VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: session.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(2).strikethrough(session.status == .skipped)
+                Text(verbatim: session.title).font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink).lineLimit(2).strikethrough(session.status == .skipped)
                 HStack(spacing: 5) {
                     if session.isLocked, session.status == .planned { Image(systemName: "lock.fill").accessibilityLabel("Locked") }
                     if session.status == .completed { Image(systemName: "checkmark.circle.fill").foregroundStyle(Tone.success.ink) }
                     Text(verbatim: detail(session))
                 }
-                .font(.footnote).foregroundStyle(Color.muted)
+                .font(.app(.footnote)).foregroundStyle(Color.muted)
             }
             .padding(.vertical, 12)
             Spacer(minLength: 0)

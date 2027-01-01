@@ -1,6 +1,5 @@
 import Foundation
 import Observation
-import UIKit
 
 /// One conversation: what is on screen, what the provider needs to continue, and what it costs.
 @Observable

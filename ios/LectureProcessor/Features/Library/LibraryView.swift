@@ -61,6 +61,37 @@ struct LibraryView: View {
     }
 
     var body: some View {
+        page
+            .alert(deleteTitle, isPresented: $confirmsPacks) {
+                let ids = packsToDelete
+                Button(ids.count == 1 ? "Delete pack" : "Delete \(ids.count) packs", role: .destructive) { delete(ids) }
+                Button("Cancel", role: .cancel) {}
+            } message: { deleteMessage }
+            .alert("Delete folder “\(folderToDelete?.name ?? "")”?", isPresented: $confirmsFolder, presenting: folderToDelete) { folder in
+                Button("Delete folder", role: .destructive) { delete(folder) }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in Text("Your study packs and progress are kept. Packs move to Unorganized and subfolders move up one level.") }
+            .errorAlert($failure)
+            .sensoryFeedback(.selection, trigger: selection.count)
+    }
+
+    private var deleteMessage: Text {
+        let hasPDFs = packsToDelete.contains { !PDFShelf.shared.files(of: $0).isEmpty }
+        return hasPDFs ? Text("Notes, PDFs, cards, questions, progress and recordings are removed. The PDFs with your marks are only on this device. This cannot be undone.") : Text("Notes, cards, questions, progress and recordings are removed. This cannot be undone.")
+    }
+    private func delete(_ ids: [String]) {
+        run { try await store.delete(ids); finishEditing(); Toasts.shared.show(ids.count == 1 ? loc("Study pack deleted.") : loc("Study packs deleted.")) }
+    }
+    private func delete(_ folder: LibraryFolder) {
+        run {
+            try await store.deleteFolder(folder.id)
+            Toasts.shared.show(loc("Folder deleted. Your study packs are kept."))
+            // Also when it was opened more than once, for example from a pack.
+            if folder.id == folderID { router.close(.folder(folder.id)) }
+        }
+    }
+
+    private var page: some View {
         // Only while selecting: with a selection, a list opens every folder link twice, and Back then needs two taps.
         List(selection: editing ? $selection : nil) {
             if !editing {
@@ -76,15 +107,15 @@ struct LibraryView: View {
         .listSectionSpacing(18)
         .contentMargins(.top, 8, for: .scrollContent)
         .appBackground()
-        .environment(\.editMode, $editMode)
+        .reorders($editMode)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: isRoot ? PDFShelf.shared.files.isEmpty ? "Search title, course or subject" : "Search packs and in PDFs" : "Search in this folder")
         .overlay { emptyState }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(editing)
         .toolbar { toolbar }
-        .toolbar(editing ? .hidden : .automatic, for: .tabBar)
-        .refreshable { async let list: Void = store.refresh(), due: Void = home.load(); _ = await (list, due) }
+        .hidesTabBar(editing)
+        .reloads { async let list: Void = store.refresh(), due: Void = home.load(); _ = await (list, due) }
         .task { await store.start(jobs: jobs.finishedCount); applyDebugState() }
         .task { if !home.isLoaded { await home.load() } }
         .task(id: query) {
@@ -101,24 +132,6 @@ struct LibraryView: View {
         .onChange(of: jobs.finishedCount) { Task { await store.reload() } }
         .onChange(of: store.packs) { selection.formIntersection(store.packs.map(\.id)) }
         .sheet(item: $sheet) { LibrarySheetView(sheet: $0, created: open, moved: finishEditing) }
-        .alert(deleteTitle, isPresented: $confirmsPacks) {
-            let ids = packsToDelete
-            Button(ids.count == 1 ? "Delete pack" : "Delete \(ids.count) packs", role: .destructive) { run { try await store.delete(ids); finishEditing(); Toasts.shared.show(ids.count == 1 ? loc("Study pack deleted.") : loc("Study packs deleted.")) } }
-            Button("Cancel", role: .cancel) {}
-        } message: { Text(packsToDelete.contains { !PDFShelf.shared.files(of: $0).isEmpty } ? "Notes, PDFs, cards, questions, progress and recordings are removed. The PDFs with your marks are only on this device. This cannot be undone." : "Notes, cards, questions, progress and recordings are removed. This cannot be undone.") }
-        .alert("Delete folder “\(folderToDelete?.name ?? "")”?", isPresented: $confirmsFolder, presenting: folderToDelete) { folder in
-            Button("Delete folder", role: .destructive) {
-                run {
-                    try await store.deleteFolder(folder.id)
-                    Toasts.shared.show(loc("Folder deleted. Your study packs are kept."))
-                    // Also when it was opened more than once, for example from a pack.
-                    if folder.id == folderID { router.close(.folder(folder.id)) }
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: { _ in Text("Your study packs and progress are kept. Packs move to Unorganized and subfolders move up one level.") }
-        .errorAlert($failure)
-        .sensoryFeedback(.selection, trigger: selection.count)
     }
 
     private var title: String {
@@ -148,13 +161,13 @@ struct LibraryView: View {
                         HStack(spacing: 12) {
                             ProgressView().frame(width: 40, height: 40).background(Color.brandSoft, in: .rect(cornerRadius: 11))
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(verbatim: job.title.isEmpty ? LibraryMode(job.mode).label : job.title).font(.body.weight(.semibold)).lineLimit(2)
-                                Text(verbatim: job.stepDescription.isEmpty ? loc("Still processing on the server") : job.stepDescription).font(.footnote).foregroundStyle(Color.muted).lineLimit(2)
+                                Text(verbatim: job.title.isEmpty ? LibraryMode(job.mode).label : job.title).font(.app(.body).weight(.semibold)).lineLimit(2)
+                                Text(verbatim: job.stepDescription.isEmpty ? loc("Still processing on the server") : job.stepDescription).font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(2)
                             }
                         }
                     }
                 }
-                .listRowBackground(Color.surface)
+                .listRowBackground(Color.row)
             } header: { SectionHeader("Processing now") }
         }
     }
@@ -175,7 +188,7 @@ struct LibraryView: View {
                         if !parents.isEmpty { LibraryPathRow(folders: parents) { router.goUp(to: $0.map { .folder($0.id) } ?? .library) } }
                         if !details.isEmpty || exam != nil {
                             FlowLayout(spacing: 8) {
-                                if !details.isEmpty { Text(verbatim: details.joined(separator: " · ")).font(.subheadline).foregroundStyle(Color.muted) }
+                                if !details.isEmpty { Text(verbatim: details.joined(separator: " · ")).font(.app(.subheadline)).foregroundStyle(Color.muted) }
                                 if let exam { Badge("Exam \(Format.date(exam.timeIntervalSince1970))", tone: .warning, icon: "calendar") }
                             }
                             .padding(.bottom, 6)
@@ -236,7 +249,7 @@ struct LibraryView: View {
                     if !searching { Button { sheet = .folder(nil, parent: scope.parentID) } label: { HeaderIcon(isRoot ? "New folder" : "New subfolder", icon: "folder.badge.plus") } }
                 }
             }
-            .listRowBackground(Color.surface)
+            .listRowBackground(Color.row)
         }
     }
 
@@ -254,14 +267,14 @@ struct LibraryView: View {
                     if !editing { sortMenu }
                 }
             }
-            .listRowBackground(Color.surface)
+            .listRowBackground(Color.row)
         }
         if !nested.isEmpty {
             Section {
                 rows(nested, showsFolder: true)
                 if store.canLoadMore { more }
             } header: { SectionHeader("In subfolders", detail: "\(nested.count)\(store.hasMore ? "+" : "")") }
-            .listRowBackground(Color.surface)
+            .listRowBackground(Color.row)
         }
     }
 
@@ -271,7 +284,7 @@ struct LibraryView: View {
             Section {
                 ForEach(pdfHits.prefix(30)) { hit in NavigationLink(value: Route.pdf(hit.fileID, query: query.trimmed, page: hit.page)) { PDFHitRow(hit: hit) } }
             } header: { SectionHeader("In your PDFs", detail: "\(pdfHits.count)") }
-            .listRowBackground(Color.surface)
+            .listRowBackground(Color.row)
         }
     }
 
@@ -466,7 +479,7 @@ struct ChipLabel: View {
             Image(systemName: icon).imageScale(.small)
             Text(title)
         }
-        .font(.subheadline.weight(.semibold))
+        .font(.app(.subheadline).weight(.semibold))
         .foregroundStyle(selected ? .white : Color.inkSoft)
         .padding(.horizontal, 14).frame(minHeight: 36)
         .background(selected ? Color.brandFill : .surface, in: .capsule)
@@ -483,10 +496,10 @@ private struct SectionHeader<Trailing: View>: View {
     init(_ title: LocalizedStringKey, detail: String = "", @ViewBuilder trailing: () -> Trailing = { EmptyView() }) { self.title = title; self.detail = detail; self.trailing = trailing() }
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
-            Text(title).font(.title3.bold()).foregroundStyle(Color.ink)
-            if !detail.isEmpty { Text(verbatim: detail).font(.subheadline.monospacedDigit()).foregroundStyle(Color.muted) }
+            Text(title).font(.app(.title3).bold()).foregroundStyle(Color.ink)
+            if !detail.isEmpty { Text(verbatim: detail).font(.app(.subheadline).monospacedDigit()).foregroundStyle(Color.muted) }
             Spacer()
-            trailing.font(.body.weight(.medium)).foregroundStyle(Color.brand)
+            trailing.font(.app(.body).weight(.medium)).foregroundStyle(Color.brand)
         }
         .textCase(nil)
         .listRowInsets(EdgeInsets(top: 6, leading: 4, bottom: 8, trailing: 0))
@@ -511,7 +524,7 @@ private struct LibraryPathRow: View {
             HStack(spacing: 4) {
                 step(Text("Library")) { open(nil) }
                 ForEach(folders) { folder in
-                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(Color.muted).accessibilityHidden(true)
+                    Image(systemName: "chevron.right").font(.app(.caption2).weight(.semibold)).foregroundStyle(Color.muted).accessibilityHidden(true)
                     step(Text(verbatim: folder.name)) { open(folder) }
                 }
             }
@@ -521,13 +534,13 @@ private struct LibraryPathRow: View {
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
     }
     private func step(_ name: Text, action: @escaping () -> Void) -> some View {
-        Button(action: action) { name.font(.subheadline.weight(.medium)).foregroundStyle(Color.brand).lineLimit(1).frame(minWidth: 24, minHeight: 40).contentShape(.rect) }.buttonStyle(.plain)
+        Button(action: action) { name.font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.brand).lineLimit(1).frame(minWidth: 24, minHeight: 40).contentShape(.rect) }.buttonStyle(.plain)
     }
 }
 
 private struct DueCount: View {
     var count: Int
-    var body: some View { Text("\(count) due").font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Tone.violet.ink) }
+    var body: some View { Text("\(count) due").font(.app(.subheadline).weight(.semibold).monospacedDigit()).foregroundStyle(Tone.violet.ink) }
 }
 
 private struct FolderRow: View {
@@ -543,16 +556,16 @@ private struct FolderRow: View {
             IconTile(icon: "folder.fill", size: 36)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(verbatim: folder.name).font(.body.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(2)
-                    if pinned { Image(systemName: "pin.fill").font(.caption).foregroundStyle(Color.muted).accessibilityLabel("Pinned") }
+                    Text(verbatim: folder.name).font(.app(.body).weight(.semibold)).foregroundStyle(Color.ink).lineLimit(2)
+                    if pinned { Image(systemName: "pin.fill").font(.app(.caption)).foregroundStyle(Color.muted).accessibilityLabel("Pinned") }
                 }
                 let detail = showsPath && !parents.isEmpty ? parents.map(\.name).joined(separator: " › ") : folder.details(outside: parents).joined(separator: " · ")
-                if !detail.isEmpty { Text(verbatim: detail).font(.footnote).foregroundStyle(Color.muted).lineLimit(1) }
+                if !detail.isEmpty { Text(verbatim: detail).font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(1) }
             }
             Spacer(minLength: 0)
             if due > 0 { DueCount(count: due) }
-            if folder.pendingBatches > 0 { Image(systemName: "moon.stars.fill").font(.footnote).foregroundStyle(Color.brand).accessibilityLabel("Batch running") }
-            Text(verbatim: "\(count)").font(.subheadline.monospacedDigit()).foregroundStyle(Color.muted).accessibilityLabel(LibraryCount.packs(count))
+            if folder.pendingBatches > 0 { Image(systemName: "moon.stars.fill").font(.app(.footnote)).foregroundStyle(Color.brand).accessibilityLabel("Batch running") }
+            Text(verbatim: "\(count)").font(.app(.subheadline).monospacedDigit()).foregroundStyle(Color.muted).accessibilityLabel(LibraryCount.packs(count))
         }
     }
 }
@@ -568,16 +581,16 @@ private struct PackRow: View {
         HStack(alignment: .top, spacing: 12) {
             IconTile(icon: pack.kind.icon, tone: pack.kind.tone, size: 36)
             VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: pack.displayTitle).font(.body.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(3)
+                Text(verbatim: pack.displayTitle).font(.app(.body).weight(.semibold)).foregroundStyle(Color.ink).lineLimit(3)
                 HStack(spacing: 6) {
                     if pack.pinned { Image(systemName: "pin.fill").accessibilityLabel("Pinned") }
                     if planned { Image(systemName: "calendar").foregroundStyle(Tone.success.ink).accessibilityLabel("In study plan") }
                     Text(verbatim: pack.summary)
                     if due > 0 { Text(verbatim: "·").foregroundStyle(Color.muted).accessibilityHidden(true); DueCount(count: due) }
                 }
-                .font(.subheadline).foregroundStyle(Color.inkSoft)
-                if !meta.isEmpty { Text(verbatim: meta).font(.footnote).foregroundStyle(Color.muted).lineLimit(1) }
-                if !pack.tags.isEmpty { Text(verbatim: pack.tags.map { "#\($0)" }.joined(separator: " ")).font(.footnote).foregroundStyle(Color.muted).lineLimit(1) }
+                .font(.app(.subheadline)).foregroundStyle(Color.inkSoft)
+                if !meta.isEmpty { Text(verbatim: meta).font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(1) }
+                if !pack.tags.isEmpty { Text(verbatim: pack.tags.map { "#\($0)" }.joined(separator: " ")).font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(1) }
                 if pack.archived { Badge("Archived", icon: "archivebox") }
             }
         }

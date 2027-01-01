@@ -77,11 +77,11 @@ struct WorkoutPlanEditor: View {
 
     private var basics: some View {
         VStack(spacing: 0) {
-            TextField("Name", text: $plan.name, prompt: Text("Name of the plan")).font(.title3.weight(.semibold)).submitLabel(.done).frame(minHeight: 56)
+            TextField("Name", text: $plan.name, prompt: Text("Name of the plan")).font(.app(.title3).weight(.semibold)).submitLabel(.done).frame(minHeight: 56)
                 .onChange(of: plan.name) { _, name in if name.count > 100 { plan.name = String(name.prefix(100)) } }
             Divider()
             HStack {
-                Text(plan.weeks == 1 ? "1 week" : "\(plan.weeks) weeks").font(.body.monospacedDigit()).foregroundStyle(Color.ink)
+                Text(plan.weeks == 1 ? "1 week" : "\(plan.weeks) weeks").font(.app(.body).monospacedDigit()).foregroundStyle(Color.ink)
                 Spacer()
                 Stepper("Number of weeks", value: Binding(get: { plan.weeks }, set: { plan.setWeeks($0, rule: rule) }), in: least...WorkoutLimits.weeks.upperBound).labelsHidden()
             }
@@ -94,7 +94,7 @@ struct WorkoutPlanEditor: View {
                 Spacer()
                 Text("\(WorkoutFormat.date(Format.dayKey(monday))) to \(WorkoutFormat.planDate(Format.dayKey(WorkoutMath.end(of: monday, weeks: plan.weeks))))").foregroundStyle(Color.muted)
             }
-            .font(.subheadline).frame(minHeight: 44)
+            .font(.app(.subheadline)).frame(minHeight: 44)
         }
         .padding(.horizontal, 16)
         .card(padding: 0)
@@ -112,21 +112,21 @@ struct WorkoutPlanEditor: View {
                 }
             }
             .card(padding: 0)
-            Text("Tap a workout to change, move, copy or remove it.").font(.footnote).foregroundStyle(Color.muted)
+            Text("Tap a workout to change, move, copy or remove it.").font(.app(.footnote)).foregroundStyle(Color.muted)
         }
     }
 
     private func day(_ weekday: Int) -> some View {
         let items = plan.days(on: weekday)
         return HStack(alignment: .top, spacing: 10) {
-            Text(verbatim: WorkoutMath.weekday(weekday, short: true)).font(.subheadline.weight(.semibold)).foregroundStyle(items.isEmpty ? Color.muted : Color.ink).frame(width: 40, height: 48, alignment: .leading)
+            Text(verbatim: WorkoutMath.weekday(weekday, short: true)).font(.app(.subheadline).weight(.semibold)).foregroundStyle(items.isEmpty ? Color.muted : Color.ink).frame(width: 40, height: 48, alignment: .leading)
                 .accessibilityLabel(WorkoutMath.weekday(weekday))
             VStack(spacing: 6) {
-                if items.isEmpty { Text("Rest").font(.subheadline).foregroundStyle(Color.muted).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading) }
+                if items.isEmpty { Text("Rest").font(.app(.subheadline)).foregroundStyle(Color.muted).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading) }
                 ForEach(items) { chip($0) }
             }
             Button { picking = .new(weekday: weekday) } label: {
-                Image(systemName: "plus").font(.body.weight(.semibold)).foregroundStyle(plan.isFull ? Color.muted.opacity(0.5) : Color.brand).frame(width: 48, height: 48).contentShape(.rect)
+                Image(systemName: "plus").font(.app(.body).weight(.semibold)).foregroundStyle(plan.isFull ? Color.muted.opacity(0.5) : Color.brand).frame(width: 48, height: 48).contentShape(.rect)
             }
             .buttonStyle(WorkoutPressStyle())
             .disabled(plan.isFull)
@@ -149,16 +149,16 @@ struct WorkoutPlanEditor: View {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
                     if let routine {
-                        Text(verbatim: routine.name).font(.subheadline.weight(.medium)).foregroundStyle(Color.ink)
-                        Text([loc("\(routine.setCount) sets"), day.optional ? loc("Optional") : ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(Color.muted)
+                        Text(verbatim: routine.name).font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.ink)
+                        Text([loc("\(routine.setCount) sets"), day.optional ? loc("Optional") : ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.app(.footnote)).foregroundStyle(Color.muted)
                     } else {
-                        Text("Deleted routine").font(.subheadline.weight(.medium)).foregroundStyle(Tone.danger.ink)
-                        Text("Choose another one").font(.footnote).foregroundStyle(Color.muted)
+                        Text("Deleted routine").font(.app(.subheadline).weight(.medium)).foregroundStyle(Tone.danger.ink)
+                        Text("Choose another one").font(.app(.footnote)).foregroundStyle(Color.muted)
                     }
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                Image(systemName: "ellipsis").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted)
+                Image(systemName: "ellipsis").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted)
             }
             .padding(.horizontal, 12).padding(.vertical, 6)
             .frame(maxWidth: .infinity, minHeight: 48)
@@ -191,11 +191,11 @@ struct WorkoutPlanEditor: View {
                         .frame(height: 8)
                         Text(verbatim: "\(item.all)").foregroundStyle(Color.ink).monospacedDigit().frame(minWidth: 28, alignment: .trailing)
                     }
-                    .font(.subheadline)
+                    .font(.app(.subheadline))
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(item.name): \(item.all) sets")
                 }
-                if sets.contains(where: { $0.optional > 0 }) { Text("The light part comes from optional workouts.").font(.footnote).foregroundStyle(Color.muted) }
+                if sets.contains(where: { $0.optional > 0 }) { Text("The light part comes from optional workouts.").font(.app(.footnote)).foregroundStyle(Color.muted) }
             }
             .card()
         }
@@ -221,7 +221,7 @@ struct WorkoutPlanEditor: View {
                         ForEach(1...plan.weeks, id: \.self) { week in
                             let isOn = plan.deloadWeeks.contains(week)
                             Button { plan.toggleDeload(week) } label: {
-                                Text(verbatim: "\(week)").font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(isOn ? .white : Color.inkSoft).frame(width: 44, height: 44).background(isOn ? Color.brandFill : Color.surfaceSoft, in: .rect(cornerRadius: 12)).contentShape(.rect)
+                                Text(verbatim: "\(week)").font(.app(.subheadline).weight(.semibold).monospacedDigit()).foregroundStyle(isOn ? .white : Color.inkSoft).frame(width: 44, height: 44).background(isOn ? Color.brandFill : Color.surfaceSoft, in: .rect(cornerRadius: 12)).contentShape(.rect)
                             }
                             .buttonStyle(WorkoutPressStyle())
                             .accessibilityLabel("Week \(week)")
@@ -230,9 +230,9 @@ struct WorkoutPlanEditor: View {
                     }
                     .sensoryFeedback(.selection, trigger: plan.deloadWeeks)
                 } else if !plan.deloadWeeks.isEmpty {
-                    Text("Weeks \(plan.deloadWeeks.map(String.init).formatted(.list(type: .and).locale(AppLanguage.current)))").font(.subheadline.weight(.medium)).foregroundStyle(Color.ink)
-                } else if case .every(let step) = rule { Text("This plan has fewer than \(step) weeks.").font(.subheadline).foregroundStyle(Color.muted) }
-                Text("In a deload week every exercise has half of its sets, and the weights stay out of your progress.").font(.footnote).foregroundStyle(Color.muted)
+                    Text("Weeks \(plan.deloadWeeks.map(String.init).formatted(.list(type: .and).locale(AppLanguage.current)))").font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.ink)
+                } else if case .every(let step) = rule { Text("This plan has fewer than \(step) weeks.").font(.app(.subheadline)).foregroundStyle(Color.muted) }
+                Text("In a deload week every exercise has half of its sets, and the weights stay out of your progress.").font(.app(.footnote)).foregroundStyle(Color.muted)
             }
             .card()
         }
@@ -249,7 +249,7 @@ struct WorkoutPlanEditor: View {
     private var saveBar: some View {
         let problem = plan.problem(store.routines)
         return VStack(spacing: 8) {
-            if let note = problem ?? note { Text(note).font(.footnote).foregroundStyle(Color.muted).multilineTextAlignment(.center) }
+            if let note = problem ?? note { Text(note).font(.app(.footnote)).foregroundStyle(Color.muted).multilineTextAlignment(.center) }
             Button { if cycle == nil, store.cycle != nil { confirmsReplace = true } else { save() } } label: {
                 Text(cycle == nil ? "Start plan" : "Save changes").opacity(saving ? 0 : 1).overlay { if saving { ProgressView().tint(.white) } }
             }

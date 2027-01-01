@@ -43,7 +43,12 @@ final class WorkoutLogger {
         if Self.current == nil { Self.current = self }
     }
     /// Called when the logging screen appears. The lock screen still looks at the one before.
-    func takeOver() { Self.current = self; ActivityCenter.shared.follow() }
+    func takeOver() {
+        Self.current = self
+        #if os(iOS)
+        ActivityCenter.shared.follow()
+        #endif
+    }
 
     var session: WorkoutSession? { store.active?.session }
     func entry(_ id: UUID?) -> WorkoutEntry? { id.flatMap { id in session?.exercises.first { $0.id == id } } }

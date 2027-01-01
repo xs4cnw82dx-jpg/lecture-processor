@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import UIKit
+import SwiftUI
 @testable import LectureProcessor
 
 /// Every sentence is said on Wednesday 30 December 2026 at 10:00.
@@ -303,7 +303,10 @@ struct PlannerItemTests {
         #expect(narrow.clock == .stack && narrow.showsClock)
         let short = fit("Meal prep and cooking", 39, 42, isWeek: true)
         #expect(short.clock == .none && short.lines == 3)
+        #if os(iOS)
+        // A Mac has wider columns, and measures a line a little lower.
         #expect(fit("Dinner with Anna", 39, 52, isWeek: true).clock == .none && fit("Dinner with Anna", 39, 60, isWeek: true).clock == .start)
+        #endif
         // A word that is just too wide gets smaller. When there is no room for all pieces, every word shows how it starts.
         #expect(fit("Lecture on pain", 39, 100, isWeek: true).scale < 1 && fit("Work", 39, 100, isWeek: true).scale == 1)
         #expect(fit("Physiotherapy practice", 34, 32, isWeek: true).title.components(separatedBy: "\n").map { $0.prefix(3) } == ["Phy", "pra"])
@@ -320,7 +323,7 @@ struct PlannerItemTests {
         #expect(fit("Morning", 46, 100, repeats: true, isWeek: true).corner == .bottom && fit("Morning", 46, 14, repeats: true, isWeek: true).corner == nil)
     }
     @Test func wrapsBetweenWordsAndLongWordsBetweenLetters() {
-        let font = UIFont.systemFont(ofSize: 11, weight: .semibold)
+        let font = PlatformFont.systemFont(ofSize: 11, weight: .semibold)
         #expect(PlannerBlockText.wrap("Run Club", first: 30, rest: 30, font: font) == ["Run", "Club"])
         let rows = PlannerBlockText.wrap("Verjaardagsfeest", first: 40, rest: 40, font: font)
         #expect(rows.count > 1 && rows.joined() == "Verjaardagsfeest" && rows.allSatisfy { PlannerBlockText.measure($0, font) <= 40 })

@@ -33,7 +33,7 @@ struct PlanSessionEditor: View {
                 Section {
                     Toggle("Lock this session", isOn: $draft.isLocked)
                 } footer: { Text("A new schedule never moves or replaces a locked session.") }
-            }.listRowBackground(Color.surface) }
+            }.listRowBackground(Color.row) }
             .appBackground()
             .navigationTitle(session == nil ? "New session" : "Change session")
             .navigationBarTitleDisplayMode(.inline)
@@ -83,14 +83,14 @@ private struct PlanPackPicker: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: title).foregroundStyle(Color.ink)
-                    if let detail { Text(verbatim: detail).font(.footnote).foregroundStyle(Color.muted) }
+                    if let detail { Text(verbatim: detail).font(.app(.footnote)).foregroundStyle(Color.muted) }
                 }
                 Spacer()
                 if selection == id { Image(systemName: "checkmark").foregroundStyle(Color.brand) }
             }
             .contentShape(.rect)
         }
-        .listRowBackground(Color.surface)
+        .listRowBackground(Color.row)
     }
 }
 
@@ -122,7 +122,7 @@ struct StudyLogSheet: View {
                 } header: { Text(verbatim: "\(session.title) · \(StudyText.minutes(session.duration))") } footer: {
                     Text("This records your time and completes the session. Card progress only changes when you review cards.")
                 }
-                .listRowBackground(Color.surface)
+                .listRowBackground(Color.row)
             }
             .appBackground()
             .navigationTitle("Log study")

@@ -1,3 +1,4 @@
+#if os(iOS)
 import SwiftUI
 import UIKit
 
@@ -69,3 +70,4 @@ struct PageTurner<Page: View>: UIViewControllerRepresentable {
         context.coordinator.turn(controller, animated: !context.transaction.disablesAnimations && !UIAccessibility.isReduceMotionEnabled)
     }
 }
+#endif

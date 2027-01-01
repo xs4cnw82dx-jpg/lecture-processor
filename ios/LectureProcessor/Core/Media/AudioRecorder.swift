@@ -1,7 +1,6 @@
 import AVFoundation
 import Observation
 import SwiftUI
-import UIKit
 import UserNotifications
 
 /// Records also while the phone is locked. Files stay in Documents/Recordings until they are
@@ -46,7 +45,7 @@ final class AudioRecorder {
         self.name = name
         (parts, earlier, resumes, elapsed, levels) = ([], 0, false, 0, [])
         do { try record() } catch {
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            SoundSession.end()
             throw error
         }
         state = .recording
@@ -58,15 +57,12 @@ final class AudioRecorder {
                 MainActor.assumeIsolated { if let self { action(self, note) } }
             })
         }
-        observe(AVAudioSession.interruptionNotification) { recorder, note in
-            switch (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init) {
-            case .began: recorder.interrupted()
-            case .ended: recorder.goOn()
-            default: break
-            }
+        let interruption = SoundSession.onInterruption { [weak self] change in
+            if case .began = change { self?.interrupted() } else { self?.goOn() }
         }
+        if let interruption { observers.append(interruption) }
         // Not every interruption tells when it is over.
-        observe(UIApplication.didBecomeActiveNotification) { recorder, _ in recorder.goOn() }
+        observe(Platform.didBecomeActive) { recorder, _ in recorder.goOn() }
         timer = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
@@ -78,11 +74,7 @@ final class AudioRecorder {
 
     /// Starts a new file, or the next part of the recording.
     private func record() throws {
-        let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
-        // A call that is only ringing does not stop the recording.
-        try? session.setPrefersNoInterruptionsFromSystemAlerts(true)
-        try session.setActive(true)
+        try SoundSession.begin(.recording)
         let stamp = Date.now.formatted(.verbatim("\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)).\(minute: .twoDigits).\(second: .twoDigits)", timeZone: .current, calendar: .current))
         let part = parts.isEmpty ? "" : " (\(parts.count + 1))"
         let recorder = try AVAudioRecorder(url: Self.folder.appending(path: "\(name.fileNameSafe) \(stamp)\(part).aac"), settings: [
@@ -105,7 +97,7 @@ final class AudioRecorder {
         guard state == .paused else { return }
         do {
             if let recorder {
-                try AVAudioSession.sharedInstance().setActive(true)
+                try SoundSession.resume()
                 // The file is still open after a pause of the user, but the recorder can refuse.
                 if !recorder.record() { close(); try record() }
             } else { try record() }
@@ -179,7 +171,7 @@ final class AudioRecorder {
         Self.claim(false)
         Self.forgetReminder()
         ScreenAwake.set("recording", false)
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        SoundSession.end()
     }
 
     private func tick() {
@@ -227,17 +219,17 @@ struct RecorderSheet: View {
                 LevelMeter(levels: recorder.levels).frame(height: 90)
                 Text(verbatim: Format.duration(recorder.elapsed)).font(.system(size: 54, weight: .light).monospacedDigit()).contentTransition(.numericText())
                 Text(recorder.state == .recording ? "Recording. You can lock your phone." : recorder.state == .paused ? "Paused" : "Ready to record")
-                    .font(.subheadline).foregroundStyle(Color.muted)
+                    .font(.app(.subheadline)).foregroundStyle(Color.muted)
                 Spacer()
                 HStack(spacing: 36) {
                     if recorder.state != .idle {
                         Button(recorder.state == .paused ? "Resume" : "Pause", systemImage: recorder.state == .paused ? "play.fill" : "pause.fill") {
                             recorder.state == .paused ? recorder.resume() : recorder.pause()
                         }
-                        .labelStyle(.iconOnly).font(.title2).frame(width: 60, height: 60).background(Color.surfaceSoft, in: .circle)
+                        .labelStyle(.iconOnly).font(.app(.title2)).frame(width: 60, height: 60).background(Color.surfaceSoft, in: .circle)
                     }
                     Button(recorder.state == .idle ? "Start recording" : "Finish recording", systemImage: recorder.state == .idle ? "mic.fill" : "stop.fill", action: main)
-                        .labelStyle(.iconOnly).font(.title).foregroundStyle(.white).frame(width: 84, height: 84)
+                        .labelStyle(.iconOnly).font(.app(.title)).foregroundStyle(.white).frame(width: 84, height: 84)
                         .background(Color(light: 0xD92D20, dark: 0xE5484D), in: .circle)
                 }
                 .padding(.bottom, 24)

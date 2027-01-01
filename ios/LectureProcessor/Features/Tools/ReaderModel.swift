@@ -4,7 +4,7 @@ import SwiftUI
 struct ReaderImage: Identifiable {
     let id = UUID()
     var url: URL
-    var thumbnail: UIImage
+    var thumbnail: PlatformImage
     var name: String { url.lastPathComponent }
 }
 
@@ -133,7 +133,7 @@ final class ReaderModel {
         } catch { if (error as? CocoaError)?.code != .userCancelled { self.error = .from(error) } }
     }
 
-    func add(camera image: UIImage) async {
+    func add(camera image: PlatformImage) async {
         guard let data = image.jpegData(compressionQuality: 0.9) else { return }
         do { try await append(data, name: "camera-\(images.count + 1)", ext: "jpg") } catch { self.error = .from(error) }
     }
@@ -144,7 +144,7 @@ final class ReaderModel {
     private func append(_ data: Data, name: String, ext: String?) async throws {
         guard images.count < Self.imageLimit else { throw APIError(message: loc("Up to 5 images fit in one run.")) }
         var data = data, ext = ext ?? ""
-        guard let image = UIImage(data: data) else { throw APIError(message: loc("This image cannot be read.")) }
+        guard let image = PlatformImage(data: data) else { throw APIError(message: loc("This image cannot be read.")) }
         if data.count > Self.maxImageBytes || !Self.extensions.contains(ext) {
             data = try Self.jpeg(image, under: Self.maxImageBytes)
             ext = "jpg"
@@ -158,14 +158,11 @@ final class ReaderModel {
         images.append(ReaderImage(url: url, thumbnail: thumbnail))
     }
 
-    private static func jpeg(_ image: UIImage, under limit: Int) throws -> Data {
+    private static func jpeg(_ image: PlatformImage, under limit: Int) throws -> Data {
         var scale: CGFloat = 1
         while scale > 0.2 {
-            let size = CGSize(width: image.size.width * image.scale * scale, height: image.size.height * image.scale * scale)
-            let format = UIGraphicsImageRendererFormat()
-            format.scale = 1
-            let data = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.88) { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
-            if data.count <= limit { return data }
+            let size = CGSize(width: image.pixels.width * scale, height: image.pixels.height * scale)
+            if let data = image.resized(to: size).jpegData(compressionQuality: 0.88), data.count <= limit { return data }
             scale *= 0.75
         }
         throw APIError(message: loc("Each image must be 20 MB or smaller."))

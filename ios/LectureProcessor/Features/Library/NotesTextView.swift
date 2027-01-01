@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 extension NotesHighlightColor {
     /// The website's highlight colours in light and dark (study-library.css, theme.css).
@@ -60,24 +59,132 @@ struct NotesMarks: Equatable {
 @Observable
 final class NotesPicker {
     private(set) var pick: NotesPick?
-    @ObservationIgnored private weak var view: UITextView?
+    @ObservationIgnored private weak var view: AnyObject?
+    /// Ends the selection on screen.
+    @ObservationIgnored private var deselect: () -> Void = {}
 
-    fileprivate func set(_ pick: NotesPick, in view: UITextView) {
+    func set(_ pick: NotesPick, in view: AnyObject, deselect: @escaping () -> Void) {
         if self.view !== view { release() }
-        self.view = view
+        (self.view, self.deselect) = (view, deselect)
         if self.pick != pick { self.pick = pick }
     }
-    fileprivate func ended(in view: UITextView) { if self.view === view { self.view = nil; pick = nil } }
+    func ended(in view: AnyObject) { if self.view === view { self.view = nil; pick = nil } }
     private func release() {
-        guard let view else { return }
-        self.view = nil
-        view.selectedRange = NSRange(location: view.selectedRange.location, length: 0)
-        view.resignFirstResponder()
-        view.delegate?.textViewDidChangeSelection?(view)
+        guard view != nil else { return }
+        view = nil
+        deselect()
     }
     func clear() { release(); pick = nil }
 }
 
+/// Native text for blocks, with the way back to website positions.
+struct NotesText {
+    static let match = Color(light: 0xFFE2B8, dark: 0x5C4520), currentMatch = Color(light: 0xFFB454, dark: 0xA86A14)
+    private struct Span { var display: Int; var web: Int; var length: Int }
+    let string: NSAttributedString
+    private(set) var codeRanges: [NSRange] = []
+    private var spans: [Span] = []
+
+    init(blocks: [NotesDocument.Block]) {
+        let result = NSMutableAttributedString()
+        for (index, block) in blocks.enumerated() {
+            let start = result.length
+            var font = PlatformFont.app(.body), level: Int?
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.lineSpacing = 4
+            paragraph.paragraphSpacing = index == blocks.count - 1 ? 0 : 12
+            var color = PlatformColor(Color.ink)
+            switch block.kind {
+            case .heading(let value):
+                level = value
+                font = PlatformFont.app(value == 1 ? .title2 : value == 2 ? .title3 : .headline).adding(bold: true)
+                paragraph.lineSpacing = 1
+                paragraph.paragraphSpacing = index == blocks.count - 1 ? 0 : 8
+            case .item(let marker, let depth):
+                let indent = CGFloat(depth) * 18, width = max(20, (marker as NSString).size(withAttributes: [.font: font]).width + 8)
+                paragraph.firstLineHeadIndent = indent
+                paragraph.headIndent = indent + width
+                paragraph.tabStops = [NSTextTab(textAlignment: .natural, location: indent + width)]
+                paragraph.lineSpacing = 3
+                if index + 1 < blocks.count, case .item = blocks[index + 1].kind { paragraph.paragraphSpacing = 6 }
+                result.append(NSAttributedString(string: (marker == NotesDocument.bullet && depth % 2 == 1 ? "◦" : marker) + "\t", attributes: [.font: font, .foregroundColor: PlatformColor(marker == NotesDocument.bullet ? .brand : .muted)]))
+            case .quote: color = PlatformColor(Color.inkSoft)
+            case .code: font = PlatformFont.monospacedSystemFont(ofSize: PlatformFont.app(.callout).pointSize, weight: .regular)
+            default: break
+            }
+            for run in block.runs {
+                var attributes: [NSAttributedString.Key: Any] = [.foregroundColor: color]
+                var runFont = font
+                if run.style.contains(.code), block.kind != .code { runFont = PlatformFont.monospacedSystemFont(ofSize: font.pointSize * 0.92, weight: run.style.contains(.bold) ? .semibold : .regular) } else {
+                    if run.style.contains(.bold) { runFont = runFont.adding(bold: true) }
+                    if run.style.contains(.italic) { runFont = runFont.adding(italic: true) }
+                }
+                attributes[.font] = runFont
+                if let link = run.link, let url = URL(string: link), ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") { attributes[.link] = url }
+                // A line separator keeps the paragraph together, so the spacing stays right.
+                let text = run.isBreak ? "\u{2028}" : run.text
+                if !run.isBreak {
+                    if run.style.contains(.code), block.kind != .code { codeRanges.append(NSRange(location: result.length, length: run.length)) }
+                    spans.append(Span(display: result.length, web: run.offset, length: run.length))
+                }
+                result.append(NSAttributedString(string: text, attributes: attributes))
+            }
+            if index < blocks.count - 1 { result.append(NSAttributedString(string: "\n", attributes: [.font: font])) }
+            let range = NSRange(location: start, length: result.length - start)
+            result.addAttribute(.paragraphStyle, value: paragraph, range: range)
+            #if os(iOS)
+            if let level { result.addAttribute(.accessibilityTextHeadingLevel, value: level, range: range) }
+            #endif
+        }
+        string = result
+    }
+
+    /// Where a website range is on screen, one range per run.
+    func display(_ range: Range<Int>) -> [NSRange] {
+        spans.compactMap { span in
+            let start = max(range.lowerBound, span.web), end = min(range.upperBound, span.web + span.length)
+            return end > start ? NSRange(location: span.display + start - span.web, length: end - start) : nil
+        }
+    }
+
+    /// A selection on screen as whole words, without white space at the ends. Words never run on into the next block.
+    func words(_ range: NSRange) -> NSRange {
+        let source = string.string as NSString
+        var first = max(0, range.location), last = min(range.location + range.length, source.length)
+        func isWord(_ index: Int) -> Bool {
+            let unit = source.character(at: index)
+            guard let scalar = UnicodeScalar(unit) else { return true } // Half of an emoji or a rare letter.
+            if CharacterSet.alphanumerics.contains(scalar) { return true }
+            // An apostrophe or a point inside a word: don't, 3.5, notes.pdf.
+            guard "'’.".unicodeScalars.contains(scalar), index > 0, index + 1 < source.length else { return false }
+            return [index - 1, index + 1].allSatisfy { UnicodeScalar(source.character(at: $0)).map(CharacterSet.alphanumerics.contains) ?? true }
+        }
+        func isSpace(_ index: Int) -> Bool { UnicodeScalar(source.character(at: index)).map(CharacterSet.whitespacesAndNewlines.contains) ?? false }
+        while first < last, isSpace(first) { first += 1 }
+        while last > first, isSpace(last - 1) { last -= 1 }
+        guard last > first else { return NSRange(location: first, length: 0) }
+        if isWord(first) { while first > 0, isWord(first - 1) { first -= 1 } }
+        if isWord(last - 1) { while last < source.length, isWord(last) { last += 1 } }
+        return NSRange(location: first, length: last - first)
+    }
+
+    /// The website range of a selection, without the white space around it.
+    func web(_ range: NSRange) -> Range<Int>? {
+        let source = string.string as NSString
+        var first = range.location, last = min(range.location + range.length, source.length)
+        func isSpace(_ index: Int) -> Bool { UnicodeScalar(source.character(at: index)).map { CharacterSet.whitespacesAndNewlines.contains($0) } ?? false }
+        while first < last, isSpace(first) { first += 1 }
+        while last > first, isSpace(last - 1) { last -= 1 }
+        let parts = spans.compactMap { span -> Range<Int>? in
+            let start = max(first, span.display), end = min(last, span.display + span.length)
+            return end > start ? (span.web + start - span.display)..<(span.web + end - span.display) : nil
+        }
+        guard let lower = parts.first?.lowerBound, let upper = parts.last?.upperBound, upper > lower else { return nil }
+        return lower..<upper
+    }
+}
+
+#if os(iOS)
 /// Selectable text of one or more blocks. UIKit is needed for the selection range, the handles and the marker.
 struct NotesTextView: UIViewRepresentable {
     var blocks: [NotesDocument.Block]
@@ -167,10 +274,9 @@ struct NotesTextView: UIViewRepresentable {
             storage.removeAttribute(.backgroundColor, range: all)
             for range in text.codeRanges { storage.addAttribute(.backgroundColor, value: UIColor(Color.surfaceSoft), range: range) }
             for item in marks.highlights { for range in text.display(item.start..<item.end) { storage.addAttribute(.backgroundColor, value: UIColor(item.color.color), range: range) } }
-            for match in marks.matches { for range in text.display(match) { storage.addAttribute(.backgroundColor, value: UIColor(match == marks.current ? Self.currentMatch : Self.match), range: range) } }
+            for match in marks.matches { for range in text.display(match) { storage.addAttribute(.backgroundColor, value: UIColor(match == marks.current ? NotesText.currentMatch : NotesText.match), range: range) } }
             storage.endEditing()
         }
-        private static let match = Color(light: 0xFFE2B8, dark: 0x5C4520), currentMatch = Color(light: 0xFFB454, dark: 0xA86A14)
 
         /// Scrolls the page to an exact line. SwiftUI can only scroll to a whole part.
         private func reveal(_ target: NotesTarget, in view: UITextView) {
@@ -204,7 +310,12 @@ struct NotesTextView: UIViewRepresentable {
                 if opened != nil { opened = nil; usePens(in: view) }
                 return picker.ended(in: view)
             }
-            picker.set(NotesPick(range: web, region: opened?.region, part: opened?.part), in: view)
+            picker.set(NotesPick(range: web, region: opened?.region, part: opened?.part), in: view) { [weak view] in
+                guard let view else { return }
+                view.selectedRange = NSRange(location: view.selectedRange.location, length: 0)
+                view.resignFirstResponder()
+                view.delegate?.textViewDidChangeSelection?(view)
+            }
         }
 
         // MARK: Marking
@@ -226,7 +337,7 @@ struct NotesTextView: UIViewRepresentable {
                 if let drag = pen as? UIPanGestureRecognizer { let moved = drag.translation(in: view); point.x -= moved.x; point.y -= moved.y }
                 guard let start = character(at: point, in: view) else { return }
                 stroke = (start, text.words(NSRange(location: start, length: 1)))
-                UISelectionFeedbackGenerator().selectionChanged()
+                Haptics.play(.selection)
                 follow(pen.location(in: view), in: view)
                 draw(parent.marks, in: view)
             case .changed: follow(point, in: view)
@@ -235,7 +346,7 @@ struct NotesTextView: UIViewRepresentable {
                 follow(point, in: view)
                 let words = stroke?.words ?? done.words
                 stroke = nil
-                if let web = text.web(words) { parent.paint(web, marker.color); UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+                if let web = text.web(words) { parent.paint(web, marker.color); Haptics.play(.light) }
             default: stroke = nil; draw(parent.marks, in: view)
             }
         }
@@ -293,118 +404,9 @@ struct NotesTextView: UIViewRepresentable {
                 }
             } else if let color = marker?.color, let word = text.web(text.words(NSRange(location: index, length: 1))) {
                 parent.paint(word, color)
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                Haptics.play(.light)
             }
         }
     }
 }
-
-/// Native text for blocks, with the way back to website positions.
-struct NotesText {
-    private struct Span { var display: Int; var web: Int; var length: Int }
-    let string: NSAttributedString
-    private(set) var codeRanges: [NSRange] = []
-    private var spans: [Span] = []
-
-    init(blocks: [NotesDocument.Block]) {
-        let result = NSMutableAttributedString()
-        for (index, block) in blocks.enumerated() {
-            let start = result.length
-            var font = UIFont.preferredFont(forTextStyle: .body), level: Int?
-            let paragraph = NSMutableParagraphStyle()
-            paragraph.lineSpacing = 4
-            paragraph.paragraphSpacing = index == blocks.count - 1 ? 0 : 12
-            var color = UIColor(Color.ink)
-            switch block.kind {
-            case .heading(let value):
-                level = value
-                font = UIFont.preferredFont(forTextStyle: value == 1 ? .title2 : value == 2 ? .title3 : .headline).withTraits(.traitBold)
-                paragraph.lineSpacing = 1
-                paragraph.paragraphSpacing = index == blocks.count - 1 ? 0 : 8
-            case .item(let marker, let depth):
-                let indent = CGFloat(depth) * 18, width = max(20, (marker as NSString).size(withAttributes: [.font: font]).width + 8)
-                paragraph.firstLineHeadIndent = indent
-                paragraph.headIndent = indent + width
-                paragraph.tabStops = [NSTextTab(textAlignment: .natural, location: indent + width)]
-                paragraph.lineSpacing = 3
-                if index + 1 < blocks.count, case .item = blocks[index + 1].kind { paragraph.paragraphSpacing = 6 }
-                result.append(NSAttributedString(string: (marker == NotesDocument.bullet && depth % 2 == 1 ? "◦" : marker) + "\t", attributes: [.font: font, .foregroundColor: UIColor(marker == NotesDocument.bullet ? .brand : .muted)]))
-            case .quote: color = UIColor(Color.inkSoft)
-            case .code: font = UIFont.monospacedSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .callout).pointSize, weight: .regular)
-            default: break
-            }
-            for run in block.runs {
-                var attributes: [NSAttributedString.Key: Any] = [.foregroundColor: color]
-                var runFont = font
-                if run.style.contains(.code), block.kind != .code { runFont = UIFont.monospacedSystemFont(ofSize: font.pointSize * 0.92, weight: run.style.contains(.bold) ? .semibold : .regular) } else {
-                    if run.style.contains(.bold) { runFont = runFont.withTraits(.traitBold) }
-                    if run.style.contains(.italic) { runFont = runFont.withTraits(.traitItalic) }
-                }
-                attributes[.font] = runFont
-                if let link = run.link, let url = URL(string: link), ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") { attributes[.link] = url }
-                // A line separator keeps the paragraph together, so the spacing stays right.
-                let text = run.isBreak ? "\u{2028}" : run.text
-                if !run.isBreak {
-                    if run.style.contains(.code), block.kind != .code { codeRanges.append(NSRange(location: result.length, length: run.length)) }
-                    spans.append(Span(display: result.length, web: run.offset, length: run.length))
-                }
-                result.append(NSAttributedString(string: text, attributes: attributes))
-            }
-            if index < blocks.count - 1 { result.append(NSAttributedString(string: "\n", attributes: [.font: font])) }
-            let range = NSRange(location: start, length: result.length - start)
-            result.addAttribute(.paragraphStyle, value: paragraph, range: range)
-            if let level { result.addAttribute(.accessibilityTextHeadingLevel, value: level, range: range) }
-        }
-        string = result
-    }
-
-    /// Where a website range is on screen, one range per run.
-    func display(_ range: Range<Int>) -> [NSRange] {
-        spans.compactMap { span in
-            let start = max(range.lowerBound, span.web), end = min(range.upperBound, span.web + span.length)
-            return end > start ? NSRange(location: span.display + start - span.web, length: end - start) : nil
-        }
-    }
-
-    /// A selection on screen as whole words, without white space at the ends. Words never run on into the next block.
-    func words(_ range: NSRange) -> NSRange {
-        let source = string.string as NSString
-        var first = max(0, range.location), last = min(range.location + range.length, source.length)
-        func isWord(_ index: Int) -> Bool {
-            let unit = source.character(at: index)
-            guard let scalar = UnicodeScalar(unit) else { return true } // Half of an emoji or a rare letter.
-            if CharacterSet.alphanumerics.contains(scalar) { return true }
-            // An apostrophe or a point inside a word: don't, 3.5, notes.pdf.
-            guard "'’.".unicodeScalars.contains(scalar), index > 0, index + 1 < source.length else { return false }
-            return [index - 1, index + 1].allSatisfy { UnicodeScalar(source.character(at: $0)).map(CharacterSet.alphanumerics.contains) ?? true }
-        }
-        func isSpace(_ index: Int) -> Bool { UnicodeScalar(source.character(at: index)).map(CharacterSet.whitespacesAndNewlines.contains) ?? false }
-        while first < last, isSpace(first) { first += 1 }
-        while last > first, isSpace(last - 1) { last -= 1 }
-        guard last > first else { return NSRange(location: first, length: 0) }
-        if isWord(first) { while first > 0, isWord(first - 1) { first -= 1 } }
-        if isWord(last - 1) { while last < source.length, isWord(last) { last += 1 } }
-        return NSRange(location: first, length: last - first)
-    }
-
-    /// The website range of a selection, without the white space around it.
-    func web(_ range: NSRange) -> Range<Int>? {
-        let source = string.string as NSString
-        var first = range.location, last = min(range.location + range.length, source.length)
-        func isSpace(_ index: Int) -> Bool { UnicodeScalar(source.character(at: index)).map { CharacterSet.whitespacesAndNewlines.contains($0) } ?? false }
-        while first < last, isSpace(first) { first += 1 }
-        while last > first, isSpace(last - 1) { last -= 1 }
-        let parts = spans.compactMap { span -> Range<Int>? in
-            let start = max(first, span.display), end = min(last, span.display + span.length)
-            return end > start ? (span.web + start - span.display)..<(span.web + end - span.display) : nil
-        }
-        guard let lower = parts.first?.lowerBound, let upper = parts.last?.upperBound, upper > lower else { return nil }
-        return lower..<upper
-    }
-}
-
-private extension UIFont {
-    func withTraits(_ traits: UIFontDescriptor.SymbolicTraits) -> UIFont {
-        fontDescriptor.withSymbolicTraits(fontDescriptor.symbolicTraits.union(traits)).map { UIFont(descriptor: $0, size: 0) } ?? self
-    }
-}
+#endif

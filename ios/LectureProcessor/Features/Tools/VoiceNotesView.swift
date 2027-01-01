@@ -62,7 +62,7 @@ struct VoiceNotesView: View {
             isListening = false
         }
         .safeAreaInset(edge: .bottom) { if folderID == nil { VoiceRecordBar(importing: importing, record: { recording = true }, pick: { picking = true }) } }
-        .refreshable { await store.refresh(); store.work() }
+        .reloads { await store.refresh(); store.work() }
         .task {
             shelf.activate(); shelf.follow(); store.activate()
             // A folder shows the same list, so opening one does not get every transcript again.
@@ -73,6 +73,7 @@ struct VoiceNotesView: View {
         .sheet(isPresented: $recording) { VoiceRecorderView() }
         .sheet(isPresented: $showSettings) { VoiceSettingsView() }
         .fileImporter(isPresented: $picking, allowedContentTypes: ToolsAudio.types) { result in Task { await importFile(result) } }
+        .takesFiles(ToolsAudio.types) { urls in Task { for url in urls { await importFile(.success(url)) } } }
         .alert("Delete this voice note?", isPresented: isShown($deleting), presenting: deleting) { note in
             Button("Delete voice note", role: .destructive) { delete(note) }
             Button("Cancel", role: .cancel) {}
@@ -100,7 +101,7 @@ struct VoiceNotesView: View {
             Section {
                 ForEach(folders) { folder in
                     NavigationLink(value: Route.voiceFolder(folder.id)) { VoiceFolderRow(folder: folder, summary: shelf.summary(folder.id, voiceNotes: store.visibleNotes)) }
-                        .listRowBackground(Color.surface)
+                        .listRowBackground(Color.row)
                         .contextMenu {
                             if let first = shelf.first(in: folder.id) { Button("Play folder", systemImage: "play.fill") { shelf.play(first) } }
                             if shelf.hasStarted(in: folder.id) { Button("Reset all players", systemImage: "arrow.counterclockwise") { shelf.reset(shelf.ids(inside: folder.id)) } }
@@ -121,8 +122,8 @@ struct VoiceNotesView: View {
                         HStack(spacing: 14) {
                             Image(systemName: isPlaying ? "pause.circle.fill" : "play.circle.fill").font(.system(size: 36)).contentTransition(.symbolEffect(.replace)).frame(width: 38, height: 38)
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(isPlaying ? "Pause" : next.position > 3 ? "Go on listening" : "Play in order").font(.headline)
-                                if isPlaying || next.position > 3 { Text(verbatim: next.title).font(.subheadline).foregroundStyle(Color.muted).lineLimit(1) }
+                                Text(isPlaying ? "Pause" : next.position > 3 ? "Go on listening" : "Play in order").font(.app(.headline))
+                                if isPlaying || next.position > 3 { Text(verbatim: next.title).font(.app(.subheadline)).foregroundStyle(Color.muted).lineLimit(1) }
                             }
                             Spacer(minLength: 0)
                         }
@@ -130,7 +131,7 @@ struct VoiceNotesView: View {
                     }
                     .buttonStyle(.plain)
                     .sensoryFeedback(.selection, trigger: isPlaying)
-                        .listRowBackground(Color.surface)
+                        .listRowBackground(Color.row)
                 }
                 ForEach(notes) { note in
                     Group {
@@ -140,7 +141,7 @@ struct VoiceNotesView: View {
                                 .accessibilityHint("Plays the note from this sentence")
                         } else { NavigationLink(value: Route.listenNote(note.id)) { ListenNoteRow(note: note) } }
                     }
-                        .listRowBackground(Color.surface)
+                        .listRowBackground(Color.row)
                         .swipeActions {
                             Button("Delete", systemImage: "trash", role: .destructive) { removing = note }.tint(.deleteFill)
                             Button("Move", systemImage: "folder") { moving = .note(note.id) }.tint(.brandFill)
@@ -217,20 +218,20 @@ struct VoiceNotesView: View {
                     }
             }
         } header: { Text("On this device") } footer: { Text("Recordings stay here until their transcript is ready.") }
-        .listRowBackground(Color.surface)
+        .listRowBackground(Color.row)
     }
 
     private var offline: some View {
         Section {
             Label("You are offline. You can record; transcription starts when you are connected.", systemImage: "wifi.slash")
-                .font(.subheadline).foregroundStyle(Color.inkSoft)
+                .font(.app(.subheadline)).foregroundStyle(Color.inkSoft)
         }
         .listRowBackground(Tone.warning.soft)
     }
 
     private func row(_ note: VoiceNote) -> some View {
         NavigationLink(value: Route.voiceNote(note.id)) { VoiceNoteRow(note: note, seconds: seconds(note)) }
-            .listRowBackground(Color.surface)
+            .listRowBackground(Color.row)
             .swipeActions(edge: .leading) {
                 Button(note.pinned ? "Unpin" : "Pin", systemImage: note.pinned ? "pin.slash" : "pin") { pin(note) }.tint(.laterFill)
             }
@@ -388,7 +389,7 @@ private struct VoiceRecordBar: View {
     var body: some View {
         HStack {
             Button(action: pick) {
-                Group { if importing { ProgressView() } else { Image(systemName: "square.and.arrow.down").font(.title3.weight(.medium)) } }
+                Group { if importing { ProgressView() } else { Image(systemName: "square.and.arrow.down").font(.app(.title3).weight(.medium)) } }
                     .foregroundStyle(Color.brand).frame(width: 52, height: 52).background(Color.surface, in: .circle)
                     .overlay(Circle().strokeBorder(Color.line))
             }
@@ -396,7 +397,7 @@ private struct VoiceRecordBar: View {
             .accessibilityLabel("Import an audio file")
             .frame(maxWidth: .infinity)
             Button(action: record) {
-                Image(systemName: "mic.fill").font(.title.weight(.semibold)).foregroundStyle(.white).frame(width: 76, height: 76)
+                Image(systemName: "mic.fill").font(.app(.title).weight(.semibold)).foregroundStyle(.white).frame(width: 76, height: 76)
                     .background(Color(light: 0xD92D20, dark: 0xE5484D), in: .circle)
                     .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
             }
@@ -421,18 +422,18 @@ private struct VoiceNoteRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(verbatim: note.title).font(.headline).lineLimit(2)
+                Text(verbatim: note.title).font(.app(.headline)).lineLimit(2)
                 Spacer(minLength: 0)
-                if note.pinned { Image(systemName: "pin.fill").font(.caption).foregroundStyle(Color.brand).accessibilityLabel("Pinned") }
+                if note.pinned { Image(systemName: "pin.fill").font(.app(.caption)).foregroundStyle(Color.brand).accessibilityLabel("Pinned") }
             }
-            if !note.transcript.isEmpty { Text(verbatim: note.preview).font(.subheadline).foregroundStyle(Color.muted).lineLimit(2) }
+            if !note.transcript.isEmpty { Text(verbatim: note.preview).font(.app(.subheadline)).foregroundStyle(Color.muted).lineLimit(2) }
             HStack(spacing: 6) {
                 Text(verbatim: seconds > 0 ? "\(date) · \(Format.duration(seconds))" : date).foregroundStyle(Color.muted).layoutPriority(1)
                 Spacer(minLength: 4)
                 ForEach(note.tags.prefix(2), id: \.self) { Badge(verbatim: $0) }
                 if note.tags.count > 2 { Text(verbatim: "+\(note.tags.count - 2)").foregroundStyle(Color.muted) }
             }
-            .font(.caption)
+            .font(.app(.caption))
         }
         .foregroundStyle(Color.ink)
         .padding(.vertical, 4)
@@ -450,11 +451,11 @@ struct VoiceQueueRow: View {
             HStack(spacing: 12) {
                 indicator.frame(width: 32)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: item.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(2)
-                    Text(status).font(.footnote).foregroundStyle(item.state == .failed || item.needsCredits ? Tone.danger.ink : Color.muted)
+                    Text(verbatim: item.title).font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink).lineLimit(2)
+                    Text(status).font(.app(.footnote)).foregroundStyle(item.state == .failed || item.needsCredits ? Tone.danger.ink : Color.muted)
                 }
                 Spacer(minLength: 0)
-                if item.seconds > 0 { Text(verbatim: Format.duration(item.seconds)).font(.footnote.monospacedDigit()).foregroundStyle(Color.muted) }
+                if item.seconds > 0 { Text(verbatim: Format.duration(item.seconds)).font(.app(.footnote).monospacedDigit()).foregroundStyle(Color.muted) }
             }
             if item.state == .uploading { ProgressView(value: store.uploadProgress).accessibilityLabel("Upload progress") }
             if !item.possiblePackID.isEmpty {
@@ -462,15 +463,15 @@ struct VoiceQueueRow: View {
                     Button("Yes, use that note") { Task { await store.acceptPossibleNote(item.id) } }
                     Button("Send again") { store.retry(item.id) }
                 }
-                .buttonStyle(.bordered).font(.subheadline.weight(.medium))
+                .buttonStyle(.bordered).font(.app(.subheadline).weight(.medium))
             } else if item.needsCredits {
                 HStack {
                     Button("Get credits") { router.open(.credits) }
                     Button("Try again") { store.retry(item.id) }
                 }
-                .buttonStyle(.bordered).font(.subheadline.weight(.medium))
+                .buttonStyle(.bordered).font(.app(.subheadline).weight(.medium))
             } else if item.state == .failed {
-                Button("Try again", systemImage: "arrow.clockwise") { store.retry(item.id) }.buttonStyle(.bordered).font(.subheadline.weight(.medium))
+                Button("Try again", systemImage: "arrow.clockwise") { store.retry(item.id) }.buttonStyle(.bordered).font(.app(.subheadline).weight(.medium))
             }
         }
         .padding(.vertical, 4)

@@ -15,8 +15,8 @@ struct PackExportSheet: View {
                                 HStack(spacing: 12) {
                                     IconTile(icon: item.icon, size: 36)
                                     VStack(alignment: .leading, spacing: 1) {
-                                        Text(verbatim: item.title).font(.body.weight(.medium)).foregroundStyle(Color.ink)
-                                        Text(verbatim: item.detail).font(.footnote).foregroundStyle(Color.muted)
+                                        Text(verbatim: item.title).font(.app(.body).weight(.medium)).foregroundStyle(Color.ink)
+                                        Text(verbatim: item.detail).font(.app(.footnote)).foregroundStyle(Color.muted)
                                     }
                                     Spacer(minLength: 0)
                                     Image(systemName: "square.and.arrow.up").foregroundStyle(Color.brand)
@@ -26,7 +26,7 @@ struct PackExportSheet: View {
                             .buttonStyle(.plain)
                         }
                     }
-                    .listRowBackground(Color.surface)
+                    .listRowBackground(Color.row)
                 }
             }
             .appBackground()
@@ -70,8 +70,8 @@ struct LibraryShareSheet: View {
                     Section {
                         Toggle(isOn: Binding(get: { isPublic }, set: { on in if on { save(true) } else { confirmsDisable = true } })) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Anyone with the link").font(.body.weight(.medium))
-                                Text(isPublic ? "People can read this without an account." : "Only you can open this.").font(.footnote).foregroundStyle(Color.muted)
+                                Text("Anyone with the link").font(.app(.body).weight(.medium))
+                                Text(isPublic ? "People can read this without an account." : "Only you can open this.").font(.app(.footnote)).foregroundStyle(Color.muted)
                             }
                         }
                         .disabled(saving)
@@ -80,10 +80,10 @@ struct LibraryShareSheet: View {
                     }
                     if let link {
                         Section {
-                            Text(verbatim: link.absoluteString).font(.footnote.monospaced()).foregroundStyle(Color.inkSoft).lineLimit(2).textSelection(.enabled)
+                            Text(verbatim: link.absoluteString).font(.app(.footnote).monospaced()).foregroundStyle(Color.inkSoft).lineLimit(2).textSelection(.enabled)
                             ShareLink(item: link, subject: Text(verbatim: name)) { Label("Send link", systemImage: "square.and.arrow.up") }
                             Button("Copy link", systemImage: "doc.on.doc") {
-                                UIPasteboard.general.url = link
+                                Platform.copy(link)
                                 Toasts.shared.show(loc("Share link copied."))
                                 dismiss()
                             }
@@ -146,7 +146,7 @@ struct PackGoalSheet: View {
                         HStack {
                             Text("Cards a day")
                             Spacer()
-                            TextField("20", value: $goal, format: .number).keyboardType(.numberPad).multilineTextAlignment(.trailing).font(.body.weight(.semibold).monospacedDigit()).frame(width: 64)
+                            TextField("20", value: $goal, format: .number).keyboardType(.numberPad).multilineTextAlignment(.trailing).font(.app(.body).weight(.semibold).monospacedDigit()).frame(width: 64)
                             Stepper("Cards a day", value: $goal, in: LibraryLimits.goal).labelsHidden()
                         }
                     }
@@ -156,7 +156,7 @@ struct PackGoalSheet: View {
                         LabeledContent("Pace until \(Format.date(Format.day(examDate)?.timeIntervalSince1970 ?? 0))") { Text(pace == 1 ? "1 card a day" : "\(pace) cards a day") }
                         if pace > 0 { Button("Use this pace") { withAnimation { enabled = true; goal = min(max(pace, 1), 500) } } }
                     } else {
-                        Text("Set an exam date on the folder of this pack to see which pace you need.").font(.subheadline).foregroundStyle(Color.muted)
+                        Text("Set an exam date on the folder of this pack to see which pace you need.").font(.app(.subheadline)).foregroundStyle(Color.muted)
                     }
                 }
             }
@@ -238,7 +238,7 @@ struct FolderPicker: View {
         NavigationStack {
             List {
                 Section {
-                    Button("New folder", systemImage: "folder.badge.plus") { creates = true }.listRowBackground(Color.surface)
+                    Button("New folder", systemImage: "folder.badge.plus") { creates = true }.listRowBackground(Color.row)
                     row(moving == nil ? loc("No folder") : loc("Top level"), icon: "tray.fill", id: "", depth: 0)
                     if moving != nil { row(loc("Interviews"), icon: LibraryMode.interview.icon, id: "__interviews__", depth: 0) }
                 }
@@ -268,7 +268,7 @@ struct FolderPicker: View {
                 Image(systemName: icon).foregroundStyle(Color.brand).frame(width: 26)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: name).foregroundStyle(Color.ink)
-                    if !detail.isEmpty { Text(verbatim: detail).font(.footnote).foregroundStyle(Color.muted) }
+                    if !detail.isEmpty { Text(verbatim: detail).font(.app(.footnote)).foregroundStyle(Color.muted) }
                 }
                 Spacer(minLength: 0)
                 if busy == id { ProgressView() } else if selection == id { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Color.brand) }
@@ -277,7 +277,7 @@ struct FolderPicker: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .listRowBackground(Color.surface)
+        .listRowBackground(Color.row)
         .accessibilityAddTraits(selection == id ? .isSelected : [])
     }
 
@@ -366,7 +366,7 @@ struct FolderForm: View {
 /// A form in the app's colours.
 struct SurfaceForm<Content: View>: View {
     @ViewBuilder var content: () -> Content
-    var body: some View { Form { Group(content: content).listRowBackground(Color.surface) }.appBackground() }
+    var body: some View { Form { Group(content: content).listRowBackground(Color.row) }.appBackground() }
 }
 
 /// A label with its icon close by. Lists put extra space between the two.

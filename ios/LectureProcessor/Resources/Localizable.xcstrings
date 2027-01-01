@@ -1328,6 +1328,16 @@
         }
       }
     },
+    "%lld more": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nog %lld"
+          }
+        }
+      }
+    },
     "%lld new": {
       "localizations": {
         "nl": {
@@ -2680,10 +2690,40 @@
     },
     "A job is copied with what it needs, such as your planning, runs or workouts. It leaves this iPhone only when you paste it in the other app.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "A job is copied with what it needs, such as your planning, runs or workouts. It leaves this Mac only when you paste it in the other app."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "A job is copied with what it needs, such as your planning, runs or workouts. It leaves this iPhone only when you paste it in the other app."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Een opdracht wordt gekopieerd met wat er nodig is, zoals je planning, runs of trainingen. Dat verlaat deze iPhone alleen als je het in de andere app plakt."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Een opdracht wordt gekopieerd met wat er nodig is, zoals je planning, runs of trainingen. Dat verlaat deze Mac alleen als je het in de andere app plakt."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Een opdracht wordt gekopieerd met wat er nodig is, zoals je planning, runs of trainingen. Dat verlaat deze iPhone alleen als je het in de andere app plakt."
+                }
+              }
+            }
           }
         }
       }
@@ -3290,6 +3330,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Toevoegen met je stem"
+          }
+        }
+      }
+    },
+    "Add by voice…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inspreken…"
           }
         }
       }
@@ -4514,10 +4564,40 @@
     },
     "Also when the phone is locked": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Also when the app is closed"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Also when the phone is locked"
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ook als de telefoon vergrendeld is"
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ook als de app dicht is"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ook als de telefoon vergrendeld is"
+                }
+              }
+            }
           }
         }
       }
@@ -5642,6 +5722,16 @@
         }
       }
     },
+    "Bigger text": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grotere tekst"
+          }
+        }
+      }
+    },
     "Billing": {
       "localizations": {
         "nl": {
@@ -5868,6 +5958,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Credits kopen"
+          }
+        }
+      }
+    },
+    "By voice": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inspreken"
           }
         }
       }
@@ -6914,6 +7014,16 @@
         }
       }
     },
+    "Claude or ChatGPT…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude of ChatGPT…"
+          }
+        }
+      }
+    },
     "Clean up": {
       "localizations": {
         "nl": {
@@ -7020,6 +7130,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dit formulier leegmaken?"
+          }
+        }
+      }
+    },
+    "Click with the right mouse button for what you can do with a row, and drag files from the Finder to where you choose them.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klik met de rechtermuisknop voor wat je met een regel kunt doen, en sleep bestanden uit de Finder naar de plek waar je ze kiest."
           }
         }
       }
@@ -7464,6 +7584,16 @@
         }
       }
     },
+    "Connect your calendar and tasks": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koppel je agenda en taken"
+          }
+        }
+      }
+    },
     "Connected": {
       "localizations": {
         "nl": {
@@ -7726,10 +7856,40 @@
     },
     "Copy the address of that request, send it to your phone and paste it here.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Copy the address of that request and paste it here."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Copy the address of that request, send it to your phone and paste it here."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kopieer het adres van dat verzoek, stuur het naar je telefoon en plak het hier."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Kopieer het adres van dat verzoek en plak het hier."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Kopieer het adres van dat verzoek, stuur het naar je telefoon en plak het hier."
+                }
+              }
+            }
           }
         }
       }
@@ -9582,10 +9742,40 @@
     },
     "Drag over text or tap a word to highlight it": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Drag over text or click a word to highlight it"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Drag over text or tap a word to highlight it"
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Veeg over tekst of tik op een woord om te markeren"
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Sleep over tekst of klik op een woord om te markeren"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Veeg over tekst of tik op een woord om te markeren"
+                }
+              }
+            }
           }
         }
       }
@@ -9716,6 +9906,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Elk extra bij een interview"
+          }
+        }
+      }
+    },
+    "Earlier days": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eerdere dagen"
           }
         }
       }
@@ -11048,6 +11248,16 @@
         }
       }
     },
+    "Finish the recording before you quit, otherwise the end can be lost.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rond de opname af voordat je stopt, anders kan het einde verloren gaan."
+          }
+        }
+      }
+    },
     "Finish workout": {
       "localizations": {
         "nl": {
@@ -11818,10 +12028,40 @@
     },
     "Get a notification when your rest is over while the phone is locked.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Get a notification when your rest is over while another app is in front."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Get a notification when your rest is over while the phone is locked."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Krijg een melding als je rust voorbij is terwijl de telefoon vergrendeld is."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Krijg een melding als je rust voorbij is terwijl een andere app voor staat."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Krijg een melding als je rust voorbij is terwijl de telefoon vergrendeld is."
+                }
+              }
+            }
           }
         }
       }
@@ -11932,6 +12172,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ga"
+          }
+        }
+      }
+    },
+    "Go back": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terug"
           }
         }
       }
@@ -12588,20 +12838,80 @@
     },
     "Hold a job to do it in the Claude or ChatGPT app instead.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Right-click a job to do it in Claude or ChatGPT instead."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Hold a job to do it in the Claude or ChatGPT app instead."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Houd een klus ingedrukt om hem in de Claude- of ChatGPT-app te doen."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Klik met rechts op een klus om hem in Claude of ChatGPT te doen."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Houd een klus ingedrukt om hem in de Claude- of ChatGPT-app te doen."
+                }
+              }
+            }
           }
         }
       }
     },
     "Hold a note in the list and choose Move to folder.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Right-click a note in the list and choose Move to folder."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Hold a note in the list and choose Move to folder."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Houd een notitie in de lijst ingedrukt en kies Naar map verplaatsen."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Klik met rechts op een notitie in de lijst en kies Naar map verplaatsen."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Houd een notitie in de lijst ingedrukt en kies Naar map verplaatsen."
+                }
+              }
+            }
           }
         }
       }
@@ -12618,10 +12928,40 @@
     },
     "Hold and drag to change the order. Swipe left to delete.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Drag to change the order. Right-click to delete."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Hold and drag to change the order. Swipe left to delete."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Houd vast en sleep om de volgorde te wijzigen. Veeg naar links om te verwijderen."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Sleep om de volgorde te wijzigen. Klik met rechts om te verwijderen."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Houd vast en sleep om de volgorde te wijzigen. Veeg naar links om te verwijderen."
+                }
+              }
+            }
           }
         }
       }
@@ -13096,6 +13436,16 @@
         }
       }
     },
+    "In the planning you can drag an appointment to another time or day. Drag its lower edge to make it longer, and double-click an empty hour to add something.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In de planning sleep je een afspraak naar een andere tijd of dag. Sleep aan de onderrand om die langer te maken, en dubbelklik op een leeg uur om iets toe te voegen."
+          }
+        }
+      }
+    },
     "In this folder": {
       "localizations": {
         "nl": {
@@ -13428,10 +13778,40 @@
     },
     "It is only removed from this iPhone. You can revoke it at %@.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "It is only removed from this Mac. You can revoke it at %@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "It is only removed from this iPhone. You can revoke it at %@."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hij wordt alleen van deze iPhone verwijderd. Intrekken kan bij %@."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Hij wordt alleen van deze Mac verwijderd. Intrekken kan bij %@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Hij wordt alleen van deze iPhone verwijderd. Intrekken kan bij %@."
+                }
+              }
+            }
           }
         }
       }
@@ -13656,6 +14036,16 @@
         }
       }
     },
+    "Keep on top": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bovenop houden"
+          }
+        }
+      }
+    },
     "Keep recording": {
       "localizations": {
         "nl": {
@@ -13706,6 +14096,16 @@
         }
       }
     },
+    "Keep this window above all others": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Houd dit venster boven alle andere"
+          }
+        }
+      }
+    },
     "Keep training": {
       "localizations": {
         "nl": {
@@ -13732,6 +14132,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bewaar je originele opname. De geüploade audio wordt na de transcriptie verwijderd."
+          }
+        }
+      }
+    },
+    "Keyboard and mouse": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toetsenbord en muis"
           }
         }
       }
@@ -14006,6 +14416,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Later"
+          }
+        }
+      }
+    },
+    "Later days": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latere dagen"
           }
         }
       }
@@ -15026,6 +15446,19 @@
         }
       }
     },
+    "Management": {
+      "shouldTranslate": false
+    },
+    "Management Help": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hulp bij Management"
+          }
+        }
+      }
+    },
     "Map, cadence, ground contact time and balance are not needed. With Strava only: the overview and Splits.": {
       "localizations": {
         "nl": {
@@ -15926,6 +16359,16 @@
         }
       }
     },
+    "New from a lecture…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nieuw van een college…"
+          }
+        }
+      }
+    },
     "New goal": {
       "localizations": {
         "nl": {
@@ -16096,12 +16539,32 @@
         }
       }
     },
+    "New study pack…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nieuw studiepakket…"
+          }
+        }
+      }
+    },
     "New subfolder": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Nieuwe submap"
+          }
+        }
+      }
+    },
+    "New task or appointment…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nieuwe taak of afspraak…"
           }
         }
       }
@@ -17108,6 +17571,16 @@
         }
       }
     },
+    "Normal text": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normale tekst"
+          }
+        }
+      }
+    },
     "Not available": {
       "localizations": {
         "nl": {
@@ -17590,10 +18063,40 @@
     },
     "Notifications are turned off for this app. Turn them on in the Settings app of your iPhone.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Notifications are turned off for this app. Turn them on in System Settings, under Notifications."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Notifications are turned off for this app. Turn them on in the Settings app of your iPhone."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Meldingen staan uit voor deze app. Zet ze aan in de app Instellingen op je iPhone."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Meldingen staan uit voor deze app. Zet ze aan in Systeeminstellingen, onder Berichtgeving."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Meldingen staan uit voor deze app. Zet ze aan in de app Instellingen op je iPhone."
+                }
+              }
+            }
           }
         }
       }
@@ -18010,10 +18513,40 @@
     },
     "Open Study, tap the plus and choose Lecture notes when you have slides and a recording of the same lecture.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Choose New study material and then Lecture notes when you have slides and a recording of the same lecture."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Open Study, tap the plus and choose Lecture notes when you have slides and a recording of the same lecture."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open Studie, tik op de plus en kies Collegeaantekeningen als je dia’s en een opname van hetzelfde college hebt."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Kies Nieuw studiemateriaal en dan Collegeaantekeningen als je dia’s en een opname van hetzelfde college hebt."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Open Studie, tik op de plus en kies Collegeaantekeningen als je dia’s en een opname van hetzelfde college hebt."
+                }
+              }
+            }
           }
         }
       }
@@ -18034,6 +18567,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Weer openen"
+          }
+        }
+      }
+    },
+    "Open at login": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open bij inloggen"
           }
         }
       }
@@ -18528,6 +19071,16 @@
         }
       }
     },
+    "Overview": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overzicht"
+          }
+        }
+      }
+    },
     "Own": {
       "localizations": {
         "nl": {
@@ -19004,6 +19557,16 @@
         }
       }
     },
+    "Pay in your browser": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Betaal in je browser"
+          }
+        }
+      }
+    },
     "Payment is handled by Stripe in a secure browser window.": {
       "localizations": {
         "nl": {
@@ -19450,6 +20013,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dit deel afspelen"
+          }
+        }
+      }
+    },
+    "Playback": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afspelen"
           }
         }
       }
@@ -19942,10 +20515,40 @@
     },
     "Processing continues when you leave this screen or lock your phone. The result is also saved in your library.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Processing continues when you leave this screen or close the app. The result is also saved in your library."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Processing continues when you leave this screen or lock your phone. The result is also saved in your library."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "De verwerking gaat door als je dit scherm verlaat of je telefoon vergrendelt. Het resultaat komt ook in je bibliotheek."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "De verwerking gaat door als je dit scherm verlaat of de app sluit. Het resultaat komt ook in je bibliotheek."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "De verwerking gaat door als je dit scherm verlaat of je telefoon vergrendelt. Het resultaat komt ook in je bibliotheek."
+                }
+              }
+            }
           }
         }
       }
@@ -20122,10 +20725,40 @@
     },
     "Pull down on a list to refresh it.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Press ⌘R to refresh a page."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Pull down on a list to refresh it."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trek een lijst omlaag om te vernieuwen."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Druk op ⌘R om een pagina te vernieuwen."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Trek een lijst omlaag om te vernieuwen."
+                }
+              }
+            }
           }
         }
       }
@@ -20312,6 +20945,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "In de wachtrij…"
+          }
+        }
+      }
+    },
+    "Quit anyway": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toch stoppen"
           }
         }
       }
@@ -20798,10 +21441,40 @@
     },
     "Recording. You can lock your phone.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Recording. You can use other apps."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Recording. You can lock your phone."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Opname loopt. Je kunt je telefoon vergrendelen."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Opname loopt. Je kunt andere apps gebruiken."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Opname loopt. Je kunt je telefoon vergrendelen."
+                }
+              }
+            }
           }
         }
       }
@@ -20982,6 +21655,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ontspannen, met op het eind 6 × 20 seconden sneller"
+          }
+        }
+      }
+    },
+    "Reload": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vernieuw"
           }
         }
       }
@@ -21926,6 +22609,16 @@
         }
       }
     },
+    "Return": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return"
+          }
+        }
+      }
+    },
     "Revenue": {
       "localizations": {
         "nl": {
@@ -22362,6 +23055,16 @@
         }
       }
     },
+    "Runs and the running plan are kept on each device. What you log or change on your iPhone does not appear here by itself.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runs en het hardloopschema worden per apparaat bewaard. Wat je op je iPhone noteert of wijzigt, verschijnt hier niet vanzelf."
+          }
+        }
+      }
+    },
     "Runs from": {
       "localizations": {
         "nl": {
@@ -22734,10 +23437,40 @@
     },
     "Saved on this iPhone": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Saved on this Mac"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Saved on this iPhone"
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bewaard op deze iPhone"
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Bewaard op deze Mac"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Bewaard op deze iPhone"
+                }
+              }
+            }
           }
         }
       }
@@ -22768,6 +23501,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opgeslagen. De transcriptie is begonnen."
+          }
+        }
+      }
+    },
+    "Save…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bewaar…"
           }
         }
       }
@@ -23098,6 +23841,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pakketten kiezen"
+          }
+        }
+      }
+    },
+    "Select text and right-click it to mark it. The bookmark at the bottom keeps a page.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selecteer tekst en klik er met rechts op om die te markeren. Met de bladwijzer onderaan bewaar je een pagina."
           }
         }
       }
@@ -23668,6 +24421,16 @@
         }
       }
     },
+    "Share…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deel…"
+          }
+        }
+      }
+    },
     "Short and relaxed": {
       "localizations": {
         "nl": {
@@ -23798,6 +24561,16 @@
         }
       }
     },
+    "Show in the menu bar": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toon in de menubalk"
+          }
+        }
+      }
+    },
     "Show in transcript": {
       "localizations": {
         "nl": {
@@ -23884,6 +24657,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deze agenda’s tonen"
+          }
+        }
+      }
+    },
+    "Show timer": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toon timer"
           }
         }
       }
@@ -24254,6 +25037,16 @@
         }
       }
     },
+    "Smaller text": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kleinere tekst"
+          }
+        }
+      }
+    },
     "Some flashcards are the same. Each one is saved once.": {
       "localizations": {
         "nl": {
@@ -24390,6 +25183,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Adres van de bron"
+          }
+        }
+      }
+    },
+    "Space": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spatie"
           }
         }
       }
@@ -25380,6 +26183,16 @@
         }
       }
     },
+    "Studying: Space shows the answer, 1 to 4 rate a card or choose an answer, the arrows go to another card and Return goes on.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studeren: spatie toont het antwoord, met 1 tot en met 4 beoordeel je een kaart of kies je een antwoord, met de pijlen ga je naar een andere kaart en met Return ga je verder."
+          }
+        }
+      }
+    },
     "Subfolders": {
       "localizations": {
         "nl": {
@@ -25522,30 +26335,120 @@
     },
     "Swipe a finished batch to the left to archive it.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Right-click a finished batch to archive it."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Swipe a finished batch to the left to archive it."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Veeg een afgeronde batch naar links om die te archiveren."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Klik met rechts op een afgeronde batch om die te archiveren."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Veeg een afgeronde batch naar links om die te archiveren."
+                }
+              }
+            }
           }
         }
       }
     },
     "Swipe a note to the left to archive it.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Right-click a note to archive it."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Swipe a note to the left to archive it."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Veeg een notitie naar links om die te archiveren."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Klik met rechts op een notitie om die te archiveren."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Veeg een notitie naar links om die te archiveren."
+                }
+              }
+            }
           }
         }
       }
     },
     "Swipe a note to the right to keep it at the top.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Right-click a note to keep it at the top."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Swipe a note to the right to keep it at the top."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Veeg een notitie naar rechts om die bovenaan te houden."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Klik met rechts op een notitie om die bovenaan te houden."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Veeg een notitie naar rechts om die bovenaan te houden."
+                }
+              }
+            }
           }
         }
       }
@@ -25702,100 +26605,400 @@
     },
     "Tap a highlight or drag over it to clear it": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Click a highlight or drag over it to clear it"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tap a highlight or drag over it to clear it"
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tik op een markering of veeg erover om die te wissen"
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Klik op een markering of sleep erover om die te wissen"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tik op een markering of veeg erover om die te wissen"
+                }
+              }
+            }
           }
         }
       }
     },
     "Tap a muscle group to see only its sets in the graph.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Click a muscle group to see only its sets in the graph."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tap a muscle group to see only its sets in the graph."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tik op een spiergroep om alleen de sets daarvan in de grafiek te zien."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Klik op een spiergroep om alleen de sets daarvan in de grafiek te zien."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tik op een spiergroep om alleen de sets daarvan in de grafiek te zien."
+                }
+              }
+            }
           }
         }
       }
     },
     "Tap a muscle to see its exercises.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Click a muscle to see its exercises."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tap a muscle to see its exercises."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tik op een spier om de oefeningen te zien."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Klik op een spier om de oefeningen te zien."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tik op een spier om de oefeningen te zien."
+                }
+              }
+            }
           }
         }
       }
     },
     "Tap a workout to change, move, copy or remove it.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Click a workout to change, move, copy or remove it."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tap a workout to change, move, copy or remove it."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tik op een training om die te wijzigen, verplaatsen, kopiëren of verwijderen."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Klik op een training om die te wijzigen, verplaatsen, kopiëren of verwijderen."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tik op een training om die te wijzigen, verplaatsen, kopiëren of verwijderen."
+                }
+              }
+            }
           }
         }
       }
     },
     "Tap an exercise to change its sets, reps, weight and rest.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Click an exercise to change its sets, reps, weight and rest."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tap an exercise to change its sets, reps, weight and rest."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tik op een oefening om sets, herhalingen, gewicht en rust te wijzigen."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Klik op een oefening om sets, herhalingen, gewicht en rust te wijzigen."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tik op een oefening om sets, herhalingen, gewicht en rust te wijzigen."
+                }
+              }
+            }
           }
         }
       }
     },
     "Tap one to change it.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Click one to change it."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tap one to change it."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tik op een kaart om die te wijzigen."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Klik op een kaart om die te wijzigen."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tik op een kaart om die te wijzigen."
+                }
+              }
+            }
           }
         }
       }
     },
     "Tap the circle of the correct answer.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Click the circle of the correct answer."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tap the circle of the correct answer."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tik op het rondje van het juiste antwoord."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Klik op het rondje van het juiste antwoord."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tik op het rondje van het juiste antwoord."
+                }
+              }
+            }
           }
         }
       }
     },
     "Tap the microphone and talk. The transcript gets a title and tags.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Click the microphone and talk. The transcript gets a title and tags."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tap the microphone and talk. The transcript gets a title and tags."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tik op de microfoon en praat. Het transcript krijgt een titel en tags."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Klik op de microfoon en praat. Het transcript krijgt een titel en tags."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tik op de microfoon en praat. Het transcript krijgt een titel en tags."
+                }
+              }
+            }
           }
         }
       }
     },
     "Tap to see the back": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Click to see the back"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tap to see the back"
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tik voor de achterkant"
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Klik voor de achterkant"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tik voor de achterkant"
+                }
+              }
+            }
           }
         }
       }
     },
     "Tap to see the front": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Click to see the front"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tap to see the front"
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tik voor de voorkant"
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Klik voor de voorkant"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tik voor de voorkant"
+                }
+              }
+            }
           }
         }
       }
@@ -26090,6 +27293,16 @@
         }
       }
     },
+    "Text size": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tekstgrootte"
+          }
+        }
+      }
+    },
     "That day at 9:00": {
       "localizations": {
         "nl": {
@@ -26279,15 +27492,39 @@
     "The assistant sends your question and what it looks up for it, such as tasks, appointments, notes or workouts, straight from this iPhone to %@. Nothing goes there until you ask something. %@": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "The assistant sends your question and what it looks up for it, such as tasks, appointments, notes or workouts, straight from this iPhone to %1$@. Nothing goes there until you ask something. %2$@"
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The assistant sends your question and what it looks up for it, such as tasks, appointments, notes or workouts, straight from this Mac to %1$@. Nothing goes there until you ask something. %2$@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The assistant sends your question and what it looks up for it, such as tasks, appointments, notes or workouts, straight from this iPhone to %1$@. Nothing goes there until you ask something. %2$@"
+                }
+              }
+            }
           }
         },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "De assistent stuurt je vraag en wat hij daarvoor opzoekt, zoals taken, afspraken, aantekeningen of trainingen, rechtstreeks van deze iPhone naar %1$@. Er gaat niets heen tot je iets vraagt. %2$@"
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "De assistent stuurt je vraag en wat hij daarvoor opzoekt, zoals taken, afspraken, aantekeningen of trainingen, rechtstreeks van deze Mac naar %1$@. Er gaat niets heen tot je iets vraagt. %2$@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "De assistent stuurt je vraag en wat hij daarvoor opzoekt, zoals taken, afspraken, aantekeningen of trainingen, rechtstreeks van deze iPhone naar %1$@. Er gaat niets heen tot je iets vraagt. %2$@"
+                }
+              }
+            }
           }
         }
       }
@@ -26374,10 +27611,40 @@
     },
     "The audio of this note is not on this phone. Put the file with spoken notes on it again.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The audio of this note is not on this Mac. Put the file with spoken notes on it again."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The audio of this note is not on this phone. Put the file with spoken notes on it again."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "De audio van deze notitie staat niet op deze telefoon. Zet het bestand met gesproken notities er opnieuw op."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "De audio van deze notitie staat niet op deze Mac. Zet het bestand met gesproken notities er opnieuw op."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "De audio van deze notitie staat niet op deze telefoon. Zet het bestand met gesproken notities er opnieuw op."
+                }
+              }
+            }
           }
         }
       }
@@ -26546,10 +27813,40 @@
     },
     "The files were kept on this phone.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The files were kept on this Mac."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The files were kept on this phone."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "De bestanden zijn op deze telefoon bewaard."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "De bestanden zijn op deze Mac bewaard."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "De bestanden zijn op deze telefoon bewaard."
+                }
+              }
+            }
           }
         }
       }
@@ -26586,10 +27883,40 @@
     },
     "The graph shows only this muscle group. Tap it again for everything.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The graph shows only this muscle group. Click it again for everything."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The graph shows only this muscle group. Tap it again for everything."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "De grafiek toont alleen deze spiergroep. Tik er nog eens op voor alles."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "De grafiek toont alleen deze spiergroep. Klik er nog eens op voor alles."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "De grafiek toont alleen deze spiergroep. Tik er nog eens op voor alles."
+                }
+              }
+            }
           }
         }
       }
@@ -26650,6 +27977,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "De link toont aantekeningen, leerkaarten en vragen, alleen om te lezen. De opname, afbeeldingen en je markeringen horen er niet bij."
+          }
+        }
+      }
+    },
+    "The menu bar shows the focus timer and what is next today, also when the window is closed.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De menubalk toont de focustimer en wat er vandaag nog komt, ook als het venster dicht is."
           }
         }
       }
@@ -26784,6 +28121,16 @@
         }
       }
     },
+    "The payment page is open in your browser. Come back here when you are done.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De betaalpagina staat open in je browser. Kom hier terug als je klaar bent."
+          }
+        }
+      }
+    },
     "The plan in this text does not fit your planning. Copy the job again and ask for a new answer.": {
       "localizations": {
         "nl": {
@@ -26896,10 +28243,40 @@
     },
     "The recording stays on this phone until you delete it.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The recording stays on this Mac until you delete it."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The recording stays on this phone until you delete it."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "De opname blijft op deze telefoon tot je haar verwijdert."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "De opname blijft op deze Mac tot je haar verwijdert."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "De opname blijft op deze telefoon tot je haar verwijdert."
+                }
+              }
+            }
           }
         }
       }
@@ -27166,20 +28543,80 @@
     },
     "The title and all files are removed from the form. Recordings stay on this phone.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The title and all files are removed from the form. Recordings stay on this Mac."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The title and all files are removed from the form. Recordings stay on this phone."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "De titel en alle bestanden worden uit het formulier verwijderd. Opnamen blijven op deze telefoon."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "De titel en alle bestanden worden uit het formulier verwijderd. Opnamen blijven op deze Mac."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "De titel en alle bestanden worden uit het formulier verwijderd. Opnamen blijven op deze telefoon."
+                }
+              }
+            }
           }
         }
       }
     },
     "The title and the files are removed from the form. Recordings stay on this phone.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The title and the files are removed from the form. Recordings stay on this Mac."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The title and the files are removed from the form. Recordings stay on this phone."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "De titel en de bestanden worden uit het formulier verwijderd. Opnamen blijven op deze telefoon."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "De titel en de bestanden worden uit het formulier verwijderd. Opnamen blijven op deze Mac."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "De titel en de bestanden worden uit het formulier verwijderd. Opnamen blijven op deze telefoon."
+                }
+              }
+            }
           }
         }
       }
@@ -27494,6 +28931,16 @@
         }
       }
     },
+    "This Mac": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze Mac"
+          }
+        }
+      }
+    },
     "This PDF": {
       "localizations": {
         "nl": {
@@ -27576,10 +29023,40 @@
     },
     "This app has no access to your calendar. Turn it on in the Settings app of your iPhone, under Privacy & Security.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "This app has no access to your calendar. Turn it on in System Settings, under Privacy & Security."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "This app has no access to your calendar. Turn it on in the Settings app of your iPhone, under Privacy & Security."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deze app heeft geen toegang tot je agenda. Zet dat aan in de app Instellingen van je iPhone, onder Privacy en beveiliging."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Deze app heeft geen toegang tot je agenda. Zet dat aan in Systeeminstellingen, onder Privacy en beveiliging."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Deze app heeft geen toegang tot je agenda. Zet dat aan in de app Instellingen van je iPhone, onder Privacy en beveiliging."
+                }
+              }
+            }
           }
         }
       }
@@ -27894,6 +29371,16 @@
         }
       }
     },
+    "This kind of file does not fit here.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit soort bestand past hier niet."
+          }
+        }
+      }
+    },
     "This link is not available": {
       "localizations": {
         "nl": {
@@ -28096,10 +29583,40 @@
     },
     "This permanently deletes your account, study packs, recordings, plans and books on the website. It cannot be undone. Recordings, runs and PDFs that are only on this phone go when you delete the app.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "This permanently deletes your account, study packs, recordings, plans and books on the website. It cannot be undone. Recordings, runs and PDFs that are only on this Mac stay until you remove the app with its files."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "This permanently deletes your account, study packs, recordings, plans and books on the website. It cannot be undone. Recordings, runs and PDFs that are only on this phone go when you delete the app."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dit verwijdert je account, studiepakketten, opnamen, planningen en boeken op de website definitief. Dit kan niet ongedaan worden gemaakt. Opnamen, lopen en pdf’s die alleen op deze telefoon staan, verdwijnen als je de app verwijdert."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Dit verwijdert je account, studiepakketten, opnamen, planningen en boeken op de website definitief. Dit kan niet ongedaan worden gemaakt. Opnamen, runs en pdf’s die alleen op deze Mac staan, blijven tot je de app met haar bestanden verwijdert."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Dit verwijdert je account, studiepakketten, opnamen, planningen en boeken op de website definitief. Dit kan niet ongedaan worden gemaakt. Opnamen, lopen en pdf’s die alleen op deze telefoon staan, verdwijnen als je de app verwijdert."
+                }
+              }
+            }
           }
         }
       }
@@ -28266,10 +29783,40 @@
     },
     "This took too many steps. Tap “Try again” to let it go on.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "This took too many steps. Click “Try again” to let it go on."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "This took too many steps. Tap “Try again” to let it go on."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dit kostte te veel stappen. Tik op ‘Opnieuw proberen’ om door te gaan."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Dit kostte te veel stappen. Klik op ‘Opnieuw proberen’ om door te gaan."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Dit kostte te veel stappen. Tik op ‘Opnieuw proberen’ om door te gaan."
+                }
+              }
+            }
           }
         }
       }
@@ -29522,20 +31069,80 @@
     },
     "Use is billed to your Anthropic Console account. Some Claude subscriptions include API credit that you can claim there. The key stays in the keychain of this iPhone.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Use is billed to your Anthropic Console account. Some Claude subscriptions include API credit that you can claim there. The key stays in the keychain of this Mac."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Use is billed to your Anthropic Console account. Some Claude subscriptions include API credit that you can claim there. The key stays in the keychain of this iPhone."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gebruik wordt afgerekend op je Anthropic Console-account. Sommige Claude-abonnementen bevatten API-tegoed dat je kunt claimen. De sleutel blijft in de sleutelhanger van deze iPhone."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Gebruik wordt afgerekend op je Anthropic Console-account. Sommige Claude-abonnementen bevatten API-tegoed dat je kunt claimen. De sleutel blijft in de sleutelhanger van deze Mac."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Gebruik wordt afgerekend op je Anthropic Console-account. Sommige Claude-abonnementen bevatten API-tegoed dat je kunt claimen. De sleutel blijft in de sleutelhanger van deze iPhone."
+                }
+              }
+            }
           }
         }
       }
     },
     "Use is billed to your OpenAI API account, separately from a ChatGPT subscription. The key stays in the keychain of this iPhone.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Use is billed to your OpenAI API account, separately from a ChatGPT subscription. The key stays in the keychain of this Mac."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Use is billed to your OpenAI API account, separately from a ChatGPT subscription. The key stays in the keychain of this iPhone."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gebruik wordt afgerekend op je API-account bij OpenAI, los van een ChatGPT-abonnement. De sleutel blijft in de sleutelhanger van deze iPhone."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Gebruik wordt afgerekend op je API-account bij OpenAI, los van een ChatGPT-abonnement. De sleutel blijft in de sleutelhanger van deze Mac."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Gebruik wordt afgerekend op je API-account bij OpenAI, los van een ChatGPT-abonnement. De sleutel blijft in de sleutelhanger van deze iPhone."
+                }
+              }
+            }
           }
         }
       }
@@ -31004,6 +32611,16 @@
         }
       }
     },
+    "You are still recording": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er loopt nog een opname"
+          }
+        }
+      }
+    },
     "You can finish when everything is answered or the planned time is over. Your progress is kept until then.": {
       "localizations": {
         "nl": {
@@ -31056,10 +32673,40 @@
     },
     "You change the English text here. What you change has no Dutch text any more. To change the Dutch text, press and hold the card or question in the pack.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "You change the English text here. What you change has no Dutch text any more. To change the Dutch text, right-click the card or question in the pack."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "You change the English text here. What you change has no Dutch text any more. To change the Dutch text, press and hold the card or question in the pack."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hier verander je de Engelse tekst. Wat je verandert, heeft daarna geen Nederlandse tekst meer. Wil je de Nederlandse tekst veranderen, houd de kaart of vraag dan ingedrukt in het pakket."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Hier verander je de Engelse tekst. Wat je verandert, heeft daarna geen Nederlandse tekst meer. Wil je de Nederlandse tekst veranderen, klik dan met rechts op de kaart of vraag in het pakket."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Hier verander je de Engelse tekst. Wat je verandert, heeft daarna geen Nederlandse tekst meer. Wil je de Nederlandse tekst veranderen, houd de kaart of vraag dan ingedrukt in het pakket."
+                }
+              }
+            }
           }
         }
       }
@@ -31096,10 +32743,40 @@
     },
     "You need a computer for this. Send the address to your phone and paste it here.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Do this in your browser and paste the address here."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "You need a computer for this. Send the address to your phone and paste it here."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hiervoor heb je een computer nodig. Stuur het adres naar je telefoon en plak het hier."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Doe dit in je browser en plak het adres hier."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Hiervoor heb je een computer nodig. Stuur het adres naar je telefoon en plak het hier."
+                }
+              }
+            }
           }
         }
       }
@@ -31246,10 +32923,40 @@
     },
     "Your files and settings were kept on this phone.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Your files and settings were kept on this Mac."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Your files and settings were kept on this phone."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Je bestanden en instellingen zijn op deze telefoon bewaard."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Je bestanden en instellingen zijn op deze Mac bewaard."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Je bestanden en instellingen zijn op deze telefoon bewaard."
+                }
+              }
+            }
           }
         }
       }
@@ -32316,10 +34023,40 @@
     },
     "“%@” is only on this phone. You cannot undo this.": {
       "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "“%@” is only on this Mac. You cannot undo this."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "“%@” is only on this phone. You cannot undo this."
+                }
+              }
+            }
+          }
+        },
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "‘%@’ staat alleen op deze telefoon. Dit kan niet ongedaan worden gemaakt."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "‘%@’ staat alleen op deze Mac. Dit kan niet ongedaan worden gemaakt."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "‘%@’ staat alleen op deze telefoon. Dit kan niet ongedaan worden gemaakt."
+                }
+              }
+            }
           }
         }
       }
@@ -32482,6 +34219,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "‘Morgen om half vier overleg met Sanne bij de Coffee Company’"
+          }
+        }
+      }
+    },
+    "⌘N adds a task or appointment, ⇧⌘N does that by voice, and ⌘1 to ⌘8 go to the places in the sidebar. The menus have the rest.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Met ⌘N voeg je een taak of afspraak toe, met ⇧⌘N spreek je die in, en met ⌘1 tot en met ⌘8 ga je naar de onderdelen in de zijbalk. De rest staat in de menu’s."
           }
         }
       }

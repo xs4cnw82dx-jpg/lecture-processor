@@ -12,7 +12,7 @@ struct WorkoutRoutinesView: View {
         List {
             ForEach(WorkoutRoutineGroup.allCases) { group in
                 let items = routines.filter(group.contains)
-                if !items.isEmpty { Section(group.title) { ForEach(items, content: row) }.listRowBackground(Color.surface) }
+                if !items.isEmpty { Section(group.title) { ForEach(items, content: row) }.listRowBackground(Color.row) }
             }
         }
         .appBackground()
@@ -25,7 +25,7 @@ struct WorkoutRoutinesView: View {
         .navigationTitle("Routines")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("New routine", systemImage: "plus") { editing = WorkoutRoutine(["id": ""]) }.tint(.ink) } }
-        .refreshable { await store.refresh() }
+        .reloads { await store.refresh() }
         .sheet(item: $editing) { WorkoutRoutineEditor(routine: $0) }
         .workoutDeleteRoutine($deleting)
         .workoutUndoBar()
@@ -88,8 +88,8 @@ struct WorkoutRoutineTitle: View {
     var active: WorkoutLog?
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(routine.name).font(.body.weight(.medium)).foregroundStyle(Color.ink)
-            if let active { WorkoutRunningLabel(log: active).font(.footnote) } else { Text(detail).font(.footnote).foregroundStyle(Color.muted) }
+            Text(routine.name).font(.app(.body).weight(.medium)).foregroundStyle(Color.ink)
+            if let active { WorkoutRunningLabel(log: active).font(.app(.footnote)) } else { Text(detail).font(.app(.footnote)).foregroundStyle(Color.muted) }
         }
         .multilineTextAlignment(.leading)
     }
@@ -111,8 +111,8 @@ struct WorkoutRoutineView: View {
         if let routine = store.routines.first(where: { $0.id == routineID }) {
             Screen {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(routine.name).font(.title2.bold()).foregroundStyle(Color.ink)
-                    Text("\(routine.exercises.count) exercises · \(routine.setCount) sets").font(.subheadline).foregroundStyle(Color.muted)
+                    Text(routine.name).font(.app(.title2).bold()).foregroundStyle(Color.ink)
+                    Text("\(routine.exercises.count) exercises · \(routine.setCount) sets").font(.app(.subheadline)).foregroundStyle(Color.muted)
                 }
                 WorkoutPlanList(items: routine.exercises)
             }
@@ -161,7 +161,7 @@ struct WorkoutRoutinePicker: View {
                         }
                     }
                 }
-                .listRowBackground(Color.surface)
+                .listRowBackground(Color.row)
             }
             .appBackground()
             .searchable(text: $search, prompt: "Search routines")
@@ -205,13 +205,14 @@ struct WorkoutRoutineEditor: View {
                     Section {
                         ForEach(draft.exercises) { item in
                             Button { editing = item } label: { row(item) }.buttonStyle(.plain)
+                                .macMenu { Button("Delete", systemImage: "trash", role: .destructive) { draft.exercises.removeAll { $0.id == item.id } } }
                         }
                         .onMove { draft.exercises.move(fromOffsets: $0, toOffset: $1) }
                         .onDelete { draft.exercises.remove(atOffsets: $0) }
                         Button("Add exercises", systemImage: "plus") { adds = true }.disabled(draft.exercises.count >= WorkoutLimits.exercises).frame(minHeight: 32)
-                    } header: { HStack { Text("Exercises"); Spacer(); if draft.exercises.count > 1 { EditButton().font(.subheadline).textCase(nil) } } } footer: { Text("Tap an exercise to change its sets, reps, weight and rest.") }
+                    } header: { HStack { Text("Exercises"); Spacer(); if draft.exercises.count > 1 { EditButton().font(.app(.subheadline)).textCase(nil) } } } footer: { Text("Tap an exercise to change its sets, reps, weight and rest.") }
                 }
-                .listRowBackground(Color.surface)
+                .listRowBackground(Color.row)
             }
             .appBackground()
             .navigationTitle(isNew ? "New routine" : "Edit routine")
@@ -247,11 +248,11 @@ struct WorkoutRoutineEditor: View {
         HStack {
             VStack(alignment: .leading, spacing: 3) {
                 Text(store.name(of: item)).foregroundStyle(Color.ink)
-                Text(verbatim: "\(item.sets) × \(item.repMin)–\(item.repMax) · \(WorkoutFormat.kg(item.startKg)) · \(WorkoutFormat.rest(item.restSeconds))").font(.footnote.monospacedDigit()).foregroundStyle(Color.muted)
+                Text(verbatim: "\(item.sets) × \(item.repMin)–\(item.repMax) · \(WorkoutFormat.kg(item.startKg)) · \(WorkoutFormat.rest(item.restSeconds))").font(.app(.footnote).monospacedDigit()).foregroundStyle(Color.muted)
                 if !item.supersetID.isEmpty { Badge("Superset", tone: .violet, icon: "link") }
             }
             Spacer()
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted)
+            Image(systemName: "chevron.right").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted)
         }
         .contentShape(.rect)
     }
@@ -317,7 +318,7 @@ struct WorkoutPlanItemEditor: View {
                         TextField("Cues", text: $item.cues, axis: .vertical).lineLimit(2...6)
                     }
                 }
-                .listRowBackground(Color.surface)
+                .listRowBackground(Color.row)
             }
             .appBackground()
             .navigationTitle(exercise?.name ?? item.name)
@@ -358,10 +359,10 @@ struct WorkoutExercisePicker: View {
                                     HStack {
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(exercise.name).foregroundStyle(Color.ink)
-                                            if !exercise.equipment.isEmpty { Text(exercise.equipment).font(.footnote).foregroundStyle(Color.muted) }
+                                            if !exercise.equipment.isEmpty { Text(exercise.equipment).font(.app(.footnote)).foregroundStyle(Color.muted) }
                                         }
                                         Spacer()
-                                        if multiple { Image(systemName: chosen.contains(exercise.id) ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(chosen.contains(exercise.id) ? Color.brand : Color.muted.opacity(0.6)) }
+                                        if multiple { Image(systemName: chosen.contains(exercise.id) ? "checkmark.circle.fill" : "circle").font(.app(.title3)).foregroundStyle(chosen.contains(exercise.id) ? Color.brand : Color.muted.opacity(0.6)) }
                                     }
                                     .contentShape(.rect)
                                 }
@@ -371,7 +372,7 @@ struct WorkoutExercisePicker: View {
                         }
                     }
                 }
-                .listRowBackground(Color.surface)
+                .listRowBackground(Color.row)
             }
             .appBackground()
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Name, muscle group or equipment")
@@ -414,7 +415,7 @@ struct WorkoutExerciseLibrary: View {
                             NavigationLink { WorkoutExerciseHistoryView(exerciseID: exercise.id) } label: {
                                 VStack(alignment: .leading, spacing: 2) {
                                     HStack { Text(exercise.name).foregroundStyle(Color.ink); if !exercise.seeded { Badge("Own", tone: .brand) } }
-                                    Text([exercise.equipment, exercise.tracking.name].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(Color.muted)
+                                    Text([exercise.equipment, exercise.tracking.name].filter { !$0.isEmpty }.joined(separator: " · ")).font(.app(.footnote)).foregroundStyle(Color.muted)
                                 }
                             }
                             .swipeActions {
@@ -437,7 +438,7 @@ struct WorkoutExerciseLibrary: View {
                     }
                 }
             }
-            .listRowBackground(Color.surface)
+            .listRowBackground(Color.row)
         }
         .appBackground()
         .searchable(text: $search, prompt: "Name, muscle group or equipment")
@@ -494,7 +495,7 @@ struct WorkoutExerciseEditor: View {
                     }
                     Section("Notes") { TextField("Notes", text: $draft.notes, axis: .vertical).lineLimit(2...8) }
                 }
-                .listRowBackground(Color.surface)
+                .listRowBackground(Color.row)
             }
             .appBackground()
             .navigationTitle(draft.id.isEmpty ? "Create exercise" : "Edit exercise")
@@ -516,6 +517,6 @@ struct WorkoutExerciseEditor: View {
     }
 
     private func label(_ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
-        VStack(alignment: .leading, spacing: 2) { Text(title); Text(detail).font(.footnote).foregroundStyle(Color.muted) }
+        VStack(alignment: .leading, spacing: 2) { Text(title); Text(detail).font(.app(.footnote)).foregroundStyle(Color.muted) }
     }
 }

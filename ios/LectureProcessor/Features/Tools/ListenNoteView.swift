@@ -33,8 +33,8 @@ struct ListenNoteView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(verbatim: note.title).font(.title.bold()).foregroundStyle(Color.ink)
-                        if !note.about.isEmpty { Text(verbatim: note.about).font(.subheadline).foregroundStyle(Color.muted) }
+                        Text(verbatim: note.title).font(.app(.title).bold()).foregroundStyle(Color.ink)
+                        if !note.about.isEmpty { Text(verbatim: note.about).font(.app(.subheadline)).foregroundStyle(Color.muted) }
                     }
                     if let packID = note.packID {
                         VStack(spacing: 10) {
@@ -71,7 +71,7 @@ struct ListenNoteView: View {
     private func controls(_ note: ListenNote) -> some View {
         VStack(spacing: 4) {
             if !follows, player.sourceID == playerID, player.isPlaying {
-                Button("Follow the voice", systemImage: "text.line.first.and.arrowtriangle.forward") { follows = true }.font(.footnote.weight(.semibold)).foregroundStyle(Color.brand).frame(minHeight: 36)
+                Button("Follow the voice", systemImage: "text.line.first.and.arrowtriangle.forward") { follows = true }.font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.brand).frame(minHeight: 36)
             }
             AudioPlayerBar(id: playerID, title: note.title, length: note.seconds, start: { note.start }) { shelf.follow(); return shelf.audio(note) }
         }
@@ -137,6 +137,6 @@ private struct ListenParagraph: View, Equatable {
             text += part
             if index < sentences.count - 1 { text += AttributedString(" ") }
         }
-        return Text(text).font(.body).lineSpacing(5).frame(maxWidth: .infinity, alignment: .leading)
+        return Text(text).font(.app(.body)).lineSpacing(5).frame(maxWidth: .infinity, alignment: .leading)
     }
 }

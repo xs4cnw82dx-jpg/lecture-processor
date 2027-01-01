@@ -34,14 +34,14 @@ struct WorkoutBuiltInPlanView: View {
                             ForEach(1...7, id: \.self) { Text(verbatim: WorkoutMath.weekday($0)).tag($0) }
                         } label: { Text("Day \(day)") }
                     }
-                    Toggle(isOn: $optionalDay) { VStack(alignment: .leading, spacing: 2) { Text("Optional fourth workout"); Text("Arms, shoulders and weak points").font(.footnote).foregroundStyle(Color.muted) } }
+                    Toggle(isOn: $optionalDay) { VStack(alignment: .leading, spacing: 2) { Text("Optional fourth workout"); Text("Arms, shoulders and weak points").font(.app(.footnote)).foregroundStyle(Color.muted) } }
                 }
                 Section {
                     if store.cycle == nil, store.data?.weights.isEmpty ?? true { WorkoutNumberRow(title: "Body weight (kg)", value: $bodyweight, range: 20...400) }
-                    Toggle(isOn: $originalPlan) { VStack(alignment: .leading, spacing: 2) { Text("Use the original routines"); Text("Ignores your changes to the built-in routines").font(.footnote).foregroundStyle(Color.muted) } }
+                    Toggle(isOn: $originalPlan) { VStack(alignment: .leading, spacing: 2) { Text("Use the original routines"); Text("Ignores your changes to the built-in routines").font(.app(.footnote)).foregroundStyle(Color.muted) } }
                 }
             }
-            .listRowBackground(Color.surface)
+            .listRowBackground(Color.row)
         }
         .appBackground()
         .safeAreaInset(edge: .bottom) {

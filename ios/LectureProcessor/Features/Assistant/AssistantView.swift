@@ -38,6 +38,7 @@ struct AssistantView: View {
         .fullScreenCover(isPresented: $showsCamera) { CameraPicker { add($0) }.ignoresSafeArea() }
         .photosPicker(isPresented: $showsPhotos, selection: $photos, maxSelectionCount: 8, matching: .images)
         .fileImporter(isPresented: $showsFiles, allowedContentTypes: [.pdf, .image]) { result in if case .success(let url) = result { add(url) } }
+        .takesFiles([.pdf, .image]) { $0.forEach { add($0) } }
         .onChange(of: photos) { _, items in guard !items.isEmpty else { return }; photos = []; Task { await use(items) } }
         .errorAlert($error)
         .sensoryFeedback(.success, trigger: model.waiting) { old, new in old == nil && new != nil }
@@ -50,7 +51,7 @@ struct AssistantView: View {
                 Picker("Provider", selection: $model.provider) { ForEach(AssistantProvider.allCases) { Text(verbatim: $0.name).tag($0) } }
                 if model.hasKey { Picker("Model", selection: Binding(get: { model.model.id }, set: { model.choose(model.provider.model($0)) })) { ForEach(model.provider.models) { Text(verbatim: $0.name).tag($0.id) } } }
             } label: {
-                HStack(spacing: 5) { Text(verbatim: model.hasKey ? model.model.name : model.provider.name).font(.headline); Image(systemName: "chevron.down").font(.caption.weight(.bold)) }.foregroundStyle(Color.ink)
+                HStack(spacing: 5) { Text(verbatim: model.hasKey ? model.model.name : model.provider.name).font(.app(.headline)); Image(systemName: "chevron.down").font(.app(.caption).weight(.bold)) }.foregroundStyle(Color.ink)
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
@@ -72,8 +73,8 @@ struct AssistantView: View {
             VStack(alignment: .leading, spacing: 18) {
                 if let waiting = AssistantDesk.shared.current { AssistantWaitingCard(waiting: waiting) }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("What shall we do?").font(.title2.bold()).foregroundStyle(Color.ink)
-                    Text(model.hasKey ? "Hold a job to do it in the Claude or ChatGPT app instead." : "\(model.provider.name) does the thinking, you decide here what changes.").font(.subheadline).foregroundStyle(Color.muted)
+                    Text("What shall we do?").font(.app(.title2).bold()).foregroundStyle(Color.ink)
+                    Text(model.hasKey ? "Hold a job to do it in the Claude or ChatGPT app instead." : "\(model.provider.name) does the thinking, you decide here what changes.").font(.app(.subheadline)).foregroundStyle(Color.muted)
                 }
                 let jobs = AssistantJob.all(training: AppSession.shared.isAdmin), training = jobs.filter(\.isTraining), others = jobs.filter { !$0.isTraining }
                 // The jobs of the tab this was opened from come first.
@@ -104,12 +105,12 @@ struct AssistantView: View {
         let label = HStack(spacing: 12) {
             IconTile(icon: job.icon, tone: job.tone, size: 40)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: job.title).font(.body.weight(.medium)).foregroundStyle(Color.ink)
-                Text(verbatim: job.detail).font(.footnote).foregroundStyle(Color.muted).lineLimit(2)
+                Text(verbatim: job.title).font(.app(.body).weight(.medium)).foregroundStyle(Color.ink)
+                Text(verbatim: job.detail).font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(2)
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted.opacity(0.6))
+            Image(systemName: "chevron.right").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted.opacity(0.6))
         }
         .padding(14).contentShape(.rect)
         if model.hasKey { Button { begin(job) } label: { label }.buttonStyle(.plain).contextMenu { Button("In the Claude or ChatGPT app", systemImage: "arrow.up.forward.app") { handing = job } } } else { Button { handing = job } label: { label }.buttonStyle(.plain) }
@@ -119,7 +120,7 @@ struct AssistantView: View {
         case .nothing: model.send(job.prompt, title: job.title)
         case .words(let start): text = start; isTyping = true
         case .screenshots: pending = job; showsPhotos = true
-        case .file(let start): pending = nil; text = start; if CameraPicker.isAvailable { showsCamera = true } else { showsPhotos = true }
+        case .file(let start): pending = nil; text = start; if CameraPicker.isAvailable { showsCamera = true } else if Platform.isMac { showsFiles = true } else { showsPhotos = true }
         }
     }
 
@@ -157,13 +158,13 @@ struct AssistantView: View {
         switch entry.content {
         case .user(let text, let names):
             VStack(alignment: .trailing, spacing: 6) {
-                ForEach(names, id: \.self) { Label($0, systemImage: "paperclip").font(.footnote).foregroundStyle(Color.muted).lineLimit(1) }
+                ForEach(names, id: \.self) { Label($0, systemImage: "paperclip").font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(1) }
                 if !text.isEmpty { Text(verbatim: text).foregroundStyle(Color.ink).padding(.horizontal, 14).padding(.vertical, 10).background(Color.brandSoft, in: .rect(cornerRadius: 18)).textSelection(.enabled) }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.leading, 48)
         case .answer(let text): MarkdownView(text).foregroundStyle(Color.ink).textSelection(.enabled)
-        case .step(let step): Label { Text(step.text) } icon: { Image(systemName: step.icon) }.font(.footnote.weight(.medium)).foregroundStyle(Color.muted)
+        case .step(let step): Label { Text(step.text) } icon: { Image(systemName: step.icon) }.font(.app(.footnote).weight(.medium)).foregroundStyle(Color.muted)
         case .proposal(let proposal):
             AssistantProposalCard(proposal: proposal, toggle: { model.toggle($0, in: entry.id) }, edit: { editing = (entry.id, $0, $1) }, decide: { model.decide(entry.id, approve: $0) })
         case .problem(let message, let canRetry):
@@ -182,9 +183,9 @@ struct AssistantView: View {
                             HStack(spacing: 6) {
                                 Image(systemName: file.isPDF ? "doc.fill" : "photo")
                                 Text(verbatim: file.name).lineLimit(1).frame(maxWidth: 140)
-                                Button("Remove", systemImage: "xmark") { files.remove(at: index) }.labelStyle(.iconOnly).font(.caption2.weight(.bold)).buttonStyle(AreaButtonStyle(width: 36, height: 36))
+                                Button("Remove", systemImage: "xmark") { files.remove(at: index) }.labelStyle(.iconOnly).font(.app(.caption2).weight(.bold)).buttonStyle(AreaButtonStyle(width: 36, height: 36))
                             }
-                            .font(.footnote.weight(.medium)).foregroundStyle(Color.inkSoft).padding(.leading, 12).background(Color.surfaceSoft, in: .capsule)
+                            .font(.app(.footnote).weight(.medium)).foregroundStyle(Color.inkSoft).padding(.leading, 12).background(Color.surfaceSoft, in: .capsule)
                         }
                     }
                 }
@@ -194,11 +195,11 @@ struct AssistantView: View {
                     if CameraPicker.isAvailable { Button("Take a photo", systemImage: "camera") { showsCamera = true } }
                     Button("Photos", systemImage: "photo.on.rectangle") { pending = nil; showsPhotos = true }
                     Button("PDF or file", systemImage: "doc") { showsFiles = true }
-                } label: { Image(systemName: "plus").font(.headline).foregroundStyle(Color.ink).frame(width: 44, height: 44).background(Color.surfaceSoft, in: .circle) }
+                } label: { Image(systemName: "plus").font(.app(.headline)).foregroundStyle(Color.ink).frame(width: 44, height: 44).background(Color.surfaceSoft, in: .circle) }
                 .accessibilityLabel("Add a file")
                 TextField("Ask or instruct…", text: $text, axis: .vertical).lineLimit(1...6).focused($isTyping).padding(.horizontal, 14).padding(.vertical, 11).background(Color.surfaceSoft, in: .rect(cornerRadius: 22))
                 Button(model.isRunning ? "Stop" : "Send", systemImage: model.isRunning ? "stop.fill" : "arrow.up") { if model.isRunning { model.stop() } else { send() } }
-                    .labelStyle(.iconOnly).font(.headline.weight(.bold)).foregroundStyle(.white).buttonStyle(AreaButtonStyle(width: 44, height: 44)).background(Color.brandFill.opacity(canSend || model.isRunning ? 1 : 0.4), in: .circle).disabled(!canSend && !model.isRunning)
+                    .labelStyle(.iconOnly).font(.app(.headline).weight(.bold)).foregroundStyle(.white).buttonStyle(AreaButtonStyle(width: 44, height: 44)).background(Color.brandFill.opacity(canSend || model.isRunning ? 1 : 0.4), in: .circle).disabled(!canSend && !model.isRunning)
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
@@ -207,7 +208,7 @@ struct AssistantView: View {
     private func use(_ items: [PhotosPickerItem]) async {
         let job = pending
         pending = nil
-        for item in items { if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) { add(image) } }
+        for item in items { if let data = try? await item.loadTransferable(type: Data.self), let image = PlatformImage(data: data) { add(image) } }
         guard let job, !files.isEmpty else { return }
         model.send(job.prompt, files: files, title: job.title)
         files = []
@@ -218,7 +219,7 @@ struct AssistantView: View {
         (text, files, isTyping) = ("", [], false)
     }
 
-    private func add(_ image: UIImage) { if let file = AssistantFile.image(image, number: files.count + 1) { files.append(file) } }
+    private func add(_ image: PlatformImage) { if let file = AssistantFile.image(image, number: files.count + 1) { files.append(file) } }
     private func add(_ url: URL) {
         let isOpen = url.startAccessingSecurityScopedResource()
         defer { if isOpen { url.stopAccessingSecurityScopedResource() } }
@@ -226,7 +227,7 @@ struct AssistantView: View {
         if UTType(filenameExtension: url.pathExtension)?.conforms(to: .pdf) == true {
             guard data.count <= 20_000_000 else { error = APIError(message: loc("A PDF can be up to 20 MB here.")); return }
             files.append(AssistantFile(name: url.lastPathComponent, type: "application/pdf", data: data))
-        } else if let image = UIImage(data: data) { add(image) } else { error = APIError(message: loc("This file could not be opened.")) }
+        } else if let image = PlatformImage(data: data) { add(image) } else { error = APIError(message: loc("This file could not be opened.")) }
     }
 }
 
@@ -265,7 +266,7 @@ private struct AssistantThinking: View {
     @State private var isBright = false
     var body: some View {
         HStack(spacing: 8) { Image(systemName: "sparkles"); Text("Working on it…") }
-            .font(.subheadline.weight(.medium)).foregroundStyle(Color.brand).opacity(isBright ? 1 : 0.45)
+            .font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.brand).opacity(isBright ? 1 : 0.45)
             .onAppear { withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { isBright = true } }
     }
 }
@@ -281,7 +282,7 @@ struct AssistantProposalCard: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 Image(systemName: proposal.state == .done ? "checkmark.circle.fill" : proposal.state == .declined ? "xmark.circle.fill" : "wand.and.sparkles").foregroundStyle(proposal.state == .done ? Tone.success.ink : proposal.state == .declined ? Color.muted : .brand)
-                Text(verbatim: proposal.summary.isEmpty ? loc("Proposal") : proposal.summary).font(.headline).foregroundStyle(Color.ink)
+                Text(verbatim: proposal.summary.isEmpty ? loc("Proposal") : proposal.summary).font(.app(.headline)).foregroundStyle(Color.ink)
             }
             .padding(14)
             ForEach(proposal.changes) { change in
@@ -291,11 +292,11 @@ struct AssistantProposalCard: View {
             if proposal.state == .open || proposal.state == .saving {
                 Divider()
                 HStack(spacing: 10) {
-                    Button("Do not do this") { decide(false) }.font(.headline).foregroundStyle(Color.inkSoft).buttonStyle(AreaButtonStyle(width: 44, height: 48, isWide: true)).background(Color.surfaceSoft, in: .rect(cornerRadius: 14))
-                    Button { decide(true) } label: { Group { if proposal.state == .saving { ProgressView().tint(.white) } else { Text(proposal.changes.count == 1 ? "Agree" : "Do \(proposal.chosen)") } }.font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 48).background(Color.brandFill.opacity(proposal.chosen == 0 ? 0.4 : 1), in: .rect(cornerRadius: 14)) }.disabled(proposal.chosen == 0)
+                    Button("Do not do this") { decide(false) }.font(.app(.headline)).foregroundStyle(Color.inkSoft).buttonStyle(AreaButtonStyle(width: 44, height: 48, isWide: true)).background(Color.surfaceSoft, in: .rect(cornerRadius: 14))
+                    Button { decide(true) } label: { Group { if proposal.state == .saving { ProgressView().tint(.white) } else { Text(proposal.changes.count == 1 ? "Agree" : "Do \(proposal.chosen)") } }.font(.app(.headline)).foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 48).background(Color.brandFill.opacity(proposal.chosen == 0 ? 0.4 : 1), in: .rect(cornerRadius: 14)) }.disabled(proposal.chosen == 0)
                 }
                 .buttonStyle(.plain).disabled(proposal.state == .saving).padding(14)
-            } else if proposal.state == .declined { Text("Not carried out").font(.footnote).foregroundStyle(Color.muted).padding([.horizontal, .bottom], 14) }
+            } else if proposal.state == .declined { Text("Not carried out").font(.app(.footnote)).foregroundStyle(Color.muted).padding([.horizontal, .bottom], 14) }
         }
         .background(Color.surface, in: .rect(cornerRadius: Metrics.radius))
         .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(proposal.state == .open ? Color.brand.opacity(0.5) : .line, lineWidth: 1))
@@ -306,11 +307,11 @@ struct AssistantProposalCard: View {
         return HStack(alignment: .top, spacing: 4) {
             Button { if let draft = change.draft { edit(change.id, draft) } } label: {
                 HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: change.icon).font(.subheadline.weight(.semibold)).foregroundStyle(change.tone.ink).frame(width: 30, height: 30).background(change.tone.soft, in: .circle)
+                    Image(systemName: change.icon).font(.app(.subheadline).weight(.semibold)).foregroundStyle(change.tone.ink).frame(width: 30, height: 30).background(change.tone.soft, in: .circle)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(verbatim: change.title).font(.body.weight(.medium)).foregroundStyle(Color.ink).strikethrough(change.isRemoval)
-                        ForEach(change.details, id: \.self) { Text(verbatim: $0).font(.footnote).foregroundStyle(Color.muted) }
-                        if change.hasFailed, let outcome = change.outcome { Text(verbatim: outcome).font(.footnote).foregroundStyle(Tone.danger.ink) }
+                        Text(verbatim: change.title).font(.app(.body).weight(.medium)).foregroundStyle(Color.ink).strikethrough(change.isRemoval)
+                        ForEach(change.details, id: \.self) { Text(verbatim: $0).font(.app(.footnote)).foregroundStyle(Color.muted) }
+                        if change.hasFailed, let outcome = change.outcome { Text(verbatim: outcome).font(.app(.footnote)).foregroundStyle(Tone.danger.ink) }
                     }
                     .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
@@ -320,7 +321,7 @@ struct AssistantProposalCard: View {
             // Not `disabled`: that would make the text grey.
             .buttonStyle(.plain).allowsHitTesting(isOpen && change.draft != nil)
             if isOpen {
-                Button { toggle(change.id) } label: { Image(systemName: change.isOn ? "checkmark.circle.fill" : "circle").font(.title2).foregroundStyle(change.isOn ? Color.brand : .muted).frame(width: 44, height: 44) }
+                Button { toggle(change.id) } label: { Image(systemName: change.isOn ? "checkmark.circle.fill" : "circle").font(.app(.title2)).foregroundStyle(change.isOn ? Color.brand : .muted).frame(width: 44, height: 44) }
                     .buttonStyle(.plain).accessibilityLabel(change.isOn ? "Included" : "Left out")
             } else if proposal.state == .done, change.isOn { Image(systemName: change.hasFailed ? "exclamationmark.triangle.fill" : "checkmark").foregroundStyle(change.hasFailed ? Tone.danger.ink : Tone.success.ink).frame(width: 44, height: 30) }
         }

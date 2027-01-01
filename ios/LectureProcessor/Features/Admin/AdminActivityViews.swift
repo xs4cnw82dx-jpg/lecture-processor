@@ -25,7 +25,7 @@ struct AdminMetricsView: View {
         VStack(alignment: .leading, spacing: 10) {
             SectionTitle(title)
             AdminRows(count: rows.count) { index in
-                HStack { Text(rows[index].0).foregroundStyle(Color.inkSoft); Spacer(); Text(verbatim: rows[index].1).font(.body.weight(.semibold).monospacedDigit()).foregroundStyle(Color.ink) }
+                HStack { Text(rows[index].0).foregroundStyle(Color.inkSoft); Spacer(); Text(verbatim: rows[index].1).font(.app(.body).weight(.semibold).monospacedDigit()).foregroundStyle(Color.ink) }
             }
         }
     }
@@ -48,7 +48,7 @@ struct AdminTrendsView: View {
             let revenue = overview.trends.revenue_cents.array.map(\.int)
             panel("Success rate", reading(labels, selectedSuccess) { AdminFormat.percent(success.indices.contains($0) ? success[$0] : 0) }) {
                 successChart(success, labels)
-                Text("Periods without jobs show 0%.").font(.caption).foregroundStyle(Color.muted)
+                Text("Periods without jobs show 0%.").font(.app(.caption)).foregroundStyle(Color.muted)
             }
             panel("Revenue", selectedRevenue == nil ? Format.money(cents: revenue.reduce(0, +), currency: "EUR") : reading(labels, selectedRevenue) { Format.money(cents: revenue.indices.contains($0) ? revenue[$0] : 0, currency: "EUR") }) {
                 revenueChart(revenue, labels)
@@ -98,9 +98,9 @@ struct AdminTrendsView: View {
     private func panel<Content: View>(_ title: LocalizedStringKey, _ reading: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.headline).foregroundStyle(Color.ink)
+                Text(title).font(.app(.headline)).foregroundStyle(Color.ink)
                 Spacer()
-                Text(verbatim: reading).font(.subheadline.monospacedDigit()).foregroundStyle(Color.muted)
+                Text(verbatim: reading).font(.app(.subheadline).monospacedDigit()).foregroundStyle(Color.muted)
             }
             content()
         }
@@ -111,8 +111,8 @@ struct AdminTrendsView: View {
         let rows = ["lecture-notes", "slides-only", "interview", "audio-transcription", "other"].map { (name: $0, value: breakdown[$0][outcome.rawValue].int) }
         let most = max(rows.map(\.value).max() ?? 0, 1)
         return VStack(alignment: .leading, spacing: 14) {
-            Text("Jobs by type").font(.headline).foregroundStyle(Color.ink)
-            Picker("Show", selection: $outcome) { Text("Total").tag(Outcome.total); Text("Succeeded").tag(Outcome.complete); Text("Failed").tag(Outcome.error) }.pickerStyle(.segmented)
+            Text("Jobs by type").font(.app(.headline)).foregroundStyle(Color.ink)
+            Picker("Show", selection: $outcome) { Text("Total").tag(Outcome.total); Text("Succeeded").tag(Outcome.complete); Text("Failed").tag(Outcome.error) }.pickerStyle(.segmented).labelsHidden()
             ForEach(rows, id: \.name) { row in
                 AdminBar(title: row.name == "other" ? loc("Other") : AdminFormat.mode(row.name), value: "\(row.value)", share: Double(row.value) / Double(most))
             }
@@ -150,12 +150,12 @@ struct AdminBar: View {
                 Spacer()
                 Text(verbatim: value).fontWeight(.semibold).foregroundStyle(Color.ink).monospacedDigit()
             }
-            .font(.subheadline)
+            .font(.app(.subheadline))
             GeometryReader { proxy in
                 Capsule().fill(Color.surfaceSoft).overlay(alignment: .leading) { Capsule().fill(Color.brand).frame(width: share > 0 ? max(proxy.size.width * min(share, 1), 6) : 0) }
             }
             .frame(height: 8)
-            if !detail.isEmpty { Text(verbatim: detail).font(.caption).foregroundStyle(Color.muted) }
+            if !detail.isEmpty { Text(verbatim: detail).font(.app(.caption)).foregroundStyle(Color.muted) }
         }
         .accessibilityElement(children: .combine)
     }
@@ -168,7 +168,7 @@ struct AdminFunnelView: View {
             let steps = overview.funnel.steps.array
             let most = max(steps.map { $0["count"].int }.max() ?? 0, 1)
             if steps.isEmpty { EmptyState("No conversion data", message: "No funnel events were recorded in this period.", icon: "line.3.horizontal.decrease") } else {
-                Text("Unique users or sessions that reached each step.").font(.subheadline).foregroundStyle(Color.muted)
+                Text("Unique users or sessions that reached each step.").font(.app(.subheadline)).foregroundStyle(Color.muted)
                 VStack(spacing: 16) {
                     ForEach(steps.indices, id: \.self) { index in
                         AdminBar(title: steps[index].label.string, value: AdminFormat.integer(steps[index]["count"]),
@@ -191,9 +191,9 @@ struct AdminJobsView: View {
                 let job = jobs[index]
                 NavigationLink { AdminJobView(job: job) } label: {
                     VStack(alignment: .leading, spacing: 6) {
-                        HStack { Text(verbatim: AdminFormat.mode(job.mode.string)).font(.headline).foregroundStyle(Color.ink); Spacer(); AdminStatusBadge(status: job.status.string) }
-                        Text(verbatim: job.email.stringOrNil ?? "–").font(.subheadline).foregroundStyle(Color.inkSoft).lineLimit(1)
-                        Text(verbatim: [Format.dateTime(job.finished_at.double), AdminFormat.seconds(job.duration_seconds), loc("\(AdminFormat.tokens(job.token_total)) tokens")].joined(separator: " · ")).font(.footnote.monospacedDigit()).foregroundStyle(Color.muted)
+                        HStack { Text(verbatim: AdminFormat.mode(job.mode.string)).font(.app(.headline)).foregroundStyle(Color.ink); Spacer(); AdminStatusBadge(status: job.status.string) }
+                        Text(verbatim: job.email.stringOrNil ?? "–").font(.app(.subheadline)).foregroundStyle(Color.inkSoft).lineLimit(1)
+                        Text(verbatim: [Format.dateTime(job.finished_at.double), AdminFormat.seconds(job.duration_seconds), loc("\(AdminFormat.tokens(job.token_total)) tokens")].joined(separator: " · ")).font(.app(.footnote).monospacedDigit()).foregroundStyle(Color.muted)
                     }
                     .multilineTextAlignment(.leading).card(padding: 14).contentShape(.rect)
                 }
@@ -234,7 +234,7 @@ struct AdminJobView: View {
                     if job.custom_prompt_length.int > 0 { AdminFieldRow(title: "Custom prompt", value: loc("\(job.custom_prompt_length.int) characters")) }
                 }
             }
-            .listRowBackground(Color.surface)
+            .listRowBackground(Color.row)
         }
         .appBackground()
         .navigationTitle("Job")
@@ -255,7 +255,7 @@ struct AdminPurchasesView: View {
                         Text(verbatim: reviews[index].session_id.string).foregroundStyle(Color.ink).textSelection(.enabled)
                         Text(verbatim: reviews[index].refund_id.string).foregroundStyle(Color.muted).textSelection(.enabled)
                     }
-                    .font(.footnote.monospaced())
+                    .font(.app(.footnote).monospaced())
                 }
             }
             let purchases = overview.recent_purchases.array
@@ -264,11 +264,11 @@ struct AdminPurchasesView: View {
                     let item = purchases[index]
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(verbatim: item.bundle_name.string).font(.body.weight(.medium)).foregroundStyle(Color.ink)
-                            Text(verbatim: [Format.dateTime(item.created_at.double), item.credit_scheme.int == 2 ? loc("\(item.credits.int) credits") : ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(Color.muted)
+                            Text(verbatim: item.bundle_name.string).font(.app(.body).weight(.medium)).foregroundStyle(Color.ink)
+                            Text(verbatim: [Format.dateTime(item.created_at.double), item.credit_scheme.int == 2 ? loc("\(item.credits.int) credits") : ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.app(.footnote)).foregroundStyle(Color.muted)
                         }
                         Spacer()
-                        Text(verbatim: Format.money(cents: item.price_cents.int, currency: item.currency.stringOrNil ?? "eur")).font(.body.weight(.semibold).monospacedDigit()).foregroundStyle(Color.ink)
+                        Text(verbatim: Format.money(cents: item.price_cents.int, currency: item.currency.stringOrNil ?? "eur")).font(.app(.body).weight(.semibold).monospacedDigit()).foregroundStyle(Color.ink)
                     }
                 }
             }
@@ -292,10 +292,10 @@ struct AdminRateLimitsView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(verbatim: AdminFormat.limit(recent[index].limit_name.string)).foregroundStyle(Color.ink)
-                            Text(verbatim: Format.dateTime(recent[index].created_at.double)).font(.footnote).foregroundStyle(Color.muted)
+                            Text(verbatim: Format.dateTime(recent[index].created_at.double)).font(.app(.footnote)).foregroundStyle(Color.muted)
                         }
                         Spacer()
-                        Text("retry after \(recent[index].retry_after_seconds.int) s").font(.footnote.monospacedDigit()).foregroundStyle(Color.muted)
+                        Text("retry after \(recent[index].retry_after_seconds.int) s").font(.app(.footnote).monospacedDigit()).foregroundStyle(Color.muted)
                     }
                 }
             }
@@ -316,7 +316,7 @@ struct AdminExportsView: View {
                     row("Funnel over time", "Counts per step and day, or per hour for 24 hours", "funnel-daily")
                 } footer: { Text("CSV files for the chosen period. Cost analysis has its own Excel export.") }
             }
-            .listRowBackground(Color.surface)
+            .listRowBackground(Color.row)
         }
         .appBackground()
         .navigationTitle("Exports")
@@ -328,7 +328,7 @@ struct AdminExportsView: View {
             try await APIClient.shared.download("/api/admin/export", query: ["type": type, "window": model.period.rawValue], fileName: "admin-\(type)-\(model.period.rawValue).csv")
         }) {
             HStack {
-                VStack(alignment: .leading, spacing: 2) { Text(title).foregroundStyle(Color.ink); Text(detail).font(.footnote).foregroundStyle(Color.muted) }
+                VStack(alignment: .leading, spacing: 2) { Text(title).foregroundStyle(Color.ink); Text(detail).font(.app(.footnote)).foregroundStyle(Color.muted) }
                 Spacer()
                 Image(systemName: "square.and.arrow.up").foregroundStyle(Color.brand)
             }

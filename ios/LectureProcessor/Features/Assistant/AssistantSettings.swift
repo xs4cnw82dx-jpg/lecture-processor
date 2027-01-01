@@ -6,8 +6,8 @@ struct AssistantPasteCard: View {
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Paste an answer").font(.body.weight(.medium)).foregroundStyle(Color.ink)
-                Text("From the Claude or ChatGPT app. You see the changes first.").font(.footnote).foregroundStyle(Color.muted)
+                Text("Paste an answer").font(.app(.body).weight(.medium)).foregroundStyle(Color.ink)
+                Text("From the Claude or ChatGPT app. You see the changes first.").font(.app(.footnote)).foregroundStyle(Color.muted)
             }
             Spacer(minLength: 0)
             PasteButton(payloadType: String.self) { texts in if let text = texts.first { Task { @MainActor in await model.paste(text) } } }.labelStyle(.iconOnly).buttonBorderShape(.capsule).tint(.brandFill)
@@ -23,13 +23,13 @@ struct AssistantSettingsView: View {
     var body: some View {
         NavigationStack {
             Form { Group {
-                Section("App for your jobs") { Picker("App", selection: $model.provider) { ForEach(AssistantProvider.allCases) { Text(verbatim: $0.name).tag($0) } }.pickerStyle(.segmented) }
+                Section("App for your jobs") { Picker("App", selection: $model.provider) { ForEach(AssistantProvider.allCases) { Text(verbatim: $0.name).tag($0) } }.pickerStyle(.segmented).labelsHidden() }
                 if model.provider == .chatGPT {
-                    Section("ChatGPT Dots") { Text("A Dot can connect to Apple Reminders. Your tasks are kept there, so it sees and changes the same list. Connect it in the ChatGPT app.").font(.subheadline).foregroundStyle(Color.muted) }
+                    Section("ChatGPT Dots") { Text("A Dot can connect to Apple Reminders. Your tasks are kept there, so it sees and changes the same list. Connect it in the ChatGPT app.").font(.app(.subheadline)).foregroundStyle(Color.muted) }
                 }
-                Section("Privacy") { Text("A job is copied with what it needs, such as your planning, runs or workouts. It leaves this iPhone only when you paste it in the other app.").font(.subheadline).foregroundStyle(Color.muted) }
+                Section("Privacy") { Text("A job is copied with what it needs, such as your planning, runs or workouts. It leaves this iPhone only when you paste it in the other app.").font(.app(.subheadline)).foregroundStyle(Color.muted) }
                 Section { NavigationLink("API key") { AssistantKeyView(model: model) } }
-            }.listRowBackground(Color.surface) }
+            }.listRowBackground(Color.row) }
             .appBackground()
             .navigationTitle("Assistant")
             .navigationBarTitleDisplayMode(.inline)
@@ -49,7 +49,7 @@ struct AssistantKeyView: View {
 
     var body: some View {
         Form { Group {
-            Section { Picker("Provider", selection: $model.provider) { ForEach(AssistantProvider.allCases) { Text(verbatim: $0.name).tag($0) } }.pickerStyle(.segmented) }
+            Section { Picker("Provider", selection: $model.provider) { ForEach(AssistantProvider.allCases) { Text(verbatim: $0.name).tag($0) } }.pickerStyle(.segmented).labelsHidden() }
             Section {
                 if hasKey {
                     LabeledContent("API key") { Label("Saved on this iPhone", systemImage: "checkmark.circle.fill").foregroundStyle(Tone.success.ink) }
@@ -73,7 +73,7 @@ struct AssistantKeyView: View {
                 ForEach(model.provider.models) { item in
                     Button { model.choose(item) } label: {
                         HStack {
-                            VStack(alignment: .leading, spacing: 2) { Text(verbatim: item.name).foregroundStyle(Color.ink); Text(verbatim: "\(item.hint) · $\(item.input.formatted()) / $\(item.output.formatted())").font(.footnote).foregroundStyle(Color.muted) }
+                            VStack(alignment: .leading, spacing: 2) { Text(verbatim: item.name).foregroundStyle(Color.ink); Text(verbatim: "\(item.hint) · $\(item.input.formatted()) / $\(item.output.formatted())").font(.app(.footnote)).foregroundStyle(Color.muted) }
                             Spacer()
                             if model.model.id == item.id { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Color.brand) }
                         }
@@ -85,9 +85,9 @@ struct AssistantKeyView: View {
                 LabeledContent("Spent this month") { Text(spent, format: .currency(code: "USD").precision(.fractionLength(2)).locale(AppLanguage.current)) }
             } footer: { Text("Prices are per million tokens for reading and writing. A search costs about one cent extra and is not in the amount above. Changing the provider, model or search starts a new conversation.") }
             Section("Privacy") {
-                Text("The assistant sends your question and what it looks up for it, such as tasks, appointments, notes or workouts, straight from this iPhone to \(model.provider.company). Nothing goes there until you ask something. \(model.provider == .claude ? loc("Anthropic keeps requests to Opus 5.6 for 30 days.") : loc("The app asks OpenAI not to store the conversation."))").font(.subheadline).foregroundStyle(Color.muted)
+                Text("The assistant sends your question and what it looks up for it, such as tasks, appointments, notes or workouts, straight from this iPhone to \(model.provider.company). Nothing goes there until you ask something. \(model.provider == .claude ? loc("Anthropic keeps requests to Opus 5.6 for 30 days.") : loc("The app asks OpenAI not to store the conversation."))").font(.app(.subheadline)).foregroundStyle(Color.muted)
             }
-        }.listRowBackground(Color.surface) }
+        }.listRowBackground(Color.row) }
         .appBackground()
         .navigationTitle("API key")
         .navigationBarTitleDisplayMode(.inline)

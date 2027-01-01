@@ -13,7 +13,7 @@ struct WriteView: View {
                     VStack(alignment: .leading, spacing: 18) {
                         VStack(spacing: 14) {
                             Text(Markdown.card(model.write.swapped.contains(card.id) ? card.back : card.front))
-                                .font(.title3.weight(.semibold)).foregroundStyle(Color.ink).multilineTextAlignment(.center).lineSpacing(3)
+                                .font(.app(.title3).weight(.semibold)).foregroundStyle(Color.ink).multilineTextAlignment(.center).lineSpacing(3)
                             if model.write.swapped.contains(card.id) || model.write.verdict != nil { StudyPictures(card: card) }
                         }
                         .frame(maxWidth: .infinity, minHeight: 90)
@@ -66,12 +66,12 @@ struct WriteView: View {
         return VStack(alignment: .leading, spacing: 6) {
             Label(verdict == .correct ? "Correct" : verdict == .wrong ? "Not the same as the card" : "Answer",
                   systemImage: verdict == .correct ? "checkmark.circle.fill" : verdict == .wrong ? "xmark.circle.fill" : "eye.fill")
-                .font(.headline).foregroundStyle(tone.ink)
+                .font(.app(.headline)).foregroundStyle(tone.ink)
             if verdict != .correct || StudyQueue.normalized(model.write.draft, StudySettings()) != StudyQueue.normalized(model.writeAnswer, StudySettings()) {
                 Text(Markdown.card(model.writeAnswer)).foregroundStyle(Color.ink)
             }
             if verdict == .wrong, model.planned == nil {
-                Button("Count as correct") { withAnimation { model.acceptWriting() } }.font(.subheadline.weight(.semibold)).buttonStyle(.roomy).frame(minHeight: 36).disabled(!model.store.canUndo)
+                Button("Count as correct") { withAnimation { model.acceptWriting() } }.font(.app(.subheadline).weight(.semibold)).buttonStyle(.roomy).frame(minHeight: 36).disabled(!model.store.canUndo)
             }
         }
         .padding(14)
@@ -86,7 +86,7 @@ struct WriteView: View {
                 Button("Check", action: check).buttonStyle(.primary).disabled(model.write.draft.trimmed.isEmpty)
             }
         } else {
-            Button(model.write.index + 1 < model.write.order.count ? "Next card" : "Show result") { withAnimation(.snappy) { model.nextWriting() } }.buttonStyle(.primary)
+            Button(model.write.index + 1 < model.write.order.count ? "Next card" : "Show result") { withAnimation(.snappy) { model.nextWriting() } }.buttonStyle(.primary).key(.return, loc("Return"))
         }
     }
     private func check() { withAnimation { model.checkWriting() } }

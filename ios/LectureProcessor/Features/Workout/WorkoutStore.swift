@@ -1,7 +1,6 @@
 import Foundation
 import Network
 import Observation
-import UIKit
 
 /// The training log: cached data, the workout in progress and the queue of changes.
 @Observable
@@ -513,7 +512,7 @@ final class WorkoutStore {
     private func flushSoon() {
         waiting?.cancel()
         // A button on the lock screen comes here too, and then iOS would put the app back to sleep before this is over.
-        let time = UIApplication.shared.applicationState == .active ? nil : BackgroundTime("workout")
+        let time = Platform.isActive ? nil : BackgroundTime("workout")
         waiting = Task {
             defer { time?.end() }
             try? await Task.sleep(for: .milliseconds(700))

@@ -92,7 +92,7 @@ struct FocusView: View {
         case .clock:
             VStack(spacing: 10) {
                 digits(now.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(AppLanguage.current)), size)
-                Text("\(FocusText.duration(store.today(at: now))) of focus today").font(.title3).foregroundStyle(Color(white: 0.5))
+                Text("\(FocusText.duration(store.today(at: now))) of focus today").font(.app(.title3)).foregroundStyle(Color(white: 0.5))
             }
             .offset(x: drag).transition(.opacity)
         }
@@ -110,19 +110,20 @@ struct FocusView: View {
     @ViewBuilder private func chrome(_ now: Date, isWide: Bool, size: CGSize, side: CGFloat) -> some View {
         VStack(spacing: 0) {
             HStack {
-                Button("Close", systemImage: "chevron.down") { dismiss() }.labelStyle(.iconOnly).font(.headline).buttonStyle(AreaButtonStyle(width: 46, height: 46)).background(Color.surfaceSoft, in: .circle)
+                // A window has its own button for this.
+                if Platform.isMac { Color.clear.frame(width: 46, height: 46) } else { Button("Close", systemImage: "chevron.down") { dismiss() }.labelStyle(.iconOnly).font(.app(.headline)).buttonStyle(AreaButtonStyle(width: 46, height: 46)).background(Color.surfaceSoft, in: .circle) }
                 Spacer()
                 Picker("Timer", selection: $store.mode) {
                     Text("Pomodoro").tag(FocusMode.pomodoro)
                     Text("Stopwatch").tag(FocusMode.stopwatch)
                 }
-                .pickerStyle(.segmented).frame(maxWidth: 210).disabled(store.run != nil)
+                .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 210).disabled(store.run != nil)
                 Spacer()
                 Menu {
                     Button("Statistics", systemImage: "chart.pie") { panel = .statistics }
                     if store.mode == .pomodoro { Button("Change duration", systemImage: "timer") { panel = .duration }.disabled(store.run != nil) }
                     Button("Timer settings", systemImage: "gearshape") { panel = .settings }
-                } label: { Image(systemName: "ellipsis").font(.headline).frame(width: 46, height: 46).background(Color.surfaceSoft, in: .circle) }
+                } label: { Image(systemName: "ellipsis").font(.app(.headline)).frame(width: 46, height: 46).background(Color.surfaceSoft, in: .circle) }
                 .accessibilityLabel("More")
             }
             .foregroundStyle(Color.ink)
@@ -145,11 +146,11 @@ struct FocusView: View {
         VStack(spacing: 2) {
             Button { panel = .label } label: {
                 HStack(spacing: 8) {
-                    if store.link != nil { Image(systemName: "calendar").font(.subheadline).foregroundStyle(Color.brand) } else if store.label.id != FocusLabel.general.id { Circle().fill(FocusPalette.color(store.label)).frame(width: 9, height: 9) }
+                    if store.link != nil { Image(systemName: "calendar").font(.app(.subheadline)).foregroundStyle(Color.brand) } else if store.label.id != FocusLabel.general.id { Circle().fill(FocusPalette.color(store.label)).frame(width: 9, height: 9) }
                     Text(verbatim: store.subject.isEmpty ? FocusText.name(store.label) : store.subject).lineLimit(1)
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted)
+                    Image(systemName: "chevron.right").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted)
                 }
-                .font(.title3).foregroundStyle(Color.ink).padding(.horizontal, 24).frame(minWidth: 120, minHeight: 44).contentShape(.rect)
+                .font(.app(.title3)).foregroundStyle(Color.ink).padding(.horizontal, 24).frame(minWidth: 120, minHeight: 44).contentShape(.rect)
             }
             .accessibilityHint("Changes what you spend this time on")
             if !store.subject.isEmpty {
@@ -158,7 +159,7 @@ struct FocusView: View {
                         if let end = store.link?.end { Text("ends at \(PlannerText.time(end))") } else { Text(verbatim: FocusText.name(store.label)) }
                         Image(systemName: "xmark.circle.fill").imageScale(.small)
                     }
-                    .font(.subheadline).foregroundStyle(Color.muted).padding(.horizontal, 24).frame(minHeight: 36).contentShape(.rect)
+                    .font(.app(.subheadline)).foregroundStyle(Color.muted).padding(.horizontal, 24).frame(minHeight: 36).contentShape(.rect)
                 }
                 .accessibilityLabel(Text("Stop linking to \(store.subject)"))
             }
@@ -173,8 +174,8 @@ struct FocusView: View {
             VStack(spacing: 6) {
                 Text(verbatim: text).font(.system(size: 68).monospacedDigit()).foregroundStyle(isDark ? Color(white: 0.85) : .ink).lineLimit(1).minimumScaleFactor(0.5)
                     .contentTransition(.numericText(countsDown: store.mode == .pomodoro)).animation(.snappy(duration: 0.3), value: text)
-                if let status { Text(verbatim: status).font(.subheadline).foregroundStyle(Color.muted) }
-                if run == nil, store.mode == .pomodoro, !isDark { Button("Change duration") { panel = .duration }.font(.subheadline.weight(.medium)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 36)) }
+                if let status { Text(verbatim: status).font(.app(.subheadline)).foregroundStyle(Color.muted) }
+                if run == nil, store.mode == .pomodoro, !isDark { Button("Change duration") { panel = .duration }.font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 36)) }
             }
             .padding(44)
         }
@@ -199,14 +200,14 @@ struct FocusView: View {
         } else {
             VStack(spacing: 10) {
                 pill(store.nextPhase.isBreak ? "Start break" : "Start", isMain: true) { store.start() }
-                if store.nextPhase.isBreak { Button("Skip break") { store.skipBreak() }.font(.subheadline.weight(.medium)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44)) }
+                if store.nextPhase.isBreak { Button("Skip break") { store.skipBreak() }.font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44)) }
             }
         }
     }
 
     private func pill(_ title: LocalizedStringKey, isMain: Bool, action: @escaping () -> Void) -> some View {
         Button { withAnimation(.snappy) { action() } } label: {
-            Text(title).font(.title3).foregroundStyle(isMain ? .white : Color.ink)
+            Text(title).font(.app(.title3)).foregroundStyle(isMain ? .white : Color.ink)
                 .frame(minWidth: 138, minHeight: 56).padding(.horizontal, 12)
                 .background(isMain ? (store.nextPhase.isBreak && store.run == nil ? Color(light: 0x15803D, dark: 0x1F7A4D) : .brandFill) : .surfaceSoft, in: .capsule)
                 .overlay { if !isMain { Capsule().strokeBorder(Color.line) } }
@@ -222,8 +223,8 @@ struct FocusView: View {
             HStack(spacing: 14) {
                 FocusRing(progress: goal > 0 ? seconds / goal : 0, tint: Tone.success.ink, width: 5).frame(width: 38, height: 38)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(FocusText.duration(seconds)) today").font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
-                    Text("Goal: \(FocusText.duration(goal))").font(.caption).foregroundStyle(Color.muted)
+                    Text("\(FocusText.duration(seconds)) today").font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink)
+                    Text("Goal: \(FocusText.duration(goal))").font(.app(.caption)).foregroundStyle(Color.muted)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chart.bar.xaxis").foregroundStyle(Color.brand)

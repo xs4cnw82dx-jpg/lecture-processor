@@ -1,5 +1,4 @@
 import Foundation
-import UIKit
 
 /// Claude or ChatGPT: the app that jobs are taken to, and its API for someone who adds a key.
 nonisolated enum AssistantProvider: String, Codable, CaseIterable, Identifiable, Sendable {
@@ -135,11 +134,9 @@ nonisolated struct AssistantFile: Hashable, Sendable {
     var data: Data
     var isPDF: Bool { type == "application/pdf" }
     /// Large photos cost more and are not read better.
-    @MainActor static func image(_ image: UIImage, number: Int) -> AssistantFile? {
-        let longest = max(image.size.width, image.size.height) * image.scale, factor = min(1, 1800 / max(1, longest)), size = CGSize(width: image.size.width * image.scale * factor, height: image.size.height * image.scale * factor)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        let small = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+    @MainActor static func image(_ image: PlatformImage, number: Int) -> AssistantFile? {
+        let pixels = image.pixels, factor = min(1, 1800 / max(1, pixels.width, pixels.height))
+        let small = image.resized(to: CGSize(width: pixels.width * factor, height: pixels.height * factor))
         return small.jpegData(compressionQuality: 0.85).map { AssistantFile(name: loc("Photo \(number)"), type: "image/jpeg", data: $0) }
     }
 }

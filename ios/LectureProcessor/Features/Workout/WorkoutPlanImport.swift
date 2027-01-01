@@ -57,14 +57,14 @@ struct WorkoutPlanImportCard: View {
         if let plan = waiting.plan {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Your new gym plan").font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand)
-                    Text(verbatim: plan.name).font(.title3.bold()).foregroundStyle(Color.ink)
-                    Text("\(plan.days.count) workouts a week for \(plan.weeks) weeks, from \(WorkoutFormat.planDate(Format.dayKey(start)))").font(.subheadline).foregroundStyle(Color.muted)
-                    Text(verbatim: waiting.routines.joined(separator: " · ")).font(.footnote).foregroundStyle(Color.muted)
+                    Text("Your new gym plan").font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.brand)
+                    Text(verbatim: plan.name).font(.app(.title3).bold()).foregroundStyle(Color.ink)
+                    Text("\(plan.days.count) workouts a week for \(plan.weeks) weeks, from \(WorkoutFormat.planDate(Format.dayKey(start)))").font(.app(.subheadline)).foregroundStyle(Color.muted)
+                    Text(verbatim: waiting.routines.joined(separator: " · ")).font(.app(.footnote)).foregroundStyle(Color.muted)
                 }
-                DatePicker("Start date", selection: Binding(get: { start }, set: { chosen = WorkoutMath.monday($0) }), in: WorkoutMath.monday(.now)..., displayedComponents: .date).font(.subheadline.weight(.medium)).foregroundStyle(Color.ink)
+                DatePicker("Start date", selection: Binding(get: { start }, set: { chosen = WorkoutMath.monday($0) }), in: WorkoutMath.monday(.now)..., displayedComponents: .date).font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.ink)
                 Button { asks = true } label: { if isBusy { ProgressView().tint(.white) } else { Text("Use this plan") } }.buttonStyle(.primary).disabled(isBusy)
-                Button("Not now") { withAnimation { waiting.discard() } }.font(.subheadline.weight(.medium)).foregroundStyle(Color.muted).buttonStyle(AreaButtonStyle(width: 44, height: 40, isWide: true))
+                Button("Not now") { withAnimation { waiting.discard() } }.font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.muted).buttonStyle(AreaButtonStyle(width: 44, height: 40, isWide: true))
             }
             .card()
             .alert("Start this gym plan?", isPresented: $asks) {

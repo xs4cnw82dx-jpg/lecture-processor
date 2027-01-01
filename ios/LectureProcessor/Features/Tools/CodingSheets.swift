@@ -72,7 +72,7 @@ struct CodingQuoteSheet: View {
                                 RoundedRectangle(cornerRadius: 5).fill(CodingColor.named(item.code.color).dot).frame(width: 18, height: 18)
                                 Text(verbatim: item.code.name).foregroundStyle(Color.ink)
                                 Spacer(minLength: 0)
-                                Image(systemName: selected ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(selected ? Color.brand : .line)
+                                Image(systemName: selected ? "checkmark.circle.fill" : "circle").font(.app(.title3)).foregroundStyle(selected ? Color.brand : .line)
                             }
                             .padding(.leading, CGFloat(min(item.depth, 6)) * 20)
                             .contentShape(.rect)
@@ -89,7 +89,7 @@ struct CodingQuoteSheet: View {
                     Section { Button("Show in transcript", systemImage: "text.viewfinder") { dismiss(); show() } }
                     Section { DeleteButton("Delete quotation") { delete(quote) } }
                 }
-            }.listRowBackground(Color.surface) }
+            }.listRowBackground(Color.row) }
             .scrollDismissesKeyboard(.interactively)
             .appBackground()
             .navigationTitle(show == nil ? "Code passage" : "Quotation")
@@ -197,7 +197,7 @@ struct CodingCodeSheet: View {
                         ForEach(CodingColor.all) { item in
                             Button { color = item.id } label: {
                                 Circle().fill(item.dot).frame(width: 32, height: 32)
-                                    .overlay { if color == item.id { Image(systemName: "checkmark").font(.subheadline.bold()).foregroundStyle(Color(light: 0xFFFFFF, dark: 0x101723)) } }
+                                    .overlay { if color == item.id { Image(systemName: "checkmark").font(.app(.subheadline).bold()).foregroundStyle(Color(light: 0xFFFFFF, dark: 0x101723)) } }
                                     .padding(4)
                                     .overlay { if color == item.id { Circle().strokeBorder(item.dot, lineWidth: 2) } }
                                     .frame(width: 44, height: 44)
@@ -223,7 +223,7 @@ struct CodingCodeSheet: View {
                     } footer: { Text("Quotations with this code in this interview: \(count)") }
                     Section { DeleteButton("Delete code") { confirmDelete = true } }
                 }
-            }.listRowBackground(Color.surface) }
+            }.listRowBackground(Color.row) }
             .appBackground()
             .navigationTitle(code == nil ? "New code" : "Edit code")
             .navigationBarTitleDisplayMode(.inline)
@@ -250,7 +250,7 @@ struct CodingCodeSheet: View {
                     Button { mergeTarget = item.code } label: { CodingCodeRow(code: item.code, depth: item.depth, count: model.counts[item.code.id, default: 0]) }
                 }
             } footer: { Text("Quotations and subcodes of “\(code.name)” move to the code you choose.") }
-            .listRowBackground(Color.surface)
+            .listRowBackground(Color.row)
         }
         .appBackground()
         .navigationTitle("Merge into")
@@ -302,7 +302,7 @@ struct CodingDraftSheet: View {
                         RoundedRectangle(cornerRadius: 5).fill(CodingColor.named(code.color).dot).frame(width: 18, height: 18).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
                         VStack(alignment: .leading, spacing: 2) {
                             Text(verbatim: code.name).foregroundStyle(Color.ink)
-                            if !code.description.isEmpty { Text(verbatim: code.description).font(.footnote).foregroundStyle(Color.muted) }
+                            if !code.description.isEmpty { Text(verbatim: code.description).font(.app(.footnote)).foregroundStyle(Color.muted) }
                         }
                         Spacer(minLength: 0)
                         if exists(code) { Badge("In code book") }
@@ -312,15 +312,15 @@ struct CodingDraftSheet: View {
             Section("Quotations (\(run.quotes.count))") {
                 ForEach(run.quotes) { quote in
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(verbatim: [quote.speaker, quote.timestamp].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote.weight(.medium)).foregroundStyle(Color.muted)
+                        Text(verbatim: [quote.speaker, quote.timestamp].filter { !$0.isEmpty }.joined(separator: " · ")).font(.app(.footnote).weight(.medium)).foregroundStyle(Color.muted)
                         Text(verbatim: quote.text).foregroundStyle(Color.ink)
                         FlowLayout(spacing: 6) { ForEach(quote.refs, id: \.self) { chip($0, run) } }
-                        if !quote.comment.isEmpty { Label(quote.comment, systemImage: "text.bubble").font(.footnote).foregroundStyle(Color.muted) }
+                        if !quote.comment.isEmpty { Label(quote.comment, systemImage: "text.bubble").font(.app(.footnote)).foregroundStyle(Color.muted) }
                     }
                     .padding(.vertical, 4)
                 }
             }
-        }.listRowBackground(Color.surface) }
+        }.listRowBackground(Color.row) }
         .appBackground()
         .safeAreaInset(edge: .bottom) {
             HStack(spacing: 10) {

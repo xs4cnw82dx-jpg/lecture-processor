@@ -45,7 +45,7 @@ struct SettingsView: View {
                 LabeledContent("Version") { Text(verbatim: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") }
             }
             Section { DeleteButton("Delete account") { showDelete = true } }
-        }.listRowBackground(Color.surface) }
+        }.listRowBackground(Color.row) }
         .appBackground()
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
@@ -118,7 +118,7 @@ struct ExportDataView: View {
                 .disabled(status != nil || selected.isEmpty)
                 .buttonStyle(.primary).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
-        }.listRowBackground(Color.surface) }
+        }.listRowBackground(Color.row) }
         .appBackground()
         .navigationTitle("Export data")
         .navigationBarTitleDisplayMode(.inline)
@@ -171,7 +171,7 @@ struct DeleteAccountView: View {
                 Section("Your email address") { TextField("Email address", text: $email).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled() }
                 if needsPassword { ReauthenticationFields(password: $password) }
                 Section { AsyncButton("Delete permanently", role: .destructive, action: delete).buttonStyle(.primary(.danger)).disabled(!ready).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
-            }.listRowBackground(Color.surface) }
+            }.listRowBackground(Color.row) }
             .appBackground()
             .navigationTitle("Delete account")
             .navigationBarTitleDisplayMode(.inline)

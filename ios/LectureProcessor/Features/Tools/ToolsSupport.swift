@@ -168,7 +168,7 @@ struct ToolsLanguagePicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
+                Text(title).font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink)
                 Spacer()
                 Picker(title, selection: $language) {
                     ForEach(OutputLanguage.options, id: \.key) { option in

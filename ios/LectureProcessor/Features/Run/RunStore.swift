@@ -249,7 +249,11 @@ final class RunStore {
         uid = account
         saved = Saved()
         guard !uid.isEmpty, let data = try? Data(contentsOf: file) else { return }
-        if let value = try? JSONDecoder().decode(Saved.self, from: data) { saved = value.moved() } else {
+        if let value = try? JSONDecoder().decode(Saved.self, from: data) {
+            saved = value.moved()
+            // A calendar names its appointments differently on every device, so those of the iPhone mean nothing on a Mac.
+            if !TrainingCalendar.isHere, let items = saved.plan?.items { for index in items.indices { saved.plan?.items[index].itemID = nil } }
+        } else {
             // Keep a file that cannot be read instead of writing over it.
             try? FileManager.default.moveItem(at: file, to: file.deletingPathExtension().appendingPathExtension("unreadable-\(Int(Date.now.timeIntervalSince1970)).json"))
         }

@@ -27,8 +27,8 @@ struct WorkoutSetControls: View {
     private var header: some View {
         HStack(spacing: 6) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(WorkoutFlow.title(entry, index)).font(.headline).foregroundStyle(Color.ink)
-                if let aim { Text(aim).font(.caption).foregroundStyle(Color.muted) }
+                Text(WorkoutFlow.title(entry, index)).font(.app(.headline)).foregroundStyle(Color.ink)
+                if let aim { Text(aim).font(.app(.caption)).foregroundStyle(Color.muted) }
             }
             .lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
             .accessibilityElement(children: .combine)
@@ -57,7 +57,7 @@ struct WorkoutSetControls: View {
             } label: { Label("Rest after a set", systemImage: "timer"); Text(WorkoutFormat.rest(entry.restSeconds)) }
             .pickerStyle(.menu)
             Section { Button("Remove set", systemImage: "trash", role: .destructive) { logger.removeSet(ref) } }
-        } label: { Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(Color.inkSoft).frame(width: 40, height: 44).contentShape(.rect) }
+        } label: { Image(systemName: "ellipsis").font(.app(.body).weight(.semibold)).foregroundStyle(Color.inkSoft).frame(width: 40, height: 44).contentShape(.rect) }
         .accessibilityLabel("Options for this set")
     }
 
@@ -86,7 +86,7 @@ struct WorkoutSetControls: View {
                 TimelineView(.periodic(from: start, by: 1)) { context in
                     Text(verbatim: Format.duration(context.date.timeIntervalSince(start))).font(.system(size: 60, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(Color.ink)
                 }
-                Button { logger.cancelStopwatch() } label: { Text("Cancel stopwatch").font(.subheadline).foregroundStyle(Color.muted).padding(.horizontal, 16).frame(minHeight: 44).contentShape(.rect) }.buttonStyle(WorkoutPressStyle())
+                Button { logger.cancelStopwatch() } label: { Text("Cancel stopwatch").font(.app(.subheadline)).foregroundStyle(Color.muted).padding(.horizontal, 16).frame(minHeight: 44).contentShape(.rect) }.buttonStyle(WorkoutPressStyle())
             }
             .frame(maxWidth: .infinity)
         } else {
@@ -121,12 +121,12 @@ struct WorkoutMainButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.title3.weight(.semibold))
+            .font(.app(.title3).weight(.semibold))
             .lineLimit(1).minimumScaleFactor(0.7)
             .foregroundStyle(isQuiet ? tone.ink : .white)
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: 60)
-            .background(isQuiet ? tone.soft : tone == .danger ? Color.deleteFill : .brandFill, in: .rect(cornerRadius: 18))
+            .padding(.horizontal, Platform.isMac ? 24 : 12)
+            .frame(maxWidth: Platform.isMac ? 360 : .infinity, minHeight: Platform.isMac ? 42 : 60)
+            .background(isQuiet ? tone.soft : tone == .danger ? Color.deleteFill : .brandFill, in: .rect(cornerRadius: Platform.isMac ? 10 : 18))
             .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.45)
             .contentShape(.rect)
     }
@@ -144,15 +144,15 @@ struct WorkoutEffortRow: View {
         let set = entry.sets[index], known = WorkoutEffort.left(set.rpe), isOwn = set.isOwnEffort == true
         HStack(spacing: 5) {
             VStack(alignment: .leading, spacing: 0) {
-                Text("RIR set \(WorkoutFlow.label(entry, index))").font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
-                Group { if showsName { Text(verbatim: entry.name) } else if isOwn { Text("Your answer") } else if known != nil { Text("Estimate") } else { Text("Reps left?") } }.font(.caption).foregroundStyle(Color.muted)
+                Text("RIR set \(WorkoutFlow.label(entry, index))").font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink)
+                Group { if showsName { Text(verbatim: entry.name) } else if isOwn { Text("Your answer") } else if known != nil { Text("Estimate") } else { Text("Reps left?") } }.font(.app(.caption)).foregroundStyle(Color.muted)
             }
             .lineLimit(1).minimumScaleFactor(0.8)
             Spacer(minLength: 0)
             ForEach(WorkoutEffort.choices, id: \.self) { left in
                 let isChosen = known == left
                 Button { logger.setLeft(left, WorkoutSetRef(entry: entry.id, set: set.id)) } label: {
-                    Text(verbatim: WorkoutEffort.number(left)).font(.body.weight(.semibold).monospacedDigit()).foregroundStyle(isChosen && isOwn ? .white : isChosen ? Color.brand : Color.ink)
+                    Text(verbatim: WorkoutEffort.number(left)).font(.app(.body).weight(.semibold).monospacedDigit()).foregroundStyle(isChosen && isOwn ? .white : isChosen ? Color.brand : Color.ink)
                         .frame(width: 42, height: 44)
                         .background(isChosen && isOwn ? Color.brandFill : .surfaceSoft, in: .rect(cornerRadius: 14))
                         .overlay { if isChosen, !isOwn { RoundedRectangle(cornerRadius: 14).strokeBorder(Color.brand, lineWidth: 2) } }
@@ -184,7 +184,7 @@ struct WorkoutChip<Content: View>: View {
     @ViewBuilder var content: () -> Content
     var body: some View {
         content()
-            .font(.subheadline.weight(.medium).monospacedDigit()).foregroundStyle(Color.inkSoft).lineLimit(1)
+            .font(.app(.subheadline).weight(.medium).monospacedDigit()).foregroundStyle(Color.inkSoft).lineLimit(1)
             .padding(.horizontal, 12).frame(minHeight: 34).background(Color.surfaceSoft, in: .capsule)
             .padding(.vertical, 5).contentShape(.rect)
     }
@@ -223,7 +223,7 @@ struct WorkoutStepper: View {
                     .keyboardType(decimal ? .decimalPad : .numberPad)
                     .minimumScaleFactor(0.5)
                     .focused($focused)
-                caption.font(.footnote.monospacedDigit()).foregroundStyle(Color.muted).lineLimit(1).minimumScaleFactor(0.75)
+                caption.font(.app(.footnote).monospacedDigit()).foregroundStyle(Color.muted).lineLimit(1).minimumScaleFactor(0.75)
             }
             .frame(maxWidth: .infinity)
             .contentShape(.rect)
@@ -241,7 +241,7 @@ struct WorkoutStepper: View {
         .accessibilityElement(children: .contain)
     }
 
-    private func key(_ icon: String) -> some View { Image(systemName: icon).font(.title2.weight(.bold)).frame(width: 88, height: 60).contentShape(.rect) }
+    private func key(_ icon: String) -> some View { Image(systemName: icon).font(.app(.title2).weight(.bold)).frame(width: 88, height: 60).contentShape(.rect) }
     private func button(_ icon: String, up: Bool) -> some View {
         Button { focused = false; onStep(up) } label: { key(icon).foregroundStyle(Color.ink).background(Color.surfaceSoft, in: .rect(cornerRadius: 18)) }
         .buttonStyle(WorkoutPressStyle())
@@ -271,7 +271,7 @@ struct WorkoutRestBlock: View {
                 HStack(spacing: 8) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(verbatim: Format.duration(left.rounded(.up))).font(.system(size: 50, weight: .bold, design: .rounded).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6)
-                        Text("rest").font(.subheadline.weight(.semibold)).opacity(isEnding ? 1 : 0.85)
+                        Text("rest").font(.app(.subheadline).weight(.semibold)).opacity(isEnding ? 1 : 0.85)
                     }
                     .accessibilityElement(children: .combine)
                     Spacer(minLength: 0)
@@ -297,7 +297,7 @@ struct WorkoutRestBlock: View {
     }
     private func button(_ title: Text, _ isEnding: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            title.font(.subheadline.weight(.semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 6)
+            title.font(.app(.subheadline).weight(.semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 6)
                 .frame(minWidth: 52, minHeight: 52).background(isEnding ? .black.opacity(0.16) : .white.opacity(0.18), in: .rect(cornerRadius: 16)).contentShape(.rect)
         }
         .buttonStyle(WorkoutPressStyle())
@@ -365,14 +365,14 @@ struct WorkoutLoadGuide: View {
     var body: some View {
         NavigationStack {
             Screen {
-                Text(name).font(.headline).foregroundStyle(Color.ink)
+                Text(name).font(.app(.headline)).foregroundStyle(Color.ink)
                 FlowLayout {
                     ForEach(WorkoutStore.shared.loads(for: loadType, exerciseID: exerciseID), id: \.self) { load in
-                        Text(verbatim: WorkoutFormat.kg(load)).font(.body.weight(.medium).monospacedDigit()).foregroundStyle(Color.ink)
+                        Text(verbatim: WorkoutFormat.kg(load)).font(.app(.body).weight(.medium).monospacedDigit()).foregroundStyle(Color.ink)
                             .padding(.horizontal, 12).padding(.vertical, 8).background(Color.surface, in: .capsule).overlay(Capsule().strokeBorder(Color.line))
                     }
                 }
-                Text("Dumbbell weights are per hand. Volume counts both hands for exercises with two dumbbells. Weighted pull-ups and chin-ups can include your body weight.").font(.footnote).foregroundStyle(Color.muted)
+                Text("Dumbbell weights are per hand. Volume counts both hands for exercises with two dumbbells. Weighted pull-ups and chin-ups can include your body weight.").font(.app(.footnote)).foregroundStyle(Color.muted)
             }
             .navigationTitle("Available weights")
             .navigationBarTitleDisplayMode(.inline)

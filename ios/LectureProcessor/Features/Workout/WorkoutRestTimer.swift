@@ -20,7 +20,7 @@ final class WorkoutRestTimer {
 
     private init() {
         // Follows the app instead of a screen, because a rest continues when the logger is closed.
-        for (name, active) in [(UIApplication.willResignActiveNotification, false), (UIApplication.didBecomeActiveNotification, true)] {
+        for (name, active) in [(Platform.willResignActive, false), (Platform.didBecomeActive, true)] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.appBecame(active: active) }
             }
@@ -66,24 +66,24 @@ final class WorkoutRestTimer {
     private func run() {
         save()
         // Started from the lock screen: the app is already inactive, so nothing else plans it.
-        if UIApplication.shared.applicationState != .active { planNotification() }
+        if !Platform.isActive { planNotification() }
         countdown?.cancel()
         countdown = Task {
             for second in [3.0, 2, 1] where remaining() > second {
                 // Without a tolerance of its own a sleep of minutes can end seconds late.
                 try? await Task.sleep(for: .seconds(remaining() - second), tolerance: .zero)
                 guard !Task.isCancelled else { return }
-                if UIApplication.shared.applicationState == .active { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+                if Platform.isActive { Haptics.play(.light) }
             }
             try? await Task.sleep(for: .seconds(remaining()), tolerance: .zero)
             guard !Task.isCancelled else { return }
             endsAt = nil
             save()
             // In the background the notification does this.
-            guard UIApplication.shared.applicationState == .active else { return }
+            guard Platform.isActive else { return }
             cancelNotification()
             completed += 1
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            Haptics.play(.success)
             playSound()
         }
     }
@@ -98,12 +98,10 @@ final class WorkoutRestTimer {
         player = try? AVAudioPlayer(data: Self.tone)
         player?.volume = Float(volume ?? settings.timerVolume)
         if !AudioPlayer.shared.isPlaying {
-            let session = AVAudioSession.sharedInstance()
-            try? session.setCategory(.playback, options: [.mixWithOthers, .duckOthers])
-            try? session.setActive(true)
+            try? SoundSession.begin(.signal)
             Task {
                 try? await Task.sleep(for: .seconds(1.2))
-                if !AudioPlayer.shared.isPlaying { try? session.setActive(false, options: .notifyOthersOnDeactivation) }
+                if !AudioPlayer.shared.isPlaying { SoundSession.end() }
             }
         }
         player?.play()
@@ -138,7 +136,7 @@ final class WorkoutRestTimer {
         // An unanswered system prompt would cover every app on a shared simulator.
         if UserDefaults.standard.bool(forKey: "LPAutoSignIn") { return false }
         #endif
-        return (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
+        return await Platform.askForNotifications()
     }
 
     /// The app announces the end of a rest itself while it is open, so the notification is only planned when it goes away.

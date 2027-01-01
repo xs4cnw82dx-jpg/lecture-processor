@@ -50,7 +50,7 @@ struct PackEditorView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden()
         .toolbar { toolbar }
-        .toolbar(.hidden, for: .tabBar)
+        .hidesTabBar()
         .interactiveDismissDisabled(draft.isDirty || saving)
         // The list of the library is only needed for the names of folders, so the pack does not wait for it.
         .task { await store.start() }
@@ -114,17 +114,22 @@ struct PackEditorView: View {
     // MARK: Layout
 
     private var editor: some View {
-        List {
-            notices
-            switch pane {
-            case .details: details
-            case .cards: cards
-            case .questions: questions
+        Group {
+            // A form on a Mac shows which lines can be filled in. Only a list can be put in another order.
+            if Platform.isMac, pane == .details { Form { notices; details } } else {
+                List {
+                    notices
+                    switch pane {
+                    case .details: details
+                    case .cards: cards
+                    case .questions: questions
+                    }
+                }
+                .listStyle(.insetGrouped)
             }
         }
-        .listStyle(.insetGrouped)
         .contentMargins(.top, 8, for: .scrollContent)
-        .environment(\.editMode, $editMode)
+        .reorders($editMode)
         .appBackground()
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -133,7 +138,7 @@ struct PackEditorView: View {
                 Text("Flashcards \(draft.content.cards.count)").tag(Pane.cards)
                 Text("Questions \(draft.content.questions.count)").tag(Pane.questions)
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.segmented).labelsHidden()
             .padding(.horizontal, 16).padding(.vertical, 8)
             .background(Color.canvas)
         }
@@ -151,10 +156,10 @@ struct PackEditorView: View {
 
     private var bottomBar: some View {
         HStack(spacing: 12) {
-            Button("Import CSV", systemImage: "tablecells") { sheet = .importCSV }.font(.subheadline.weight(.semibold)).buttonStyle(.roomy).frame(minHeight: 46)
+            Button("Import CSV", systemImage: "tablecells") { sheet = .importCSV }.font(.app(.subheadline).weight(.semibold)).buttonStyle(.roomy).frame(minHeight: 46)
             Spacer()
             Button { pane == .cards ? addCard() : addQuestion() } label: {
-                Label(pane == .cards ? "Add flashcard" : "Add question", systemImage: "plus").font(.headline).foregroundStyle(.white).padding(.horizontal, 18).frame(minHeight: 46).background(Color.brandFill, in: .capsule)
+                Label(pane == .cards ? "Add flashcard" : "Add question", systemImage: "plus").font(.app(.headline)).foregroundStyle(.white).padding(.horizontal, 18).frame(minHeight: 46).background(Color.brandFill, in: .capsule)
             }
             .disabled((pane == .cards ? draft.content.cards.count : draft.content.questions.count) >= LibraryLimits.items)
         }
@@ -181,13 +186,13 @@ struct PackEditorView: View {
     @ViewBuilder private var details: some View {
         Group {
             Section {
-                TextField("Title", text: $draft.content.title, axis: .vertical).font(.headline).focused($titleFocused).limited($draft.content.title, to: LibraryLimits.title)
+                TextField("Title", text: $draft.content.title, axis: .vertical).font(.app(.headline)).focused($titleFocused).limited($draft.content.title, to: LibraryLimits.title)
                 Button { sheet = .folder } label: {
                     HStack {
                         Text("Folder").foregroundStyle(Color.ink)
                         Spacer()
                         Text(verbatim: store.folder(draft.content.folderID)?.name ?? loc("No folder")).foregroundStyle(Color.muted)
-                        Image(systemName: "chevron.up.chevron.down").font(.footnote).foregroundStyle(Color.muted)
+                        Image(systemName: "chevron.up.chevron.down").font(.app(.footnote)).foregroundStyle(Color.muted)
                     }
                     .contentShape(.rect)
                 }
@@ -198,14 +203,14 @@ struct PackEditorView: View {
                     HStack(alignment: .top, spacing: 12) {
                         IconTile(icon: "text.book.closed.fill", size: 36)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Notes").font(.body.weight(.semibold)).foregroundStyle(Color.ink)
+                            Text("Notes").font(.app(.body).weight(.semibold)).foregroundStyle(Color.ink)
                             Group {
                                 if draft.content.notes.trimmed.isEmpty { Text("Write or paste notes in Markdown") } else { Text(verbatim: preview) }
                             }
-                            .font(.subheadline).foregroundStyle(Color.muted).lineLimit(3).multilineTextAlignment(.leading)
+                            .font(.app(.subheadline)).foregroundStyle(Color.muted).lineLimit(3).multilineTextAlignment(.leading)
                         }
                         Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted).padding(.top, 4)
+                        Image(systemName: "chevron.right").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted).padding(.top, 4)
                     }
                     .contentShape(.rect)
                 }
@@ -225,7 +230,7 @@ struct PackEditorView: View {
                 } footer: { Text("Your own AI assistant can fill the CSV template with questions about your study material. Check the answers before you import.") }
             }
         }
-        .listRowBackground(Color.surface)
+        .listRowBackground(Color.row)
     }
 
     private var preview: String {
@@ -241,11 +246,12 @@ struct PackEditorView: View {
             Section {
                 ForEach(Array(draft.content.cards.enumerated()), id: \.element.id) { index, card in
                     ItemRow(number: index + 1, title: card.front, detail: card.back, placeholder: "New flashcard", pictures: card.imageIDs.count, problem: card.isComplete || card.isBlank ? nil : loc("Front and back are required.")) { sheet = .card(card.id) }
+                        .macMenu { Button("Delete", systemImage: "trash", role: .destructive) { draft.content.cards.removeAll { $0.id == card.id } } }
                 }
                 .onDelete { draft.content.cards.remove(atOffsets: $0) }
                 .onMove { draft.content.cards.move(fromOffsets: $0, toOffset: $1) }
             } header: { listHeader(LibraryCount.cards(draft.content.cards.count)) } footer: { footer(count: draft.content.cards.count, duplicates: draft.duplicateCards, isTranslated: draft.content.cards.contains { CardTranslations.shared.dutch([$0.front, $0.back]) != nil }) }
-            .listRowBackground(Color.surface)
+            .listRowBackground(Color.row)
         }
     }
 
@@ -256,11 +262,12 @@ struct PackEditorView: View {
             Section {
                 ForEach(Array(draft.content.questions.enumerated()), id: \.element.id) { index, question in
                     ItemRow(number: index + 1, title: question.question, detail: question.options[question.correct], placeholder: "New question", pictures: 0, problem: question.isBlank ? nil : question.problem) { sheet = .question(question.id) }
+                        .macMenu { Button("Delete", systemImage: "trash", role: .destructive) { draft.content.questions.removeAll { $0.id == question.id } } }
                 }
                 .onDelete { draft.content.questions.remove(atOffsets: $0) }
                 .onMove { draft.content.questions.move(fromOffsets: $0, toOffset: $1) }
             } header: { listHeader(LibraryCount.questions(draft.content.questions.count)) } footer: { footer(count: draft.content.questions.count, duplicates: draft.duplicateQuestions, areQuestions: true, isTranslated: draft.content.questions.contains { CardTranslations.shared.dutch([$0.question] + $0.options.filter { !$0.isEmpty } + [$0.explanation]) != nil }) }
-            .listRowBackground(Color.surface)
+            .listRowBackground(Color.row)
         }
     }
 
@@ -268,7 +275,8 @@ struct PackEditorView: View {
         HStack {
             Text(verbatim: title)
             Spacer()
-            Button(editMode.isEditing ? "Done" : "Reorder") { withAnimation { editMode = editMode.isEditing ? .inactive : .active } }.font(.subheadline.weight(.medium)).buttonStyle(.roomy).frame(minHeight: 32)
+            // On a Mac a row can always be dragged.
+            if !Platform.isMac { Button(editMode.isEditing ? "Done" : "Reorder") { withAnimation { editMode = editMode.isEditing ? .inactive : .active } }.font(.app(.subheadline).weight(.medium)).buttonStyle(.roomy).frame(minHeight: 32) }
         }
         .textCase(nil)
     }
@@ -340,12 +348,12 @@ private struct ItemRow: View {
     var body: some View {
         Button(action: action) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(verbatim: "\(number)").font(.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(Color.muted).frame(minWidth: 22, alignment: .leading)
+                Text(verbatim: "\(number)").font(.app(.footnote).weight(.semibold).monospacedDigit()).foregroundStyle(Color.muted).frame(minWidth: 22, alignment: .leading)
                 VStack(alignment: .leading, spacing: 3) {
-                    if title.trimmed.isEmpty { Text(placeholder).foregroundStyle(Color.muted) } else { Text(verbatim: title).font(.body.weight(.medium)).foregroundStyle(Color.ink).lineLimit(2) }
-                    if !detail.trimmed.isEmpty { Text(verbatim: detail).font(.subheadline).foregroundStyle(Color.muted).lineLimit(2) }
-                    if let problem { Label(problem, systemImage: "exclamationmark.circle.fill").font(.footnote.weight(.medium)).foregroundStyle(Tone.danger.ink) }
-                    if pictures > 0 { Label(pictures == 1 ? "1 picture" : "\(pictures) pictures", systemImage: "photo").font(.footnote).foregroundStyle(Color.muted) }
+                    if title.trimmed.isEmpty { Text(placeholder).foregroundStyle(Color.muted) } else { Text(verbatim: title).font(.app(.body).weight(.medium)).foregroundStyle(Color.ink).lineLimit(2) }
+                    if !detail.trimmed.isEmpty { Text(verbatim: detail).font(.app(.subheadline)).foregroundStyle(Color.muted).lineLimit(2) }
+                    if let problem { Label(problem, systemImage: "exclamationmark.circle.fill").font(.app(.footnote).weight(.medium)).foregroundStyle(Tone.danger.ink) }
+                    if pictures > 0 { Label(pictures == 1 ? "1 picture" : "\(pictures) pictures", systemImage: "photo").font(.app(.footnote)).foregroundStyle(Color.muted) }
                 }
                 .multilineTextAlignment(.leading)
                 .labelStyle(TightLabelStyle())
@@ -369,7 +377,7 @@ private struct ItemNavigation: View {
             BarButton("Previous", icon: "chevron.left") { go(position - 1) }.disabled(position <= 0)
             BarButton("Next", icon: "chevron.right") { go(position + 1) }.disabled(position >= count - 1)
             Spacer()
-            Button(addTitle, systemImage: "plus", action: add).font(.headline).buttonStyle(.roomy).frame(minHeight: 46).disabled(count >= LibraryLimits.items)
+            Button(addTitle, systemImage: "plus", action: add).font(.app(.headline)).buttonStyle(.roomy).frame(minHeight: 46).disabled(count >= LibraryLimits.items)
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .padding(.horizontal, 12).padding(.vertical, 4)
@@ -450,7 +458,7 @@ private struct QuestionEditor: View {
                         let correct = item.wrappedValue.correct == option
                         HStack(spacing: 10) {
                             Button { item.wrappedValue.correct = option } label: {
-                                Image(systemName: correct ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(correct ? Tone.success.ink : .muted).frame(width: 34, height: 44).contentShape(.rect)
+                                Image(systemName: correct ? "checkmark.circle.fill" : "circle").font(.app(.title3)).foregroundStyle(correct ? Tone.success.ink : .muted).frame(width: 34, height: 44).contentShape(.rect)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Option \(["A", "B", "C", "D"][option]) is correct")
@@ -507,7 +515,7 @@ private struct PictureEditor: View {
                             RemoteImage(path: LibraryAPI.picture(pack: packID, id: id), contentMode: .fill).frame(width: 96, height: 96).background(Color.surfaceSoft).clipShape(.rect(cornerRadius: 10))
                                 .overlay(alignment: .topTrailing) {
                                     Button { withAnimation { ids.removeAll { $0 == id } } } label: {
-                                        Label("Remove picture", systemImage: "xmark.circle.fill").labelStyle(.iconOnly).symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.6)).font(.title3).frame(width: 44, height: 44).contentShape(.rect)
+                                        Label("Remove picture", systemImage: "xmark.circle.fill").labelStyle(.iconOnly).symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.6)).font(.app(.title3)).frame(width: 44, height: 44).contentShape(.rect)
                                     }
                                     .buttonStyle(.borderless).offset(x: 8, y: -8)
                                 }
@@ -557,16 +565,9 @@ private struct PictureEditor: View {
     /// The server takes PNG, JPEG and WebP. Photos become JPEG of a practical size, without location data.
     @concurrent private nonisolated static func prepare(_ data: Data) async -> Data? {
         if data.starts(with: [0x89, 0x50, 0x4E, 0x47]), data.count < 3 * 1024 * 1024 { return data }
-        guard let image = UIImage(data: data) else { return nil }
-        let pixels = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale), factor = min(1, 2400 / max(pixels.width, pixels.height))
+        guard let image = PlatformImage(data: data) else { return nil }
+        let pixels = image.pixels, factor = min(1, 2400 / max(pixels.width, pixels.height))
         let size = CGSize(width: (pixels.width * factor).rounded(), height: (pixels.height * factor).rounded())
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = true
-        return UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.85) { context in
-            UIColor.white.setFill()
-            context.fill(CGRect(origin: .zero, size: size))
-            image.draw(in: CGRect(origin: .zero, size: size))
-        }
+        return image.resized(to: size, onWhite: true).jpegData(compressionQuality: 0.85)
     }
 }

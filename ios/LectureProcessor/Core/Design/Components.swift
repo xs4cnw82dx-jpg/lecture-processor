@@ -1,8 +1,9 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 // MARK: Buttons
 
-/// The main action of a screen: full width and easy to reach with a thumb.
+/// The main action of a screen: full width and easy to reach with a thumb. With a mouse it is as wide as its text.
 struct PrimaryButtonStyle: ButtonStyle {
     var tone: Tone = .brand
     /// As wide as its text, for an empty page.
@@ -10,11 +11,11 @@ struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.headline)
+            .font(.app(.headline))
             .foregroundStyle(.white)
-            .padding(.horizontal, isCompact ? 24 : 0)
-            .frame(maxWidth: isCompact ? nil : .infinity, minHeight: 50)
-            .background(tone == .danger ? Color.deleteFill : .brandFill, in: .rect(cornerRadius: 14))
+            .padding(.horizontal, isCompact || Platform.isMac ? 24 : 0)
+            .frame(maxWidth: isCompact || Platform.isMac ? nil : .infinity, minHeight: Metrics.button)
+            .background(tone == .danger ? Color.deleteFill : .brandFill, in: .rect(cornerRadius: Metrics.buttonRadius))
             .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.45)
             .contentShape(.rect)
     }
@@ -25,10 +26,11 @@ struct SecondaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.headline)
+            .font(.app(.headline))
             .foregroundStyle(tone.ink)
-            .frame(maxWidth: .infinity, minHeight: 50)
-            .background(tone.soft, in: .rect(cornerRadius: 14))
+            .padding(.horizontal, Platform.isMac ? 20 : 0)
+            .frame(maxWidth: Platform.isMac ? nil : .infinity, minHeight: Metrics.button)
+            .background(tone.soft, in: .rect(cornerRadius: Metrics.buttonRadius))
             .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.45)
             .contentShape(.rect)
     }
@@ -55,7 +57,13 @@ struct CloseButton: View {
     private let title: LocalizedStringKey
     private let action: () -> Void
     init(_ title: LocalizedStringKey = "Close", action: @escaping () -> Void) { (self.title, self.action) = (title, action) }
-    var body: some View { Button(title, systemImage: "xmark", action: action).labelStyle(.iconOnly).tint(.ink) }
+    var body: some View {
+        #if os(iOS)
+        Button(title, systemImage: "xmark", action: action).labelStyle(.iconOnly).tint(.ink)
+        #else
+        Button(title, action: action).keyboardShortcut(.cancelAction)
+        #endif
+    }
 }
 
 /// Saves or finishes a sheet. Only a button that says more than that, such as "Import", keeps its word at the top.
@@ -65,7 +73,11 @@ struct ConfirmButton: View {
     private let action: () -> Void
     init(_ title: LocalizedStringKey = "Done", isBusy: Bool = false, action: @escaping () -> Void) { (self.title, self.isBusy, self.action) = (title, isBusy, action) }
     var body: some View {
+        #if os(iOS)
         if isBusy { ProgressView().accessibilityLabel("Saving…") } else { Button(title, systemImage: "checkmark", action: action).labelStyle(.iconOnly).tint(.brandFill) }
+        #else
+        if isBusy { ProgressView().controlSize(.small).accessibilityLabel("Saving…") } else { Button(title, action: action).keyboardShortcut(.defaultAction).tint(.brandFill) }
+        #endif
     }
 }
 
@@ -74,7 +86,13 @@ struct AsyncConfirmButton: View {
     private let title: LocalizedStringKey
     private let action: () async throws -> Void
     init(_ title: LocalizedStringKey, action: @escaping () async throws -> Void) { (self.title, self.action) = (title, action) }
-    var body: some View { AsyncButton(action: action) { Label(title, systemImage: "checkmark") }.labelStyle(.iconOnly).tint(.brandFill) }
+    var body: some View {
+        #if os(iOS)
+        AsyncButton(action: action) { Label(title, systemImage: "checkmark") }.labelStyle(.iconOnly).tint(.brandFill)
+        #else
+        AsyncButton(title, action: action).keyboardShortcut(.defaultAction).tint(.brandFill)
+        #endif
+    }
 }
 
 /// Deletes what a form is about, or takes it out. It stands at the bottom and its title says what goes.
@@ -148,6 +166,11 @@ struct Screen<Content: View>: View {
     }
 }
 
+extension ToolbarItemPlacement {
+    /// The sparkles stand alone on the left of the phone. On a Mac that is where the title begins.
+    static var assistant: ToolbarItemPlacement { Platform.isMac ? .primaryAction : .topBarLeading }
+}
+
 extension View {
     /// A white (or dark) panel, as the website's `.shell-panel`.
     func card(padding: CGFloat = 16) -> some View {
@@ -164,11 +187,133 @@ extension View {
 
     /// Runs when the app comes back after it was away. Do not look for `.background` in `scenePhase` instead: `.inactive` comes in between.
     func onReturn(perform action: @escaping () async -> Void) -> some View {
-        onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in Task { await action() } }
+        onReceive(NotificationCenter.default.publisher(for: Platform.willEnterForeground)) { _ in Task { await action() } }
+    }
+
+    /// Screens that use the whole height, such as a study session.
+    func hidesTabBar(_ isHidden: Bool = true) -> some View {
+        #if os(iOS)
+        toolbar(isHidden ? .hidden : .automatic, for: .tabBar)
+        #else
+        self
+        #endif
+    }
+
+    /// What a row can do: swiping on a phone, and the right mouse button on a Mac. Not for a row with a context menu of its own.
+    func rowActions<Leading: View, Trailing: View>(@ViewBuilder leading: () -> Leading = { EmptyView() }, @ViewBuilder trailing: () -> Trailing) -> some View {
+        #if os(iOS)
+        swipeActions(edge: .trailing, content: trailing).swipeActions(edge: .leading, content: leading)
+        #else
+        contextMenu { leading(); trailing() }
+        #endif
+    }
+    /// A menu for the right mouse button where a phone uses something else, such as swiping to delete.
+    func macMenu<Items: View>(@ViewBuilder _ items: () -> Items) -> some View {
+        #if os(iOS)
+        self
+        #else
+        contextMenu(menuItems: items)
+        #endif
+    }
+
+    /// Files can be dragged onto this from the Finder, next to the button that chooses them.
+    func takesFiles(_ types: [UTType], _ take: @escaping ([URL]) -> Void) -> some View {
+        #if os(iOS)
+        self
+        #else
+        modifier(MacFileDrop(types: types, take: take))
+        #endif
+    }
+
+    /// Handles for changing the order, and circles for selecting. A list on a Mac has both without a mode.
+    func reorders(_ mode: Binding<EditMode>) -> some View {
+        #if os(iOS)
+        environment(\.editMode, mode)
+        #else
+        self
+        #endif
+    }
+
+    /// A menu in which several things can be chosen one after the other.
+    func staysOpen() -> some View {
+        #if os(iOS)
+        menuActionDismissBehavior(.disabled)
+        #else
+        self
+        #endif
+    }
+
+    /// The bar at the top has the colour of the page.
+    func plainBar() -> some View {
+        #if os(iOS)
+        toolbarBackground(Color.canvas, for: .navigationBar)
+        #else
+        self
+        #endif
+    }
+
+    /// A key that does the same as this button, for who studies with a keyboard. Only on a Mac; the key stands in its tooltip.
+    func key(_ key: KeyEquivalent, _ name: String) -> some View {
+        #if os(iOS)
+        self
+        #else
+        keyboardShortcut(key, modifiers: []).help(name)
+        #endif
+    }
+
+    /// A shortcut with the command key for a button on the page. Only on a Mac.
+    func command(_ key: KeyEquivalent, _ modifiers: EventModifiers = .command) -> some View {
+        #if os(iOS)
+        self
+        #else
+        keyboardShortcut(key, modifiers: modifiers)
+        #endif
+    }
+
+    /// What is open, below the title. A Mac has a place for that in the bar of the window.
+    func subtitle(_ text: String) -> some View {
+        #if os(iOS)
+        self
+        #else
+        navigationSubtitle(Text(verbatim: text))
+        #endif
+    }
+
+    /// A page that fills a window without the sidebar, such as signing in.
+    func windowPage() -> some View {
+        #if os(iOS)
+        self
+        #else
+        contentControls()
+        #endif
+    }
+
+    /// For a sheet without a navigation stack around it. A sheet on a Mac takes the size of its contents.
+    func standsAlone(width: CGFloat = 540, height: CGFloat? = nil) -> some View {
+        #if os(iOS)
+        self
+        #else
+        contentControls().frame(width: width, height: height)
+        #endif
+    }
+
+    /// Gets the page again: pull down on an iPhone, ⌘R on a Mac.
+    func reloads(_ action: @escaping @Sendable () async -> Void) -> some View {
+        #if os(iOS)
+        refreshable(action: action)
+        #else
+        focusedSceneValue(\.reload, ReloadAction(run: action))
+        #endif
     }
 
     /// List and form screens on the app background.
-    func appBackground() -> some View { scrollContentBackground(.hidden).background(Color.canvas) }
+    func appBackground() -> some View {
+        #if os(iOS)
+        scrollContentBackground(.hidden).background(Color.canvas)
+        #else
+        modifier(MacColumn())
+        #endif
+    }
 }
 
 /// Gives a button with only a picture a size in which every point reacts. Use it instead of a frame around the button.
@@ -203,9 +348,9 @@ struct SectionTitle<Trailing: View>: View {
     }
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.title3.bold()).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
+            Text(title).font(.app(.title3).bold()).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
             Spacer()
-            trailing.font(.subheadline.weight(.medium))
+            trailing.font(.app(.subheadline).weight(.medium))
         }
     }
 }
@@ -224,7 +369,7 @@ struct Badge: View {
             if let icon { Image(systemName: icon).imageScale(.small) }
             text
         }
-        .font(.caption.weight(.semibold))
+        .font(.app(.caption).weight(.semibold))
         .lineLimit(1)
         .foregroundStyle(tone == .neutral ? Color.inkSoft : tone.ink)
         .padding(.horizontal, 9)
@@ -255,9 +400,9 @@ struct StatTile: View {
     var tone: Tone = .brand
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: icon).font(.subheadline.weight(.semibold)).foregroundStyle(tone.ink)
-            Text(value).font(.title2.bold().monospacedDigit()).foregroundStyle(Color.ink).contentTransition(.numericText())
-            Text(title).font(.caption).foregroundStyle(Color.muted).lineLimit(2)
+            Image(systemName: icon).font(.app(.subheadline).weight(.semibold)).foregroundStyle(tone.ink)
+            Text(value).font(.app(.title2).bold().monospacedDigit()).foregroundStyle(Color.ink).contentTransition(.numericText())
+            Text(title).font(.app(.caption)).foregroundStyle(Color.muted).lineLimit(2)
         }
         .card(padding: 14)
         .accessibilityElement(children: .combine)
@@ -280,8 +425,8 @@ struct Banner<Actions: View>: View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: icon).foregroundStyle(tone.ink)
             VStack(alignment: .leading, spacing: 8) {
-                text.font(.subheadline).foregroundStyle(Color.ink)
-                actions.font(.subheadline.weight(.semibold))
+                text.font(.app(.subheadline)).foregroundStyle(Color.ink)
+                actions.font(.app(.subheadline).weight(.semibold))
             }
             Spacer(minLength: 0)
         }
@@ -300,6 +445,7 @@ struct EmptyState<Actions: View>: View {
     }
     var body: some View {
         ContentUnavailableView { Label(title, systemImage: icon) } description: { Text(message) } actions: { VStack(spacing: 14) { actions }.padding(.top, 8) }
+            .frame(maxWidth: .infinity)
     }
 }
 
@@ -364,7 +510,7 @@ struct CreditCostView: View {
                     Button("Get credits") { router.open(.credits) }.fontWeight(.semibold)
                 }
             }
-            .font(.footnote)
+            .font(.app(.footnote))
             .foregroundStyle(Color.muted)
         }
     }
@@ -406,7 +552,7 @@ struct ToastOverlay: View {
                         Button { action.perform(); toasts.hideNow() } label: { Text(action.title).fontWeight(.bold).foregroundStyle(Color(light: 0xA9C1FF, dark: 0xA9C1FF)).frame(minHeight: 32).contentShape(.rect) }.buttonStyle(.plain)
                     }
                 }
-                    .font(.subheadline.weight(.medium))
+                    .font(.app(.subheadline).weight(.medium))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 12)

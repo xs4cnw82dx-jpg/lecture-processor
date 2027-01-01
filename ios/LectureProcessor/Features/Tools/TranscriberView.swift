@@ -16,6 +16,18 @@ struct TranscriberView: View {
     /// A recording made here exists nowhere else, so it is only deleted on request.
     private var isOwnRecording: Bool { file != nil && file?.lastPathComponent == run.draft }
 
+    private func take(_ result: Result<URL, Error>) {
+        Task {
+            importing = true
+            defer { importing = false }
+            do {
+                let folder = FileManager.default.temporaryDirectory.appending(path: "transcriber-\(UUID().uuidString)")
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                file = try await ToolsAudio.importFile(result.get(), into: folder)
+            } catch { if (error as? CocoaError)?.code != .userCancelled { self.error = .from(error) } }
+        }
+    }
+
     var body: some View {
         Screen {
             Text("Turn a recording into a clear transcript you can read, copy and keep.").foregroundStyle(Color.muted)
@@ -38,7 +50,7 @@ struct TranscriberView: View {
                             .disabled(file == nil || importing || !ToolsLanguagePicker.isComplete(language, custom) || !session.canAfford(["tools_transcription"]))
                     }
                 }
-                Text("Keep your original recording. The uploaded audio is deleted after transcription.").font(.footnote).foregroundStyle(Color.muted)
+                Text("Keep your original recording. The uploaded audio is deleted after transcription.").font(.app(.footnote)).foregroundStyle(Color.muted)
             }
         }
         .navigationTitle("Transcriber")
@@ -49,17 +61,8 @@ struct TranscriberView: View {
                 run.setDraft(url.lastPathComponent)
             }
         }
-        .fileImporter(isPresented: $picking, allowedContentTypes: ToolsAudio.types) { result in
-            Task {
-                importing = true
-                defer { importing = false }
-                do {
-                    let folder = FileManager.default.temporaryDirectory.appending(path: "transcriber-\(UUID().uuidString)")
-                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                    file = try await ToolsAudio.importFile(result.get(), into: folder)
-                } catch { if (error as? CocoaError)?.code != .userCancelled { self.error = .from(error) } }
-            }
-        }
+        .fileImporter(isPresented: $picking, allowedContentTypes: ToolsAudio.types, onCompletion: take)
+        .takesFiles(ToolsAudio.types) { take(.success($0[0])) }
         .alert("Delete this recording?", isPresented: $confirmRemove) {
             Button("Delete recording", role: .destructive) {
                 if let file { try? FileManager.default.removeItem(at: file) }
@@ -91,13 +94,13 @@ struct TranscriberView: View {
                 HStack(spacing: 12) {
                     IconTile(icon: "waveform", tone: .success)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: file.lastPathComponent).font(.subheadline.weight(.semibold)).lineLimit(1).truncationMode(.middle)
-                        Text(verbatim: Format.bytes(ToolsAudio.bytes(file))).font(.caption).foregroundStyle(Color.muted)
+                        Text(verbatim: file.lastPathComponent).font(.app(.subheadline).weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                        Text(verbatim: Format.bytes(ToolsAudio.bytes(file))).font(.app(.caption)).foregroundStyle(Color.muted)
                     }
                     Spacer(minLength: 0)
                     ShareLink(item: file) { Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44) }.accessibilityLabel("Save a copy")
                     Button("Remove recording", systemImage: "xmark.circle.fill") { if isOwnRecording { confirmRemove = true } else { self.file = nil } }
-                        .labelStyle(.iconOnly).font(.title3).foregroundStyle(Color.muted).buttonStyle(AreaButtonStyle(width: 44, height: 44))
+                        .labelStyle(.iconOnly).font(.app(.title3)).foregroundStyle(Color.muted).buttonStyle(AreaButtonStyle(width: 44, height: 44))
                 }
                 .foregroundStyle(Color.ink)
                 AudioPlayerBar(id: "transcriber-\(file.lastPathComponent)", title: file.lastPathComponent) { file }
@@ -109,15 +112,15 @@ struct TranscriberView: View {
                     Button { picking = true } label: { tile("Choose a file", "folder.fill") }
                 }
                 .buttonStyle(.plain)
-                Text("MP3, M4A, WAV, AAC, OGG, FLAC, WEBM or MP4, up to 500 MB").font(.footnote).foregroundStyle(Color.muted)
+                Text("MP3, M4A, WAV, AAC, OGG, FLAC, WEBM or MP4, up to 500 MB").font(.app(.footnote)).foregroundStyle(Color.muted)
             }
         }
     }
 
     private func tile(_ title: LocalizedStringKey, _ icon: String) -> some View {
         VStack(spacing: 8) {
-            Image(systemName: icon).font(.title2)
-            Text(title).font(.subheadline.weight(.semibold))
+            Image(systemName: icon).font(.app(.title2))
+            Text(title).font(.app(.subheadline).weight(.semibold))
         }
         .foregroundStyle(Color.brand)
         .frame(maxWidth: .infinity, minHeight: 88)

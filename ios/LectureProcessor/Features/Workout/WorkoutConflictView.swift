@@ -80,10 +80,10 @@ struct WorkoutConflictView: View {
 
     private func version(_ title: LocalizedStringKey, _ session: WorkoutSession) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption.weight(.semibold)).foregroundStyle(Color.muted)
-            Text(session.title).font(.headline).foregroundStyle(Color.ink)
+            Text(title).font(.app(.caption).weight(.semibold)).foregroundStyle(Color.muted)
+            Text(session.title).font(.app(.headline)).foregroundStyle(Color.ink)
             Text("\(WorkoutMath.completedSets(session)) sets · \(WorkoutFormat.kg(WorkoutMath.volume(session), digits: 0)) · \(WorkoutFormat.hours(session.elapsedSeconds))")
-                .font(.subheadline).foregroundStyle(Color.muted)
+                .font(.app(.subheadline)).foregroundStyle(Color.muted)
         }
         .card()
     }

@@ -31,13 +31,13 @@ struct WorkoutManageView: View {
                     NavigationLink { WorkoutBodyWeightView() } label: { row("Body weight", "figure", profile.map { WorkoutFormat.kg($0.bodyweightKg) } ?? "") }
                 }
                 Section("App") {
-                    NavigationLink { TrainingCalendarView() } label: { row("Calendar", "calendar.badge.plus", TrainingCalendar.shared.isOn ? loc("On") : loc("Off")) }
+                    if TrainingCalendar.isHere { NavigationLink { TrainingCalendarView() } label: { row("Calendar", "calendar.badge.plus", TrainingCalendar.shared.isOn ? loc("On") : loc("Off")) } }
                     NavigationLink { TrainingRemindersView() } label: { row("Notifications", "bell", TrainingReminders.shared.settings.isOn ? loc("On") : loc("Off")) }
                     Button { showsSettings = true } label: { row("Logging and rest timer", "timer", nil, opens: true) }
                     NavigationLink { WorkoutSharesView() } label: { row("Shared links", "link", "\(store.data?.shares.count { !$0.revoked } ?? 0)") }
                 }
             }
-            .listRowBackground(Color.surface)
+            .listRowBackground(Color.row)
         }
         .buttonStyle(.plain)
         .environment(\.defaultMinListRowHeight, 52)
@@ -55,7 +55,7 @@ struct WorkoutManageView: View {
 
     private func label(_ title: LocalizedStringKey, _ icon: String) -> some View {
         HStack(spacing: 14) {
-            Image(systemName: icon).font(.title3).foregroundStyle(Color.muted).frame(width: 28)
+            Image(systemName: icon).font(.app(.title3)).foregroundStyle(Color.muted).frame(width: 28)
             Text(title).foregroundStyle(Color.ink)
         }
     }

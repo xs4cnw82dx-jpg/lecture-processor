@@ -30,9 +30,9 @@ struct CreateHubView: View {
                     Text("Overnight").tag(false)
                     Text("Instant").tag(true)
                 }
-                .pickerStyle(.segmented)
+                .pickerStyle(.segmented).labelsHidden()
                 Text(instant ? "Starts now, at the normal price. Up to 20 items." : "Half the price. Results can take up to 24 hours. Up to 100 items.")
-                    .font(.footnote).foregroundStyle(Color.muted)
+                    .font(.app(.footnote)).foregroundStyle(Color.muted)
                 VStack(spacing: 0) {
                     ForEach(BatchMode.allCases) { mode in
                         if mode != BatchMode.allCases.first { Divider().padding(.leading, 68) }
@@ -48,7 +48,7 @@ struct CreateHubView: View {
         #endif
         .navigationTitle("New study material")
         .navigationBarTitleDisplayMode(.inline)
-        .refreshable { await reload() }
+        .reloads { await reload() }
         .task { await status.load(); await center.settle(jobs: jobs, batches: status.items ?? []) }
         .onChange(of: jobs.finishedCount) { Task { await center.settle(jobs: jobs, batches: status.items ?? []) } }
         .modifier(CreatePolling(seconds: 20, active: status.hasActive) { await status.load() })
@@ -75,20 +75,20 @@ struct CreateHubView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     ViewThatFits(in: .horizontal) {
                         HStack(alignment: .firstTextBaseline) {
-                            Text(verbatim: title).font(.headline).lineLimit(1)
+                            Text(verbatim: title).font(.app(.headline)).lineLimit(1)
                             Spacer(minLength: 8)
-                            if let price { Text(verbatim: price).font(.footnote.weight(.medium)).foregroundStyle(Color.muted).lineLimit(1) }
+                            if let price { Text(verbatim: price).font(.app(.footnote).weight(.medium)).foregroundStyle(Color.muted).lineLimit(1) }
                         }
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: title).font(.headline)
-                            if let price { Text(verbatim: price).font(.footnote.weight(.medium)).foregroundStyle(Color.muted) }
+                            Text(verbatim: title).font(.app(.headline))
+                            if let price { Text(verbatim: price).font(.app(.footnote).weight(.medium)).foregroundStyle(Color.muted) }
                         }
                     }
-                    Text(verbatim: detail).font(.subheadline).foregroundStyle(Color.muted)
+                    Text(verbatim: detail).font(.app(.subheadline)).foregroundStyle(Color.muted)
                     if let draft { Badge(verbatim: draft, tone: .brand, icon: "pencil").padding(.top, 3) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted.opacity(0.6)).padding(.top, 12).accessibilityHidden(true)
+                Image(systemName: "chevron.right").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted.opacity(0.6)).padding(.top, 12).accessibilityHidden(true)
             }
             .multilineTextAlignment(.leading)
             .foregroundStyle(Color.ink)
@@ -119,13 +119,13 @@ struct CreateRunningSection: View {
                 ForEach(jobs.active) { job in
                     let total = CreateJobInfo.steps(mode: job.mode, total: job.payload.total_steps.int).count
                     card(.job(job.id), mode: job.mode, title: job.title, name: CreateJobInfo.modeName(job.mode)) {
-                        Text(verbatim: job.stepDescription.isEmpty ? loc("Starting…") : job.stepDescription).font(.footnote).foregroundStyle(Color.inkSoft)
+                        Text(verbatim: job.stepDescription.isEmpty ? loc("Starting…") : job.stepDescription).font(.app(.footnote)).foregroundStyle(Color.inkSoft)
                         CreateStepBar(step: job.step, total: total)
                     }
                 }
                 ForEach(running) { batch in
                     card(.batchDetail(batch.id, instant: batch.instant), mode: batch.mode, title: batch.title, name: batch.kind) {
-                        Text(verbatim: batch.progressText).font(.footnote).foregroundStyle(Color.inkSoft)
+                        Text(verbatim: batch.progressText).font(.app(.footnote)).foregroundStyle(Color.inkSoft)
                         BatchProgressBar(batch: batch)
                     }
                 }
@@ -134,7 +134,7 @@ struct CreateRunningSection: View {
                         HStack {
                             Badge(job.isComplete ? "Ready" : "Failed", tone: job.isComplete ? .success : .danger, icon: job.isComplete ? "checkmark" : "exclamationmark.triangle.fill")
                             Spacer()
-                            Button("Hide") { withAnimation { jobs.dismiss(job.id) } }.font(.footnote.weight(.semibold)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 36))
+                            Button("Hide") { withAnimation { jobs.dismiss(job.id) } }.font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 36))
                         }
                     }
                 }
@@ -144,7 +144,7 @@ struct CreateRunningSection: View {
 
     private func upload(_ upload: CreateUpload?, mode: String, name: String, route: Route) -> some View {
         card(route, mode: mode, title: upload?.title ?? "", name: name) {
-            Text(verbatim: upload?.status ?? "").font(.footnote).monospacedDigit().foregroundStyle(Color.inkSoft)
+            Text(verbatim: upload?.status ?? "").font(.app(.footnote)).monospacedDigit().foregroundStyle(Color.inkSoft)
             ProgressView(value: upload?.progress ?? 0)
         }
     }
@@ -155,8 +155,8 @@ struct CreateRunningSection: View {
                 IconTile(icon: CreateJobInfo.icon(mode), tone: CreateJobInfo.tone(mode))
                 VStack(alignment: .leading, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: title.isEmpty ? name : title).font(.headline).foregroundStyle(Color.ink).lineLimit(2)
-                        if !title.isEmpty { Text(verbatim: name).font(.caption).foregroundStyle(Color.muted) }
+                        Text(verbatim: title.isEmpty ? name : title).font(.app(.headline)).foregroundStyle(Color.ink).lineLimit(2)
+                        if !title.isEmpty { Text(verbatim: name).font(.app(.caption)).foregroundStyle(Color.muted) }
                     }
                     detail()
                 }

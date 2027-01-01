@@ -28,7 +28,7 @@ struct SharedStudyView: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .task(id: token) { if loadedToken != token { content = nil; await load() } }
-        .refreshable { await load() }
+        .reloads { await load() }
     }
 
     private func load() async {
@@ -61,9 +61,9 @@ struct SharedStudyView: View {
                         HStack(alignment: .top, spacing: 12) {
                             IconTile(icon: pack.kind.icon, tone: pack.kind.tone, size: 36)
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(verbatim: pack.displayTitle).font(.body.weight(.semibold)).foregroundStyle(Color.ink)
-                                Text(verbatim: pack.summary).font(.subheadline).foregroundStyle(Color.inkSoft)
-                                if !pack.details.isEmpty { Text(verbatim: pack.details.joined(separator: " · ")).font(.footnote).foregroundStyle(Color.muted) }
+                                Text(verbatim: pack.displayTitle).font(.app(.body).weight(.semibold)).foregroundStyle(Color.ink)
+                                Text(verbatim: pack.summary).font(.app(.subheadline)).foregroundStyle(Color.inkSoft)
+                                if !pack.details.isEmpty { Text(verbatim: pack.details.joined(separator: " · ")).font(.app(.footnote)).foregroundStyle(Color.muted) }
                             }
                         }
                     }
@@ -71,7 +71,7 @@ struct SharedStudyView: View {
             } header: {
                 if !packs.isEmpty { Text("\(LibraryCount.packs(packs.count)), read-only").textCase(nil) }
             }
-            .listRowBackground(Color.surface)
+            .listRowBackground(Color.row)
         }
         .appBackground()
         .searchable(text: $query, prompt: "Search in this folder")
@@ -88,13 +88,13 @@ struct SharedStudyView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14, pinnedViews: .sectionHeaders) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(verbatim: pack.summary.displayTitle).font(.title2.bold()).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
-                    if !pack.summary.details.isEmpty { Text(verbatim: pack.summary.details.joined(separator: " · ")).font(.subheadline).foregroundStyle(Color.muted) }
+                    Text(verbatim: pack.summary.displayTitle).font(.app(.title2).bold()).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
+                    if !pack.summary.details.isEmpty { Text(verbatim: pack.summary.details.joined(separator: " · ")).font(.app(.subheadline)).foregroundStyle(Color.muted) }
                     FlowLayout(spacing: 6) {
                         Badge(verbatim: pack.summary.kind.label, tone: pack.summary.kind.tone, icon: pack.summary.kind.icon)
                         Badge("Read-only", icon: "lock.fill")
                     }
-                    if pack.hasAudio || !pack.audioMessage.isEmpty { Text("The recording is not part of a shared link. Ask the owner for a copy.").font(.footnote).foregroundStyle(Color.muted) }
+                    if pack.hasAudio || !pack.audioMessage.isEmpty { Text("The recording is not part of a shared link. Ask the owner for a copy.").font(.app(.footnote)).foregroundStyle(Color.muted) }
                 }
                 Section {
                     switch pane {
@@ -117,7 +117,7 @@ struct SharedStudyView: View {
                         Text("Flashcards \(pack.cards.count)").tag(Pane.cards)
                         Text("Questions \(pack.questions.count)").tag(Pane.questions)
                     }
-                    .pickerStyle(.segmented).padding(.vertical, 8).background(Color.canvas)
+                    .pickerStyle(.segmented).labelsHidden().padding(.vertical, 8).background(Color.canvas)
                 }
             }
             .frame(maxWidth: Metrics.readableWidth)
@@ -128,11 +128,13 @@ struct SharedStudyView: View {
         .background(Color.canvas)
         .navigationTitle(pack.summary.displayTitle)
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 44 } action: { _, scrolled in withAnimation(.easeInOut(duration: 0.15)) { showsTitle = scrolled } }
-        .toolbar { ToolbarItem(placement: .principal) { Text(verbatim: pack.summary.displayTitle).font(.headline).lineLimit(1).opacity(showsTitle ? 1 : 0).accessibilityHidden(true) } }
+        #if os(iOS)
+        .toolbar { ToolbarItem(placement: .principal) { Text(verbatim: pack.summary.displayTitle).font(.app(.headline)).lineLimit(1).opacity(showsTitle ? 1 : 0).accessibilityHidden(true) } }
+        #endif
     }
 
     private var answersToggle: some View {
-        Toggle("Hide answers", isOn: $hidesAnswers.animation(.snappy)).font(.subheadline.weight(.medium)).foregroundStyle(Color.inkSoft)
+        Toggle("Hide answers", isOn: $hidesAnswers.animation(.snappy)).font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.inkSoft)
     }
 }
 

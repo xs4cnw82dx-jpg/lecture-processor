@@ -18,10 +18,12 @@ struct StudySessionView: View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.canvas)
+            .navigationTitle(Platform.isMac ? barTitle : "")
+            .subtitle(model.title)
             .navigationBarTitleDisplayMode(.inline)
             // Swiping a card to the right must not go back, so the session has its own close button.
             .navigationBarBackButtonHidden()
-            .toolbar(.hidden, for: .tabBar)
+            .hidesTabBar()
             .toolbar { toolbar }
             .task {
                 guard case .loading = model.phase else { return }
@@ -97,18 +99,25 @@ struct StudySessionView: View {
         }
     }
 
+    private var barTitle: String {
+        guard case .studying = model.phase else { return loc("Study") }
+        return model.mode == .learn && model.planned != nil ? loc("Planned mix") : model.mode.name
+    }
+
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             CloseButton { dismiss() }
         }
+        #if os(iOS)
         ToolbarItem(placement: .principal) {
             VStack(spacing: 1) {
-                if case .studying = model.phase { Text(model.mode == .learn && model.planned != nil ? loc("Planned mix") : model.mode.name).font(.subheadline.weight(.semibold)) }
-                if !model.packs.isEmpty { Text(verbatim: model.title).font(.caption).foregroundStyle(Color.muted).lineLimit(1) }
+                if case .studying = model.phase { Text(verbatim: barTitle).font(.app(.subheadline).weight(.semibold)) }
+                if !model.packs.isEmpty { Text(verbatim: model.title).font(.app(.caption)).foregroundStyle(Color.muted).lineLimit(1) }
             }
             .foregroundStyle(Color.ink)
             .accessibilityElement(children: .combine)
         }
+        #endif
         if showsLanguage { ToolbarItem(placement: .topBarTrailing) { CardLanguageSwitch { model.languageChanged() } } }
         if case .studying = model.phase {
             ToolbarItem(placement: .topBarTrailing) {
@@ -165,7 +174,7 @@ struct StudyProgressHeader: View {
                 Spacer()
                 label
             }
-            .font(.footnote.weight(.medium))
+            .font(.app(.footnote).weight(.medium))
             .foregroundStyle(Color.muted)
             ProgressView(value: Double(min(position, total)), total: Double(max(1, total))).tint(.brand).accessibilityHidden(true)
         }

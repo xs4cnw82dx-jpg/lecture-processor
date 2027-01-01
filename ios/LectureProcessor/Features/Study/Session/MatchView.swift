@@ -16,7 +16,7 @@ struct MatchView: View {
             StudyProgressHeader(position: model.match.matchedPairs, total: model.match.cells.count / 2, label: nil)
                 .overlay(alignment: .topTrailing) {
                     TimelineView(.periodic(from: .now, by: 0.1)) { _ in
-                        Text(verbatim: String(format: "%.1f s", model.matchTime)).font(.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(Color.ink)
+                        Text(verbatim: String(format: "%.1f s", model.matchTime)).font(.app(.footnote).weight(.semibold).monospacedDigit()).foregroundStyle(Color.ink)
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
@@ -43,7 +43,7 @@ struct MatchView: View {
         let text = (cell.isFront ? card?.front : card?.back) ?? ""
         return Button { tap(cell.id) } label: {
             Text(Markdown.card(text))
-                .font(.subheadline.weight(cell.isFront ? .semibold : .regular))
+                .font(.app(.subheadline).weight(cell.isFront ? .semibold : .regular))
                 .minimumScaleFactor(0.6)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(isWrong ? Tone.danger.ink : isSelected ? Color.brand : .ink)

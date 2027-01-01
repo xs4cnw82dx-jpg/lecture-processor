@@ -1,18 +1,17 @@
 import SwiftUI
-import UIKit
 
 /// Loads pictures that need the user's sign-in. Kept in memory only.
 final class RemoteImageStore {
     static let shared = RemoteImageStore()
-    private let cache = NSCache<NSString, UIImage>()
-    private var loading: [String: Task<UIImage, Error>] = [:]
+    private let cache = NSCache<NSString, PlatformImage>()
+    private var loading: [String: Task<PlatformImage, Error>] = [:]
 
-    func image(_ path: String) async throws -> UIImage {
+    func image(_ path: String) async throws -> PlatformImage {
         if let image = cache.object(forKey: path as NSString) { return image }
         if let task = loading[path] { return try await task.value }
-        let task = Task { () throws -> UIImage in
+        let task = Task { () throws -> PlatformImage in
             let data = try await APIClient.shared.send("GET", path).data
-            guard let image = await UIImage(data: data)?.byPreparingForDisplay() else { throw APIError(message: loc("Picture unavailable.")) }
+            guard let image = await PlatformImage(data: data)?.byPreparingForDisplay() else { throw APIError(message: loc("Picture unavailable.")) }
             return image
         }
         loading[path] = task
@@ -27,12 +26,12 @@ final class RemoteImageStore {
 struct RemoteImage: View {
     var path: String
     var contentMode: ContentMode = .fit
-    @State private var image: UIImage?
+    @State private var image: PlatformImage?
     @State private var failed = false
     var body: some View {
         Group {
-            if let image { Image(uiImage: image).resizable().aspectRatio(contentMode: contentMode) }
-            else if failed { Label("Picture unavailable", systemImage: "photo.badge.exclamationmark").font(.footnote).foregroundStyle(Color.muted).padding() }
+            if let image { Image(platform: image).resizable().aspectRatio(contentMode: contentMode) }
+            else if failed { Label("Picture unavailable", systemImage: "photo.badge.exclamationmark").font(.app(.footnote)).foregroundStyle(Color.muted).padding() }
             else { ProgressView().frame(minWidth: 60, minHeight: 60) }
         }
         .task(id: path) {
@@ -44,7 +43,7 @@ struct RemoteImage: View {
 
 /// Full-screen picture with pinch and double-tap zoom.
 struct ImageViewer: View {
-    var image: UIImage
+    var image: PlatformImage
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         ZoomableImage(image: image)
@@ -52,10 +51,11 @@ struct ImageViewer: View {
             .background(.black)
             .overlay(alignment: .topTrailing) {
                 Button("Close", systemImage: "xmark") { dismiss() }
-                    .labelStyle(.iconOnly).font(.headline).foregroundStyle(.white)
+                    .labelStyle(.iconOnly).font(.app(.headline)).foregroundStyle(.white)
                     .frame(width: 44, height: 44).background(.black.opacity(0.5), in: .circle).padding()
             }
     }
+    #if os(iOS)
     private struct ZoomableImage: UIViewRepresentable {
         var image: UIImage
         func makeUIView(context: Context) -> UIScrollView {
@@ -86,4 +86,5 @@ struct ImageViewer: View {
             }
         }
     }
+    #endif
 }

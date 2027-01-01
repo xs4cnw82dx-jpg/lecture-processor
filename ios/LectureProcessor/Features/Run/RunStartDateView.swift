@@ -25,7 +25,7 @@ struct RunStartDateView: View {
                         Section { Button("Make the plan again", systemImage: "arrow.clockwise") { dismiss(); onMakeAgain() } } footer: { Text("This plan has no runs before \(PlannerText.day(first)). For an earlier start the app makes a new plan.") }
                     }
                 }
-                .listRowBackground(Color.surface)
+                .listRowBackground(Color.row)
             }
             .appBackground()
             .navigationTitle("Change start date")

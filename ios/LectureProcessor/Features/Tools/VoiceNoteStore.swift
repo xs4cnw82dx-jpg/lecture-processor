@@ -42,7 +42,7 @@ final class VoiceNoteStore {
             }
         }
         monitor.start(queue: .main)
-        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+        NotificationCenter.default.addObserver(forName: Platform.didBecomeActive, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { VoiceNoteStore.shared.work() }
         }
     }

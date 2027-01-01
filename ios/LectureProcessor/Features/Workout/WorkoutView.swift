@@ -24,7 +24,7 @@ struct WorkoutView: View {
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
             if store.data != nil {
-                ToolbarItem(placement: .topBarLeading) { Button("Assistant", systemImage: "sparkles") { router.openAssistant(from: .training) }.tint(.brand) }
+                ToolbarItem(placement: .assistant) { Button("Assistant", systemImage: "sparkles") { router.openAssistant(from: .training) }.tint(.brand) }
                 ToolbarItem(placement: .topBarTrailing) { NavigationLink { WorkoutManageView() } label: { Label("Manage training", systemImage: "gearshape") }.tint(.ink) }
             }
         }
@@ -85,7 +85,7 @@ struct WorkoutHome: View {
             starts
             entries
         }
-        .refreshable { await store.refresh() }
+        .reloads { await store.refresh() }
         .sheet(isPresented: $showsPlan) { WorkoutNewPlanView() }
         .workoutUndoBar()
     }
@@ -94,17 +94,17 @@ struct WorkoutHome: View {
     private var startCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Start a workout").font(.title2.bold()).foregroundStyle(Color.ink)
-                Text(routines.isEmpty ? "Choose exercises as you go. The app remembers your weights." : "Choose exercises as you go, or pick a routine below.").font(.subheadline).foregroundStyle(Color.muted)
+                Text("Start a workout").font(.app(.title2).bold()).foregroundStyle(Color.ink)
+                Text(routines.isEmpty ? "Choose exercises as you go. The app remembers your weights." : "Choose exercises as you go, or pick a routine below.").font(.app(.subheadline)).foregroundStyle(Color.muted)
             }
             Button("Start empty workout", systemImage: "play.fill") { store.startEmpty(); store.showsLogger = true }.buttonStyle(WorkoutMainButtonStyle())
             Divider()
             Button { showsPlan = true } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: "calendar.badge.plus").font(.title3).foregroundStyle(Color.brand).frame(width: 30)
+                    Image(systemName: "calendar.badge.plus").font(.app(.title3)).foregroundStyle(Color.brand).frame(width: 30)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(hasPlan ? "Make a new training plan" : "Make a training plan").font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
-                        Text("Your own weeks and days, or a plan that is ready").font(.footnote).foregroundStyle(Color.muted)
+                        Text(hasPlan ? "Make a new training plan" : "Make a training plan").font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink)
+                        Text("Your own weeks and days, or a plan that is ready").font(.app(.footnote)).foregroundStyle(Color.muted)
                     }
                     Spacer(minLength: 0)
                     WorkoutChevron()
@@ -127,8 +127,8 @@ struct WorkoutHome: View {
                 if store.nextWorkout != nil || store.active != nil {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Empty workout").font(.body.weight(.medium)).foregroundStyle(Color.ink)
-                            if isEmptyActive, let log = store.active { WorkoutRunningLabel(log: log).font(.footnote) } else { Text("Choose exercises as you go").font(.footnote).foregroundStyle(Color.muted) }
+                            Text("Empty workout").font(.app(.body).weight(.medium)).foregroundStyle(Color.ink)
+                            if isEmptyActive, let log = store.active { WorkoutRunningLabel(log: log).font(.app(.footnote)) } else { Text("Choose exercises as you go").font(.app(.footnote)).foregroundStyle(Color.muted) }
                         }
                         Spacer(minLength: 0)
                         WorkoutPlayButton(name: loc("Empty workout"), isActive: isEmptyActive) { store.startEmpty() }
@@ -138,7 +138,7 @@ struct WorkoutHome: View {
                 }
                 NavigationLink { WorkoutRoutinesView() } label: {
                     HStack {
-                        Text("All routines").font(.body.weight(.medium)).foregroundStyle(Color.ink)
+                        Text("All routines").font(.app(.body).weight(.medium)).foregroundStyle(Color.ink)
                         Spacer()
                         Text(verbatim: "\(store.routines.count)").foregroundStyle(Color.muted)
                         WorkoutChevron()
@@ -167,10 +167,10 @@ struct WorkoutHome: View {
 
     private func entry(_ title: LocalizedStringKey, _ icon: String, _ detail: Text) -> some View {
         HStack(spacing: 14) {
-            Image(systemName: icon).font(.title3).foregroundStyle(Color.inkSoft).frame(width: 28)
+            Image(systemName: icon).font(.app(.title3)).foregroundStyle(Color.inkSoft).frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.body.weight(.medium)).foregroundStyle(Color.ink)
-                detail.font(.footnote).foregroundStyle(Color.muted).lineLimit(1)
+                Text(title).font(.app(.body).weight(.medium)).foregroundStyle(Color.ink)
+                detail.font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(1)
             }
             Spacer(minLength: 0)
             WorkoutChevron()
@@ -180,7 +180,7 @@ struct WorkoutHome: View {
 }
 
 struct WorkoutChevron: View {
-    var body: some View { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted.opacity(0.6)).accessibilityHidden(true) }
+    var body: some View { Image(systemName: "chevron.right").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted.opacity(0.6)).accessibilityHidden(true) }
 }
 
 /// The workout that is open now.
@@ -194,11 +194,11 @@ struct WorkoutOpenCard: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
                 Label(log.session.status == .paused ? "Paused" : "In progress", systemImage: log.session.status == .paused ? "pause.fill" : "record.circle")
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(log.session.status == .paused ? Tone.warning.ink : Tone.success.ink)
+                    .font(.app(.subheadline).weight(.semibold)).foregroundStyle(log.session.status == .paused ? Tone.warning.ink : Tone.success.ink)
                 Spacer()
-                WorkoutClock(log: log).font(.title3.weight(.semibold).monospacedDigit()).foregroundStyle(Color.ink)
+                WorkoutClock(log: log).font(.app(.title3).weight(.semibold).monospacedDigit()).foregroundStyle(Color.ink)
             }
-            Text(log.session.title).font(.title2.bold()).foregroundStyle(Color.ink)
+            Text(log.session.title).font(.app(.title2).bold()).foregroundStyle(Color.ink)
             if all > 0 {
                 VStack(alignment: .leading, spacing: 8) {
                     WorkoutProgressStrip(entries: log.session.exercises)
@@ -209,7 +209,7 @@ struct WorkoutOpenCard: View {
                             TimelineView(.periodic(from: .now, by: 0.5)) { Text("rest \(Format.duration(rest.remaining(at: $0.date).rounded(.up)))").monospacedDigit().foregroundStyle(Color.brand) }
                         }
                     }
-                    .font(.subheadline).foregroundStyle(Color.muted)
+                    .font(.app(.subheadline)).foregroundStyle(Color.muted)
                 }
             }
             Button("Continue workout", systemImage: "play.fill") { store.showsLogger = true }.buttonStyle(WorkoutMainButtonStyle())
@@ -237,14 +237,14 @@ struct WorkoutNextCard: View {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 4) {
-                            if isDoneToday, !isToday { Label("Done today", systemImage: "checkmark.circle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Tone.success.ink).padding(.bottom, 4) }
+                            if isDoneToday, !isToday { Label("Done today", systemImage: "checkmark.circle.fill").font(.app(.subheadline).weight(.semibold)).foregroundStyle(Tone.success.ink).padding(.bottom, 4) }
                             HStack(spacing: 6) {
                                 Text(isToday ? loc("Today") : loc("Next: \(WorkoutDay.relative(item.date))")).foregroundStyle(Color.brand)
                                 if item.optional { Text(verbatim: "·"); Text("Optional") }
                             }
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(Color.muted)
-                            Text(item.name).font(.title2.bold()).foregroundStyle(Color.ink)
-                            Text(facts).font(.subheadline).foregroundStyle(Color.muted)
+                            .font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.muted)
+                            Text(item.name).font(.app(.title2).bold()).foregroundStyle(Color.ink)
+                            Text(facts).font(.app(.subheadline)).foregroundStyle(Color.muted)
                         }
                         Spacer(minLength: 0)
                         WorkoutChevron().padding(.top, 4)
@@ -253,11 +253,11 @@ struct WorkoutNextCard: View {
                         ForEach(item.exercises) { exercise in
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
                                 Text(store.name(of: exercise)).foregroundStyle(Color.inkSoft).lineLimit(1)
-                                if item.phase != "Semi-deload", store.tip(for: exercise)?.step == .addWeight { Image(systemName: "arrow.up").font(.caption.weight(.bold)).foregroundStyle(Tone.success.ink).accessibilityLabel("More weight") }
+                                if item.phase != "Semi-deload", store.tip(for: exercise)?.step == .addWeight { Image(systemName: "arrow.up").font(.app(.caption).weight(.bold)).foregroundStyle(Tone.success.ink).accessibilityLabel("More weight") }
                                 Spacer(minLength: 0)
                                 Text(verbatim: WorkoutPlanList.target(exercise, store.data?.exercise(exercise.exerciseID))).foregroundStyle(Color.muted).monospacedDigit()
                             }
-                            .font(.subheadline)
+                            .font(.app(.subheadline))
                         }
                     }
                 }
@@ -292,11 +292,11 @@ struct WorkoutWeekCard: View {
                 HStack(spacing: 0) { ForEach(days) { day in cell(day).frame(maxWidth: .infinity) } }
                     .dynamicTypeSize(...DynamicTypeSize.xLarge)
                 HStack {
-                    summary.font(.subheadline).foregroundStyle(Color.muted)
+                    summary.font(.app(.subheadline)).foregroundStyle(Color.muted)
                     Spacer(minLength: 8)
                     if let cycle {
                         NavigationLink { WorkoutPlanView() } label: {
-                            HStack(spacing: 6) { Text(verbatim: cycle.progress()).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink); WorkoutChevron() }.frame(minHeight: 44).contentShape(.rect)
+                            HStack(spacing: 6) { Text(verbatim: cycle.progress()).font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink); WorkoutChevron() }.frame(minHeight: 44).contentShape(.rect)
                         }
                         .buttonStyle(.plain)
                         .accessibilityHint("Shows the whole plan")
@@ -318,7 +318,7 @@ struct WorkoutWeekCard: View {
     private func face(_ day: WorkoutWeekDay) -> some View {
         let state = day.state
         return VStack(spacing: 6) {
-            Text(WorkoutFormat.date(day.key, .dateTime.weekday(.narrow))).font(.caption.weight(day.isToday ? .bold : .medium)).foregroundStyle(day.isToday ? Color.brand : Color.muted)
+            Text(WorkoutFormat.date(day.key, .dateTime.weekday(.narrow))).font(.app(.caption).weight(day.isToday ? .bold : .medium)).foregroundStyle(day.isToday ? Color.brand : Color.muted)
             ZStack {
                 switch state {
                 case .done: Circle().fill(Tone.success.soft)
@@ -327,8 +327,8 @@ struct WorkoutWeekCard: View {
                 case .missed: Circle().strokeBorder(Color.muted.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                 case .free, .skipped: Color.clear
                 }
-                if state == .done { Image(systemName: "checkmark").font(.subheadline.weight(.bold)).foregroundStyle(Tone.success.ink) } else {
-                    Text(WorkoutFormat.date(day.key, .dateTime.day())).font(.body.weight(state == .free || state == .skipped ? .regular : .semibold).monospacedDigit()).strikethrough(state == .skipped)
+                if state == .done { Image(systemName: "checkmark").font(.app(.subheadline).weight(.bold)).foregroundStyle(Tone.success.ink) } else {
+                    Text(WorkoutFormat.date(day.key, .dateTime.day())).font(.app(.body).weight(state == .free || state == .skipped ? .regular : .semibold).monospacedDigit()).strikethrough(state == .skipped)
                         .foregroundStyle(state == .active ? .white : state == .planned ? Color.brand : state == .free ? Color.inkSoft : Color.muted)
                 }
             }
@@ -338,7 +338,7 @@ struct WorkoutWeekCard: View {
                 Text(verbatim: day.occurrence.flatMap { $0.routineID == nil ? $0.day : nil } ?? (hasRun(day) ? "" : " "))
                 if hasRun(day) { Image(systemName: "figure.run").accessibilityHidden(true) }
             }
-            .font(.caption2.weight(.semibold)).foregroundStyle(Color.muted)
+            .font(.app(.caption2).weight(.semibold)).foregroundStyle(Color.muted)
         }
         .frame(minWidth: 44)
         .contentShape(.rect)

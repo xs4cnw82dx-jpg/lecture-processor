@@ -20,7 +20,7 @@ struct ProgressDashboardView: View {
             Button("Reset streak", role: .destructive) { Task { await StudyProgressStore.shared.resetStreak(); Toasts.shared.show(loc("Your streak starts again")); await store.load() } }
             Button("Cancel", role: .cancel) {}
         } message: { Text("Your streak goes back to 0, also on the website. Your answers, cards and study time stay. This cannot be undone.") }
-        .refreshable { await store.load() }
+        .reloads { await store.load() }
         .task { await store.load() }
     }
 }
@@ -46,13 +46,13 @@ struct PlanProgressSection: View {
             VStack(alignment: .leading, spacing: 10) {
                 let share = progress.plannedMinutes > 0 ? min(1, Double(progress.completedMinutes) / Double(progress.plannedMinutes)) : 0
                 HStack(alignment: .firstTextBaseline) {
-                    Text(verbatim: StudyText.minutes(progress.completedMinutes)).font(.title2.bold()).foregroundStyle(Color.ink)
+                    Text(verbatim: StudyText.minutes(progress.completedMinutes)).font(.app(.title2).bold()).foregroundStyle(Color.ink)
                     Text("studied").foregroundStyle(Color.muted)
                     Spacer()
-                    Text("\(StudyText.minutes(progress.plannedMinutes)) planned").font(.subheadline).foregroundStyle(Color.muted)
+                    Text("\(StudyText.minutes(progress.plannedMinutes)) planned").font(.app(.subheadline)).foregroundStyle(Color.muted)
                 }
                 ProgressView(value: share)
-                if progress.loggedMinutes > 0 { Text("\(StudyText.minutes(progress.trackedMinutes)) in the app · \(StudyText.minutes(progress.loggedMinutes)) logged by you").font(.footnote).foregroundStyle(Color.muted) }
+                if progress.loggedMinutes > 0 { Text("\(StudyText.minutes(progress.trackedMinutes)) in the app · \(StudyText.minutes(progress.loggedMinutes)) logged by you").font(.app(.footnote)).foregroundStyle(Color.muted) }
             }
             .card()
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
@@ -74,8 +74,8 @@ struct PlanProgressSection: View {
             SectionTitle("Goals")
             if progress.goals.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("A goal connects your packs, deadline and schedule, and shows how ready you are.").font(.subheadline).foregroundStyle(Color.muted)
-                    Button("Set up my plan") { router.open(.planGoal(nil)) }.font(.subheadline.weight(.semibold)).buttonStyle(.roomy).frame(minHeight: 32)
+                    Text("A goal connects your packs, deadline and schedule, and shows how ready you are.").font(.app(.subheadline)).foregroundStyle(Color.muted)
+                    Button("Set up my plan") { router.open(.planGoal(nil)) }.font(.app(.subheadline).weight(.semibold)).buttonStyle(.roomy).frame(minHeight: 32)
                 }
                 .card()
             }
@@ -83,12 +83,12 @@ struct PlanProgressSection: View {
                 Button { router.open(.planGoal(goal.id)) } label: {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(alignment: .top) {
-                            Text(verbatim: goal.title).font(.headline).foregroundStyle(Color.ink).multilineTextAlignment(.leading)
+                            Text(verbatim: goal.title).font(.app(.headline)).foregroundStyle(Color.ink).multilineTextAlignment(.leading)
                             Spacer()
                             Badge("\(goal.readiness)% ready", tone: goal.isOnTrack ? .success : .warning)
                         }
                         ProgressView(value: Double(goal.readiness), total: 100).tint(goal.isOnTrack ? Tone.success.ink : Tone.warning.ink)
-                        Text(verbatim: detail(goal)).font(.footnote).foregroundStyle(Color.muted).multilineTextAlignment(.leading)
+                        Text(verbatim: detail(goal)).font(.app(.footnote)).foregroundStyle(Color.muted).multilineTextAlignment(.leading)
                     }
                     .card()
                 }
@@ -123,10 +123,10 @@ struct StudyActivityChart: View {
         VStack(alignment: .leading, spacing: 12) {
             if let shown {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(verbatim: "\(shown.count)").font(.title2.bold().monospacedDigit()).foregroundStyle(Color.ink).contentTransition(.numericText())
-                    Text(verbatim: PlanText.day(shown.day, today: today)).font(.subheadline).foregroundStyle(Color.muted)
+                    Text(verbatim: "\(shown.count)").font(.app(.title2).bold().monospacedDigit()).foregroundStyle(Color.ink).contentTransition(.numericText())
+                    Text(verbatim: PlanText.day(shown.day, today: today)).font(.app(.subheadline)).foregroundStyle(Color.muted)
                     Spacer()
-                    Text("Goal: \(goal)").font(.footnote.weight(.medium)).foregroundStyle(Color.muted)
+                    Text("Goal: \(goal)").font(.app(.footnote).weight(.medium)).foregroundStyle(Color.muted)
                 }
             }
             Chart {

@@ -58,12 +58,24 @@ final class TrainingCalendar {
         links = read(Self.linksKey) ?? [:]
     }
 
-    var isOn: Bool { settings.isOn }
-    func isInCalendar(_ key: String) -> Bool { isOn && links[key].map { !$0.isLeftOut } ?? false }
+    /// Only the iPhone writes training in the calendar. Runs are kept on each device, so a Mac with an older plan would move them back.
+    nonisolated static let isHere = !Platform.isMac
+    var isOn: Bool { settings.isOn && Self.isHere }
+    func isInCalendar(_ key: String) -> Bool {
+        // What the iPhone wrote can be seen by its address.
+        guard Self.isHere else { return PlannerStore.shared.events.contains { $0.training == key } }
+        return isOn && links[key].map { !$0.isLeftOut } ?? false
+    }
     /// It stands between the appointments in this app already. Without access to the calendar those are not there.
     func isListed(_ key: String) -> Bool { PlannerStore.shared.eventAccess == .granted && isInCalendar(key) }
     /// When it starts according to the calendar, because another time can be chosen there.
-    func clock(_ key: String) -> Int? { isOn ? clocks[key] : nil }
+    func clock(_ key: String) -> Int? {
+        guard Self.isHere else {
+            let start = PlannerStore.shared.events.first { $0.training == key && $0.hasTime }?.start
+            return start.map { Calendar.current.component(.hour, from: $0) * 60 + Calendar.current.component(.minute, from: $0) }
+        }
+        return isOn ? clocks[key] : nil
+    }
     /// How many planned ones are in the calendar, and how many the user took out there.
     var counts: (gym: Int, runs: Int, leftOut: Int) {
         let today = Format.dayKey(.now), coming = links.values.filter { $0.written.day >= today }, known = coming.filter { !$0.isLeftOut }
@@ -75,6 +87,7 @@ final class TrainingCalendar {
     /// Asks for the calendar when needed. False when iOS does not allow it.
     @discardableResult
     func turnOn() async -> Bool {
+        guard Self.isHere else { return false }
         let store = PlannerStore.shared
         if store.eventAccess == .unknown { await store.requestAccess() }
         guard store.eventAccess == .granted else { return false }
@@ -102,6 +115,7 @@ final class TrainingCalendar {
     }
     /// Takes planned ones out by hand. They stay out until they are put back.
     func leaveOut(_ keys: [String]) {
+        guard Self.isHere else { return }
         for key in keys { if let link = links[key] { links[key] = Link(written: link.written, isLeftOut: true) } else if let entry = entries().list.first(where: { $0.key == key }) { links[key] = Link(written: entry, isLeftOut: true) } }
         Task {
             let store = PlannerStore.shared, keys = Set(keys)
@@ -111,6 +125,7 @@ final class TrainingCalendar {
     }
     /// Puts back what was deleted in the calendar. Without keys that is everything.
     func putBack(_ keys: [String]? = nil) {
+        guard Self.isHere else { return }
         links = links.filter { !($0.value.isLeftOut && (keys?.contains($0.key) ?? true)) }
         update()
     }

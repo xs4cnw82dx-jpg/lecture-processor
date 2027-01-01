@@ -49,19 +49,16 @@ final class AudioPlayer {
                 if let id = self.sourceID { self.onEnd?(id) }
             }
         }
-        NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
-            let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
-            let options = AVAudioSession.InterruptionOptions(rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
-            MainActor.assumeIsolated { self?.interrupted(type, mayResume: options.contains(.shouldResume)) }
-        }
+        _ = SoundSession.onInterruption { [weak self] in self?.interrupted($0) }
     }
 
-    private func interrupted(_ type: AVAudioSession.InterruptionType?, mayResume: Bool) {
-        if type == .began {
+    private func interrupted(_ change: SoundSession.Interruption) {
+        switch change {
+        case .began:
             let wasPlaying = isPlaying
             pause()
             resumes = wasPlaying
-        } else if type == .ended {
+        case .ended(let mayResume):
             if resumes, mayResume { play() }
             resumes = false
         }
@@ -104,8 +101,7 @@ final class AudioPlayer {
         // Playing would take the microphone away from a recording, also from the lock screen.
         guard let item = player.currentItem, item.status != .failed, !AudioRecorder.isBusy else { return }
         resumes = false
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
-        try? AVAudioSession.sharedInstance().setActive(true)
+        try? SoundSession.begin(.playback)
         prepareCommands()
         player.playImmediately(atRate: rate)
         isPlaying = true
@@ -211,11 +207,11 @@ struct AudioPlayerBar: View {
                     Picker("Speed", selection: Binding(get: { player.rate }, set: { player.rate = $0 })) {
                         ForEach([0.75, 1, 1.25, 1.5, 1.75, 2] as [Float], id: \.self) { Text(verbatim: "\($0.formatted())×").tag($0) }
                     }
-                } label: { Text(verbatim: "\(player.rate.formatted())×").font(.subheadline.weight(.semibold).monospacedDigit()).frame(minWidth: 44, minHeight: 44) }
+                } label: { Text(verbatim: "\(player.rate.formatted())×").font(.app(.subheadline).weight(.semibold).monospacedDigit()).frame(minWidth: 44, minHeight: 44) }
                 .accessibilityLabel("Playback speed")
             }
             .labelStyle(.iconOnly)
-            .font(.title2)
+            .font(.app(.title2))
             Slider(value: Binding(get: { scrub ?? (isCurrent ? player.currentTime : start()) }, set: { scrub = $0 }), in: 0...max(1, isCurrent && player.duration > 0 ? player.duration : length)) { editing in
                 if !editing, let value = scrub { player.seek(to: value); scrub = nil }
             }
@@ -226,9 +222,9 @@ struct AudioPlayerBar: View {
                 Spacer()
                 if isCurrent && player.duration > 0 || length > 0 { Text(verbatim: Format.duration(isCurrent && player.duration > 0 ? player.duration : length)) }
             }
-            .font(.caption.monospacedDigit())
+            .font(.app(.caption).monospacedDigit())
             .foregroundStyle(Color.muted)
-            if isCurrent, let error = player.error { Text(error).font(.footnote).foregroundStyle(Tone.danger.ink) }
+            if isCurrent, let error = player.error { Text(error).font(.app(.footnote)).foregroundStyle(Tone.danger.ink) }
         }
         .tint(.brand)
     }

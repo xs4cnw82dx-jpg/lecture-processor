@@ -57,7 +57,7 @@ struct NotesEditor: View {
     private var bar: some View {
         VStack(spacing: 0) {
             Divider()
-            if length > LibraryLimits.notes * 4 / 5 { Text("\(length.formatted()) of \(LibraryLimits.notes.formatted()) characters").font(.caption.monospacedDigit()).foregroundStyle(length >= LibraryLimits.notes ? Tone.danger.ink : .muted).padding(.top, 6) }
+            if length > LibraryLimits.notes * 4 / 5 { Text("\(length.formatted()) of \(LibraryLimits.notes.formatted()) characters").font(.app(.caption).monospacedDigit()).foregroundStyle(length >= LibraryLimits.notes ? Tone.danger.ink : .muted).padding(.top, 6) }
             HStack(spacing: 0) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 2) {
@@ -170,7 +170,7 @@ struct PackConflictSheet: View {
                             Text("Saved version").tag(false)
                             Text("Your changes").tag(true)
                         }
-                        .pickerStyle(.segmented)
+                        .pickerStyle(.segmented).labelsHidden()
                         preview(field, mine.contains(field) ? conflict.mine : conflict.saved)
                             .frame(maxHeight: 260)
                             .clipShape(.rect(cornerRadius: Metrics.smallRadius))
@@ -191,7 +191,7 @@ struct PackConflictSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 switch field {
-                case .notes: Text(verbatim: content.notes.isEmpty ? loc("Empty") : content.notes).font(.subheadline)
+                case .notes: Text(verbatim: content.notes.isEmpty ? loc("Empty") : content.notes).font(.app(.subheadline))
                 case .cards: list(content.cards.map { ($0.id, $0.front, $0.back) })
                 case .questions: list(content.questions.map { ($0.id, $0.question, $0.options[$0.correct]) })
                 case .folder: Text(verbatim: LibraryStore.shared.folder(content.folderID)?.name ?? loc("No folder"))
@@ -208,8 +208,8 @@ struct PackConflictSheet: View {
         if items.isEmpty { Text("Empty").foregroundStyle(Color.muted) }
         ForEach(items, id: \.id) { item in
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: item.title).font(.subheadline.weight(.semibold))
-                Text(verbatim: item.detail).font(.subheadline).foregroundStyle(Color.muted)
+                Text(verbatim: item.title).font(.app(.subheadline).weight(.semibold))
+                Text(verbatim: item.detail).font(.app(.subheadline)).foregroundStyle(Color.muted)
             }
         }
     }

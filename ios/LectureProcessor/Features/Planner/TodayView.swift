@@ -20,7 +20,10 @@ struct TodayView: View {
             .background(Color.canvas)
             .navigationTitle("Today")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("Assistant", systemImage: "sparkles") { router.openAssistant(from: .today) }.tint(.brand) }
+                #if os(macOS)
+                PlannerAddItems()
+                #endif
+                ToolbarItem(placement: .assistant) { Button("Assistant", systemImage: "sparkles") { router.openAssistant(from: .today) }.tint(.brand) }
                 ToolbarItem(placement: .topBarTrailing) { Button("Focus timer", systemImage: "timer") { router.openFocus() }.tint(.ink) }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("More", systemImage: "ellipsis") {
@@ -30,9 +33,9 @@ struct TodayView: View {
                     .tint(.ink)
                 }
             }
-            .overlay(alignment: .bottomTrailing) { if store.hasAnyAccess { PlannerAddButtons() } }
+            .overlay(alignment: .bottomTrailing) { if store.hasAnyAccess, !Platform.isMac { PlannerAddButtons() } }
             .sheet(isPresented: $showsSettings) { PlannerSettingsView() }
-            .refreshable { await load() }
+            .reloads { await load() }
             .task(id: jobs.finishedCount) { await load() }
             // Tasks and appointments follow by themselves; see `PlannerStore`.
             .onReturn { await home.returned() }
@@ -81,7 +84,7 @@ struct TodayView: View {
                 Color.clear.frame(height: 72).listRowSeparator(.hidden)
             }
             .listRowBackground(Color.canvas)
-            .listRowInsets(EdgeInsets(top: 10, leading: 8, bottom: 10, trailing: 16))
+            .listRowInsets(EdgeInsets(top: Platform.isMac ? 7 : 10, leading: 8, bottom: Platform.isMac ? 7 : 10, trailing: 16))
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
@@ -94,17 +97,17 @@ struct TodayView: View {
         var parts = [now.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(AppLanguage.current)).capitalizedFirst]
         if events > 0 { parts.append(events == 1 ? loc("1 appointment") : loc("\(events) appointments")) }
         if tasks > 0 { parts.append(tasks == 1 ? loc("1 task") : loc("\(tasks) tasks")) }
-        return Text(verbatim: parts.joined(separator: " · ")).font(.subheadline).foregroundStyle(Color.muted).listRowSeparator(.hidden).padding(.leading, 8)
+        return Text(verbatim: parts.joined(separator: " · ")).font(.app(.subheadline)).foregroundStyle(Color.muted).listRowSeparator(.hidden).padding(.leading, 8)
     }
 
     private func heading<Trailing: View>(_ title: LocalizedStringKey, color: Color = .ink, @ViewBuilder trailing: () -> Trailing = { EmptyView() }) -> some View {
-        HStack { Text(title).font(.headline).foregroundStyle(color); Spacer(); trailing().font(.subheadline.weight(.semibold)) }
+        HStack { Text(title).font(.app(.headline)).foregroundStyle(color); Spacer(); trailing().font(.app(.subheadline).weight(.semibold)) }
             .textCase(nil).frame(maxWidth: .infinity, minHeight: 32).padding(.horizontal, 16).padding(.top, 10).background(Color.canvas).listRowInsets(EdgeInsets())
     }
 
     private func nowLine(_ now: Date) -> some View {
         HStack(spacing: 8) {
-            Text(verbatim: PlannerText.time(now)).font(.caption2.weight(.bold).monospacedDigit())
+            Text(verbatim: PlannerText.time(now)).font(.app(.caption2).weight(.bold).monospacedDigit())
             Rectangle().frame(height: 1.5)
         }
         .foregroundStyle(PlannerPriority.high.color)
@@ -115,8 +118,8 @@ struct TodayView: View {
 
     private func empty(_ isFree: Bool) -> some View {
         VStack(spacing: 6) {
-            Text(isFree ? "Nothing planned today" : "Nothing else today").font(.headline).foregroundStyle(Color.ink)
-            Text("Add something with the plus, or say it with the button next to it.").font(.subheadline).foregroundStyle(Color.muted).multilineTextAlignment(.center)
+            Text(isFree ? "Nothing planned today" : "Nothing else today").font(.app(.headline)).foregroundStyle(Color.ink)
+            Text("Add something with the plus, or say it with the button next to it.").font(.app(.subheadline)).foregroundStyle(Color.muted).multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity).padding(.vertical, 28).padding(.horizontal, 24).listRowSeparator(.hidden)
     }
@@ -134,7 +137,7 @@ struct TodayView: View {
     }
     private func done(_ item: PlannerItem) -> some View {
         HStack(spacing: 2) {
-            Button("Open again", systemImage: "checkmark.circle.fill") { withAnimation { do { try store.setDone(item, false) } catch { Toasts.shared.show(error) } } }.labelStyle(.iconOnly).font(.title3).foregroundStyle(Color.muted).buttonStyle(AreaButtonStyle(width: 44, height: 36))
+            Button("Open again", systemImage: "checkmark.circle.fill") { withAnimation { do { try store.setDone(item, false) } catch { Toasts.shared.show(error) } } }.labelStyle(.iconOnly).font(.app(.title3)).foregroundStyle(Color.muted).buttonStyle(AreaButtonStyle(width: 44, height: 36))
             Text(verbatim: item.title).strikethrough().foregroundStyle(Color.muted).lineLimit(2)
         }
         .buttonStyle(.plain)

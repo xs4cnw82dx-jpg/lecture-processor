@@ -25,12 +25,12 @@ struct SpokenMomentSheet: View {
     var body: some View {
         NavigationStack {
             Screen(spacing: 12) {
-                Text("Tap one to change it.").font(.subheadline).foregroundStyle(Color.muted)
+                Text("Tap one to change it.").font(.app(.subheadline)).foregroundStyle(Color.muted)
                 ForEach(entries) { entry in
                     HStack(spacing: 10) {
                         VoiceCard(draft: entry.draft, onSwitch: { if let index = entries.firstIndex(where: { $0.id == entry.id }) { entries[index].draft = entries[index].draft.switched() } }) { editing = entry.draft }.disabled(entry.isAdded).opacity(entry.isOn || entry.isAdded ? 1 : 0.45)
                         Button { if let index = entries.firstIndex(where: { $0.id == entry.id }) { withAnimation(.snappy) { entries[index].isOn.toggle() } } } label: {
-                            Image(systemName: entry.isOn || entry.isAdded ? "checkmark.circle.fill" : "circle").font(.title2).foregroundStyle(entry.isAdded ? Tone.success.ink : entry.isOn ? Color.brand : .muted).frame(width: 44, height: 44)
+                            Image(systemName: entry.isOn || entry.isAdded ? "checkmark.circle.fill" : "circle").font(.app(.title2)).foregroundStyle(entry.isAdded ? Tone.success.ink : entry.isOn ? Color.brand : .muted).frame(width: 44, height: 44)
                         }
                         .buttonStyle(.plain).disabled(entry.isAdded)
                         .accessibilityLabel(entry.isAdded ? "Added" : entry.isOn ? "Added too" : "Left out")
@@ -48,7 +48,7 @@ struct SpokenMomentSheet: View {
                 PlannerEditor(draft, onChange: { value in if let index = entries.firstIndex(where: { $0.draft.id == value.id }) { entries[index].draft = value } })
             }
             .alert("Access is needed", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } }), presenting: problem) { _ in
-                Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
+                Button("Open Settings") { if let url = Platform.settings { openURL(url) } }
                 Button("Cancel", role: .cancel) {}
             } message: { Text(verbatim: $0.message) }
         }
@@ -86,14 +86,14 @@ struct SpokenMomentCard: View {
                     HStack(spacing: 12) {
                         IconTile(icon: entry.status == .open ? "calendar.badge.clock" : "checkmark", tone: entry.status == .open ? .brand : .success, size: 36)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: entry.moment.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(2)
-                            Text(verbatim: when(entry.moment)).font(.caption).foregroundStyle(Color.muted)
-                            if entry.status != .open { Text(entry.status == .reminders ? "In Reminders" : "In Calendar").font(.caption).foregroundStyle(Tone.success.ink) }
+                            Text(verbatim: entry.moment.title).font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink).lineLimit(2)
+                            Text(verbatim: when(entry.moment)).font(.app(.caption)).foregroundStyle(Color.muted)
+                            if entry.status != .open { Text(entry.status == .reminders ? "In Reminders" : "In Calendar").font(.app(.caption)).foregroundStyle(Tone.success.ink) }
                         }
                         Spacer(minLength: 0)
                         if entry.status == .open {
                             Button("Hide this date", systemImage: "xmark") { withAnimation { store.set(.hidden, entry.id, in: note.id) } }
-                                .labelStyle(.iconOnly).font(.footnote.weight(.semibold)).foregroundStyle(Color.muted).buttonStyle(AreaButtonStyle(width: 44, height: 44))
+                                .labelStyle(.iconOnly).font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted).buttonStyle(AreaButtonStyle(width: 44, height: 44))
                         }
                     }
                 }

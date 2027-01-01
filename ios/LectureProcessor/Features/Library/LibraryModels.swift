@@ -315,7 +315,7 @@ nonisolated enum LibraryAPI {
 #if DEBUG
 /// The third part of `-LPRoute pack/<id>/<state>` opens a screen in a given state for screenshots.
 enum LibraryDebug {
-    static var state: String { UserDefaults.standard.string(forKey: "LPRoute")?.components(separatedBy: "/").dropFirst(2).joined(separator: "/") ?? "" }
+    static var state: String { (UserDefaults.standard.string(forKey: "LPRouteNow") ?? UserDefaults.standard.string(forKey: "LPRoute"))?.components(separatedBy: "/").dropFirst(2).joined(separator: "/") ?? "" }
 }
 #else
 enum LibraryDebug { static let state = "" }

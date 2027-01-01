@@ -73,8 +73,8 @@ struct PackView: View {
         .navigationTitle(model.pack?.summary.displayTitle ?? "")
         .staysOnWhileReading(model.pack.map { current($0) == .notes && !model.document.isEmpty } ?? false)
         .toolbar { toolbar }
-        .toolbar(.hidden, for: .tabBar)
-        .refreshable { await model.load() }
+        .hidesTabBar()
+        .reloads { await model.load() }
         .task(id: packID) {
             if model.packID != packID { model = PackModel(packID: packID); pane = nil; marker = nil; picker.clear(); search = NotesSearch() }
             await model.load()
@@ -105,6 +105,7 @@ struct PackView: View {
         } message: { Text("You can undo this while the pack stays open.") }
         .errorAlert($failure)
         .fileImporter(isPresented: $picksPDF, allowedContentTypes: [.pdf], allowsMultipleSelection: true, onCompletion: addPDF)
+        .takesFiles([.pdf]) { addPDF(.success($0)) }
         .sensoryFeedback(.selection, trigger: pane)
     }
 
@@ -113,8 +114,8 @@ struct PackView: View {
     @ViewBuilder private func header(_ pack: LibraryPackDetail) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(verbatim: pack.summary.displayTitle).font(.title2.bold()).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
-                if !pack.summary.details.isEmpty { Text(verbatim: pack.summary.details.joined(separator: " · ")).font(.subheadline).foregroundStyle(Color.muted) }
+                Text(verbatim: pack.summary.displayTitle).font(.app(.title2).bold()).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
+                if !pack.summary.details.isEmpty { Text(verbatim: pack.summary.details.joined(separator: " · ")).font(.app(.subheadline)).foregroundStyle(Color.muted) }
                 FlowLayout(spacing: 6) {
                     Badge(verbatim: pack.summary.kind.label, tone: pack.summary.kind.tone, icon: pack.summary.kind.icon)
                     if !pack.summary.folderID.isEmpty {
@@ -139,11 +140,11 @@ struct PackView: View {
             if pack.hasAudio {
                 VStack(alignment: .leading, spacing: 4) {
                     AudioPlayerBar(id: pack.id, title: pack.summary.displayTitle) { try await model.audioURL() }
-                    Text("The recording is temporary. Export the audio file to keep it.").font(.caption).foregroundStyle(Color.muted)
+                    Text("The recording is temporary. Export the audio file to keep it.").font(.app(.caption)).foregroundStyle(Color.muted)
                 }
                 .card()
             } else if !pack.audioMessage.isEmpty {
-                Label(pack.audioMessage, systemImage: "waveform.slash").font(.footnote).foregroundStyle(Color.muted)
+                Label(pack.audioMessage, systemImage: "waveform.slash").font(.app(.footnote)).foregroundStyle(Color.muted)
             }
         }
     }
@@ -172,7 +173,7 @@ struct PackView: View {
                 HStack(spacing: 8) {
                     ForEach(panes(pack), id: \.pane) { item in
                         Button { select(item.pane) } label: {
-                            Text(item.label).font(.subheadline.weight(.semibold))
+                            Text(item.label).font(.app(.subheadline).weight(.semibold))
                                 .foregroundStyle(selected == item.pane ? .white : Color.inkSoft)
                                 .padding(.horizontal, 14).frame(minHeight: 36)
                                 .background(selected == item.pane ? Color.brandFill : .surface, in: .capsule)
@@ -304,9 +305,11 @@ struct PackView: View {
     // MARK: Bars
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        #if os(iOS)
         ToolbarItem(placement: .principal) {
-            Text(verbatim: model.pack?.summary.displayTitle ?? "").font(.headline).lineLimit(1).opacity(showsTitle ? 1 : 0).accessibilityHidden(true)
+            Text(verbatim: model.pack?.summary.displayTitle ?? "").font(.app(.headline)).lineLimit(1).opacity(showsTitle ? 1 : 0).accessibilityHidden(true)
         }
+        #endif
         ToolbarItemGroup(placement: .topBarTrailing) {
             if let pack = model.pack {
                 Menu("More", systemImage: "ellipsis") {
@@ -356,7 +359,7 @@ struct PackView: View {
             switch current(pack) {
             case .notes where !model.document.isEmpty:
                 if model.document.headings.count > 1 { BarButton("Contents", icon: "list.bullet.indent") { sheet = .outline } }
-                BarButton("Search in notes", icon: "magnifyingglass") { search.isActive = true; searching = true }
+                BarButton("Search in notes", icon: "magnifyingglass") { search.isActive = true; searching = true }.command("f")
                 BarButton("Mark text", icon: "highlighter") { withAnimation(.snappy) { marker = .color(lastColor) } }
                 if !model.undoStack.isEmpty { BarButton("Undo", icon: "arrow.uturn.backward") { withAnimation(.snappy) { model.undo() } } }
             case .cards, .questions:
@@ -380,7 +383,7 @@ struct PackView: View {
 
     private var markerBar: some View {
         VStack(spacing: 6) {
-            Text(marker == .eraser ? "Tap a highlight or drag over it to clear it" : "Drag over text or tap a word to highlight it").font(.footnote).foregroundStyle(Color.muted)
+            Text(marker == .eraser ? "Tap a highlight or drag over it to clear it" : "Drag over text or tap a word to highlight it").font(.app(.footnote)).foregroundStyle(Color.muted)
             HStack(spacing: 2) {
                 swatches(marker?.color) { marker = .color($0); lastColor = $0 }
                 BarButton("Eraser", icon: marker == .eraser ? "eraser.fill" : "eraser") { marker = .eraser }
@@ -389,9 +392,9 @@ struct PackView: View {
                 Menu {
                     Button("Redo", systemImage: "arrow.uturn.forward") { model.redo() }.disabled(model.redoStack.isEmpty)
                     Button("Remove all highlights", systemImage: "eraser", role: .destructive) { confirmsClear = true }.disabled(model.highlights.isEmpty)
-                } label: { Image(systemName: "ellipsis").font(.title3).frame(width: 40, height: 44).contentShape(.rect) }
+                } label: { Image(systemName: "ellipsis").font(.app(.title3)).frame(width: 40, height: 44).contentShape(.rect) }
                 .accessibilityLabel("More")
-                Button { withAnimation(.snappy) { marker = nil } } label: { Text("Done").font(.headline).padding(.leading, 4).frame(minHeight: 44).contentShape(.rect) }
+                Button { withAnimation(.snappy) { marker = nil } } label: { Text("Done").font(.app(.headline)).padding(.leading, 4).frame(minHeight: 44).contentShape(.rect) }
             }
         }
     }
@@ -400,14 +403,14 @@ struct PackView: View {
     private func pickBar(_ pick: NotesPick) -> some View {
         let color = pick.region.flatMap { NotesHighlights.color(model.highlights, in: $0) }
         return VStack(spacing: 6) {
-            Text(pick.region == nil ? "Choose a colour to highlight the selected words" : "Choose a colour. Drag the handles first to change the size.").font(.footnote).foregroundStyle(Color.muted)
+            Text(pick.region == nil ? "Choose a colour to highlight the selected words" : "Choose a colour. Drag the handles first to change the size.").font(.app(.footnote)).foregroundStyle(Color.muted)
             HStack(spacing: 2) {
                 swatches(color) { apply(pick, $0); lastColor = $0 }
                 if pick.region != nil || model.highlights.contains(where: { $0.end > pick.range.lowerBound && $0.start < pick.range.upperBound }) {
                     BarButton("Remove highlight", icon: "eraser") { apply(pick, nil) }
                 }
                 Spacer(minLength: 0)
-                Button { picker.clear() } label: { Text("Cancel").font(.headline).padding(.leading, 4).frame(minHeight: 44).contentShape(.rect) }
+                Button { picker.clear() } label: { Text("Cancel").font(.app(.headline)).padding(.leading, 4).frame(minHeight: 44).contentShape(.rect) }
             }
         }
     }
@@ -437,7 +440,7 @@ struct PackView: View {
                     .onSubmit { step(1) }
                     .onChange(of: search.query) { find() }
                 if !search.query.isEmpty {
-                    Text(verbatim: search.matches.isEmpty ? "0" : "\(search.index + 1)/\(search.matches.count)").font(.footnote.monospacedDigit()).foregroundStyle(Color.muted)
+                    Text(verbatim: search.matches.isEmpty ? "0" : "\(search.index + 1)/\(search.matches.count)").font(.app(.footnote).monospacedDigit()).foregroundStyle(Color.muted)
                         .accessibilityLabel("\(search.matches.count) results")
                 }
             }
@@ -446,7 +449,7 @@ struct PackView: View {
             .background(Color.surfaceSoft, in: .capsule)
             BarButton("Previous result", icon: "chevron.up") { step(-1) }.disabled(search.matches.isEmpty)
             BarButton("Next result", icon: "chevron.down") { step(1) }.disabled(search.matches.isEmpty)
-            Button(action: endSearch) { Text("Done").font(.headline).frame(minHeight: 44).contentShape(.rect) }
+            Button(action: endSearch) { Text("Done").font(.app(.headline)).frame(minHeight: 44).contentShape(.rect) }
         }
     }
 
@@ -595,7 +598,7 @@ struct BarButton: View {
     var action: () -> Void
     init(_ title: LocalizedStringKey, icon: String, action: @escaping () -> Void) { self.title = title; self.icon = icon; self.action = action }
     var body: some View {
-        Button(action: action) { Label(title, systemImage: icon).labelStyle(.iconOnly).font(.title3).frame(width: 46, height: 46).contentShape(.rect) }.tint(.ink)
+        Button(action: action) { Label(title, systemImage: icon).labelStyle(.iconOnly).font(.app(.title3)).frame(width: 46, height: 46).contentShape(.rect) }.tint(.ink)
     }
 }
 
@@ -614,7 +617,7 @@ struct BarAction: View {
         .accessibilityLabel(title)
     }
     private func label(_ text: LocalizedStringKey) -> some View {
-        HStack(spacing: 7) { Image(systemName: "square.and.pencil"); Text(text).lineLimit(1) }.font(.headline).padding(.horizontal, 18).fixedSize()
+        HStack(spacing: 7) { Image(systemName: "square.and.pencil"); Text(text).lineLimit(1) }.font(.app(.headline)).padding(.horizontal, 18).fixedSize()
     }
 }
 
@@ -631,12 +634,12 @@ private struct NotesOutline: View {
                     dismiss()
                     open(heading)
                 } label: {
-                    Text(verbatim: heading.text).font(heading.level <= top + 1 ? .body.weight(heading.level == top ? .bold : .medium) : .subheadline)
+                    Text(verbatim: heading.text).font(heading.level <= top + 1 ? .app(.body).weight(heading.level == top ? .bold : .medium) : .app(.subheadline))
                         .foregroundStyle(heading.level <= top + 1 ? Color.ink : .muted)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.leading, CGFloat(min(3, heading.level - top)) * 16)
                 }
-                .listRowBackground(Color.surface)
+                .listRowBackground(Color.row)
             }
             .listStyle(.plain)
             .appBackground()

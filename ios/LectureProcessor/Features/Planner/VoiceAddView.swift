@@ -32,7 +32,7 @@ struct VoiceAddView: View {
                 round("Close", "xmark") { if cards.isEmpty { dismiss() } else { confirmsClose = true } }
                 Spacer()
                 Menu { Picker("Language", selection: Binding(get: { listener.isDutch }, set: { value in Task { await listener.setDutch(value) } })) { Text(verbatim: "Nederlands").tag(true); Text(verbatim: "English").tag(false) } } label: {
-                    Text(verbatim: listener.isDutch ? "NL" : "EN").font(.subheadline.weight(.bold)).foregroundStyle(Color.ink).frame(width: 48, height: 48).background(glass, in: .circle)
+                    Text(verbatim: listener.isDutch ? "NL" : "EN").font(.app(.subheadline).weight(.bold)).foregroundStyle(Color.ink).frame(width: 48, height: 48).background(glass, in: .circle)
                 }
                 .accessibilityLabel("Language")
             }
@@ -102,7 +102,7 @@ struct VoiceAddView: View {
     /// On the edge between two cards, for when a pause was taken for something new.
     private func link(_ card: PlannerDraft, _ index: Int) -> some View {
         Button { withAnimation(.snappy) { join(card, index) } } label: {
-            Image(systemName: "link").font(.caption.weight(.bold)).foregroundStyle(Color.inkSoft).frame(width: 30, height: 30).background(glass, in: .circle).overlay(Circle().strokeBorder(Color.line)).frame(width: 60, height: 44).contentShape(.rect)
+            Image(systemName: "link").font(.app(.caption).weight(.bold)).foregroundStyle(Color.inkSoft).frame(width: 30, height: 30).background(glass, in: .circle).overlay(Circle().strokeBorder(Color.line)).frame(width: 60, height: 44).contentShape(.rect)
         }
         .buttonStyle(PressButtonStyle())
         .offset(y: -28)
@@ -112,10 +112,10 @@ struct VoiceAddView: View {
     private var hint: some View {
         VStack(spacing: 10) {
             if let problem = listener.error {
-                Text(verbatim: problem.message).font(.headline).foregroundStyle(Color.ink).multilineTextAlignment(.center)
-                Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }.buttonStyle(.primaryCompact)
+                Text(verbatim: problem.message).font(.app(.headline)).foregroundStyle(Color.ink).multilineTextAlignment(.center)
+                Button("Open Settings") { if let url = Platform.settings { openURL(url) } }.buttonStyle(.primaryCompact)
             } else {
-                Text("For example").font(.subheadline.weight(.medium)).foregroundStyle(Color.muted)
+                Text("For example").font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.muted)
                 VoiceExample()
             }
         }
@@ -124,11 +124,11 @@ struct VoiceAddView: View {
 
     private var status: some View {
         VStack(spacing: 4) {
-            Text(listener.state == .listening ? "Listening…" : listener.state == .paused ? "Paused" : listener.state == .starting ? "One moment…" : "Not listening").font(.headline).foregroundStyle(Color.ink)
+            Text(listener.state == .listening ? "Listening…" : listener.state == .paused ? "Paused" : listener.state == .starting ? "One moment…" : "Not listening").font(.app(.headline)).foregroundStyle(Color.ink)
             Group {
                 if let problem = listener.error, !cards.isEmpty { Text(verbatim: problem.message) } else if listener.text.isEmpty { Text("Say everything you want to get done.") } else { Text(verbatim: recent) }
             }
-            .font(.subheadline).foregroundStyle(Color.muted).lineLimit(2, reservesSpace: true).multilineTextAlignment(.center).padding(.horizontal, 28)
+            .font(.app(.subheadline)).foregroundStyle(Color.muted).lineLimit(2, reservesSpace: true).multilineTextAlignment(.center).padding(.horizontal, 28)
         }
     }
 
@@ -145,7 +145,7 @@ struct VoiceAddView: View {
                 .sensoryFeedback(.impact, trigger: isRunning)
             VoiceLevels(levels: listener.levels).frame(height: 44)
             Button(action: finish) {
-                Group { if isFinishing { ProgressView().tint(.white) } else { Image(systemName: "checkmark").font(.title2.weight(.bold)) } }
+                Group { if isFinishing { ProgressView().tint(.white) } else { Image(systemName: "checkmark").font(.app(.title2).weight(.bold)) } }
                     .foregroundStyle(.white).frame(width: 66, height: 66).background(Color.brandFill.opacity(cards.isEmpty ? 0.45 : 1), in: .circle)
             }
             .buttonStyle(PressButtonStyle()).disabled(cards.isEmpty || isFinishing).accessibilityLabel("Add everything")
@@ -155,7 +155,7 @@ struct VoiceAddView: View {
 
     private func round(_ title: LocalizedStringKey, _ icon: String, size: CGFloat = 48, action: @escaping () -> Void) -> some View {
         // The circle is part of the label. Outside it, only the small icon would react.
-        Button(action: action) { Image(systemName: icon).font(size > 50 ? .title2 : .headline).foregroundStyle(Color.ink).contentTransition(.symbolEffect(.replace)).frame(width: size, height: size).background(glass, in: .circle).contentShape(.circle) }.buttonStyle(PressButtonStyle()).accessibilityLabel(title)
+        Button(action: action) { Image(systemName: icon).font(size > 50 ? .app(.title2) : .app(.headline)).foregroundStyle(Color.ink).contentTransition(.symbolEffect(.replace)).frame(width: size, height: size).background(glass, in: .circle).contentShape(.circle) }.buttonStyle(PressButtonStyle()).accessibilityLabel(title)
     }
 
     // MARK: Reading
@@ -265,7 +265,7 @@ struct VoiceCard: View {
             .accessibilityLabel(draft.kind == .task ? "Task. Make it an appointment" : "Appointment. Make it a task")
             Button(action: action) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(verbatim: draft.title).font(.body.weight(.medium)).foregroundStyle(Color.ink).multilineTextAlignment(.leading)
+                    Text(verbatim: draft.title).font(.app(.body).weight(.medium)).foregroundStyle(Color.ink).multilineTextAlignment(.leading)
                     FlowLayout(spacing: 10) {
                         if let start = draft.start { PlannerDetail(text: PlannerText.when(start, draft.end, hasTime: draft.hasTime), icon: "clock", color: PlannerText.color(start, hasTime: draft.hasTime)) }
                         if let rule = draft.repeats { PlannerDetail(text: rule.name, icon: "repeat") }
@@ -274,7 +274,7 @@ struct VoiceCard: View {
                         if draft.priority != .none { PlannerDetail(text: "P\(draft.priority.rawValue)", icon: "flag.fill", color: draft.priority.color) }
                         if let target = PlannerStore.shared.target(of: draft) { PlannerDetail(text: target.name, icon: draft.kind == .task ? "tray" : "calendar") }
                     }
-                    .font(.footnote)
+                    .font(.app(.footnote))
                 }
                 .padding(.vertical, 16).padding(.trailing, 16)
                 .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
@@ -291,7 +291,7 @@ private struct VoiceExample: View {
     @State private var index = 0
     private let examples: [LocalizedStringKey] = ["“Tomorrow at half past three, meeting with Sanne at the Coffee Company”", "“Finish the report on Friday, that’s urgent”", "“Every Monday, take out the rubbish”", "“Buy milk, and call grandma tonight”", "“Gym on Friday from nine till eleven, put that in my personal calendar”", "“Dentist on Tuesday at three, remind me a day and an hour before”"]
     var body: some View {
-        Text(examples[index]).font(.title2.weight(.semibold)).foregroundStyle(Color.brand).multilineTextAlignment(.center).id(index).transition(.opacity)
+        Text(examples[index]).font(.app(.title2).weight(.semibold)).foregroundStyle(Color.brand).multilineTextAlignment(.center).id(index).transition(.opacity)
             .frame(minHeight: 110)
             .task {
                 while !Task.isCancelled {

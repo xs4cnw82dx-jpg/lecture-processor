@@ -3,6 +3,7 @@
 // Must be unique across all Apple developers. If Xcode says the identifier is
 // not available, add something of your own at the end.
 APP_BUNDLE_IDENTIFIER = com.lectureprocessor.ios
+APP_BUNDLE_IDENTIFIER[sdk=macosx*] = com.lectureprocessor.mac
 PRODUCT_BUNDLE_IDENTIFIER = $(APP_BUNDLE_IDENTIFIER)
 
 MARKETING_VERSION = 1.0
