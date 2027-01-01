@@ -54,6 +54,10 @@ struct BatchSummary: Identifiable, Equatable {
 
 @Observable
 final class BatchListModel {
+    /// Of the page with new study material, which shows the last answer while it asks for a new one.
+    private(set) static var hub = BatchListModel()
+    static func forget() { hub = BatchListModel() }
+
     private(set) var items: [BatchSummary]?
     private(set) var error: APIError?
     @ObservationIgnored private var revision = 0

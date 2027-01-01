@@ -6,6 +6,8 @@ struct PlanGoalView: View {
     var packIDs: [String] = []
     @State private var model = PlanGoalModel()
     @State private var confirmsClose = false
+    /// Saved, deleted or thrown away: nothing to keep for later.
+    @State private var isDone = false
     @State private var confirmsDelete = false
     @State private var error: APIError?
     @Environment(Router.self) private var router
@@ -26,15 +28,17 @@ struct PlanGoalView: View {
         .toolbar { toolbar }
         .task { await prepare() }
         .alert("Discard your changes?", isPresented: $confirmsClose) {
-            Button("Discard", role: .destructive) { dismiss() }
+            Button("Discard", role: .destructive) { isDone = true; dismiss() }
             Button("Cancel", role: .cancel) {}
         } message: { Text("This schedule is not saved yet.") }
-        .planGoalDeletion(model.goal, isPresented: $confirmsDelete, error: $error) { dismiss() }
+        .planGoalDeletion(model.goal, isPresented: $confirmsDelete, error: $error) { isDone = true; dismiss() }
+        .onDisappear { if !isDone { model.keep(goalID) } }
     }
 
     private func prepare() async {
+        if !model.isReady, packIDs.isEmpty, let earlier = PlanGoalModel.resume(goalID) { model = earlier; return }
         // The short answer has only the packs of the plan, and a pack that was just made is in neither.
-        if !store.hasAllPacks || packIDs.contains(where: { store.pack($0) == nil }) { await store.load() }
+        if !store.hasAllPacks || packIDs.contains(where: { store.pack($0) == nil }) || LibraryStore.shared.packs.contains(where: { $0.kind != .voiceNote && store.pack($0.id) == nil }) { await store.load() }
         model.prepare(goalID: goalID, packIDs: packIDs)
         #if DEBUG
         // Lets a screenshot start at a later step: -LPGoalStep 1, 2 or 3.
@@ -97,6 +101,7 @@ struct PlanGoalView: View {
                     AsyncButton(model.goal == nil ? "Accept this plan" : "Save this plan") {
                         guard try await model.accept() else { return }
                         Toasts.shared.show(model.goal == nil ? loc("Your study plan is ready") : loc("Goal and schedule updated"))
+                        isDone = true
                         // It may have been opened from another tab.
                         router.pop()
                         router.show(.study, .plan)

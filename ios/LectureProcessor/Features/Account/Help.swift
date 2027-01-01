@@ -38,6 +38,7 @@ struct HelpView: View {
                 topic("Keyboard and mouse", icon: "keyboard", lines: [
                     "Studying: Space shows the answer, 1 to 4 rate a card or choose an answer, the arrows go to another card and Return goes on.",
                     "⌘N adds a task or appointment, ⇧⌘N does that by voice, and ⌘1 to ⌘8 go to the places in the sidebar. The menus have the rest.",
+                    "In the library and in Voice notes the arrow keys go to another row, and a click with ⌘ or ⇧ chooses several packs to move or delete together. ⌘F searches the open page and ⌥⌘F the list.",
                     "In the planning you can drag an appointment to another time or day. Drag its lower edge to make it longer, and double-click an empty hour to add something.",
                     "Click with the right mouse button for what you can do with a row, and drag files from the Finder to where you choose them.",
                 ])

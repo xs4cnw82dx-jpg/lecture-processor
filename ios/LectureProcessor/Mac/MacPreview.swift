@@ -6,6 +6,7 @@ import AppKit
 enum MacPreview {
     static func start() {
         guard AppConfig.usesPreviewServer, let address = UserDefaults.standard.string(forKey: "LPShot"), let target = URL(string: address) else { return }
+        looksActive()
         if let size = UserDefaults.standard.string(forKey: "LPSize")?.split(separator: "x").compactMap({ Double($0) }), size.count == 2 {
             Task { try? await Task.sleep(for: .milliseconds(300)); window?.setContentSize(NSSize(width: size[0], height: size[1])) }
         }
@@ -15,6 +16,13 @@ enum MacPreview {
                 guard let (data, _) = try? await URLSession.shared.data(from: target.appending(path: "next")), let order = String(data: data, encoding: .utf8), !order.isEmpty else { try? await Task.sleep(for: .milliseconds(250)); continue }
                 await follow(order, target)
             }
+        }
+    }
+    /// Pictures show the app as it looks in front, although it stays behind everything else. Only how it is drawn changes.
+    private static func looksActive() {
+        let yes: @convention(block) (AnyObject) -> Bool = { _ in true }
+        for (type, names) in [(NSWindow.self as AnyClass, ["isKeyWindow", "isMainWindow", "hasKeyAppearance", "hasMainAppearance", "_hasKeyAppearance", "_hasMainAppearance", "_hasActiveAppearance", "_hasActiveControls"]), (NSApplication.self as AnyClass, ["isActive"])] {
+            for name in names { if let method = class_getInstanceMethod(type, NSSelectorFromString(name)) { method_setImplementation(method, imp_implementationWithBlock(yes)) } }
         }
     }
     private static var window: NSWindow? { NSApplication.shared.windows.first { $0.identifier?.rawValue.hasPrefix(MacWindow.main) == true } }
@@ -49,6 +57,15 @@ enum MacPreview {
         case "double":
             let n = value.split(separator: " ").compactMap { Double($0) }
             if let front = window?.attachedSheet ?? window, n.count >= 2 { await mouse("click", n, front); await mouse("click", n, front, clicks: 2) }
+        case "row":
+            // "row 6": selects a row of the sidebar, as a click does. A table in a window behind others ignores the mouse.
+            func tables(_ view: NSView) -> [NSTableView] { (view as? NSTableView).map { [$0] } ?? view.subviews.flatMap(tables) }
+            let all = window?.contentView.map(tables) ?? []
+            guard let sidebar = all.min(by: { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }), let row = Int(value) else { await send(Data("no sidebar".utf8), "log", target); break }
+            window?.makeKey()
+            sidebar.selectRowIndexes([row], byExtendingSelection: false)
+            await send(Data("row \(sidebar.selectedRow) of \(sidebar.numberOfRows) in \(type(of: sidebar)), \(all.count) tables, key \(window?.isKeyWindow ?? false)".utf8), "log", target)
+        case "where": await send(Data("\(AppDelegate.router.place) \(AppDelegate.router.paths)".utf8), "log", target)
         case "key": key(value)
         case "menu":
             // "menu Focus>Start"

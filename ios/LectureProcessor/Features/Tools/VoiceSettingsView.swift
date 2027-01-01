@@ -37,7 +37,7 @@ struct VoiceSettingsView: View {
                     Text("Recordings stay here after transcription, because copies on the server are temporary. You also find them in the Files app.")
                 }
                 if !store.finishedRecordings.isEmpty { Section { DeleteButton("Delete transcribed audio") { confirmDelete = true } } }
-                Section { CreditCostView(actions: ["voice_note"]) } header: { Text("Cost per transcript") } footer: { Text("Recording and saving on this device are free.") }
+                Section { CreditCostView(actions: ["voice_note"], close: { dismiss() }) } header: { Text("Cost per transcript") } footer: { Text("Recording and saving on this device are free.") }
             }.listRowBackground(Color.row) }
             .appBackground()
             .navigationTitle("Voice note settings")

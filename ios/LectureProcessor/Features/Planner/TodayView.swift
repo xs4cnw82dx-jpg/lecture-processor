@@ -13,10 +13,24 @@ struct TodayView: View {
     @Environment(JobCenter.self) private var jobs
     private var plan: PlanStore { .shared }
     private var workouts: WorkoutStore { .shared }
+    /// In a wide window studying, training and the month stand next to the list.
+    @State private var isWide = false
 
     var body: some View {
         // Redraws every minute, so what has passed steps back.
-        TimelineView(.everyMinute) { context in list(max(context.date, .now)) }
+        TimelineView(.everyMinute) { context in
+            let now = max(context.date, .now)
+            #if os(iOS)
+            list(now)
+            #else
+            HStack(spacing: 0) {
+                list(now).frame(maxWidth: 760)
+                if isWide { TodaySide(now: now) { extraRows }.frame(width: 340) }
+            }
+            .frame(maxWidth: .infinity)
+            .onGeometryChange(for: Bool.self) { $0.size.width >= 820 } action: { isWide = $0 }
+            #endif
+        }
             .background(Color.canvas)
             .navigationTitle("Today")
             .toolbar {
@@ -42,9 +56,9 @@ struct TodayView: View {
     }
 
     private func load() async {
-        async let items: Void = store.load()
-        async let study: Void = home.load()
-        async let sessions: Void = plan.update()
+        async let items: Void = store.open()
+        async let study: Void = home.open(finished: jobs.finishedCount)
+        async let sessions: Void = plan.open()
         async let training: Void = openWorkouts()
         await items
         isSettled = true
@@ -77,11 +91,12 @@ struct TodayView: View {
                     ForEach(rest.filter { $0.kind == .task }) { row($0, now) }
                     if items.isEmpty, store.isLoaded, store.hasAnyAccess { empty(late.isEmpty) }
                 } header: { if !late.isEmpty, !items.isEmpty { heading("Today") } }
-                extras
+                if !isWide, hasExtras { Section { extraRows } header: { heading("Study and training") } }
                 if showsDone, !store.doneTasks.isEmpty {
                     Section { ForEach(store.doneTasks) { done($0) } } header: { heading("Completed") }
                 }
-                Color.clear.frame(height: 72).listRowSeparator(.hidden)
+                // Room for the round buttons.
+                if !Platform.isMac { Color.clear.frame(height: 72).listRowSeparator(.hidden) }
             }
             .listRowBackground(Color.canvas)
             .listRowInsets(EdgeInsets(top: Platform.isMac ? 7 : 10, leading: 8, bottom: Platform.isMac ? 7 : 10, trailing: 16))
@@ -145,19 +160,20 @@ struct TodayView: View {
 
     // MARK: Study and training
 
-    @ViewBuilder private var extras: some View {
-        let today = StudyProgressStore.shared.today, sessions = plan.sessions(on: today).filter { !$0.packID.isEmpty && $0.status != .skipped }
-        let training = session.isAdmin ? workouts.occurrences.filter { $0.date == Format.dayKey(.now) && $0.status != .skipped && ($0.status == .completed || !TrainingCalendar.shared.isListed("gym-" + $0.id)) } : []
-        // What is in the calendar is already in the list above.
-        let runs = session.isAdmin ? RunStore.shared.planned(on: .now).filter { $0.itemID == nil || $0.runID != nil || store.eventAccess != .granted } : []
-        if !sessions.isEmpty || (home.today?.reviewCount ?? 0) > 0 || !training.isEmpty || !runs.isEmpty || workouts.active != nil {
-            Section {
+    private var sessions: [PlanSession] { plan.sessions(on: StudyProgressStore.shared.today).filter { !$0.packID.isEmpty && $0.status != .skipped } }
+    private var training: [WorkoutOccurrence] { session.isAdmin ? workouts.occurrences.filter { $0.date == Format.dayKey(.now) && $0.status != .skipped && ($0.status == .completed || !TrainingCalendar.shared.isListed("gym-" + $0.id)) } : [] }
+    /// What is in the calendar is already in the list.
+    private var runs: [RunPlanItem] { session.isAdmin ? RunStore.shared.planned(on: .now).filter { $0.itemID == nil || $0.runID != nil || store.eventAccess != .granted } : [] }
+    private var hasExtras: Bool { !sessions.isEmpty || (home.today?.reviewCount ?? 0) > 0 || !training.isEmpty || !runs.isEmpty || workouts.active != nil }
+
+    @ViewBuilder private var extraRows: some View {
+                let today = home.today
                 // Cards that no session of today takes: the others are in its row.
-                if let work = home.today, work.reviewCount > 0 {
+                if let work = today, work.reviewCount > 0 {
                     PlannerExtraRow(icon: "rectangle.on.rectangle.angled", tone: .violet, title: loc("Review \(StudyText.cards(work.reviewCount))"), detail: work.reviews.prefix(3).map(\.title).joined(separator: ", ")) { router.show(.study, .study(home.otherReview)) }
                 }
                 ForEach(sessions) { item in
-                    let isDone = home.today?.item(item.id)?.isDone ?? (item.status == .completed)
+                    let isDone = today?.item(item.id)?.isDone ?? (item.status == .completed)
                     PlannerExtraRow(icon: "graduationcap.fill", tone: .brand, title: item.title, detail: "\(item.time) · \(StudyText.work(item))", isDone: isDone) { router.show(.study, .study(StudyRequest(packIDs: [item.packID], mode: .learn, sessionID: item.id))) }
                         .disabled(isDone)
                 }
@@ -171,7 +187,5 @@ struct TodayView: View {
                 ForEach(runs) { item in
                     PlannerExtraRow(icon: "figure.run", tone: .success, title: item.title, detail: [TrainingReminders.shared.runTime(item) ?? "", item.detail, item.hint].filter { !$0.isEmpty }.joined(separator: " · "), isDone: item.runID != nil) { router.show(.training, .runs) }
                 }
-            } header: { heading("Study and training") }
-        }
     }
 }

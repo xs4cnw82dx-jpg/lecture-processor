@@ -8,6 +8,12 @@ final class PlanGoalModel {
     enum Preset: String, CaseIterable { case balanced, evenings = "weekday-evenings", daily, custom }
     struct Day: Identifiable { var weekday: Int; var isOn = false; var start = "17:00"; var end = "19:00"; var id: Int { weekday } }
 
+    /// Goals that were left halfway, by id. They are there again when the page opens once more.
+    private static var left: [String: PlanGoalModel] = [:]
+    static func resume(_ goalID: String?) -> PlanGoalModel? { left.removeValue(forKey: goalID ?? "") }
+    static func forget() { left = [:] }
+    func keep(_ goalID: String?) { if hasChanges { Self.left[goalID ?? ""] = self } }
+
     var step = Step.packs
     var packIDs: [String] = []
     var title = ""

@@ -8,7 +8,10 @@ struct MacFileDrop: ViewModifier {
     var take: ([URL]) -> Void
     @State private var isOver = false
 
-    func body(content: Content) -> some View {
+    @ViewBuilder func body(content: Content) -> some View {
+        if types.isEmpty { content } else { drop(content) }
+    }
+    private func drop(_ content: Content) -> some View {
         content
             .dropDestination(for: URL.self) { urls, _ in
                 let fitting = Self.fitting(urls, types)

@@ -65,7 +65,7 @@ struct WorkoutLoggerView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(Platform.isMac ? "Close" : "Close, the workout stays open", systemImage: "chevron.down") { dismiss() }.tint(.ink) }
                 ToolbarItem(placement: .principal) { WorkoutLoggerTitle(log: log) }
-                ToolbarItem(placement: .confirmationAction) { Button("End") { sheet = .finish }.fontWeight(.semibold).tint(.ink) }
+                ToolbarItem(placement: .confirmationAction) { Button("End") { sheet = .finish }.fontWeight(.semibold).tint(Platform.isMac ? .brandFill : .ink) }
             }
             .alert("Remove this exercise?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { entry in
                 Button("Remove exercise", role: .destructive) { logger.remove(entry.id) }
@@ -507,6 +507,7 @@ struct WorkoutOverviewSheet: View {
                         Section {
                             ForEach(log.session.exercises) { entry in
                                 Button { logger.show(entry.id); dismiss() } label: { row(entry) }.buttonStyle(.plain)
+                                    .macMenu { MoveButtons(index: log.session.exercises.firstIndex { $0.id == entry.id } ?? 0, count: log.session.exercises.count) { logger.move(from: $0, to: $1) } }
                             }
                             .onMove { logger.move(from: $0, to: $1) }
                             Button("Add exercise", systemImage: "plus", action: onAdd).foregroundStyle(Color.brand).frame(minHeight: 32)

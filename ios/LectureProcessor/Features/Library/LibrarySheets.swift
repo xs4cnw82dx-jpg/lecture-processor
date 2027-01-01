@@ -186,7 +186,7 @@ struct LibraryRenameSheet: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
-            SurfaceForm { TextField("Title", text: $name, axis: .vertical).focused($focused).limited($name, to: LibraryLimits.title) }
+            SurfaceForm { TextField("Title", text: $name, axis: .vertical).wrapsOnly().focused($focused).limited($name, to: LibraryLimits.title) }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -293,7 +293,9 @@ struct NotesTextField: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
         guard let view = scroll.documentView as? NSTextView else { return }
-        view.font = .app(.body)
+        // Setting it lays out the whole text again, and this runs after every letter.
+        let font = NSFont.app(.body)
+        if view.font != font { view.font = font }
         guard view.string != text else { return }
         let place = view.selectedRange()
         view.string = text

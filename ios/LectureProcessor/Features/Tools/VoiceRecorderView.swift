@@ -43,7 +43,7 @@ struct VoiceRecorderView: View {
             meter
             VStack(spacing: 24) {
                 buttons
-                CreditCostView(actions: ["voice_note"]).fixedSize(horizontal: height == .compact, vertical: false)
+                CreditCostView(actions: ["voice_note"], close: { dismiss() }).fixedSize(horizontal: height == .compact, vertical: false)
             }
         }
         .padding(.horizontal, 24)

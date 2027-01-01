@@ -76,8 +76,13 @@ nonisolated enum Metrics {
     /// Height and corners of the large buttons.
     static let button: CGFloat = Platform.isMac ? 34 : 50
     static let buttonRadius: CGFloat = Platform.isMac ? 9 : 14
+    /// Height of a chip, and of the area around it that reacts.
+    static let chip: CGFloat = Platform.isMac ? 26 : 36
+    static let chipArea: CGFloat = Platform.isMac ? 32 : 44
     static let smallRadius: CGFloat = 11
     static let spacing: CGFloat = 16
     /// Keeps text lines readable on iPad and in landscape.
     static let readableWidth: CGFloat = 720
+    /// A page with two columns in a window.
+    static let wideWidth: CGFloat = 1120
 }

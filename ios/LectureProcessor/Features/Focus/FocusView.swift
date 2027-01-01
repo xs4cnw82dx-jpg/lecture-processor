@@ -78,7 +78,7 @@ struct FocusView: View {
 
     private func toggle() { withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.45)) { isDark.toggle(); drag = 0 } }
     private func swipe(_ value: DragGesture.Value) {
-        if !isDark, value.translation.height > 110, abs(value.translation.height) > abs(value.translation.width) { dismiss(); return }
+        if !isDark, !Platform.isMac, value.translation.height > 110, abs(value.translation.height) > abs(value.translation.width) { dismiss(); return }
         let step = value.predictedEndTranslation.width < -90 ? 1 : value.predictedEndTranslation.width > 90 ? -1 : 0
         withAnimation(.snappy(duration: 0.3)) { if isDark { face = (face + step + Face.allCases.count) % Face.allCases.count }; drag = 0 }
     }

@@ -93,7 +93,7 @@ struct WorkoutPlanView: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("Edit") { if store.can("custom_plan") { edits = true } else { needsUpdate = true } }.tint(.ink)
                 Menu("Options", systemImage: "ellipsis") {
-                    Button("In my calendar", systemImage: "calendar.badge.plus") { showsCalendar = true }
+                    if TrainingCalendar.isHere { Button("In my calendar", systemImage: "calendar.badge.plus") { showsCalendar = true } }
                     Button("Change start date", systemImage: "calendar") { movesStart = true }
                     Button("New training plan", systemImage: "calendar.badge.plus") { makesNew = true }
                     Button("Stop plan", systemImage: "stop.circle", role: .destructive) { if store.can("custom_plan") { confirmsStop = true } else { needsUpdate = true } }

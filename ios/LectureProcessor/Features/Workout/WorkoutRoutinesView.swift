@@ -205,7 +205,7 @@ struct WorkoutRoutineEditor: View {
                     Section {
                         ForEach(draft.exercises) { item in
                             Button { editing = item } label: { row(item) }.buttonStyle(.plain)
-                                .macMenu { Button("Delete", systemImage: "trash", role: .destructive) { draft.exercises.removeAll { $0.id == item.id } } }
+                                .macMenu { MoveButtons(index: index(item) ?? 0, count: draft.exercises.count) { draft.exercises.move(fromOffsets: $0, toOffset: $1) }; Button("Delete", systemImage: "trash", role: .destructive) { draft.exercises.removeAll { $0.id == item.id } } }
                         }
                         .onMove { draft.exercises.move(fromOffsets: $0, toOffset: $1) }
                         .onDelete { draft.exercises.remove(atOffsets: $0) }

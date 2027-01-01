@@ -29,6 +29,8 @@ struct VoiceNotesView: View {
     @State private var deleting: VoiceNote?
     @State private var discarding: VoiceRecording?
     @State private var error: APIError?
+    /// Rows that are chosen in the list of a Mac.
+    @State private var chosen = Set<Route>()
     @Environment(Router.self) private var router
 
     private enum Moving: Identifiable {
@@ -37,7 +39,7 @@ struct VoiceNotesView: View {
     }
 
     var body: some View {
-        List {
+        RouteList(chosen: $chosen) {
             if !store.isOnline { offline }
             if filter == .all, search.isEmpty, tag.isEmpty { foldersSection }
             if filter == .all, tag.isEmpty { spokenSection }
@@ -47,10 +49,28 @@ struct VoiceNotesView: View {
         .listStyle(.insetGrouped)
         .appBackground()
         .overlay { emptyState }
-        .navigationTitle(folderID.flatMap { shelf.folder($0)?.name } ?? loc("Voice notes"))
+        #if os(iOS)
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Title, transcript or tag")
-        .toolbar { toolbar }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { filterMenu.tint(.ink) }
+            ToolbarItem(placement: .topBarTrailing) { if importing { ProgressView().accessibilityLabel("Importing") } else { moreMenu.tint(.ink) } }
+        }
+        // The last note can scroll out from under the button.
+        .contentMargins(.bottom, folderID == nil ? 84 : 0, for: .scrollContent)
+        .overlay(alignment: .bottomTrailing) { if folderID == nil { FloatingVoiceButton("Record a voice note") { recording = true }.floatingButtons() } }
+        #else
+        .safeAreaInset(edge: .top, spacing: 0) {
+            MacListHeader(title: title, search: $search, prompt: "Title, transcript or tag", back: folderID.map { id in { router.openFromList(shelf.folder(id)?.parentID.map(Route.voiceFolder) ?? .voiceNotes) } }) {
+                if importing { ProgressView().controlSize(.small) }
+                filterMenu
+                moreMenu
+            }
+        }
+        // The same button at the same place as on Today and Planning.
+        .toolbar { ToolbarItem(placement: .primaryAction) { Button("Record a voice note", systemImage: "waveform") { recording = true }.help("Record a voice note") } }
+        #endif
         .task(id: search) {
             guard search.trimmed.count > 1, !shelf.notes.isEmpty else { said = [:]; isListening = false; return }
             isListening = true
@@ -61,12 +81,11 @@ struct VoiceNotesView: View {
             withAnimation(.snappy) { said = found }
             isListening = false
         }
-        .safeAreaInset(edge: .bottom) { if folderID == nil { VoiceRecordBar(importing: importing, record: { recording = true }, pick: { picking = true }) } }
         .reloads { await store.refresh(); store.work() }
         .task {
             shelf.activate(); shelf.follow(); store.activate()
-            // A folder shows the same list, so opening one does not get every transcript again.
-            if folderID == nil || store.refreshedAt.timeIntervalSinceNow < -60 { await store.refresh() }
+            // Opening the list or a folder again does not get every transcript again.
+            if store.refreshedAt.timeIntervalSinceNow < -60 { await store.refresh() }
             store.work()
             if folderID == nil { openForPreview() }
         }
@@ -100,7 +119,7 @@ struct VoiceNotesView: View {
         if !folders.isEmpty {
             Section {
                 ForEach(folders) { folder in
-                    NavigationLink(value: Route.voiceFolder(folder.id)) { VoiceFolderRow(folder: folder, summary: shelf.summary(folder.id, voiceNotes: store.visibleNotes)) }
+                    VoiceFolderRow(folder: folder, summary: shelf.summary(folder.id, voiceNotes: store.visibleNotes)).opens(.voiceFolder(folder.id))
                         .listRowBackground(Color.row)
                         .contextMenu {
                             if let first = shelf.first(in: folder.id) { Button("Play folder", systemImage: "play.fill") { shelf.play(first) } }
@@ -137,9 +156,9 @@ struct VoiceNotesView: View {
                     Group {
                         if !search.trimmed.isEmpty, let sentence = said[note.id] {
                             // The note begins where the words are said.
-                            Button { shelf.play(note, from: sentence.start); router.open(.listenNote(note.id)) } label: { ListenNoteRow(note: note, sentence: sentence, search: search) }.buttonStyle(.plain)
+                            Button { shelf.play(note, from: sentence.start); router.openNext(.listenNote(note.id)) } label: { ListenNoteRow(note: note, sentence: sentence, search: search) }.buttonStyle(.plain)
                                 .accessibilityHint("Plays the note from this sentence")
-                        } else { NavigationLink(value: Route.listenNote(note.id)) { ListenNoteRow(note: note) } }
+                        } else { ListenNoteRow(note: note).opens(.listenNote(note.id)) }
                     }
                         .listRowBackground(Color.row)
                         .swipeActions {
@@ -152,6 +171,7 @@ struct VoiceNotesView: View {
                         }
                         .contextMenu {
                             Button(shelf.isPlaying(note) ? "Pause" : "Play", systemImage: shelf.isPlaying(note) ? "pause.fill" : "play.fill") { shelf.toggle(note) }
+                            if !note.isDone { Button("Heard", systemImage: "checkmark") { shelf.setDone(note.id, true) } }
                             if shelf.isStarted(note) { Button("Reset player", systemImage: "arrow.counterclockwise") { shelf.reset([note.id]) } }
                             Button("Move to folder", systemImage: "folder") { moving = .note(note.id) }
                             if let pack = note.packID { Button("Open study pack", systemImage: "books.vertical") { router.open(.pack(pack)) } }
@@ -230,7 +250,7 @@ struct VoiceNotesView: View {
     }
 
     private func row(_ note: VoiceNote) -> some View {
-        NavigationLink(value: Route.voiceNote(note.id)) { VoiceNoteRow(note: note, seconds: seconds(note)) }
+        VoiceNoteRow(note: note, seconds: seconds(note)).opens(.voiceNote(note.id))
             .listRowBackground(Color.row)
             .swipeActions(edge: .leading) {
                 Button(note.pinned ? "Unpin" : "Pin", systemImage: note.pinned ? "pin.slash" : "pin") { pin(note) }.tint(.laterFill)
@@ -260,7 +280,7 @@ struct VoiceNotesView: View {
             else {
                 switch filter {
                 case .all:
-                    if tag.isEmpty { EmptyState("No voice notes yet", message: "Tap the microphone and talk. The transcript gets a title and tags.", icon: "waveform") }
+                    if tag.isEmpty { EmptyState("No voice notes yet", message: "Tap the button with the sound wave and talk. The transcript gets a title and tags.", icon: "waveform") }
                     else { EmptyState("No notes with this tag", message: "Choose another tag in the filter menu.", icon: "tag") }
                 case .pinned: EmptyState("Nothing pinned", message: "Swipe a note to the right to keep it at the top.", icon: "pin")
                 case .pending: EmptyState("Nothing waiting", message: "Every recording has its transcript.", icon: "checkmark.circle")
@@ -270,36 +290,38 @@ struct VoiceNotesView: View {
         }
     }
 
-    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            Menu {
-                Picker("Show", selection: $filter) {
-                    Label("All", systemImage: "tray.full").tag(Filter.all)
-                    Label("Pinned", systemImage: "pin").tag(Filter.pinned)
-                    Label("Waiting", systemImage: "clock").tag(Filter.pending)
-                    Label("Archived", systemImage: "archivebox").tag(Filter.archived)
+    private var title: String { folderID.flatMap { shelf.folder($0)?.name } ?? loc("Voice notes") }
+
+    private var filterMenu: some View {
+        Menu {
+            Picker("Show", selection: $filter) {
+                Label("All", systemImage: "tray.full").tag(Filter.all)
+                Label("Pinned", systemImage: "pin").tag(Filter.pinned)
+                Label("Waiting", systemImage: "clock").tag(Filter.pending)
+                Label("Archived", systemImage: "archivebox").tag(Filter.archived)
+            }
+            .pickerStyle(.inline)
+            if !allTags.isEmpty {
+                Picker("Tag", selection: $tag) {
+                    Text("All tags").tag("")
+                    ForEach(allTags, id: \.self) { Text(verbatim: $0).tag($0) }
                 }
-                if !allTags.isEmpty {
-                    Picker("Tag", selection: $tag) {
-                        Text("All tags").tag("")
-                        ForEach(allTags, id: \.self) { Text(verbatim: $0).tag($0) }
-                    }
-                    .pickerStyle(.menu)
-                }
-            } label: { Image(systemName: filter == .all && tag.isEmpty ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill") }.tint(.ink)
-            .accessibilityLabel("Filter")
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-            Menu("More", systemImage: "ellipsis") {
-                Button("New folder", systemImage: "folder.badge.plus") { folderName = ""; asksFolder = true }
-                if let folderID, let folder = shelf.folder(folderID) {
-                    Button("Rename folder", systemImage: "pencil") { folderName = folder.name; asksRename = true }
-                    Button("Move folder", systemImage: "folder") { moving = .folder(folderID) }
-                    Toggle("Go on with the next note", isOn: Binding(get: { shelf.goesOn }, set: { shelf.goesOn = $0 }))
-                    if shelf.hasStarted(in: folderID) { Button("Reset all players", systemImage: "arrow.counterclockwise") { shelf.reset(shelf.ids(inside: folderID)) } }
-                    Button("Delete folder", systemImage: "trash", role: .destructive) { asksDeleteFolder = true }
-                } else { Button("Settings", systemImage: "gearshape") { showSettings = true } }
-            }.tint(.ink)
+                .pickerStyle(.menu)
+            }
+        } label: { Label("Filter", systemImage: filter == .all && tag.isEmpty ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill") }
+    }
+
+    private var moreMenu: some View {
+        Menu("More", systemImage: "ellipsis") {
+            if folderID == nil { Button("Import an audio file", systemImage: "square.and.arrow.down") { picking = true } }
+            Button("New folder", systemImage: "folder.badge.plus") { folderName = ""; asksFolder = true }
+            if let folderID, let folder = shelf.folder(folderID) {
+                Button("Rename folder", systemImage: "pencil") { folderName = folder.name; asksRename = true }
+                Button("Move folder", systemImage: "folder") { moving = .folder(folderID) }
+                Toggle("Go on with the next note", isOn: Binding(get: { shelf.goesOn }, set: { shelf.goesOn = $0 }))
+                if shelf.hasStarted(in: folderID) { Button("Reset all players", systemImage: "arrow.counterclockwise") { shelf.reset(shelf.ids(inside: folderID)) } }
+                Button("Delete folder", systemImage: "trash", role: .destructive) { asksDeleteFolder = true }
+            } else { Button("Settings", systemImage: "gearshape") { showSettings = true } }
         }
     }
 
@@ -317,7 +339,7 @@ struct VoiceNotesView: View {
         }
     }
     private func delete(_ note: VoiceNote) {
-        Task { do { try await store.deleteNote(note.id); Toasts.shared.show(loc("Voice note deleted")) } catch { self.error = .from(error) } }
+        Task { do { try await store.deleteNote(note.id); chosen = []; router.close(.voiceNote(note.id)); Toasts.shared.show(loc("Voice note deleted")) } catch { self.error = .from(error) } }
     }
     private func importFile(_ result: Result<URL, Error>) async {
         importing = true
@@ -371,45 +393,13 @@ private struct VoiceFolderDialogs<Picker: View>: ViewModifier {
                 Button("Cancel", role: .cancel) {}
             }
             .alert("Delete this folder?", isPresented: $asksDelete) {
-                Button("Delete folder", role: .destructive) { if let folderID { shelf.deleteFolder(folderID); router.pop() } }
+                Button("Delete folder", role: .destructive) { if let folderID { shelf.deleteFolder(folderID); router.close(.voiceFolder(folderID)) } }
                 Button("Cancel", role: .cancel) {}
             } message: { Text("The notes and folders in it stay and move up one level.") }
             .alert("Delete this spoken note?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { note in
-                Button("Delete", role: .destructive) { shelf.delete(note) }
+                Button("Delete", role: .destructive) { shelf.delete(note); router.close(.listenNote(note.id)) }
                 Button("Cancel", role: .cancel) {}
             } message: { _ in Text("The audio and the text are deleted from this device.") }
-    }
-}
-
-/// The record button, within reach of a thumb.
-private struct VoiceRecordBar: View {
-    var importing: Bool
-    var record: () -> Void
-    var pick: () -> Void
-    var body: some View {
-        HStack {
-            Button(action: pick) {
-                Group { if importing { ProgressView() } else { Image(systemName: "square.and.arrow.down").font(.app(.title3).weight(.medium)) } }
-                    .foregroundStyle(Color.brand).frame(width: 52, height: 52).background(Color.surface, in: .circle)
-                    .overlay(Circle().strokeBorder(Color.line))
-            }
-            .disabled(importing)
-            .accessibilityLabel("Import an audio file")
-            .frame(maxWidth: .infinity)
-            Button(action: record) {
-                Image(systemName: "mic.fill").font(.app(.title).weight(.semibold)).foregroundStyle(.white).frame(width: 76, height: 76)
-                    .background(Color(light: 0xD92D20, dark: 0xE5484D), in: .circle)
-                    .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
-            }
-            .accessibilityLabel("Record a voice note")
-            Color.clear.frame(height: 1).frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.plain)
-        .padding(.top, 8)
-        .padding(.bottom, 18)
-        .frame(maxWidth: 420)
-        .frame(maxWidth: .infinity)
-        .background { LinearGradient(colors: [.canvas.opacity(0), .canvas.opacity(0.9)], startPoint: .top, endPoint: .bottom).ignoresSafeArea().allowsHitTesting(false) }
     }
 }
 

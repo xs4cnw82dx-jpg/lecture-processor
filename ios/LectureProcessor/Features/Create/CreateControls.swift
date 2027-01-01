@@ -181,7 +181,7 @@ struct CreateStartBar: View {
     @Environment(AppSession.self) private var session
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 10) {
             if let upload {
                 HStack {
                     Text(verbatim: upload.status).font(.app(.subheadline).weight(.medium)).monospacedDigit().foregroundStyle(Color.ink)
@@ -196,23 +196,35 @@ struct CreateStartBar: View {
                 } else { startButton(wait: 0) }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 12)
-        .padding(.bottom, 8)
-        .frame(maxWidth: Metrics.readableWidth)
-        .frame(maxWidth: .infinity)
-        .background(.bar)
-        .overlay(alignment: .top) { Divider() }
+        .modifier(CreateStartPlace())
         .animation(.snappy, value: upload == nil)
     }
 
     private func startButton(wait: Int) -> some View {
-        VStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
             if let missing, wait <= 0 { Text(verbatim: missing).font(.app(.footnote)).foregroundStyle(Color.muted).frame(maxWidth: .infinity, alignment: .leading) }
             Button(action: start) { if wait > 0 { Text("Try again in \(Format.duration(Double(wait)))") } else { Text(verbatim: label) } }
                 .buttonStyle(.primary)
                 .disabled(wait > 0 || missing != nil || !CreateCredits.allow(actions, overnight: overnight, session: session))
         }
+    }
+}
+
+/// A bar at the bottom of a phone, and a card in the second column of a window.
+private struct CreateStartPlace: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 8)
+            .frame(maxWidth: Metrics.readableWidth)
+            .frame(maxWidth: .infinity)
+            .background(.bar)
+            .overlay(alignment: .top) { Divider() }
+        #else
+        content.frame(maxWidth: .infinity, alignment: .leading).card()
+        #endif
     }
 }
 

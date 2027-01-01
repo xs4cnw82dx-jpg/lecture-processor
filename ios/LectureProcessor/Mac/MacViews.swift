@@ -143,8 +143,12 @@ enum MacFiles {
         guard panel.runModal() == .OK, let target = panel.url else { return false }
         do {
             // The panel already asked whether an older file may be replaced.
-            if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }
-            try FileManager.default.copyItem(at: url, to: target)
+            if FileManager.default.fileExists(atPath: target.path) {
+                // First the whole copy, and only then in the place of the old one.
+                let copy = try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: target, create: true).appending(path: target.lastPathComponent)
+                try FileManager.default.copyItem(at: url, to: copy)
+                _ = try FileManager.default.replaceItemAt(target, withItemAt: copy)
+            } else { try FileManager.default.copyItem(at: url, to: target) }
             Toasts.shared.show(loc("Saved"))
             return true
         } catch { Toasts.shared.show(error); return false }
@@ -196,6 +200,14 @@ struct BrowserCheckout: View {
         .padding(28)
         .frame(width: 380)
         .onAppear { NSWorkspace.shared.open(url) }
+    }
+}
+
+struct MacHover: ViewModifier {
+    var radius: CGFloat
+    @State private var isHovered = false
+    func body(content: Content) -> some View {
+        content.background(Color.primary.opacity(isHovered ? 0.04 : 0), in: .rect(cornerRadius: radius)).onHover { isHovered = $0 }
     }
 }
 #endif

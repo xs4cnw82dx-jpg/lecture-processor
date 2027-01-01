@@ -38,8 +38,9 @@ final class MacMenuBarClock {
 /// In the menu bar: the clock while the timer runs, and otherwise the date of today.
 struct MacMenuBarLabel: View {
     private var clock: MacMenuBarClock { .shared }
+    @Environment(\.openWindow) private var openWindow
     var body: some View {
-        Image(systemName: clock.icon).accessibilityLabel("Management")
+        Image(systemName: clock.icon).accessibilityLabel("Management").onAppear { AppDelegate.openWindow = { [openWindow] in openWindow(id: $0) } }
         if !clock.text.isEmpty { Text(verbatim: clock.text).monospacedDigit() }
     }
 }
@@ -56,11 +57,14 @@ struct MacMenuBar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             timer
-            if auth.isSignedIn { Divider(); day; Divider(); buttons }
+            Divider()
+            if auth.isSignedIn { day; Divider() }
+            buttons
         }
         .padding(14)
         .frame(width: 320)
-        .task { if auth.isSignedIn, planner.hasAnyAccess { await planner.load() } }
+        .overlay { ToastOverlay() }
+        .task { if auth.isSignedIn, planner.hasAnyAccess { await planner.open() } }
     }
 
     private var timer: some View {
@@ -87,7 +91,7 @@ struct MacMenuBar: View {
             }
             .labelStyle(.iconOnly)
             .contentShape(.rect)
-            .onTapGesture { inWindow { router.openFocus() } }
+            .onTapGesture { dismiss(); router.openFocus() }
         }
     }
 
@@ -126,8 +130,10 @@ struct MacMenuBar: View {
 
     private var buttons: some View {
         HStack {
-            Button("New", systemImage: "plus") { inWindow { PlannerSheets.shared.add() } }
-            Button("By voice", systemImage: "waveform") { inWindow { PlannerSheets.shared.sheet = .voice } }
+            if auth.isSignedIn {
+                Button("New", systemImage: "plus") { inWindow { PlannerSheets.shared.add() } }
+                Button("By voice", systemImage: "waveform") { inWindow { PlannerSheets.shared.sheet = .voice } }
+            }
             Spacer()
             Button("Open") { inWindow {} }
         }

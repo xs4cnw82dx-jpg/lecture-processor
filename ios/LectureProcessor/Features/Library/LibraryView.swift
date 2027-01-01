@@ -8,6 +8,8 @@ struct LibraryView: View {
     @State private var query = ""
     @State private var pdfHits: [PDFHit] = []
     @State private var selection = Set<String>()
+    /// Rows that are chosen in the list of a Mac. One of them is open next to it.
+    @State private var chosen = Set<Route>()
     @State private var editMode = EditMode.inactive
     @State private var sheet: LibrarySheet?
     @State private var packsToDelete: [String] = []
@@ -80,7 +82,7 @@ struct LibraryView: View {
         return hasPDFs ? Text("Notes, PDFs, cards, questions, progress and recordings are removed. The PDFs with your marks are only on this device. This cannot be undone.") : Text("Notes, cards, questions, progress and recordings are removed. This cannot be undone.")
     }
     private func delete(_ ids: [String]) {
-        run { try await store.delete(ids); finishEditing(); Toasts.shared.show(ids.count == 1 ? loc("Study pack deleted.") : loc("Study packs deleted.")) }
+        run { try await store.delete(ids); finishEditing(); chosen = []; ids.forEach { router.close(.pack($0)) }; Toasts.shared.show(ids.count == 1 ? loc("Study pack deleted.") : loc("Study packs deleted.")) }
     }
     private func delete(_ folder: LibraryFolder) {
         run {
@@ -91,29 +93,50 @@ struct LibraryView: View {
         }
     }
 
-    private var page: some View {
-        // Only while selecting: with a selection, a list opens every folder link twice, and Back then needs two taps.
-        List(selection: editing ? $selection : nil) {
-            if !editing {
-                if isRoot, !searching { processing }
-                notices
-                if isRoot, !searching { scopes }
-                folderSection
-            }
-            packSection
-            if !editing { pdfSection }
+    @ViewBuilder private var sections: some View {
+        if !editing {
+            if isRoot, !searching { processing }
+            notices
+            if isRoot, !searching { scopes }
+            folderSection
         }
+        packSection
+        if !editing { pdfSection }
+    }
+    private var list: some View {
+        #if os(iOS)
+        // Only while selecting: with a selection, a list opens every folder link twice, and Back then needs two taps.
+        List(selection: editing ? $selection : nil) { sections }
+        #else
+        RouteList(chosen: $chosen) { sections }
+        #endif
+    }
+
+    private var page: some View {
+        list
         .listStyle(.insetGrouped)
         .listSectionSpacing(18)
         .contentMargins(.top, 8, for: .scrollContent)
         .appBackground()
         .reorders($editMode)
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: isRoot ? PDFShelf.shared.files.isEmpty ? "Search title, course or subject" : "Search packs and in PDFs" : "Search in this folder")
         .overlay { emptyState }
+        #if os(iOS)
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(editing)
         .toolbar { toolbar }
+        #else
+        .safeAreaInset(edge: .top, spacing: 0) {
+            MacListHeader(title: title, search: $query, prompt: prompt, back: folder.map { folder in { router.openFromList(store.ancestors(of: folder).last.map { .folder($0.id) } ?? .library) } }) {
+                if busy { ProgressView().controlSize(.small) }
+                addMenu
+                if let folder { Menu("More", systemImage: "ellipsis") { folderActions(folder) } }
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if chosenPacks.count > 1 { chosenBar } }
+        .onDeleteCommand { if !chosenPacks.isEmpty { askToDelete(chosenPacks) } }
+        #endif
         .hidesTabBar(editing)
         .reloads { async let list: Void = store.refresh(), due: Void = home.load(); _ = await (list, due) }
         .task { await store.start(jobs: jobs.finishedCount); applyDebugState() }
@@ -133,6 +156,22 @@ struct LibraryView: View {
         .onChange(of: store.packs) { selection.formIntersection(store.packs.map(\.id)) }
         .sheet(item: $sheet) { LibrarySheetView(sheet: $0, created: open, moved: finishEditing) }
     }
+
+    private var prompt: LocalizedStringKey { isRoot ? PDFShelf.shared.files.isEmpty ? "Search title, course or subject" : "Search packs and in PDFs" : "Search in this folder" }
+
+    #if os(macOS)
+    private var chosenPacks: [String] { chosen.compactMap { if case .pack(let id) = $0 { id } else { nil } } }
+    private var chosenBar: some View {
+        HStack(spacing: 8) {
+            Text("\(chosenPacks.count) selected").font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink)
+            Spacer()
+            Button("Move", systemImage: "folder") { sheet = .move(chosenPacks) }
+            Button("Delete", systemImage: "trash", role: .destructive) { askToDelete(chosenPacks) }
+        }
+        .buttonStyle(.bordered).disabled(busy)
+        .padding(.horizontal, 14).frame(height: 46).background(Color.canvas).overlay(alignment: .top) { Rectangle().fill(Color.line).frame(height: 1) }
+    }
+    #endif
 
     private var title: String {
         if editing { return selection.isEmpty ? loc("Select packs") : loc("\(selection.count) selected") }
@@ -157,15 +196,14 @@ struct LibraryView: View {
         if !jobs.active.isEmpty {
             Section {
                 ForEach(jobs.active) { job in
-                    NavigationLink(value: Route.job(job.id)) {
-                        HStack(spacing: 12) {
-                            ProgressView().frame(width: 40, height: 40).background(Color.brandSoft, in: .rect(cornerRadius: 11))
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(verbatim: job.title.isEmpty ? LibraryMode(job.mode).label : job.title).font(.app(.body).weight(.semibold)).lineLimit(2)
-                                Text(verbatim: job.stepDescription.isEmpty ? loc("Still processing on the server") : job.stepDescription).font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(2)
-                            }
+                    HStack(spacing: 12) {
+                        ProgressView().frame(width: 40, height: 40).background(Color.brandSoft, in: .rect(cornerRadius: 11))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: job.title.isEmpty ? LibraryMode(job.mode).label : job.title).font(.app(.body).weight(.semibold)).lineLimit(2)
+                            Text(verbatim: job.stepDescription.isEmpty ? loc("Still processing on the server") : job.stepDescription).font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(2)
                         }
                     }
+                    .opens(.job(job.id))
                 }
                 .listRowBackground(Color.row)
             } header: { SectionHeader("Processing now") }
@@ -233,7 +271,8 @@ struct LibraryView: View {
             Section {
                 ForEach(folders.prefix(limit)) { folder in
                     let inside = store.packs(inside: folder.id)
-                    NavigationLink(value: Route.folder(folder.id)) { FolderRow(folder: folder, parents: store.ancestors(of: folder), showsPath: searching, count: inside.count, due: inside.reduce(0) { $0 + (due[$1.id] ?? 0) }, pinned: store.pinnedFolderIDs.contains(folder.id)) }
+                    FolderRow(folder: folder, parents: store.ancestors(of: folder), showsPath: searching, count: inside.count, due: inside.reduce(0) { $0 + (due[$1.id] ?? 0) }, pinned: store.pinnedFolderIDs.contains(folder.id))
+                        .opens(.folder(folder.id))
                         .contextMenu { folderActions(folder) }
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             Button("Delete", systemImage: "trash") { askToDelete(folder) }.tint(.deleteFill)
@@ -282,7 +321,7 @@ struct LibraryView: View {
     @ViewBuilder private var pdfSection: some View {
         if searching, !pdfHits.isEmpty {
             Section {
-                ForEach(pdfHits.prefix(30)) { hit in NavigationLink(value: Route.pdf(hit.fileID, query: query.trimmed, page: hit.page)) { PDFHitRow(hit: hit) } }
+                ForEach(pdfHits.prefix(30)) { hit in PDFHitRow(hit: hit).opens(.pdf(hit.fileID, query: query.trimmed, page: hit.page)) }
             } header: { SectionHeader("In your PDFs", detail: "\(pdfHits.count)") }
             .listRowBackground(Color.row)
         }
@@ -293,9 +332,10 @@ struct LibraryView: View {
     }
 
     private func rows(_ packs: [LibraryPack], showsFolder: Bool? = nil) -> some View {
-        let due = dueCounts
+        let due = dueCounts, planned = store.plannedIDs
         return ForEach(packs) { pack in
-            NavigationLink(value: Route.pack(pack.id)) { PackRow(pack: pack, planned: store.plannedIDs.contains(pack.id), due: due[pack.id] ?? 0, place: showsFolder ?? (isRoot || searching) ? store.folder(pack.folderID).map { (store.ancestors(of: $0) + [$0]).map(\.name).joined(separator: " › ") } : nil) }
+            PackRow(pack: pack, planned: planned.contains(pack.id), due: due[pack.id] ?? 0, place: showsFolder ?? (isRoot || searching) ? store.folder(pack.folderID).map { (store.ancestors(of: $0) + [$0]).map(\.name).joined(separator: " › ") } : nil)
+                .opens(.pack(pack.id))
                 .contextMenu { packActions(pack) }
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     Button("Delete", systemImage: "trash") { askToDelete([pack.id]) }.tint(.deleteFill)
@@ -324,7 +364,8 @@ struct LibraryView: View {
             Button("Rename", systemImage: "pencil") { sheet = .rename(pack) }
             Button("Move to folder", systemImage: "folder") { sheet = .move([pack.id]) }
             Button("Share", systemImage: "person.crop.circle.badge.plus") { sheet = .share(.pack(pack.id), pack.displayTitle) }
-            Button("Select", systemImage: "checkmark.circle") { withAnimation { editMode = .active; selection = [pack.id] } }
+            // On a Mac a click with ⌘ does this.
+            if !Platform.isMac { Button("Select", systemImage: "checkmark.circle") { withAnimation { editMode = .active; selection = [pack.id] } } }
         }
         Section { Button("Delete pack", systemImage: "trash", role: .destructive) { askToDelete([pack.id]) } }
     }
@@ -355,6 +396,18 @@ struct LibraryView: View {
         } label: { HeaderIcon("Sort", icon: "arrow.up.arrow.down") }
     }
 
+    private var addMenu: some View {
+        Menu("Add", systemImage: "plus") {
+            Section {
+                Button("New study pack", systemImage: "square.and.pencil") { sheet = .newPack(scope.packFolderID) }
+                Button("New from a lecture", systemImage: "waveform") { router.show(.study, .create(.lectureNotes)) }
+                Button("Import CSV", systemImage: "tablecells") { sheet = .importCSV(scope.packFolderID) }
+            }
+            Section { Button(isRoot ? "New folder" : "New subfolder", systemImage: "folder.badge.plus") { sheet = .folder(nil, parent: scope.parentID) } }
+            Section { Button("Open share link", systemImage: "link") { sheet = .openLink } }
+        }
+    }
+
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         if editing {
             ToolbarItem(placement: .topBarLeading) {
@@ -369,15 +422,7 @@ struct LibraryView: View {
             }
         } else {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Menu("Add", systemImage: "plus") {
-                    Section {
-                        Button("New study pack", systemImage: "square.and.pencil") { sheet = .newPack(scope.packFolderID) }
-                        Button("New from a lecture", systemImage: "waveform") { router.show(.study, .create(.lectureNotes)) }
-                        Button("Import CSV", systemImage: "tablecells") { sheet = .importCSV(scope.packFolderID) }
-                    }
-                    Section { Button(isRoot ? "New folder" : "New subfolder", systemImage: "folder.badge.plus") { sheet = .folder(nil, parent: scope.parentID) } }
-                    Section { Button("Open share link", systemImage: "link") { sheet = .openLink } }
-                }.tint(.ink)
+                addMenu.tint(.ink)
                 // Deleting or moving on a slow connection.
                 if busy { ProgressView().accessibilityLabel("Saving…") }
                 Menu("More", systemImage: "ellipsis") {
@@ -476,15 +521,16 @@ struct ChipLabel: View {
     init(_ title: LocalizedStringKey, icon: String, selected: Bool) { self.title = title; self.icon = icon; self.selected = selected }
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: icon).imageScale(.small)
+            // A list next to a page is narrow.
+            if !Platform.isMac { Image(systemName: icon).imageScale(.small) }
             Text(title)
         }
-        .font(.app(.subheadline).weight(.semibold))
+        .font(.app(.subheadline).weight(Platform.isMac ? .medium : .semibold))
         .foregroundStyle(selected ? .white : Color.inkSoft)
-        .padding(.horizontal, 14).frame(minHeight: 36)
+        .padding(.horizontal, Platform.isMac ? 11 : 14).frame(minHeight: Metrics.chip)
         .background(selected ? Color.brandFill : .surface, in: .capsule)
         .overlay(Capsule().strokeBorder(selected ? .clear : Color.line))
-        .frame(minHeight: 44)
+        .frame(minHeight: Metrics.chipArea)
         .contentShape(.rect)
     }
 }
@@ -496,7 +542,7 @@ private struct SectionHeader<Trailing: View>: View {
     init(_ title: LocalizedStringKey, detail: String = "", @ViewBuilder trailing: () -> Trailing = { EmptyView() }) { self.title = title; self.detail = detail; self.trailing = trailing() }
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
-            Text(title).font(.app(.title3).bold()).foregroundStyle(Color.ink)
+            Text(title).font(Platform.isMac ? .app(.headline) : .app(.title3).bold()).foregroundStyle(Color.ink)
             if !detail.isEmpty { Text(verbatim: detail).font(.app(.subheadline).monospacedDigit()).foregroundStyle(Color.muted) }
             Spacer()
             trailing.font(.app(.body).weight(.medium)).foregroundStyle(Color.brand)

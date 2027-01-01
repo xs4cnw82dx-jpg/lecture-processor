@@ -15,6 +15,14 @@ enum LibraryPath {
 
 extension Router {
     func openOnce(_ route: Route) { paths[tab] = LibraryPath.opening(route, in: paths[tab] ?? []) }
+    /// From a list: on top of it on a phone, and next to it on a Mac.
+    func openNext(_ route: Route) {
+        #if os(iOS)
+        open(route)
+        #else
+        openFromList(route)
+        #endif
+    }
     func goUp(to route: Route) { paths[tab] = LibraryPath.up(to: route, in: paths[tab] ?? []) }
     /// Leaves a screen that no longer exists, with everything that was opened from it.
     func close(_ route: Route) {

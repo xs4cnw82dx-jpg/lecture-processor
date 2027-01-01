@@ -176,11 +176,11 @@ struct PlannedMixView: View {
                     StudyBottomBar {
                         RatingButtons(model: model, card: card)
                         Button("Undo last rating", systemImage: "arrow.uturn.backward") { withAnimation(.snappy) { model.undo() } }
-                            .labelStyle(.iconOnly).buttonStyle(StudyIconButtonStyle()).disabled(!model.canUndo)
+                            .labelStyle(.iconOnly).buttonStyle(StudyIconButtonStyle()).key("z", "Z").disabled(!model.canUndo)
                     }
                 } else if let question = model.plannedQuestion {
                     QuestionPanel(question: question, chosen: model.choice) { model.answerPlannedQuestion($0) }.id(item)
-                    StudyBottomBar { Button("Continue") { withAnimation(.snappy) { model.continuePlannedQuestion() } }.buttonStyle(.primary).disabled(model.choice == nil) }
+                    StudyBottomBar { Button("Continue") { withAnimation(.snappy) { model.continuePlannedQuestion() } }.buttonStyle(.primary).key(.return, "↩").disabled(model.choice == nil) }
                 } else {
                     EmptyState("Nothing to show", message: "This part of the pack is empty.", icon: "questionmark.square.dashed") { Button("Continue") { model.passPlannedItem() }.buttonStyle(.primaryCompact) }
                 }

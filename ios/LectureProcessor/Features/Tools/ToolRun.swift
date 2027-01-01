@@ -139,13 +139,19 @@ final class ToolRun {
         Task { await AppSession.shared.refresh() }
     }
 
+    /// The page of a tool, from the name of its run.
+    static func route(_ name: String) -> Route? {
+        if name.hasSuffix("transcriber") { return .transcriber }
+        return ReaderSource.allCases.first { name.hasSuffix("reader-\($0.rawValue)") }.map(Route.reader)
+    }
+
     private func announce(_ text: String) {
         guard !isVisible || !Platform.isActive, phase == .done else { return }
         let content = UNMutableNotificationContent()
         content.title = loc("Processing complete")
         content.body = text
         content.sound = .default
-        content.userInfo = ["tab": AppTab.more.rawValue]
+        content.userInfo = ["tab": AppTab.more.rawValue, "tool": url.deletingPathExtension().lastPathComponent]
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: url.lastPathComponent, content: content, trigger: nil))
     }
 

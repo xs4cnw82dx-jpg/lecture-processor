@@ -71,7 +71,7 @@ struct BatchListView: View {
                         .font(.app(.subheadline).weight(.semibold))
                         .foregroundStyle(selected ? Color.white : .inkSoft)
                         .padding(.horizontal, 14)
-                        .frame(minHeight: 40)
+                        .frame(minHeight: Platform.isMac ? Metrics.chip : 40)
                         .background(selected ? Color.brandFill : .surface, in: .capsule)
                         .overlay(Capsule().strokeBorder(selected ? .clear : Color.line))
                         .frame(minHeight: 44)
@@ -182,7 +182,7 @@ struct BatchListView: View {
     // MARK: Toolbar
 
     private var filterMenu: some ToolbarContent {
-        ToolbarItem(placement: .secondaryAction) {
+        ToolbarItem(placement: Platform.isMac ? .primaryAction : .secondaryAction) {
             Menu("Filters", systemImage: isFiltered ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease") {
                 Picker("Mode", selection: $mode) {
                     Text("All modes").tag(BatchMode?.none)

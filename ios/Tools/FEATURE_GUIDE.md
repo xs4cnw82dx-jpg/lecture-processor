@@ -33,13 +33,20 @@ One target builds both apps. A screen in `Features` is written once, for the pho
 - `Core/Platform` has one name for what both can do: `Platform` (copying, opening, notifications of the app), `PlatformColor`, `PlatformFont`, `PlatformImage`, `SoundSession`, `Haptics`. Never use UIKit or AppKit in `Features` outside `#if os(…)`.
 - `Mac/PhoneModifiers.swift` gives the Mac what only iOS has, such as `keyboardType` and `navigationBarTitleDisplayMode`, mostly doing nothing. It also has its own `NavigationStack` (gives sheets a size), `TextField` and `ToolbarItem` (Mac looks), so shared code gets those by itself.
 - `Mac/` has what is really different: `ManagementMacApp` (windows, sidebar, menus), `MacMenuBar`, `MacText` (text, notes and PDF with AppKit), `MacTimelineDrag`, `MacInbox`. Everything there is inside `#if os(macOS)`.
-- `MacPlace` is a place in the sidebar: a tab with at most one route. `Router` stays the only source of where you are, so `router.show` and `router.open` work the same.
+- `MacPlace` (`Mac/MacShell.swift`) is a place in the sidebar: a tab with at most one route. `Router` stays the only source of where you are, so `router.show` and `router.open` work the same. `router.spot` splits the path into the place, its first page and what is open.
+- The library and Voice notes are a `RouteList`: the list stays in sight and `.opens(.pack(id))` shows the page next to it. Use `router.openNext` for a button in such a list. A page that needs the width (`Route.isWide`) lies over both, and a study session takes the whole window.
+- A page with much on it uses `Columns { main.column(); side.column() }` in a `Screen(maxWidth: Metrics.wideWidth)`, and keeps the order of the phone under `if Platform.isMac`.
+- In a `List(selection:)` the `.tag` comes last and a row has no gestures of its own. A badge around a tag, or a tap next to it, looks right and makes the row do nothing. So test rows by choosing them (`MacShellTests`), not with a route or a picture.
+- A sheet has no bar: `.searchable` and toolbar items for the phone move into it by themselves (`PhoneModifiers`). Return begins a new line in a `TextField(axis: .vertical)`; add `.wrapsOnly()` for a name or a link, and `.returnSends { }` for a message.
+- Coming to the front happens all day on a Mac. Load in `.task` and `.onReturn` with the `open()` of a store, which skips what is fresh, and with `load()` only after a change. `.onLeaving` is for what has to stop when another app comes in front.
+- What a menu or shortcut does goes through `MacCommands.go`, which waits for an open sheet. A window opens with `AppDelegate.show(_:)`, also from a notification when all windows are closed.
 - Fonts: always `.font(.app(.subheadline))`, never `.font(.subheadline)`. macOS has no text size setting and its small styles are too small; `TypeScale` has the sizes for the Mac.
 - Rows in lists and forms have `.listRowBackground(Color.row)`.
 - A row that can be swiped needs the same with the right mouse button: `.rowActions`, or a `contextMenu` next to `swipeActions`.
 - `.reloads { }` instead of `refreshable`, `.takesFiles` next to every `fileImporter`, `.key(.space, …)` for studying with a keyboard, `.command("f")` for other shortcuts.
 - A sheet without a navigation stack gets `.standsAlone()`.
 - Texts that say tap, swipe, hold or iPhone have a second version for the Mac in `Localizable.xcstrings`, as a variation by device.
+- `ControlRow` puts a name in front of a control outside a form, `ActionStack` puts the buttons under a page next to each other, and `.lightsUp()` is for a row that opens something.
 - Tests and previews on a Mac run next to the user's own data. They have another bundle identifier, and never ask for the calendar, the microphone or notifications. `-LPPlannerSample YES` gives a made-up week in memory.
 
 ## Contract first

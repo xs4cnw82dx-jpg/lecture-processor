@@ -23,22 +23,18 @@ struct BatchBuilderView: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            Screen {
+            Screen(maxWidth: Platform.isMac ? Metrics.wideWidth : Metrics.readableWidth) {
                 notices.id("notices")
-                Group {
-                    speed
-                    title
-                    rows
-                    options
-                }
-                .disabled(batch.upload != nil)
+                if Platform.isMac {
+                    Columns {
+                        Group { title; rows }.disabled(batch.upload != nil).column(spacing: 16)
+                        Group { Group { speed; options }.disabled(batch.upload != nil); start }.column(spacing: 16)
+                    }
+                } else { Group { speed; title; rows; options }.disabled(batch.upload != nil) }
             }
             .onChange(of: batch.problem?.message) { _, message in if message != nil { withAnimation { proxy.scrollTo("notices", anchor: .center) } } }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            CreateStartBar(label: batch.instant ? loc("Start instant batch") : loc("Start batch"), actions: batch.actions, overnight: !batch.instant,
-                           missing: batch.missing, upload: batch.upload, blockedUntil: center.blockedUntil, start: batch.start, cancel: batch.cancelUpload)
-        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if !Platform.isMac { start } }
         .navigationTitle(loc("Batch · \(mode.title)"))
         .navigationBarTitleDisplayMode(.inline)
         .hidesTabBar()
@@ -71,6 +67,11 @@ struct BatchBuilderView: View {
         .onChange(of: batch.startedBatch) { _, id in if let id { open(id) } }
         .sensoryFeedback(.success, trigger: batch.startedBatch) { $1 != nil }
         .sensoryFeedback(.error, trigger: batch.problem?.message) { $1 != nil }
+    }
+
+    private var start: some View {
+        CreateStartBar(label: batch.instant ? loc("Start instant batch") : loc("Start batch"), actions: batch.actions, overnight: !batch.instant,
+                       missing: batch.missing, upload: batch.upload, blockedUntil: center.blockedUntil, start: batch.start, cancel: batch.cancelUpload)
     }
 
     private func open(_ id: String) {

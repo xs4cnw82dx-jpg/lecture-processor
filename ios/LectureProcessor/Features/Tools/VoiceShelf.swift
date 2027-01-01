@@ -257,7 +257,7 @@ final class VoiceShelf {
         return true
     }
     func remember(_ playerID: String, _ time: Double, _ duration: Double) {
-        guard playerID.hasPrefix(Self.playerPrefix), let index = saved.notes.firstIndex(where: { $0.id == playerID.dropFirst(Self.playerPrefix.count) }), abs(saved.notes[index].position - time) >= 1 else { return }
+        guard playerID.hasPrefix(Self.playerPrefix), let index = saved.notes.firstIndex(where: { $0.id == playerID.dropFirst(Self.playerPrefix.count) }), abs(saved.notes[index].position - time) >= 5 else { return }
         if let lookup, lookup.id == saved.notes[index].id {
             guard time > lookup.start + 60 || time < lookup.start - 5 else { return }
             self.lookup = nil

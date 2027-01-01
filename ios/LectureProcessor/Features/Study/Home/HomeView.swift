@@ -8,28 +8,36 @@ struct StudyHubView: View {
     @Environment(JobCenter.self) private var jobs
 
     var body: some View {
-        Screen(spacing: 24) {
+        Screen(spacing: 24, maxWidth: Platform.isMac ? Metrics.wideWidth : Metrics.readableWidth) {
             if let error = model.error {
                 Banner(verbatim: error.isOffline ? loc("You are offline. This is your last saved overview.") : error.message, tone: .warning, icon: error.isOffline ? "wifi.slash" : "exclamationmark.triangle.fill") {
                     AsyncButton("Try again") { await model.load() }.buttonStyle(.roomy).frame(minHeight: 32)
                 }
             }
             StudyPackImportCard()
-            if !jobs.jobs.isEmpty { HomeJobs() }
-            StudyTodayCard(model: model)
-            stats
-            VStack(spacing: 0) {
-                link("Study plan", PlanStore.shared.outline ?? loc("Divides your cards over the time until your exam"), "calendar", .success) { router.open(.plan) }
+            if Platform.isMac {
+                Columns {
+                    Group { StudyTodayCard(model: model); packs }.column()
+                    Group { if !jobs.jobs.isEmpty { HomeJobs() }; stats; planLink }.column()
+                }
+            } else {
+                if !jobs.jobs.isEmpty { HomeJobs() }
+                StudyTodayCard(model: model)
+                stats
+                planLink
+                packs
             }
-            .card(padding: 0)
-            packs
         }
         .navigationTitle("Study")
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("New study material", systemImage: "plus") { router.open(.createHub) }.tint(.ink) } }
         .reloads { await model.load() }
-        .task(id: jobs.finishedCount) { await model.load() }
+        .task(id: jobs.finishedCount) { await model.open(finished: jobs.finishedCount) }
         .onReturn { await model.returned() }
         .sheet(isPresented: $showsGoal) { DailyGoalSheet() }
+    }
+
+    private var planLink: some View {
+        link("Study plan", PlanStore.shared.outline ?? loc("Divides your cards over the time until your exam"), "calendar", .success) { router.open(.plan) }.card(padding: 0)
     }
 
     private func link(_ title: LocalizedStringKey, _ detail: String, _ icon: String, _ tone: Tone, action: @escaping () -> Void) -> some View {
@@ -40,18 +48,19 @@ struct StudyHubView: View {
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted.opacity(0.6))
             }
-            .padding(14).contentShape(.rect)
+            .padding(14).contentShape(.rect).lightsUp(Metrics.radius)
         }
         .buttonStyle(.plain)
     }
 
     private var stats: some View {
-        HStack(alignment: .top, spacing: 10) {
+        let due = model.due, count = due?.reduce(0) { $0 + $1.count } ?? 0
+        return HStack(alignment: .top, spacing: 10) {
             Button { router.open(.progress) } label: { HomeStat(title: "Streak", value: "\(model.streak)", unit: model.streak == 1 ? "day" : "days", icon: "flame.fill", tone: .warning) }
             Button { router.open(.study(model.dueReview)) } label: {
-                HomeStat(title: "To review", value: model.due == nil ? "–" : "\(model.dueCount)", unit: model.dueCount == 1 ? "card" : "cards", icon: "tray.full.fill", tone: .violet)
+                HomeStat(title: "To review", value: due == nil ? "–" : "\(count)", unit: count == 1 ? "card" : "cards", icon: "tray.full.fill", tone: .violet)
             }
-            .allowsHitTesting(model.dueCount > 0)
+            .allowsHitTesting(count > 0)
             Button { showsGoal = true } label: {
                 HomeStat(title: "Daily goal", value: "\(min(model.answeredToday, model.dailyGoal))", unit: "of \(model.dailyGoal)", icon: "target", tone: .success,
                          progress: Double(model.answeredToday) / Double(max(1, model.dailyGoal)))
@@ -70,7 +79,7 @@ struct StudyHubView: View {
                     HomeHint(text: "Study packs that you make from lectures, slides or your own notes appear here.", action: "New study material") { router.open(.createHub) }
                 } else {
                     VStack(spacing: 0) {
-                        ForEach(Array(packs.prefix(5).enumerated()), id: \.element.id) { index, pack in
+                        ForEach(Array(packs.prefix(Platform.isMac ? 8 : 5).enumerated()), id: \.element.id) { index, pack in
                             if index > 0 { Divider().padding(.leading, 14) }
                             NavigationLink(value: Route.pack(pack.id)) {
                                 HomeRow(title: pack.title, detail: StudyText.material(cards: pack.cards, questions: pack.questions), icon: PlanText.icon(mode: pack.mode), tone: .brand) {}
@@ -288,7 +297,7 @@ struct HomeRow<Trailing: View>: View {
     @ViewBuilder var trailing: () -> Trailing
     var body: some View {
         HStack(spacing: 12) {
-            IconTile(icon: icon, tone: tone)
+            IconTile(icon: icon, tone: tone, size: Platform.isMac ? 34 : 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: title).font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink).lineLimit(2).multilineTextAlignment(.leading)
                 if !detail.isEmpty { Text(verbatim: detail).font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(1) }
@@ -298,8 +307,9 @@ struct HomeRow<Trailing: View>: View {
             Image(systemName: "chevron.right").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted.opacity(0.6))
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 11)
+        .padding(.vertical, Platform.isMac ? 8 : 11)
         .contentShape(.rect)
+        .lightsUp()
     }
 }
 

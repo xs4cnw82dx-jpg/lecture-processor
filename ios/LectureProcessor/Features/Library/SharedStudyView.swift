@@ -150,7 +150,7 @@ struct OpenShareLinkSheet: View {
         NavigationStack {
             SurfaceForm {
                 Section {
-                    TextField("https://lectureprocessor.com/shared/…", text: $link, axis: .vertical).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().focused($focused).onChange(of: link) { problem = false }
+                    TextField("https://lectureprocessor.com/shared/…", text: $link, axis: .vertical).wrapsOnly().keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().focused($focused).onChange(of: link) { problem = false }
                     PasteButton(payloadType: String.self) { values in link = values.first?.trimmed ?? link }.buttonBorderShape(.capsule)
                 } footer: {
                     if problem { Text("This is not a Lecture Processor link.").foregroundStyle(Tone.danger.ink) } else { Text("Paste the link that you received. Shared content is read-only.") }

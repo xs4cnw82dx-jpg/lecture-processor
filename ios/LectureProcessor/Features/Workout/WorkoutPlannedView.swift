@@ -155,7 +155,11 @@ struct WorkoutMoveView: View {
         NavigationStack {
             Screen {
                 Text(item.name).font(.app(.headline)).foregroundStyle(Color.ink)
+                #if os(iOS)
                 DatePicker("New date", selection: $date, displayedComponents: .date).datePickerStyle(.graphical).card(padding: 8)
+                #else
+                MacMonth(day: date) { date = $0 }.card(padding: 10)
+                #endif
                 AsyncButton("Move workout") {
                     try await WorkoutStore.shared.update(item, date: Format.dayKey(date))
                     dismiss()

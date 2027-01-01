@@ -43,6 +43,7 @@ struct WriteView: View {
     private var field: some View {
         TextField("Type your answer", text: $model.write.draft, axis: .vertical)
             .lineLimit(1...6)
+            .returnSends { if !model.write.draft.trimmed.isEmpty { check() } }
             .focused($isTyping)
             .submitLabel(.done)
             .textInputAutocapitalization(.never)

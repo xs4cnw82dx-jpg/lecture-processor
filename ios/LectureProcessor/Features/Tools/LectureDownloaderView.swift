@@ -55,7 +55,7 @@ struct LectureDownloaderView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Playlist address").font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink)
             HStack(spacing: 8) {
-                TextField("https://…/index.m3u8", text: $model.address, axis: .vertical)
+                TextField("https://…/index.m3u8", text: $model.address, axis: .vertical).wrapsOnly()
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().lineLimit(1...4)
                     .toolsField()
                 PasteButton(payloadType: String.self) { values in

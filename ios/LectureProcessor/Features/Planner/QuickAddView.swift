@@ -12,7 +12,8 @@ nonisolated struct QuickAddReading {
     func draft(_ text: String, from draft: PlannerDraft, reader: PlannerReader) -> PlannerDraft {
         let found = reader.single(from: text, on: base.start)
         var next = draft
-        next.title = found.title
+        // Who types only "ui" or "AH" means that.
+        next.title = found.title.isEmpty && found.start == nil ? text.trimmed : found.title
         next.source = text
         next.alerts = found.alerts
         if !fixed.contains(.date) {
@@ -63,6 +64,7 @@ struct QuickAddView: View {
                 TextField("For example: call Sanne tomorrow at 3", text: $text, axis: .vertical)
                     .font(.app(.title3)).foregroundStyle(Color.ink).lineLimit(1...5).focused($isFocused).submitLabel(.send)
                     .onSubmit { add(); isFocused = true }
+                    .returnSends { add(); isFocused = true }
                     .onChange(of: text) { _, value in
                         // Return adds, also in a field with several lines.
                         if value.contains("\n") { text = value.replacingOccurrences(of: "\n", with: " "); add(); return }
@@ -107,6 +109,8 @@ struct QuickAddView: View {
                     .font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.inkSoft).frame(minHeight: 44).contentShape(.rect)
                 }
                 Spacer()
+                // A phone has a swipe for this.
+                if Platform.isMac { Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.bordered) }
                 Button("Add by voice", systemImage: "waveform") { dismiss(); Task { try? await Task.sleep(for: .milliseconds(450)); PlannerSheets.shared.sheet = .voice } }
                     .labelStyle(.iconOnly).font(.app(.headline)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 46, height: 46)).background(Color.brandSoft, in: .circle)
                 Button("Add", systemImage: "arrow.up", action: add)
@@ -167,6 +171,8 @@ struct QuickAddView: View {
 
     private func add() {
         guard !draft.title.trimmed.isEmpty else { return }
+        // On a Mac this opens before anybody was asked for access.
+        guard !store.needsAccess else { Task { await store.requestAccess(); if !store.needsAccess { add() } }; return }
         do {
             try store.save(draft, from: .typed)
             added += 1

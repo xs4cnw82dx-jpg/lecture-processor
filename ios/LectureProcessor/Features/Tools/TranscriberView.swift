@@ -4,6 +4,7 @@ import SwiftUI
 struct TranscriberView: View {
     @State private var run = ToolRun.named("transcriber")
     @State private var file: URL?
+    private static var chosen: URL?
     @State private var language = AppSession.shared.outputLanguage
     @State private var custom = AppSession.shared.outputLanguageCustom
     @State private var recording = false
@@ -43,7 +44,7 @@ struct TranscriberView: View {
                 .opacity(run.isBusy ? 0.6 : 1)
                 ToolRunError(run: run)
                 if run.isBusy { ToolRunProgress(run: run) } else {
-                    VStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 10) {
                         CreditCostView(actions: ["tools_transcription"])
                         Button("Transcribe", action: start)
                             .buttonStyle(.primary)
@@ -77,8 +78,10 @@ struct TranscriberView: View {
             run.isVisible = true
             let draft = AudioRecorder.folder.appending(path: run.draft)
             if file == nil, !run.draft.isEmpty, FileManager.default.fileExists(atPath: draft.path) { file = draft }
+            // The file that was chosen stays when somebody looks at another page in between.
+            if file == nil, let chosen = Self.chosen, FileManager.default.fileExists(atPath: chosen.path) { file = chosen }
         }
-        .onDisappear { run.isVisible = false }
+        .onDisappear { run.isVisible = false; Self.chosen = file }
         #if DEBUG
         .task {
             guard let source = ToolsPreview.files.first, file == nil else { return }

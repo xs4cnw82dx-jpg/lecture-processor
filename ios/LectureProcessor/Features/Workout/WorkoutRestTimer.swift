@@ -79,9 +79,9 @@ final class WorkoutRestTimer {
             guard !Task.isCancelled else { return }
             endsAt = nil
             save()
-            // In the background the notification does this.
-            guard Platform.isActive else { return }
-            cancelNotification()
+            // In the background of a phone the notification does this. On a Mac the app can always be heard.
+            guard Platform.isActive || Platform.isMac else { return }
+            if Platform.isActive { cancelNotification() }
             completed += 1
             Haptics.play(.success)
             playSound()

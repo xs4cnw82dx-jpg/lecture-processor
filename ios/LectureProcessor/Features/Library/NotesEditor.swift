@@ -75,7 +75,7 @@ struct NotesEditor: View {
                 // Stays in reach of the thumb while the formats scroll.
                 Divider().frame(height: 26)
                 BarButton("Undo", icon: "arrow.uturn.backward") { typing.undo() }.disabled(!typing.canUndo)
-                if typing.isFocused { BarButton("Hide keyboard", icon: "keyboard.chevron.compact.down") { typing.hideKeyboard() } }
+                if typing.isFocused, !Platform.isMac { BarButton("Hide keyboard", icon: "keyboard.chevron.compact.down") { typing.hideKeyboard() } }
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)

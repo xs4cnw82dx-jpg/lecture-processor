@@ -7,7 +7,6 @@ struct StudySessionView: View {
     @State private var showsSettings = false
     @State private var showsCards = false
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var scenePhase
 
     init(request: StudyRequest) {
         self.request = request
@@ -33,7 +32,7 @@ struct StudySessionView: View {
                 #endif
             }
             .onDisappear { model.leave() }
-            .onChange(of: scenePhase) { _, phase in if phase == .active { model.becameActive() } else if phase == .background { model.becameInactive() } }
+            .onLeaving { model.becameInactive() } back: { model.becameActive() }
             .sheet(isPresented: $showsSettings) { StudySettingsView(model: model) }
             .sheet(isPresented: $showsCards) { StudyCardListView(model: model) }
     }
@@ -180,6 +179,7 @@ struct StudyProgressHeader: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
+        .frame(maxWidth: Platform.isMac ? Metrics.readableWidth : .infinity).frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
     }
 }

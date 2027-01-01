@@ -29,7 +29,7 @@ struct AdminUserSearchView: View {
                 } footer: { Text("Enter the complete address of an existing account.") }
                 if !recent.isEmpty {
                     Section("Recent") {
-                        ForEach(recent, id: \.self) { address in Button(address) { opened = address }.foregroundStyle(Color.ink) }
+                        ForEach(recent, id: \.self) { address in Button(address) { opened = address }.foregroundStyle(Color.ink).macMenu { Button("Remove", systemImage: "trash", role: .destructive) { recentUsers = recent.filter { $0 != address }.joined(separator: "\n") } } }
                             .onDelete { offsets in var list = recent; list.remove(atOffsets: offsets); recentUsers = list.joined(separator: "\n") }
                     }
                 }

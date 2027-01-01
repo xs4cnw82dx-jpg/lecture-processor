@@ -78,9 +78,14 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let info = response.notification.request.content.userInfo
-        let pack = info["pack"] as? String, job = info["job"] as? String, tab = info["tab"] as? String, isFocus = info["focus"] != nil
+        let tool = info["tool"] as? String, pack = info["pack"] as? String, job = info["job"] as? String, tab = info["tab"] as? String, isFocus = info["focus"] != nil
         await MainActor.run {
-            if isFocus { Self.router.openFocus() } else if let pack { Self.router.show(.study, .pack(pack)) } else if let job { Self.router.show(.study, .job(job)) } else if let tab { Self.router.show(notification: tab) }
+            if isFocus { return Self.router.openFocus() }
+            #if os(macOS)
+            // The window can be closed while the app goes on in the menu bar.
+            Self.show()
+            #endif
+            if let tool, let route = ToolRun.route(tool) { Self.router.show(.more, route) } else if let pack { Self.router.show(.study, .pack(pack)) } else if let job { Self.router.show(.study, .job(job)) } else if let tab { Self.router.show(notification: tab) }
         }
     }
 }

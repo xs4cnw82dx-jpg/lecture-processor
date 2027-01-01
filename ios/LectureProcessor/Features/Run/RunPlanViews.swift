@@ -129,7 +129,7 @@ struct RunPlanView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("More", systemImage: "ellipsis") {
                     let open = store.coming
-                    Button("In my calendar", systemImage: "calendar.badge.clock") { showsCalendar = true }
+                    if TrainingCalendar.isHere { Button("In my calendar", systemImage: "calendar.badge.clock") { showsCalendar = true } }
                     if TrainingCalendar.isHere, !TrainingCalendar.shared.isOn, open.contains(where: { $0.itemID == nil }) { Button("Put all in my calendar", systemImage: "calendar.badge.plus") { addAll(open) } }
                     if TrainingCalendar.isHere, !TrainingCalendar.shared.isOn, open.contains(where: { $0.itemID != nil }) { Button("Take out of my calendar", systemImage: "calendar.badge.minus") { store.removeFromCalendar(open); Toasts.shared.show(loc("Removed from your calendar")) } }
                     Button("Change with Claude or ChatGPT", systemImage: "sparkles") { AssistantDesk.shared.start(.runPlan, router: router) }

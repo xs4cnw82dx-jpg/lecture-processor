@@ -226,10 +226,10 @@ struct RecorderSheet: View {
                         Button(recorder.state == .paused ? "Resume" : "Pause", systemImage: recorder.state == .paused ? "play.fill" : "pause.fill") {
                             recorder.state == .paused ? recorder.resume() : recorder.pause()
                         }
-                        .labelStyle(.iconOnly).font(.app(.title2)).frame(width: 60, height: 60).background(Color.surfaceSoft, in: .circle)
+                        .labelStyle(.iconOnly).font(.app(.title2)).buttonStyle(AreaButtonStyle(width: 60, height: 60)).background(Color.surfaceSoft, in: .circle)
                     }
                     Button(recorder.state == .idle ? "Start recording" : "Finish recording", systemImage: recorder.state == .idle ? "mic.fill" : "stop.fill", action: main)
-                        .labelStyle(.iconOnly).font(.app(.title)).foregroundStyle(.white).frame(width: 84, height: 84)
+                        .labelStyle(.iconOnly).font(.app(.title)).foregroundStyle(.white).buttonStyle(AreaButtonStyle(width: 84, height: 84))
                         .background(Color(light: 0xD92D20, dark: 0xE5484D), in: .circle)
                 }
                 .padding(.bottom, 24)

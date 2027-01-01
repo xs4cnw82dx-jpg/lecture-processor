@@ -61,9 +61,9 @@ final class WorkoutStore {
     // MARK: Loading
 
     /// Opens the log of the account that is signed in, and again when the app comes back. What waits is always sent, but news is only asked for after a minute.
-    func activate() async {
+    func activate(after seconds: Double = 60) async {
         guard restore() else { return }
-        if let data, loadError == nil, abs(data.loadedAt.timeIntervalSinceNow) < 60 { await flush() } else { await refresh(joins: true) }
+        if let data, loadError == nil, abs(data.loadedAt.timeIntervalSinceNow) < seconds { await flush() } else { await refresh(joins: true) }
     }
     /// Only reads what is on this device, so a button on the lock screen works right after the app was started for it.
     @discardableResult

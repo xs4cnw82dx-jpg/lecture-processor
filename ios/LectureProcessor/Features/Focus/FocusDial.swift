@@ -148,6 +148,8 @@ final class FocusDialView: FocusDialBase {
             animation.duration = max(0.1, length - position)
             animation.timeOffset = 0
         }
+        // A ring that takes 25 minutes moves a point a second. Without this it is drawn up to 120 times a second, all day long.
+        animation.preferredFrameRateRange = isStopwatch ? CAFrameRateRange(minimum: 15, maximum: 30, preferred: 30) : CAFrameRateRange(minimum: 5, maximum: 15, preferred: 10)
         shape.add(animation, forKey: "time")
     }
 }

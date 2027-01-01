@@ -74,6 +74,10 @@ struct PlannerReaderTests {
         ("Oma bellen over een uur", 5, "task | Oma bellen | 2026-12-30 11:00"),
         ("Tandarts morgen om 14:00", nil, "event | Tandarts | 2026-12-31 14:00"),
         ("Bel oma", nil, "task | Bel oma | -"),
+        // Short words are words as well.
+        ("TV", nil, "task | TV | -"),
+        ("ui", nil, "task | ui | -"),
+        ("TV kijken morgen om 20:00", nil, "event | TV kijken | 2026-12-31 20:00"),
     ]) func typingKeepsTheTimeAndTheDayOfTheList(_ text: String, _ day: Int?, _ expected: String) { #expect(type(text, on: day) == expected) }
 
     @Test func whatWasChosenByHandStays() {

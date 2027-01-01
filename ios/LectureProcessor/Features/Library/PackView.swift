@@ -175,10 +175,10 @@ struct PackView: View {
                         Button { select(item.pane) } label: {
                             Text(item.label).font(.app(.subheadline).weight(.semibold))
                                 .foregroundStyle(selected == item.pane ? .white : Color.inkSoft)
-                                .padding(.horizontal, 14).frame(minHeight: 36)
+                                .padding(.horizontal, 14).frame(minHeight: Metrics.chip)
                                 .background(selected == item.pane ? Color.brandFill : .surface, in: .capsule)
                                 .overlay(Capsule().strokeBorder(selected == item.pane ? .clear : Color.line))
-                                .frame(minHeight: 44)
+                                .frame(minHeight: Metrics.chipArea)
                                 .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
@@ -310,6 +310,9 @@ struct PackView: View {
             Text(verbatim: model.pack?.summary.displayTitle ?? "").font(.app(.headline)).lineLimit(1).opacity(showsTitle ? 1 : 0).accessibilityHidden(true)
         }
         #endif
+        #if os(macOS)
+        ToolbarItemGroup(placement: .primaryAction) { if let pack = model.pack { tools(pack) } }
+        #endif
         ToolbarItemGroup(placement: .topBarTrailing) {
             if let pack = model.pack {
                 Menu("More", systemImage: "ellipsis") {
@@ -341,8 +344,37 @@ struct PackView: View {
     @ViewBuilder private func bottomBar(_ pack: LibraryPackDetail) -> some View {
         let isReading = current(pack) == .notes
         if search.isActive { bar { searchBar } } else if isReading, let pick = picker.pick { bar { pickBar(pick) } } else if marker != nil { bar { markerBar } }
-        else if isReading ? !model.document.isEmpty || player.sourceID == pack.id : [.cards, .questions].contains(current(pack)) || player.sourceID == pack.id { bar { mainBar(pack) } }
+        // On a Mac these stand at the top of the window.
+        else if !Platform.isMac, isReading ? !model.document.isEmpty || player.sourceID == pack.id : [.cards, .questions].contains(current(pack)) || player.sourceID == pack.id { bar { mainBar(pack) } }
     }
+    #if os(macOS)
+    @ViewBuilder private func tools(_ pack: LibraryPackDetail) -> some View {
+        switch current(pack) {
+        case .notes where !model.document.isEmpty:
+            if model.document.headings.count > 1 { Button("Contents", systemImage: "list.bullet.indent") { sheet = .outline }.help("Contents") }
+            Button("Search in notes", systemImage: "magnifyingglass") { search.isActive = true; searching = true }.keyboardShortcut("f").help("Search in notes")
+            Button("Mark text", systemImage: "highlighter") { withAnimation(.snappy) { marker = marker == nil ? .color(lastColor) : nil } }.help("Mark text")
+            if !model.undoStack.isEmpty { Button("Undo", systemImage: "arrow.uturn.backward") { withAnimation(.snappy) { model.undo() } }.help("Undo") }
+            Button("Edit notes", systemImage: "square.and.pencil") { write(pack) }.keyboardShortcut("e").help("Edit notes")
+        case .cards, .questions:
+            let isCards = current(pack) == .cards
+            if translations.has(pack) { CardLanguageSwitch() }
+            Button(hidesAnswers ? "Show answers" : "Hide answers", systemImage: hidesAnswers ? "eye" : "eye.slash") { withAnimation(.snappy) { hidesAnswers.toggle() } }.help(hidesAnswers ? "Show answers" : "Hide answers")
+            Button(isCards ? "Edit cards" : "Edit questions", systemImage: "square.and.pencil") { editorStart = isCards ? .cards : .questions }.keyboardShortcut("e").help(isCards ? "Edit cards" : "Edit questions")
+        default: EmptyView()
+        }
+    }
+    /// A small panel that floats over the notes, for searching and marking.
+    private func bar(@ViewBuilder _ content: () -> some View) -> some View {
+        content()
+            .padding(.horizontal, 14).padding(.vertical, 6)
+            .frame(maxWidth: 560)
+            .background(.regularMaterial, in: .rect(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.line))
+            .shadow(color: .black.opacity(0.14), radius: 14, y: 5)
+            .padding(.horizontal, 16).padding(.bottom, 12)
+    }
+    #else
     private func bar(@ViewBuilder _ content: () -> some View) -> some View {
         content()
             .dynamicTypeSize(...DynamicTypeSize.xLarge)
@@ -353,6 +385,7 @@ struct PackView: View {
             .background(.bar)
             .overlay(alignment: .top) { Divider() }
     }
+    #endif
 
     private func mainBar(_ pack: LibraryPackDetail) -> some View {
         HStack(spacing: 2) {

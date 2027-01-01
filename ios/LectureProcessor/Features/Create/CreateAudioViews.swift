@@ -221,7 +221,7 @@ struct CreateLinkSheet: View {
             Screen {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Address of the recording").font(.app(.headline))
-                    TextField("https://…/index.m3u8", text: $slot.address, axis: .vertical)
+                    TextField("https://…/index.m3u8", text: $slot.address, axis: .vertical).wrapsOnly()
                         .lineLimit(1...4)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
