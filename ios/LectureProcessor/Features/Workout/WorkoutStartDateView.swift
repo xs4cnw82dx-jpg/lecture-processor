@@ -22,7 +22,7 @@ struct WorkoutStartDateView: View {
                 Section {
                     WorkoutStartWeekRows(start: $start, weeks: cycle.weekCount)
                 } footer: { if hasBegun { Text("A gym plan starts on a Monday. It begins again at week 1, and workouts that are done stay in your history.") } else { Text("A gym plan starts on a Monday. All workouts move along, on the same weekdays.") } }
-                .listRowBackground(Color.surface)
+                .listRowBackground(Color.row)
             }
             .appBackground()
             .navigationTitle("Change start date")

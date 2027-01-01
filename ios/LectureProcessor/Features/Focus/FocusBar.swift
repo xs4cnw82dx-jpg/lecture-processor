@@ -12,9 +12,9 @@ struct FocusBar: View {
                     Button { router.openFocus() } label: {
                         HStack(spacing: 10) {
                             FocusRing(progress: run.mode == .pomodoro ? run.progress(at: now) : run.elapsed(at: now).truncatingRemainder(dividingBy: 60) / 60, tint: run.phase.isBreak ? Tone.success.ink : .brand, width: 4).frame(width: 24, height: 24)
-                            Text(verbatim: run.phase.isBreak ? FocusText.phase(run.phase) : FocusText.name(store.label)).font(.subheadline.weight(.medium)).lineLimit(1)
+                            Text(verbatim: run.phase.isBreak ? FocusText.phase(run.phase) : FocusText.name(store.label)).font(.app(.subheadline).weight(.medium)).lineLimit(1)
                             Spacer(minLength: 4)
-                            Text(verbatim: FocusText.clock(run.display(at: now), hours: run.mode == .stopwatch)).font(.headline.monospacedDigit())
+                            Text(verbatim: FocusText.clock(run.display(at: now), hours: run.mode == .stopwatch)).font(.app(.headline).monospacedDigit()).lineLimit(1).fixedSize()
                         }
                         .foregroundStyle(Color.ink)
                         .contentShape(.rect)
@@ -31,6 +31,7 @@ struct FocusBar: View {
     }
 }
 
+#if os(iOS)
 extension View {
     /// Above the tab bar on iOS 26, and as a bar at the bottom of the page before that.
     @ViewBuilder func focusBar(isShown: Bool) -> some View {
@@ -50,3 +51,4 @@ extension View {
         }
     }
 }
+#endif

@@ -17,7 +17,7 @@ struct SharedWorkoutView: View {
                         ForEach(Array(share.exercises.array.enumerated()), id: \.offset) { _, item in
                             if share.kind.string == "routine" { routineExercise(item) } else { workoutExercise(item) }
                         }
-                        Text("Notes, body weight, start weights and progression advice are never part of a shared link.").font(.footnote).foregroundStyle(Color.muted)
+                        Text("Notes, body weight, start weights and progression advice are never part of a shared link.").font(.app(.footnote)).foregroundStyle(Color.muted)
                     }
                 }
             }
@@ -38,7 +38,7 @@ struct SharedWorkoutView: View {
 
     @ViewBuilder private func header(_ share: JSONValue) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(share.name.stringOrNil ?? loc("Workout")).font(.title2.bold()).foregroundStyle(Color.ink)
+            Text(share.name.stringOrNil ?? loc("Workout")).font(.app(.title2).bold()).foregroundStyle(Color.ink)
             let focus = share.focus.string
             let detail = share.kind.string == "routine" ? (share.name.string.localizedStandardContains(focus) ? "" : focus) : WorkoutFormat.date(share["date"].string, .dateTime.weekday(.wide).day().month(.wide).year())
             if !detail.isEmpty { Text(detail).foregroundStyle(Color.muted) }
@@ -50,11 +50,11 @@ struct SharedWorkoutView: View {
 
     private func routineExercise(_ item: JSONValue) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(item.name.string).font(.headline).foregroundStyle(Color.ink)
+            Text(item.name.string).font(.app(.headline)).foregroundStyle(Color.ink)
             Text([item.muscle_group.string, "\(item.sets.int) × \(item.rep_min.int)–\(item.rep_max.int)", loc("rest \(WorkoutFormat.rest(item.rest_seconds.int))")].filter { !$0.isEmpty }.joined(separator: " · "))
-                .font(.subheadline).foregroundStyle(Color.muted)
-            if let technique = item.technique.stringOrNil { Text(technique).font(.subheadline.weight(.medium)).foregroundStyle(Color.inkSoft) }
-            if let cues = item.cues.stringOrNil { Text(cues).font(.subheadline).foregroundStyle(Color.inkSoft) }
+                .font(.app(.subheadline)).foregroundStyle(Color.muted)
+            if let technique = item.technique.stringOrNil { Text(technique).font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.inkSoft) }
+            if let cues = item.cues.stringOrNil { Text(cues).font(.app(.subheadline)).foregroundStyle(Color.inkSoft) }
         }
         .card()
     }
@@ -69,8 +69,8 @@ struct SharedWorkoutView: View {
         let tracking: WorkoutTracking = sets.contains { $0.seconds > 0 && $0.reps == 0 } ? .duration : .weightReps
         return VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.name.string).font(.headline).foregroundStyle(Color.ink)
-                if let muscle = item.muscle_group.stringOrNil { Text(muscle).font(.footnote).foregroundStyle(Color.muted) }
+                Text(item.name.string).font(.app(.headline)).foregroundStyle(Color.ink)
+                if let muscle = item.muscle_group.stringOrNil { Text(muscle).font(.app(.footnote)).foregroundStyle(Color.muted) }
             }
             WorkoutSetTable(sets: sets, tracking: tracking)
         }

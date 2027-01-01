@@ -36,10 +36,10 @@ final class AssistantDesk {
 
     /// Copies the job and opens the app. The planning stays out of the address; it only travels through the clipboard.
     func hand(_ job: AssistantJob, words: String, to provider: AssistantProvider) async {
-        UIPasteboard.general.string = await AssistantHandoff.text(job.prompt + words.trimmed, with: job.handoff)
+        Platform.copy(await AssistantHandoff.text(job.prompt + words.trimmed, with: job.handoff))
         // Without an answer to read, a card that waits for one would only be in the way.
         if AssistantHandoff.expectsAnswer(job.handoff) { set(AssistantWaiting(title: job.title, provider: provider.name, date: .now)) }
-        _ = await UIApplication.shared.open(provider.app)
+        await Platform.open(provider.app)
     }
     func set(_ value: AssistantWaiting?) { waiting = value; UserDefaults.standard.set(value.flatMap { try? JSONEncoder().encode($0) }, forKey: Self.key) }
 }
@@ -60,7 +60,7 @@ struct AssistantHandoffSheet: View {
             Screen(spacing: 20) {
                 HStack(spacing: 14) {
                     IconTile(icon: job.icon, tone: job.tone, size: 48)
-                    VStack(alignment: .leading, spacing: 2) { Text(verbatim: job.title).font(.title3.bold()).foregroundStyle(Color.ink); Text(verbatim: job.detail).font(.subheadline).foregroundStyle(Color.muted) }
+                    VStack(alignment: .leading, spacing: 2) { Text(verbatim: job.title).font(.app(.title3).bold()).foregroundStyle(Color.ink); Text(verbatim: job.detail).font(.app(.subheadline)).foregroundStyle(Color.muted) }
                 }
                 if let asks { TextField(asks.trimmed, text: $words, axis: .vertical).lineLimit(2...6).focused($isTyping).padding(14).background(Color.surface, in: .rect(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.line)) }
                 VStack(alignment: .leading, spacing: 14) {
@@ -70,7 +70,7 @@ struct AssistantHandoffSheet: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .card()
-                Picker("App", selection: $model.provider) { ForEach(AssistantProvider.allCases) { Text(verbatim: $0.name).tag($0) } }.pickerStyle(.segmented)
+                Picker("App", selection: $model.provider) { ForEach(AssistantProvider.allCases) { Text(verbatim: $0.name).tag($0) } }.pickerStyle(.segmented).labelsHidden()
                 Button { go() } label: { Group { if isBusy { ProgressView().tint(.white) } else { Label("Copy and open \(model.provider.name)", systemImage: "arrow.up.forward.app") } }.frame(maxWidth: .infinity) }
                     .buttonStyle(.primary).disabled(isBusy || asks != nil && words.trimmed.isEmpty)
             }
@@ -83,8 +83,8 @@ struct AssistantHandoffSheet: View {
 
     private func step(_ number: Int, _ text: LocalizedStringKey) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(verbatim: "\(number)").font(.subheadline.bold().monospacedDigit()).foregroundStyle(Color.brand)
-            Text(text).font(.subheadline).foregroundStyle(Color.inkSoft).fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: "\(number)").font(.app(.subheadline).bold().monospacedDigit()).foregroundStyle(Color.brand)
+            Text(text).font(.app(.subheadline)).foregroundStyle(Color.inkSoft).fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
     }
@@ -100,10 +100,10 @@ struct AssistantWaitingCard: View {
     var onPaste: () -> Void = {}
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "sparkles").font(.title3).foregroundStyle(Color.brand)
+            Image(systemName: "sparkles").font(.app(.title3)).foregroundStyle(Color.brand)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: waiting.title).font(.body.weight(.semibold)).foregroundStyle(Color.ink)
-                Text("Copy the answer in \(waiting.provider) and paste it here.").font(.footnote).foregroundStyle(Color.muted)
+                Text(verbatim: waiting.title).font(.app(.body).weight(.semibold)).foregroundStyle(Color.ink)
+                Text("Copy the answer in \(waiting.provider) and paste it here.").font(.app(.footnote)).foregroundStyle(Color.muted)
             }
             Spacer(minLength: 0)
             PasteButton(payloadType: String.self) { texts in

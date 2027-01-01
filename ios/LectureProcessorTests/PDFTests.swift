@@ -1,19 +1,22 @@
 import Foundation
 import PDFKit
 import Testing
-import UIKit
+import SwiftUI
 @testable import LectureProcessor
 
 @Suite(.serialized) struct PDFTests {
     /// A PDF with these texts, one for each page, on A4 with wide margins.
     private func make(_ pages: [String]) throws -> URL {
         let url = URL.temporaryDirectory.appending(path: UUID().uuidString + ".pdf"), paper = CGRect(x: 0, y: 0, width: 595, height: 842)
-        try UIGraphicsPDFRenderer(bounds: paper).writePDF(to: url) { context in
-            for text in pages {
-                context.beginPage()
-                (text as NSString).draw(in: CGRect(x: 100, y: 120, width: 300, height: 600), withAttributes: [.font: UIFont.systemFont(ofSize: 14)])
-            }
+        var box = paper
+        let context = try #require(CGContext(url as CFURL, mediaBox: &box, nil))
+        for text in pages {
+            context.beginPDFPage(nil)
+            let frame = CTFramesetterCreateFrame(CTFramesetterCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: PlatformFont.systemFont(ofSize: 14)])), CFRange(), CGPath(rect: CGRect(x: 100, y: 122, width: 300, height: 600), transform: nil), nil)
+            CTFrameDraw(frame, context)
+            context.endPDFPage()
         }
+        context.closePDF()
         return url
     }
     private func shelf() -> (PDFShelf, URL) {
@@ -133,10 +136,15 @@ import UIKit
         shelf.load("pdf-test")
         defer { shelf.files.map(\.id).forEach(shelf.remove); shelf.load("") }
         let file = try await shelf.add(try make(["Het hart is een spier", "De longen", "Een klep in het hart en nog een hart"]), packID: "p")
-        let model = PDFReaderModel(fileID: file.id), window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 700))
-        window.addSubview(model.view)
-        model.view.frame = window.bounds
+        let model = PDFReaderModel(fileID: file.id), size = CGRect(x: 0, y: 0, width: 390, height: 700)
+        #if os(iOS)
+        let window = UIWindow(frame: size), page = window
         window.isHidden = false
+        #else
+        let window = NSWindow(contentRect: size, styleMask: .borderless, backing: .buffered, defer: false), page = try #require(window.contentView)
+        #endif
+        page.addSubview(model.view)
+        model.view.frame = size
         await open(model)
         #expect(model.isOpen && model.pageCount == 3 && model.canTrim)
         model.search("hart")
@@ -162,13 +170,34 @@ import UIKit
         model.remember()
         #expect(shelf.file(file.id)?.page == 2 && shelf.file(file.id)?.openedAt != nil)
         let again = PDFReaderModel(fileID: file.id)
-        again.view.frame = window.bounds
-        window.addSubview(again.view)
+        again.view.frame = size
+        page.addSubview(again.view)
         await open(again)
         #expect(again.page == 2 && again.view.document?.page(at: 0)?.annotations.count == 1)
         model.remove(try #require(shelf.file(file.id)?.marks.first))
         #expect(shelf.file(file.id)?.marks.isEmpty == true)
     }
+    #if os(macOS)
+    /// The contents open next to the page, and then the page has less room. A size that somebody chose stays.
+    @Test func aPageFollowsTheWidthOfTheWindow() async throws {
+        let shelf = PDFShelf.shared
+        shelf.load("pdf-width-test")
+        defer { shelf.files.map(\.id).forEach(shelf.remove); shelf.load("") }
+        let file = try await shelf.add(try make(["One", "Two"]), packID: "p"), model = PDFReaderModel(fileID: file.id)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1000, height: 700), styleMask: .borderless, backing: .buffered, defer: false)
+        try #require(window.contentView).addSubview(model.view)
+        model.view.frame = CGRect(x: 0, y: 0, width: 1000, height: 700)
+        await model.open(at: nil, trims: false, isPaged: false, activates: false)
+        #expect(abs(model.view.scaleFactor - 1.45) < 0.01)
+        model.view.setFrameSize(NSSize(width: 600, height: 700))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(model.view.scaleFactor < 1.02 && model.view.scaleFactor > 0.9)
+        model.view.scaleFactor = 2
+        model.view.setFrameSize(NSSize(width: 700, height: 700))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(model.view.scaleFactor == 2)
+    }
+    #endif
     /// The shelf follows the account that is signed in, which is another one in a test.
     private func open(_ model: PDFReaderModel) async { await model.open(at: nil, trims: true, isPaged: false, activates: false) }
 }

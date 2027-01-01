@@ -36,8 +36,8 @@ struct FocusLabelSheet: View {
                         }
                     }
                 }
-                .listRowBackground(Color.surface)
-                Button("New label", systemImage: "plus") { editing = FocusLabel(name: "", color: store.labels.count) }.listRowBackground(Color.surface)
+                .listRowBackground(Color.row)
+                Button("New label", systemImage: "plus") { editing = FocusLabel(name: "", color: store.labels.count) }.listRowBackground(Color.row)
                 }
             }
             .appBackground()
@@ -69,13 +69,13 @@ struct FocusLabelSheet: View {
         Button { action(); dismiss() } label: {
             HStack(spacing: 12) {
                 Image(systemName: icon).foregroundStyle(color).frame(width: 20)
-                VStack(alignment: .leading, spacing: 1) { Text(verbatim: title).foregroundStyle(Color.ink).lineLimit(2); Text(verbatim: detail).font(.footnote).foregroundStyle(Color.muted) }
+                VStack(alignment: .leading, spacing: 1) { Text(verbatim: title).foregroundStyle(Color.ink).lineLimit(2); Text(verbatim: detail).font(.app(.footnote)).foregroundStyle(Color.muted) }
                 Spacer(minLength: 0)
                 if isChosen { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Color.brand) }
             }
             .multilineTextAlignment(.leading).frame(minHeight: 38).contentShape(.rect)
         }
-        .listRowBackground(Color.surface)
+        .listRowBackground(Color.row)
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 }
@@ -94,7 +94,7 @@ private struct FocusLabelEditor: View {
                         ForEach(FocusPalette.colors.indices, id: \.self) { index in
                             Button { label.color = index } label: {
                                 Circle().fill(FocusPalette.colors[index]).frame(width: 34, height: 34)
-                                    .overlay { if label.color % FocusPalette.colors.count == index { Image(systemName: "checkmark").font(.footnote.bold()).foregroundStyle(Color.surface) } }
+                                    .overlay { if label.color % FocusPalette.colors.count == index { Image(systemName: "checkmark").font(.app(.footnote).bold()).foregroundStyle(Color.surface) } }
                                     .frame(maxWidth: .infinity, minHeight: 44)
                             }
                             .buttonStyle(.plain)
@@ -103,7 +103,7 @@ private struct FocusLabelEditor: View {
                         }
                     }
                 }
-                .listRowBackground(Color.surface)
+                .listRowBackground(Color.row)
             }
             .appBackground()
             .navigationTitle("Label")
@@ -149,12 +149,16 @@ struct FocusDurationSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 14) {
+                #if os(iOS)
                 Picker("Minutes", selection: minutes) { ForEach(1...180, id: \.self) { Text("\($0) min").tag($0) } }.pickerStyle(.wheel).frame(height: 170)
+                #else
+                Stepper(value: minutes, in: 1...180) { Text("\(minutes.wrappedValue) min").font(.system(size: 34, weight: .light).monospacedDigit()).frame(minWidth: 120, alignment: .trailing) }.padding(.vertical, 18)
+                #endif
                 if phase == .focus {
                     HStack(spacing: 8) {
                         ForEach(Self.presets, id: \.self) { value in
                             Button { minutes.wrappedValue = value } label: {
-                                Text(verbatim: "\(value)").font(.headline.monospacedDigit()).foregroundStyle(minutes.wrappedValue == value ? .white : Color.ink)
+                                Text(verbatim: "\(value)").font(.app(.headline).monospacedDigit()).foregroundStyle(minutes.wrappedValue == value ? .white : Color.ink)
                                     .frame(maxWidth: .infinity, minHeight: 44).background(minutes.wrappedValue == value ? Color.brandFill : .surfaceSoft, in: .rect(cornerRadius: 12))
                             }
                             .buttonStyle(.plain)
@@ -202,7 +206,7 @@ struct FocusSettingsView: View {
                         Stepper(value: $store.settings.dailyGoalMinutes, in: 15...720, step: 15) { LabeledContent("Daily goal") { Text(verbatim: FocusText.duration(Double(store.settings.dailyGoalMinutes) * 60)) } }
                     } footer: { Text("Your focus time is stored on this device. It is not part of your account on the website.") }
                 }
-                .listRowBackground(Color.surface)
+                .listRowBackground(Color.row)
             }
             .appBackground()
             .navigationTitle("Timer settings")

@@ -1,6 +1,5 @@
 import Foundation
 import Observation
-import UIKit
 
 /// The moments found in voice notes and what the user did with them. Stays on this device.
 @Observable
@@ -82,14 +81,10 @@ final class SpokenMomentStore {
         guard presenting == nil else { return }
         presenting = Task { [weak self] in
             while !Task.isCancelled, let self, !self.waiting.isEmpty {
-                if self.prompt == nil, UIApplication.shared.applicationState == .active, !Self.isCovered { self.prompt = self.waiting.removeFirst() }
+                if self.prompt == nil, Platform.isActive, !Platform.isCovered { self.prompt = self.waiting.removeFirst() }
                 try? await Task.sleep(for: .seconds(0.8))
             }
             self?.presenting = nil
         }
-    }
-    private static var isCovered: Bool {
-        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
-        return window?.rootViewController?.presentedViewController != nil
     }
 }

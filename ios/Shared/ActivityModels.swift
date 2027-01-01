@@ -1,3 +1,4 @@
+#if os(iOS)
 import ActivityKit
 import AppIntents
 import Foundation
@@ -109,3 +110,4 @@ struct WorkoutMoreRestIntent: LiveActivityIntent {
     static let isDiscoverable = false
     func perform() async throws -> some IntentResult { await ActivityCommands.handler?(.workoutMoreRest); return .result() }
 }
+#endif

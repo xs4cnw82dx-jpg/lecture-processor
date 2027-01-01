@@ -67,7 +67,7 @@ struct WorkoutPlanView: View {
                             case .workout(let item):
                                 NavigationLink { WorkoutOccurrenceView(occurrenceID: item.id) } label: { WorkoutOccurrenceRow(item: item) }
                                     .navigationLinkIndicatorVisibility(.hidden)
-                                    .swipeActions { if item.status == .planned || item.status == .skipped { WorkoutOccurrenceActions(item: item, moving: $moving) } }
+                                    .rowActions { if item.status == .planned || item.status == .skipped { WorkoutOccurrenceActions(item: item, moving: $moving) } }
                             case .run(let item):
                                 Button { editing = item } label: { RunInPlanRow(item: item) }.buttonStyle(.plain)
                             }
@@ -80,15 +80,15 @@ struct WorkoutPlanView: View {
                             Text(verbatim: summary(items)).foregroundStyle(Color.muted).monospacedDigit()
                         }
                         .foregroundStyle(isRunning && week == current ? Color.brand : Color.muted)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.app(.subheadline).weight(.semibold))
                         .textCase(nil)
                     }
                 }
             }
-            .listRowBackground(Color.surface)
+            .listRowBackground(Color.row)
         }
         .appBackground()
-        .refreshable { await store.refresh() }
+        .reloads { await store.refresh() }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("Edit") { if store.can("custom_plan") { edits = true } else { needsUpdate = true } }.tint(.ink)
@@ -118,17 +118,17 @@ struct WorkoutPlanView: View {
         let done = store.occurrences.count { !$0.optional && $0.status == .completed }, required = store.occurrences.count { !$0.optional && $0.status != .skipped }
         let runs = RunStore.shared.planned
         return VStack(alignment: .leading, spacing: 10) {
-            Text(verbatim: cycle.title).font(.title2.bold()).foregroundStyle(Color.ink)
+            Text(verbatim: cycle.title).font(.app(.title2).bold()).foregroundStyle(Color.ink)
             ProgressView(value: cycle.phase() == .upcoming ? 0 : Double(min(store.week, cycle.weekCount)), total: Double(cycle.weekCount)).tint(.brand).accessibilityHidden(true)
             HStack {
                 Text(verbatim: cycle.progress())
                 Spacer()
                 if cycle.phase() != .finished { Text("until \(WorkoutFormat.planDate(cycle.endDate))") }
             }
-            .font(.subheadline.weight(.medium)).foregroundStyle(Color.ink)
-            Text("\(done) of \(required) workouts done").font(.subheadline).foregroundStyle(Color.muted)
-            if !runs.isEmpty { Text("\(runs.count { $0.runID != nil }) of \(runs.count) runs done").font(.subheadline).foregroundStyle(Color.muted) }
-            if cycle.phase() == .upcoming { Button("Change start date", systemImage: "calendar") { movesStart = true }.font(.subheadline.weight(.medium)).foregroundStyle(Color.brand).buttonStyle(.borderless).frame(minHeight: 32) }
+            .font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.ink)
+            Text("\(done) of \(required) workouts done").font(.app(.subheadline)).foregroundStyle(Color.muted)
+            if !runs.isEmpty { Text("\(runs.count { $0.runID != nil }) of \(runs.count) runs done").font(.app(.subheadline)).foregroundStyle(Color.muted) }
+            if cycle.phase() == .upcoming { Button("Change start date", systemImage: "calendar") { movesStart = true }.font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.brand).buttonStyle(.borderless).frame(minHeight: 32) }
         }
         .padding(.vertical, 6)
     }
@@ -163,11 +163,11 @@ struct WorkoutNewPlanView: View {
 
     private func choice(_ title: LocalizedStringKey, _ detail: LocalizedStringKey, _ icon: String, isReady: Bool = true) -> some View {
         HStack(alignment: .top, spacing: 14) {
-            Image(systemName: icon).font(.title2).foregroundStyle(isReady ? Color.brand : Color.muted).frame(width: 34)
+            Image(systemName: icon).font(.app(.title2)).foregroundStyle(isReady ? Color.brand : Color.muted).frame(width: 34)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.headline).foregroundStyle(isReady ? Color.ink : Color.muted)
-                Text(detail).font(.subheadline).foregroundStyle(Color.muted)
-                if !isReady { Text("Available after an update of the website.").font(.footnote.weight(.semibold)).foregroundStyle(Tone.warning.ink).padding(.top, 2) }
+                Text(title).font(.app(.headline)).foregroundStyle(isReady ? Color.ink : Color.muted)
+                Text(detail).font(.app(.subheadline)).foregroundStyle(Color.muted)
+                if !isReady { Text("Available after an update of the website.").font(.app(.footnote).weight(.semibold)).foregroundStyle(Tone.warning.ink).padding(.top, 2) }
             }
             Spacer(minLength: 0)
             if isReady { WorkoutChevron().padding(.top, 4) }

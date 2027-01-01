@@ -1,6 +1,6 @@
-# Management for iPhone and iPad
+# Management for iPhone, iPad and Mac
 
-A native SwiftUI app for tasks, appointments, studying and training. For studying it uses the accounts and data of [Lecture Processor](https://lectureprocessor.com).
+A native SwiftUI app for tasks, appointments, studying and training. The Mac version is a real macOS app from the same code, see [On the Mac](#on-the-mac). For studying it uses the accounts and data of [Lecture Processor](https://lectureprocessor.com).
 
 | Tab | Contents |
 | --- | --- |
@@ -45,6 +45,46 @@ A native SwiftUI app for tasks, appointments, studying and training. For studyin
 **Recording:** a call or an alarm pauses a recording, and it goes on by itself afterwards. When it cannot, a notification says so. Nothing else can play while the app records.
 
 The physio workspace, the xPED course studio, Book Studio and the Video Overlay Builder stay on the website.
+
+## On the Mac
+
+The same screens, with a sidebar instead of tabs and the things a Mac app should have:
+
+- **Planning** opens with a week. Drag an appointment or task to another time or day, drag its lower edge to make it longer, and double-click an empty hour to add something. Of something that repeats only that one moves.
+- **Menus and shortcuts:** ⌘N adds a task or appointment, ⇧⌘N does that by voice, ⌘1 to ⌘8 go to the places in the sidebar, ⌘[ goes back, ⌘R reloads, ⌘J opens the assistant, ⌘T shows the timer, ⌘K plays and pauses, and ⌘+ and ⌘− change the text size.
+- **Studying with the keyboard:** Space shows the answer, 1 to 4 rate a card or choose an answer, ← and → go to another card, Return goes on and Escape closes.
+- **The menu bar** shows the focus timer, and under it what is next today. It stays when the window is closed. *Settings › This Mac* can turn it off, and can open the app at login.
+- **The focus timer** has a window of its own that can stay on top of everything.
+- **Files** can be dragged from the Finder to every place that asks for one. A PDF has its contents and search results next to the page.
+- **The right mouse button** has what is a swipe on the phone.
+
+What is on your account (study packs, progress, the study plan, workouts) and in iCloud (Reminders, Calendar) is the same on both. What the iPhone keeps for itself is not: runs and the running plan, spoken notes, PDFs with their marks, Dutch texts for cards, and the history of the focus timer. Those can be copied once, see below. Only the iPhone writes training in the calendar; the Mac shows it.
+
+There is no camera, no lock screen and no Live Activity on a Mac.
+
+### Install
+
+macOS 15 or later. The app needs no provisioning profile, so it does not stop after seven days as on the iPhone.
+
+```sh
+xcodebuild -project ios/LectureProcessor.xcodeproj -scheme LectureProcessor -configuration Release -destination 'platform=macOS,arch=arm64' -derivedDataPath /tmp/management-mac ONLY_ACTIVE_ARCH=YES build
+ditto /tmp/management-mac/Build/Products/Release/Management.app /Applications/Management.app
+```
+
+Or choose **My Mac** at the top of the Xcode window and press **Run**.
+
+### Bring over what is only on the iPhone
+
+The app reads `~/Library/Application Support/Management Import/com.lectureprocessor.mac/` when it starts, and moves what is there to its own folder. Files have the same place as on the iPhone, so the `incoming` files of the next sections work too. What the app already has is never written over.
+
+```sh
+to="$HOME/Library/Application Support/Management Import/com.lectureprocessor.mac"
+for part in Runs Translations Focus Moments PDF Listening; do
+  xcrun devicectl device copy from --device <udid> --domain-type appDataContainer --domain-identifier com.lectureprocessor.ios --source "Library/Application Support/$part" --destination "$to/$part"
+done
+```
+
+Do not copy `Study`: it holds the number under which the iPhone counts answers, and two devices with one number lose each other's counts.
 
 ## Install on your own iPhone with a free Apple ID
 
@@ -114,6 +154,8 @@ The Google button works through an iOS app registered in the Firebase project, w
 | --- | --- |
 | `LectureProcessor/App` | App entry, tabs and routes |
 | `LectureProcessor/Core` | API client, sign-in, design, audio, Markdown, files, job tracking |
+| `LectureProcessor/Core/Platform` | What differs between iPhone and Mac, under one name |
+| `LectureProcessor/Mac` | The Mac app: window, sidebar, menus, menu bar, text and PDF views |
 | `LectureProcessor/Features` | One folder per part of the app |
 | `Shared` | What the app and the lock screen both use |
 | `ManagementWidgets` | The Live Activities on the lock screen and in the Dynamic Island |
@@ -130,4 +172,4 @@ There are no third-party packages. New files in `LectureProcessor` become part o
 
 Test builds use it with the launch argument `-LPBaseURL http://127.0.0.1:5199`. Sign in with `student@example.edu` and `preview-only`. Release builds always use the website.
 
-`Tools/check.sh` type-checks the app, `Tools/test.sh` runs the unit tests and `Tools/shoot.sh` takes screenshots. See [the feature guide](Tools/FEATURE_GUIDE.md) for conventions.
+`Tools/check.sh` type-checks the app, `Tools/test.sh` runs the unit tests and `Tools/shoot.sh` takes screenshots. For the Mac these are `check.sh mac`, `LP_DEVICE=mac test.sh` and `shoot_mac.py`. See [the feature guide](Tools/FEATURE_GUIDE.md) for conventions.

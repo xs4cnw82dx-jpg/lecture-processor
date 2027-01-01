@@ -100,8 +100,8 @@ private struct JobProgress: View {
         let steps = CreateJobInfo.steps(mode: job.mode, total: job.payload.total_steps.int)
         Screen(spacing: 20) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: CreateJobInfo.modeName(job.mode)).font(.subheadline.weight(.semibold)).foregroundStyle(CreateJobInfo.tone(job.mode).ink)
-                Text("Preparing your study material").font(.title2.bold()).foregroundStyle(Color.ink)
+                Text(verbatim: CreateJobInfo.modeName(job.mode)).font(.app(.subheadline).weight(.semibold)).foregroundStyle(CreateJobInfo.tone(job.mode).ink)
+                Text("Preparing your study material").font(.app(.title2).bold()).foregroundStyle(Color.ink)
             }
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(steps.enumerated()), id: \.offset) { index, name in
@@ -110,7 +110,7 @@ private struct JobProgress: View {
             }
             .card(padding: 18)
             Text("Processing continues when you leave this screen or lock your phone. The result is also saved in your library.")
-                .font(.footnote).foregroundStyle(Color.muted)
+                .font(.app(.footnote)).foregroundStyle(Color.muted)
         }
         .animation(reduceMotion ? nil : .smooth, value: job.step)
     }
@@ -121,16 +121,16 @@ private struct JobProgress: View {
             VStack(spacing: 0) {
                 ZStack {
                     Circle().fill(done ? Color.brandFill : current ? Color.brandSoft : .surfaceSoft)
-                    if done { Image(systemName: "checkmark").font(.footnote.bold()).foregroundStyle(.white) }
+                    if done { Image(systemName: "checkmark").font(.app(.footnote).bold()).foregroundStyle(.white) }
                     else if current { ProgressView().controlSize(.small).tint(.brand) }
-                    else { Text(verbatim: "\(number)").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted) }
+                    else { Text(verbatim: "\(number)").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted) }
                 }
                 .frame(width: 32, height: 32)
                 if !last { Rectangle().fill(done ? Color.brand : .line).frame(width: 2).frame(minHeight: 26, maxHeight: .infinity) }
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: name).font(.headline).foregroundStyle(done || current ? Color.ink : .muted)
-                if current { Text(verbatim: job.stepDescription.isEmpty ? loc("Starting…") : job.stepDescription).font(.subheadline).foregroundStyle(Color.muted) }
+                Text(verbatim: name).font(.app(.headline)).foregroundStyle(done || current ? Color.ink : .muted)
+                if current { Text(verbatim: job.stepDescription.isEmpty ? loc("Starting…") : job.stepDescription).font(.app(.subheadline)).foregroundStyle(Color.muted) }
             }
             .padding(.top, 5)
             .padding(.bottom, last ? 0 : 16)
@@ -154,14 +154,14 @@ private struct JobFailure: View {
         Screen(spacing: 20) {
             VStack(alignment: .leading, spacing: 12) {
                 IconTile(icon: "exclamationmark.triangle.fill", tone: .danger, size: 48)
-                Text("Processing stopped").font(.title2.bold()).foregroundStyle(Color.ink)
+                Text("Processing stopped").font(.app(.title2).bold()).foregroundStyle(Color.ink)
                 Text(verbatim: job.error.isEmpty ? loc("This job did not finish.") : job.error).foregroundStyle(Color.inkSoft)
                 if job.payload.credit_refunded.bool, CreateReceipt.text(job.payload.billing_receipt.refunded) == nil { Badge("Credits refunded", tone: .success, icon: "arrow.uturn.backward") }
             }
             .card()
             CreateReceipt(receipt: job.payload.billing_receipt)
             if canRetry {
-                Text("Your files and settings were kept on this phone.").font(.subheadline).foregroundStyle(Color.muted)
+                Text("Your files and settings were kept on this phone.").font(.app(.subheadline)).foregroundStyle(Color.muted)
                 Button("Try again", action: retry).buttonStyle(.primary)
             } else if let mode = CreateMode(rawValue: job.mode) {
                 Button("Start again") { router.show(.study, .create(mode)) }.buttonStyle(.primary)
@@ -181,7 +181,7 @@ struct CreateReceipt: View {
                 if let charged { LabeledContent("Charged") { Text(verbatim: charged) } }
                 if let refunded { LabeledContent("Refunded") { Text(verbatim: refunded).foregroundStyle(Tone.success.ink) } }
             }
-            .font(.subheadline)
+            .font(.app(.subheadline))
             .foregroundStyle(Color.ink)
             .card(padding: 14)
         }
@@ -272,8 +272,8 @@ private struct JobResult: View {
             HStack(spacing: 12) {
                 IconTile(icon: CreateJobInfo.icon(job.mode), tone: CreateJobInfo.tone(job.mode), size: 44)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: job.title.isEmpty ? CreateJobInfo.modeName(job.mode) : job.title).font(.title3.bold()).foregroundStyle(Color.ink)
-                    Text(verbatim: summary).font(.subheadline).foregroundStyle(Color.muted)
+                    Text(verbatim: job.title.isEmpty ? CreateJobInfo.modeName(job.mode) : job.title).font(.app(.title3).bold()).foregroundStyle(Color.ink)
+                    Text(verbatim: summary).font(.app(.subheadline)).foregroundStyle(Color.muted)
                 }
             }
             if let packID {
@@ -331,7 +331,7 @@ private struct JobResult: View {
     private func chip(_ part: Part, selected: Bool) -> some View {
         Button { withAnimation(.snappy) { self.part = part } } label: {
             label(part)
-                .font(.subheadline.weight(.semibold))
+                .font(.app(.subheadline).weight(.semibold))
                 .foregroundStyle(selected ? Color.white : .inkSoft)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 44)
@@ -360,7 +360,7 @@ private struct JobResult: View {
                     Button("Without answers") { pdf(packID, answers: false) }
                 }
             }
-            Section { Button("Copy text", systemImage: "doc.on.doc") { UIPasteboard.general.string = payload.result.string; Toasts.shared.show(loc("Copied")) } }
+            Section { Button("Copy text", systemImage: "doc.on.doc") { Platform.copy(payload.result.string); Toasts.shared.show(loc("Copied")) } }
         }
     }
 
@@ -442,9 +442,9 @@ private struct CreateFlashcardPreview: View {
         VStack(spacing: 14) {
             Button { withAnimation(reduceMotion ? nil : .snappy) { flipped.toggle() } } label: {
                 VStack(spacing: 10) {
-                    Text(flipped ? "Back" : "Front").font(.caption.weight(.semibold)).foregroundStyle(Color.muted)
-                    Text(Markdown.inline(flipped ? card.back.string : card.front.string)).font(.title3.weight(.semibold)).foregroundStyle(Color.ink).multilineTextAlignment(.center)
-                    Text(flipped ? "Tap to see the front" : "Tap to see the back").font(.footnote).foregroundStyle(Color.brand)
+                    Text(flipped ? "Back" : "Front").font(.app(.caption).weight(.semibold)).foregroundStyle(Color.muted)
+                    Text(Markdown.inline(flipped ? card.back.string : card.front.string)).font(.app(.title3).weight(.semibold)).foregroundStyle(Color.ink).multilineTextAlignment(.center)
+                    Text(flipped ? "Tap to see the front" : "Tap to see the back").font(.app(.footnote)).foregroundStyle(Color.brand)
                 }
                 .frame(maxWidth: .infinity, minHeight: 190)
                 .contentTransition(.opacity)
@@ -454,11 +454,11 @@ private struct CreateFlashcardPreview: View {
             HStack {
                 Button("Previous", systemImage: "chevron.left") { move(-1) }.disabled(index == 0)
                 Spacer()
-                Text("Card \(index + 1) of \(cards.count)").font(.subheadline.monospacedDigit()).foregroundStyle(Color.muted)
+                Text("Card \(index + 1) of \(cards.count)").font(.app(.subheadline).monospacedDigit()).foregroundStyle(Color.muted)
                 Spacer()
                 Button("Next", systemImage: "chevron.right") { move(1) }.disabled(index >= cards.count - 1)
             }
-            .labelStyle(.iconOnly).font(.title3.weight(.semibold)).buttonStyle(CreateRoundButton())
+            .labelStyle(.iconOnly).font(.app(.title3).weight(.semibold)).buttonStyle(CreateRoundButton())
         }
         .sensoryFeedback(.selection, trigger: flipped)
     }
@@ -488,8 +488,8 @@ private struct CreateQuizPreview: View {
                 Spacer()
                 Text("Score: \(score)")
             }
-            .font(.subheadline.monospacedDigit()).foregroundStyle(Color.muted)
-            Text(Markdown.inline(question.question.string)).font(.headline).foregroundStyle(Color.ink)
+            .font(.app(.subheadline).monospacedDigit()).foregroundStyle(Color.muted)
+            Text(Markdown.inline(question.question.string)).font(.app(.headline)).foregroundStyle(Color.ink)
             ForEach(question.options.strings, id: \.self) { option in
                 let right = chosen != nil && option == answer, wrong = chosen == option && option != answer
                 Button { chosen = option; if option == answer { score += 1 } } label: {
@@ -508,7 +508,7 @@ private struct CreateQuizPreview: View {
                 .accessibilityValue(right ? Text("Correct answer") : wrong ? Text("Wrong") : Text(verbatim: ""))
             }
             if chosen != nil {
-                if let why = question.explanation.stringOrNil { Text(Markdown.inline(why)).font(.subheadline).foregroundStyle(Color.inkSoft) }
+                if let why = question.explanation.stringOrNil { Text(Markdown.inline(why)).font(.app(.subheadline)).foregroundStyle(Color.inkSoft) }
                 if index < questions.count - 1 {
                     Button("Next question") { index += 1; chosen = nil }.buttonStyle(.primary)
                 } else {

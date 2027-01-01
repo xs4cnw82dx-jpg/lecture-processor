@@ -1,16 +1,65 @@
 import SwiftUI
-import UIKit
 
+/// A coded passage in the text.
+struct CodingMark: Equatable {
+    var quoteID: String
+    var ranges: [NSRange]
+    var color: String
+    /// Underline in the colour of a second code.
+    var second: String?
+}
+
+enum CodingTranscriptAction { case code, quickCode, inVivo }
+
+extension CodingMark {
+    private static var speakerFont: PlatformFont {
+        #if os(iOS)
+        UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13, weight: .semibold))
+        #else
+        .systemFont(ofSize: PlatformFont.app(.subheadline).pointSize, weight: .semibold)
+        #endif
+    }
+
+    static func attributed(_ layout: TranscriptLayout) -> NSAttributedString {
+        let body = NSMutableParagraphStyle()
+        body.lineSpacing = 5
+        body.paragraphSpacing = 14
+        let heading = NSMutableParagraphStyle()
+        heading.paragraphSpacing = 4
+        let result = NSMutableAttributedString(string: layout.string, attributes: [
+            .font: PlatformFont.app(.body), .foregroundColor: PlatformColor(Color.ink), .paragraphStyle: body,
+        ])
+        let headingFont = speakerFont
+        for piece in layout.pieces where piece.heading.length > 0 {
+            result.addAttributes([.font: headingFont, .foregroundColor: PlatformColor(Color.muted), .paragraphStyle: heading], range: piece.heading)
+        }
+        return result
+    }
+
+    static func color(_ storage: NSTextStorage, old: [CodingMark], new: [CodingMark]) {
+        storage.beginEditing()
+        for range in old.flatMap(\.ranges) where range.upperBound <= storage.length {
+            storage.removeAttribute(.backgroundColor, range: range)
+            storage.removeAttribute(.underlineStyle, range: range)
+            storage.removeAttribute(.underlineColor, range: range)
+        }
+        for mark in new {
+            for range in mark.ranges where range.upperBound <= storage.length {
+                storage.addAttribute(.backgroundColor, value: PlatformColor(CodingColor.named(mark.color).background), range: range)
+                if let second = mark.second {
+                    storage.addAttributes([.underlineStyle: NSUnderlineStyle.thick.rawValue, .underlineColor: PlatformColor(CodingColor.named(second).dot)], range: range)
+                }
+            }
+        }
+        storage.endEditing()
+    }
+}
+
+#if os(iOS)
 /// The interview as selectable text. Selecting a passage offers coding in the edit menu,
 /// and a tap on a coded passage opens it.
 struct CodingTranscriptText: UIViewRepresentable {
-    struct Mark: Equatable {
-        var quoteID: String
-        var ranges: [NSRange]
-        var color: String
-        /// Underline in the colour of a second code.
-        var second: String?
-    }
+    typealias Mark = CodingMark
     var layout: TranscriptLayout
     var marks: [Mark]
     var focus: CodingModel.Focus?
@@ -26,7 +75,7 @@ struct CodingTranscriptText: UIViewRepresentable {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    enum Action { case code, quickCode, inVivo }
+    typealias Action = CodingTranscriptAction
 
     func makeUIView(context: Context) -> UITextView {
         let view = UITextView()
@@ -57,10 +106,10 @@ struct CodingTranscriptText: UIViewRepresentable {
             coordinator.shownText = layout.string
             coordinator.typeSize = typeSize
             coordinator.marks = []
-            view.attributedText = Self.attributed(layout)
+            view.attributedText = CodingMark.attributed(layout)
         }
         if coordinator.marks != marks {
-            Self.color(view.textStorage, old: coordinator.marks, new: marks)
+            CodingMark.color(view.textStorage, old: coordinator.marks, new: marks)
             coordinator.marks = marks
         }
         if let focus, coordinator.focus != focus {
@@ -74,40 +123,6 @@ struct CodingTranscriptText: UIViewRepresentable {
         let coordinator = Coordinator(self)
         coordinator.cleared = cleared
         return coordinator
-    }
-
-    private static func attributed(_ layout: TranscriptLayout) -> NSAttributedString {
-        let body = NSMutableParagraphStyle()
-        body.lineSpacing = 5
-        body.paragraphSpacing = 14
-        let heading = NSMutableParagraphStyle()
-        heading.paragraphSpacing = 4
-        let result = NSMutableAttributedString(string: layout.string, attributes: [
-            .font: UIFont.preferredFont(forTextStyle: .body), .foregroundColor: UIColor(Color.ink), .paragraphStyle: body,
-        ])
-        let headingFont = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13, weight: .semibold))
-        for piece in layout.pieces where piece.heading.length > 0 {
-            result.addAttributes([.font: headingFont, .foregroundColor: UIColor(Color.muted), .paragraphStyle: heading], range: piece.heading)
-        }
-        return result
-    }
-
-    private static func color(_ storage: NSTextStorage, old: [Mark], new: [Mark]) {
-        storage.beginEditing()
-        for range in old.flatMap(\.ranges) where range.upperBound <= storage.length {
-            storage.removeAttribute(.backgroundColor, range: range)
-            storage.removeAttribute(.underlineStyle, range: range)
-            storage.removeAttribute(.underlineColor, range: range)
-        }
-        for mark in new {
-            for range in mark.ranges where range.upperBound <= storage.length {
-                storage.addAttribute(.backgroundColor, value: UIColor(CodingColor.named(mark.color).background), range: range)
-                if let second = mark.second {
-                    storage.addAttributes([.underlineStyle: NSUnderlineStyle.thick.rawValue, .underlineColor: UIColor(CodingColor.named(second).dot)], range: range)
-                }
-            }
-        }
-        storage.endEditing()
     }
 
     final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
@@ -174,3 +189,4 @@ struct CodingTranscriptText: UIViewRepresentable {
         }
     }
 }
+#endif

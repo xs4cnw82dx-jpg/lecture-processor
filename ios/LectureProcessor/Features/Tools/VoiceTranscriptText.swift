@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 extension VoiceHighlights.Color {
     var name: String {
@@ -10,24 +9,61 @@ extension VoiceHighlights.Color {
         case .pink: loc("Pink")
         }
     }
-    var background: UIColor {
+    var background: PlatformColor {
         switch self {
-        case .yellow: UIColor(Color(light: 0xFFEFA6, dark: 0x665314))
-        case .green: UIColor(Color(light: 0xC9F2D7, dark: 0x1F5638))
-        case .blue: UIColor(Color(light: 0xCFE1FF, dark: 0x27487F))
-        case .pink: UIColor(Color(light: 0xFBD3E9, dark: 0x6B2F54))
+        case .yellow: PlatformColor(Color(light: 0xFFEFA6, dark: 0x665314))
+        case .green: PlatformColor(Color(light: 0xC9F2D7, dark: 0x1F5638))
+        case .blue: PlatformColor(Color(light: 0xCFE1FF, dark: 0x27487F))
+        case .pink: PlatformColor(Color(light: 0xFBD3E9, dark: 0x6B2F54))
         }
     }
-    var dot: UIColor {
+    var dot: PlatformColor {
         switch self {
-        case .yellow: UIColor(hex: 0xE5B800)
-        case .green: UIColor(hex: 0x2FA866)
-        case .blue: UIColor(hex: 0x4A86F0)
-        case .pink: UIColor(hex: 0xE05CA6)
+        case .yellow: PlatformColor(hex: 0xE5B800)
+        case .green: PlatformColor(hex: 0x2FA866)
+        case .blue: PlatformColor(hex: 0x4A86F0)
+        case .pink: PlatformColor(hex: 0xE05CA6)
         }
     }
 }
 
+extension VoiceHighlights {
+    private static var transcriptTitle: PlatformFont {
+        #if os(iOS)
+        UIFontMetrics(forTextStyle: .headline).scaledFont(for: .systemFont(ofSize: 18, weight: .bold))
+        #else
+        PlatformFont.app(.title3).adding(bold: true)
+        #endif
+    }
+
+    /// Every character of the transcript stays in the text, so offsets match the server.
+    /// Heading and divider marks of added recordings only become invisible.
+    static func attributed(_ text: String, _ highlights: VoiceHighlights) -> NSAttributedString {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = 4
+        paragraph.paragraphSpacing = 2
+        let result = NSMutableAttributedString(string: text, attributes: [
+            .font: PlatformFont.app(.body), .foregroundColor: PlatformColor(SwiftUI.Color.ink), .paragraphStyle: paragraph,
+        ])
+        let string = text as NSString, hidden: [NSAttributedString.Key: Any] = [.font: PlatformFont.systemFont(ofSize: 0.1), .foregroundColor: PlatformColor.clear]
+        string.enumerateSubstrings(in: NSRange(location: 0, length: string.length), options: .byParagraphs) { line, range, _, _ in
+            guard let line else { return }
+            if line == "---" { result.addAttributes(hidden, range: range); return }
+            guard let mark = line.prefixMatch(of: /#{1,6}\s+/)?.output else { return }
+            let length = (String(mark) as NSString).length
+            result.addAttributes(hidden, range: NSRange(location: range.location, length: length))
+            let title = transcriptTitle
+            result.addAttribute(.font, value: title, range: NSRange(location: range.location + length, length: range.length - length))
+        }
+        for range in highlights.ranges {
+            let start = min(range.start, string.length), end = min(range.end, string.length)
+            if end > start { result.addAttribute(.backgroundColor, value: range.color.background, range: NSRange(location: start, length: end - start)) }
+        }
+        return result
+    }
+}
+
+#if os(iOS)
 /// The transcript as selectable text. Selecting words offers highlight colours in the edit menu.
 struct VoiceTranscriptText: UIViewRepresentable {
     var text: String
@@ -54,7 +90,7 @@ struct VoiceTranscriptText: UIViewRepresentable {
         let content = Content(text: text, highlights: highlights, typeSize: typeSize)
         guard context.coordinator.content != content else { return }
         context.coordinator.content = content
-        view.attributedText = Self.attributed(text, highlights)
+        view.attributedText = VoiceHighlights.attributed(text, highlights)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
@@ -68,32 +104,6 @@ struct VoiceTranscriptText: UIViewRepresentable {
         var text: String
         var highlights: VoiceHighlights
         var typeSize: DynamicTypeSize
-    }
-
-    /// Every character of the transcript stays in the text, so offsets match the server.
-    /// Heading and divider marks of added recordings only become invisible.
-    static func attributed(_ text: String, _ highlights: VoiceHighlights) -> NSAttributedString {
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineSpacing = 4
-        paragraph.paragraphSpacing = 2
-        let result = NSMutableAttributedString(string: text, attributes: [
-            .font: UIFont.preferredFont(forTextStyle: .body), .foregroundColor: UIColor(Color.ink), .paragraphStyle: paragraph,
-        ])
-        let string = text as NSString, hidden: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 0.1), .foregroundColor: UIColor.clear]
-        string.enumerateSubstrings(in: NSRange(location: 0, length: string.length), options: .byParagraphs) { line, range, _, _ in
-            guard let line else { return }
-            if line == "---" { result.addAttributes(hidden, range: range); return }
-            guard let mark = line.prefixMatch(of: /#{1,6}\s+/)?.output else { return }
-            let length = (String(mark) as NSString).length
-            result.addAttributes(hidden, range: NSRange(location: range.location, length: length))
-            let title = UIFontMetrics(forTextStyle: .headline).scaledFont(for: .systemFont(ofSize: 18, weight: .bold))
-            result.addAttribute(.font, value: title, range: NSRange(location: range.location + length, length: range.length - length))
-        }
-        for range in highlights.ranges {
-            let start = min(range.start, string.length), end = min(range.end, string.length)
-            if end > start { result.addAttribute(.backgroundColor, value: range.color.background, range: NSRange(location: start, length: end - start)) }
-        }
-        return result
     }
 
     final class Coordinator: NSObject, UITextViewDelegate {
@@ -121,3 +131,4 @@ struct VoiceTranscriptText: UIViewRepresentable {
         }
     }
 }
+#endif

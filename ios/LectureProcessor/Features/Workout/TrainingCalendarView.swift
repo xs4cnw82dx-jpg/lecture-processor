@@ -41,7 +41,7 @@ struct TrainingCalendarView: View {
                     } header: { Text("Times") } footer: { Text("A new time changes everything that is still to come. For one day you can move it in the calendar itself.") }
                 }
             }
-            .listRowBackground(Color.surface)
+            .listRowBackground(Color.row)
         }
         .appBackground()
         .navigationTitle("Calendar")

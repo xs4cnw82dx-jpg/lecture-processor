@@ -1,6 +1,6 @@
 import AuthenticationServices
 import CryptoKit
-import UIKit
+import SwiftUI
 
 /// Google sign-in with the system browser sheet and PKCE, without an SDK.
 /// It needs the iOS client ID of the Firebase project in Config.xcconfig.
@@ -72,8 +72,12 @@ enum GoogleSignIn {
     private final class Anchor: NSObject, ASWebAuthenticationPresentationContextProviding {
         static let shared = Anchor()
         func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+            #if os(iOS)
             let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             return scenes.compactMap(\.keyWindow).first ?? ASPresentationAnchor(windowScene: scenes[0])
+            #else
+            return NSApplication.shared.keyWindow ?? NSApplication.shared.windows.first ?? ASPresentationAnchor()
+            #endif
         }
     }
 }

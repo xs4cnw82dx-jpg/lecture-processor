@@ -13,11 +13,12 @@ struct PracticeTestView: View {
                     HStack(spacing: 10) {
                         if model.test.index > 0 {
                             // The style fills the width it gets, so the width is set around the whole button.
-                            Button { model.previousQuestion() } label: { Label("Previous question", systemImage: "chevron.left").labelStyle(.iconOnly) }.buttonStyle(.secondary(.neutral)).frame(width: 56)
+                            Button { model.previousQuestion() } label: { Label("Previous question", systemImage: "chevron.left").labelStyle(.iconOnly) }.buttonStyle(.secondary(.neutral)).key(.leftArrow, "←").frame(width: 56)
                         }
                         Button(model.test.index + 1 < model.test.order.count ? "Next question" : "Show result") { withAnimation(.snappy) { model.nextQuestion() } }
                             .buttonStyle(.primary)
                             .disabled(chosen == nil)
+                            .key(.return, loc("Return"))
                     }
                 }
             }
@@ -48,7 +49,7 @@ struct ChoicePanel: View {
         ScrollViewReader { scroll in
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    Text(verbatim: prompt).font(prompt.count > 160 ? .headline : .title3.weight(.semibold)).foregroundStyle(Color.ink).lineSpacing(3)
+                    Text(verbatim: prompt).font(prompt.count > 160 ? .app(.headline) : .app(.title3).weight(.semibold)).foregroundStyle(Color.ink).lineSpacing(3)
                         .accessibilityAddTraits(.isHeader)
                     VStack(spacing: 10) {
                         ForEach(Array(options.enumerated()), id: \.offset) { index, option in row(option, index) }
@@ -72,10 +73,10 @@ struct ChoicePanel: View {
                 Group {
                     if let tone { Image(systemName: isAnswer ? "checkmark" : "xmark").foregroundStyle(tone.ink) } else { Text(verbatim: ["A", "B", "C", "D", "E", "F"][min(index, 5)]).foregroundStyle(Color.muted) }
                 }
-                .font(.subheadline.weight(.bold))
+                .font(.app(.subheadline).weight(.bold))
                 .frame(width: 32, height: 32)
                 .background(tone == nil ? Color.surfaceSoft : Color.clear, in: .circle)
-                Text(Markdown.card(option)).font(.body).foregroundStyle(tone?.ink ?? Color.ink).multilineTextAlignment(.leading)
+                Text(Markdown.card(option)).font(.app(.body)).foregroundStyle(tone?.ink ?? Color.ink).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
             }
             .padding(12)
@@ -86,6 +87,7 @@ struct ChoicePanel: View {
         }
         // Not `.disabled`: that fades the right answer just when it should stand out.
         .buttonStyle(.plain)
+        .key(KeyEquivalent(Character("\(min(index + 1, 9))")), "\(index + 1)")
         .allowsHitTesting(chosen == nil)
         .accessibilityValue(isAnswer ? Text("Correct answer") : isWrong ? Text("Your answer, wrong") : Text(verbatim: ""))
     }
@@ -93,8 +95,8 @@ struct ChoicePanel: View {
     private var result: some View {
         let isCorrect = chosen == answer
         return VStack(alignment: .leading, spacing: 6) {
-            Label(isCorrect ? "Correct" : "Not correct", systemImage: isCorrect ? "checkmark.circle.fill" : "xmark.circle.fill").font(.headline).foregroundStyle((isCorrect ? Tone.success : .danger).ink)
-            if !explanation.isEmpty { Text(Markdown.card(explanation)).font(.subheadline).foregroundStyle(Color.ink) }
+            Label(isCorrect ? "Correct" : "Not correct", systemImage: isCorrect ? "checkmark.circle.fill" : "xmark.circle.fill").font(.app(.headline)).foregroundStyle((isCorrect ? Tone.success : .danger).ink)
+            if !explanation.isEmpty { Text(Markdown.card(explanation)).font(.app(.subheadline)).foregroundStyle(Color.ink) }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)

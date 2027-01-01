@@ -23,6 +23,8 @@ final class SpeechListener {
     @ObservationIgnored private var silence: Task<Void, Never>?
     @ObservationIgnored private var interruption: NSObjectProtocol?
     @ObservationIgnored private var number = 0
+    /// The microphone of the engine was used. Merely asking for it makes macOS wait for an answer about access, with the app standing still.
+    @ObservationIgnored private var hasTap = false
     @ObservationIgnored private var isSettled = true
     /// How often recognition stopped in a row without hearing anything.
     @ObservationIgnored private var failures = 0
@@ -46,13 +48,12 @@ final class SpeechListener {
         #endif
         AudioPlayer.shared.makeRoom()
         do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .allowBluetoothHFP])
-            try session.setActive(true, options: .notifyOthersOnDeactivation)
+            try SoundSession.begin(.listening)
             try listen()
             let feed = SpeechFeed { [weak self] level in Task { @MainActor [weak self] in self?.hear(level) } }
             feed.request = request
             self.feed = feed
+            hasTap = true
             let input = engine.inputNode, format = input.outputFormat(forBus: 0)
             // During a call the microphone has no format, and iOS closes an app that listens anyway.
             guard format.sampleRate > 0, format.channelCount > 0 else { throw APIError(message: "") }
@@ -66,7 +67,7 @@ final class SpeechListener {
         AudioRecorder.claim(true)
         ScreenAwake.set("speech", true)
         if isNew {
-            interruption = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.pause() } }
+            interruption = SoundSession.onInterruption { [weak self] _ in self?.pause() }
         }
     }
 
@@ -151,11 +152,14 @@ final class SpeechListener {
         silence?.cancel()
         interruption.map(NotificationCenter.default.removeObserver)
         interruption = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        SoundSession.end()
     }
     private func halt() {
-        engine.stop()
-        engine.inputNode.removeTap(onBus: 0)
+        if hasTap {
+            engine.stop()
+            engine.inputNode.removeTap(onBus: 0)
+            hasTap = false
+        }
         request?.endAudio()
         task?.finish()
         (request, task, feed) = (nil, nil, nil)

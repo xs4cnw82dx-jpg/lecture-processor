@@ -140,7 +140,7 @@ final class ToolRun {
     }
 
     private func announce(_ text: String) {
-        guard !isVisible || UIApplication.shared.applicationState != .active, phase == .done else { return }
+        guard !isVisible || !Platform.isActive, phase == .done else { return }
         let content = UNMutableNotificationContent()
         content.title = loc("Processing complete")
         content.body = text
@@ -162,18 +162,18 @@ struct ToolRunProgress: View {
             switch run.phase {
             case .uploading(let value):
                 HStack {
-                    Text("Uploading…").font(.headline)
+                    Text("Uploading…").font(.app(.headline))
                     Spacer()
-                    Text(value, format: .percent.precision(.fractionLength(0))).font(.subheadline.monospacedDigit()).foregroundStyle(Color.muted)
+                    Text(value, format: .percent.precision(.fractionLength(0))).font(.app(.subheadline).monospacedDigit()).foregroundStyle(Color.muted)
                 }
                 ProgressView(value: value)
-                Button("Cancel upload") { run.cancelUpload() }.font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44))
+                Button("Cancel upload") { run.cancelUpload() }.font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44))
             case .working(let step):
                 HStack(spacing: 12) {
                     ProgressView()
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: step).font(.headline)
-                        Text("You can leave this screen. The result stays here.").font(.footnote).foregroundStyle(Color.muted)
+                        Text(verbatim: step).font(.app(.headline))
+                        Text("You can leave this screen. The result stays here.").font(.app(.footnote)).foregroundStyle(Color.muted)
                     }
                 }
             default: EmptyView()
@@ -211,10 +211,10 @@ struct ToolRunResult: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
                 SectionTitle(title)
-                if !run.source.isEmpty { Text(verbatim: run.source).font(.footnote).foregroundStyle(Color.muted).lineLimit(2) }
+                if !run.source.isEmpty { Text(verbatim: run.source).font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(2) }
             }
             HStack(spacing: 10) {
-                Button { UIPasteboard.general.string = run.output; copied += 1; Toasts.shared.show(loc("Copied")) } label: { action("Copy", "doc.on.doc") }
+                Button { Platform.copy(run.output); copied += 1; Toasts.shared.show(loc("Copied")) } label: { action("Copy", "doc.on.doc") }
                 ShareLink(item: run.output) { action("Share", "square.and.arrow.up") }
                 ExportButton(export: export) { action("Word", "doc.richtext") }.accessibilityLabel("Export to Word")
             }
@@ -227,8 +227,8 @@ struct ToolRunResult: View {
 
     private func action(_ title: LocalizedStringKey, _ icon: String) -> some View {
         VStack(spacing: 5) {
-            Image(systemName: icon).font(.body.weight(.semibold))
-            Text(title).font(.caption.weight(.semibold)).lineLimit(1)
+            Image(systemName: icon).font(.app(.body).weight(.semibold))
+            Text(title).font(.app(.caption).weight(.semibold)).lineLimit(1)
         }
         .foregroundStyle(Color.brand)
         .frame(maxWidth: .infinity, minHeight: 56)

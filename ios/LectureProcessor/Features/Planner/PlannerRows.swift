@@ -42,6 +42,21 @@ enum PlannerActions {
             }))
         } catch { Toasts.shared.show(error) }
     }
+    /// Another time, such as after dragging. Of something that repeats only this one.
+    static func reschedule(_ item: PlannerItem, start: Date, end: Date?) {
+        do {
+            var draft = PlannerDraft(item)
+            (draft.start, draft.end, draft.hasTime) = (start, end, true)
+            try PlannerStore.shared.save(draft)
+            // One day of a series cannot be found again by its identifier: all days share it.
+            let canUndo = item.kind == .task || !item.isRepeating
+            Toasts.shared.show(loc("Moved to \(PlannerText.inSentence(PlannerText.when(start, end, hasTime: true)))"), action: canUndo ? ("Undo", {
+                var back = PlannerDraft(item)
+                back.original = PlannerStore.shared.current(PlannerStore.itemID(item.id))
+                if back.original != nil { _ = try? PlannerStore.shared.save(back) }
+            }) : nil)
+        } catch { Toasts.shared.show(error) }
+    }
     static func delete(_ item: PlannerItem, wholeSeries: Bool = false) {
         do {
             try PlannerStore.shared.delete(item, wholeSeries: wholeSeries)
@@ -77,7 +92,7 @@ struct PlannerCheck: View {
                 if isDone { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.canvas) }
             }
             .frame(width: 24, height: 24)
-            .frame(width: 44, height: 44)
+            .frame(width: 44, height: Platform.isMac ? 36 : 44)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -111,14 +126,14 @@ struct PlannerRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 2) {
-            if item.kind == .task { PlannerCheck(item: item).padding(.top, -10) } else {
+            if item.kind == .task { PlannerCheck(item: item).padding(.top, Platform.isMac ? -8 : -10) } else {
                 Capsule().fill(item.list.color).frame(width: 4).frame(minHeight: 34).frame(width: 44)
             }
             Button { if let onOpen { onOpen() } else { PlannerSheets.shared.sheet = .edit(item) } } label: {
                 HStack(alignment: .top, spacing: 8) { VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: item.title.isEmpty ? loc("Untitled") : item.title).font(.body).foregroundStyle(isOver ? Color.muted : .ink).lineLimit(3).multilineTextAlignment(.leading)
-                    if !item.notes.trimmed.isEmpty, item.kind == .task { Text(verbatim: item.notes.trimmed).font(.footnote).foregroundStyle(Color.muted).lineLimit(1) }
-                    if hasDetails { FlowLayout(spacing: 10) { details }.font(.footnote) }
+                    Text(verbatim: item.title.isEmpty ? loc("Untitled") : item.title).font(.app(.body)).foregroundStyle(isOver ? Color.muted : .ink).lineLimit(3).multilineTextAlignment(.leading)
+                    if !item.notes.trimmed.isEmpty, item.kind == .task { Text(verbatim: item.notes.trimmed).font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(1) }
+                    if hasDetails { FlowLayout(spacing: 10) { details }.font(.app(.footnote)) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if item.isRepeating { PlannerRepeatMark(color: isOver ? .muted : item.list.color, size: 12).padding(.top, 5) } }
@@ -201,11 +216,11 @@ struct PlannerExtraRow: View {
             HStack(spacing: 12) {
                 IconTile(icon: isDone ? "checkmark" : icon, tone: isDone ? .success : tone, size: 34).frame(width: 44)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: title).font(.body).foregroundStyle(isDone ? Color.muted : .ink).lineLimit(2).multilineTextAlignment(.leading)
-                    if !detail.isEmpty { Text(verbatim: detail).font(.footnote).foregroundStyle(Color.muted).lineLimit(1) }
+                    Text(verbatim: title).font(.app(.body)).foregroundStyle(isDone ? Color.muted : .ink).lineLimit(2).multilineTextAlignment(.leading)
+                    if !detail.isEmpty { Text(verbatim: detail).font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(1) }
                 }
                 Spacer(minLength: 4)
-                if !isDone { Image(systemName: "play.fill").font(.footnote).foregroundStyle(tone.ink).frame(width: 32, height: 32).background(tone.soft, in: .circle).accessibilityHidden(true) }
+                if !isDone { Image(systemName: "play.fill").font(.app(.footnote)).foregroundStyle(tone.ink).frame(width: 32, height: 32).background(tone.soft, in: .circle).accessibilityHidden(true) }
             }
             .contentShape(.rect)
         }
@@ -226,13 +241,26 @@ struct PlannerAddButtons: View {
                 .buttonStyle(AreaButtonStyle(width: 60, height: 60)).background(Color.brandFill, in: .circle).foregroundStyle(.white)
         }
         .labelStyle(.iconOnly)
-        .font(.title2.weight(.semibold))
+        .font(.app(.title2).weight(.semibold))
         .buttonStyle(PressButtonStyle())
         .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
         .padding(.trailing, 18)
         .padding(.bottom, 14)
     }
 }
+
+#if os(macOS)
+/// The same in the bar of a window.
+struct PlannerAddItems: ToolbarContent {
+    var day: Date?
+    var body: some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            Button("Add by voice", systemImage: "waveform") { PlannerSheets.shared.sheet = .voice }.help("Add by voice")
+            Button("Add task", systemImage: "plus") { PlannerSheets.shared.add(on: day ?? .now) }.help("Add task")
+        }
+    }
+}
+#endif
 
 /// Gives round buttons a soft press.
 struct PressButtonStyle: ButtonStyle {

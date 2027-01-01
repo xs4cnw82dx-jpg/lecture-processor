@@ -153,7 +153,7 @@ struct CardLanguageSwitch: View {
             HStack(spacing: 0) {
                 ForEach(CardLanguage.allCases, id: \.self) { language in
                     let isOn = language == translations.language
-                    Text(verbatim: language.short).font(.caption.weight(.bold)).foregroundStyle(isOn ? .white : Color.inkSoft)
+                    Text(verbatim: language.short).font(.app(.caption).weight(.bold)).foregroundStyle(isOn ? .white : Color.inkSoft)
                         .frame(width: 32, height: 26)
                         .background(isOn ? Color.brandFill : .clear, in: .capsule)
                 }
@@ -205,7 +205,7 @@ struct CardTranslationEditor: View {
                 ForEach(draft.texts.indices, id: \.self) { index in
                     Section { TextField("Text", text: $draft.texts[index], axis: .vertical).lineLimit(1...14) } header: { Text(label(index)) } footer: { Text(Markdown.card(draft.source[index])) }
                 }
-                .listRowBackground(Color.surface)
+                .listRowBackground(Color.row)
             }
             .appBackground()
             .navigationTitle("Dutch text")

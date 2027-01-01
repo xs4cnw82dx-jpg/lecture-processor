@@ -15,8 +15,8 @@ struct RunAddSheet: View {
             Screen(spacing: 20) {
                 VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("With screenshots").font(.title3.bold()).foregroundStyle(Color.ink)
-                        Text(assistant.hasKey ? "\(assistant.provider.name) reads them and compares the run with your earlier training. You check it before it is saved." : "\(assistant.provider.name) reads them. You check the numbers before they are saved.").font(.subheadline).foregroundStyle(Color.muted)
+                        Text("With screenshots").font(.app(.title3).bold()).foregroundStyle(Color.ink)
+                        Text(assistant.hasKey ? "\(assistant.provider.name) reads them and compares the run with your earlier training. You check it before it is saved." : "\(assistant.provider.name) reads them. You check the numbers before they are saved.").font(.app(.subheadline)).foregroundStyle(Color.muted)
                     }
                     if assistant.hasKey {
                         PhotosPicker(selection: $items, maxSelectionCount: 8, matching: .images) { Group { if isLoading { ProgressView().tint(.white) } else { Label("Choose screenshots", systemImage: "photo.on.rectangle") } }.frame(maxWidth: .infinity) }.buttonStyle(.primary).disabled(isLoading)
@@ -27,11 +27,11 @@ struct RunAddSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .card()
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Which screenshots").font(.headline).foregroundStyle(Color.ink)
+                    Text("Which screenshots").font(.app(.headline)).foregroundStyle(Color.ink)
                     tip("1.circle.fill", "Huawei Health, Segments", "Pace, heart rate and steps for each kilometre. The most useful one.")
                     tip("2.circle.fill", "Huawei Health, Details", "Date, distance, time, climb, VO2max and recovery time.")
                     tip("3.circle.fill", "Strava, Heart Rate Zones", "Once is enough, for your maximum heart rate.")
-                    Text("Map, cadence, ground contact time and balance are not needed. With Strava only: the overview and Splits.").font(.footnote).foregroundStyle(Color.muted)
+                    Text("Map, cadence, ground contact time and balance are not needed. With Strava only: the overview and Splits.").font(.app(.footnote)).foregroundStyle(Color.muted)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .card()
@@ -49,7 +49,7 @@ struct RunAddSheet: View {
     private func tip(_ icon: String, _ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: icon).foregroundStyle(Color.brand)
-            VStack(alignment: .leading, spacing: 1) { Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink); Text(detail).font(.footnote).foregroundStyle(Color.muted) }
+            VStack(alignment: .leading, spacing: 1) { Text(title).font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink); Text(detail).font(.app(.footnote)).foregroundStyle(Color.muted) }
         }
         .accessibilityElement(children: .combine)
     }
@@ -58,7 +58,7 @@ struct RunAddSheet: View {
         isLoading = true
         defer { isLoading = false }
         var files: [AssistantFile] = []
-        for item in items { if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data), let file = AssistantFile.image(image, number: files.count + 1) { files.append(file) } }
+        for item in items { if let data = try? await item.loadTransferable(type: Data.self), let image = PlatformImage(data: data), let file = AssistantFile.image(image, number: files.count + 1) { files.append(file) } }
         guard !files.isEmpty else { self.items = []; Toasts.shared.show(loc("This file could not be opened."), error: true); return }
         assistant.reset()
         assistant.send(AssistantJob.runs.prompt, files: files, title: AssistantJob.runs.title)
@@ -117,7 +117,7 @@ struct RunForm: View {
                 } footer: { if isValid { Text("Pace \(RunFormat.pace(Double(seconds) / distance))/km") } else { Text("Write the time as minutes:seconds or hours:minutes:seconds.") } }
                 Section("Notes") { TextField("How it felt, weather, shoes", text: $run.notes, axis: .vertical).lineLimit(3...8) }
             }
-            .listRowBackground(Color.surface)
+            .listRowBackground(Color.row)
         }
         .appBackground()
         .navigationTitle(isNew ? "New run" : "Edit run")
@@ -184,7 +184,7 @@ struct RunRaceEditor: View {
                         Section { DeleteButton("Delete race") { asksToDelete = true } }
                     }
                 }
-                .listRowBackground(Color.surface)
+                .listRowBackground(Color.row)
             }
             .appBackground()
             .sheet(isPresented: $showsPlan) { RunPlanSetup(race: draft.race) }

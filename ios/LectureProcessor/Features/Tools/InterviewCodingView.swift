@@ -78,7 +78,7 @@ struct InterviewCodingView: View {
                 Text("Codes (\(model.codes.count))").tag(Pane.codes)
                 Text("Quotations (\(model.quotes.count))").tag(Pane.quotes)
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.segmented).labelsHidden()
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             banner
@@ -99,7 +99,7 @@ struct InterviewCodingView: View {
                     Text("Codes (\(model.codes.count))").tag(Pane.codes)
                     Text("Quotations (\(model.quotes.count))").tag(Pane.quotes)
                 }
-                .pickerStyle(.segmented)
+                .pickerStyle(.segmented).labelsHidden()
                 .padding(12)
                 if pane == .quotes { quotes } else { codes }
             }
@@ -139,7 +139,7 @@ struct InterviewCodingView: View {
                     if let selection = model.selection {
                         CodingSelectionBar(selection: selection, quickCode: model.filter, act: act).transition(.move(edge: .bottom).combined(with: .opacity))
                     } else if model.quotes.isEmpty, model.run == nil {
-                        Text("Select text to code it").font(.subheadline.weight(.medium)).foregroundStyle(Color.inkSoft)
+                        Text("Select text to code it").font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.inkSoft)
                             .padding(.horizontal, 16).padding(.vertical, 10).background(.regularMaterial, in: .capsule).padding(.bottom, 12).allowsHitTesting(false)
                     }
                 }
@@ -189,12 +189,12 @@ struct InterviewCodingView: View {
                         }
                 }
             } footer: { Text(model.codes.isEmpty ? "Codes name a theme in the interview. Make one here, or select text in the transcript." : "All your interviews share this code book. The number counts quotations in this interview.") }
-            .listRowBackground(Color.surface)
+            .listRowBackground(Color.row)
         }
         .listStyle(.insetGrouped)
         .contentMargins(.top, 8, for: .scrollContent)
         .appBackground()
-        .refreshable { await model.load() }
+        .reloads { await model.load() }
     }
 
     private var quotes: some View {
@@ -203,12 +203,12 @@ struct InterviewCodingView: View {
             List {
                 ForEach(model.shownQuotes) { quote in
                     Button { sheet = .quote(quote) } label: { CodingQuoteRow(quote: quote, model: model) }
-                        .listRowBackground(Color.surface)
+                        .listRowBackground(Color.row)
                         .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { delete(quote) }.tint(.deleteFill) }
                         .swipeActions(edge: .leading) { Button("Show in transcript", systemImage: "text.viewfinder") { show(quote) }.tint(.brandFill) }
                         .contextMenu {
                             Button("Show in transcript", systemImage: "text.viewfinder") { show(quote) }
-                            Button("Copy text", systemImage: "doc.on.doc") { UIPasteboard.general.string = quote.text }
+                            Button("Copy text", systemImage: "doc.on.doc") { Platform.copy(quote.text) }
                             Button("Delete", systemImage: "trash", role: .destructive) { delete(quote) }
                         }
                 }
@@ -216,7 +216,7 @@ struct InterviewCodingView: View {
             .listStyle(.insetGrouped)
             .contentMargins(.top, 8, for: .scrollContent)
             .appBackground()
-            .refreshable { await model.load() }
+            .reloads { await model.load() }
             .overlay { if model.shownQuotes.isEmpty { EmptyState("No quotations", message: "Select a passage in the transcript and give it a code.", icon: "text.quote") } }
         }
     }
@@ -245,8 +245,8 @@ struct InterviewCodingView: View {
                     HStack(spacing: 12) {
                         ProgressView()
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(run.isRunning ? "AI coding is running" : "Finishing the credit refund").font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
-                            Text(run.isRunning ? "You can keep working. The draft appears here." : "AI coding could not finish.").font(.footnote).foregroundStyle(Color.muted)
+                            Text(run.isRunning ? "AI coding is running" : "Finishing the credit refund").font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink)
+                            Text(run.isRunning ? "You can keep working. The draft appears here." : "AI coding could not finish.").font(.app(.footnote)).foregroundStyle(Color.muted)
                         }
                         Spacer(minLength: 0)
                     }
@@ -365,7 +365,7 @@ private struct CodingFilterBar: View {
                 title.lineLimit(1)
                 Text(verbatim: "\(count)").foregroundStyle(selected ? Color.brand : .muted).monospacedDigit()
             }
-            .font(.subheadline.weight(.medium))
+            .font(.app(.subheadline).weight(.medium))
             .foregroundStyle(selected ? Color.brand : .ink)
             .frame(maxWidth: 220)
             .fixedSize()
@@ -388,7 +388,7 @@ private struct CodingSelectionBar: View {
     var act: (CodingTranscriptText.Action) -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(verbatim: "“\(selection.text.replacingOccurrences(of: "\n", with: " "))”").font(.subheadline).foregroundStyle(Color.inkSoft).lineLimit(2)
+            Text(verbatim: "“\(selection.text.replacingOccurrences(of: "\n", with: " "))”").font(.app(.subheadline)).foregroundStyle(Color.inkSoft).lineLimit(2)
             if let quickCode {
                 Button { act(.quickCode) } label: {
                     HStack(spacing: 8) {
@@ -428,10 +428,10 @@ struct CodingCodeRow: View {
             RoundedRectangle(cornerRadius: 5).fill(CodingColor.named(code.color).dot).frame(width: 18, height: 18)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: code.name).foregroundStyle(Color.ink)
-                if !code.description.isEmpty { Text(verbatim: code.description).font(.footnote).foregroundStyle(Color.muted).lineLimit(2) }
+                if !code.description.isEmpty { Text(verbatim: code.description).font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(2) }
             }
             Spacer(minLength: 0)
-            Text(verbatim: "\(count)").font(.subheadline.monospacedDigit()).foregroundStyle(Color.muted).accessibilityLabel(Text("^[\(count) quotation](inflect: true)"))
+            Text(verbatim: "\(count)").font(.app(.subheadline).monospacedDigit()).foregroundStyle(Color.muted).accessibilityLabel(Text("^[\(count) quotation](inflect: true)"))
         }
         .padding(.leading, CGFloat(min(depth, 6)) * 20)
         .contentShape(.rect)
@@ -442,7 +442,7 @@ struct CodingChip: View {
     var name: String
     var color: String
     var body: some View {
-        Text(verbatim: name).font(.caption.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(1)
+        Text(verbatim: name).font(.app(.caption).weight(.semibold)).foregroundStyle(Color.ink).lineLimit(1)
             .padding(.horizontal, 9).padding(.vertical, 4).background(CodingColor.named(color).background, in: .capsule)
     }
 }
@@ -453,13 +453,13 @@ private struct CodingQuoteRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(verbatim: [quote.speaker, quote.timestamp].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote.weight(.medium)).foregroundStyle(Color.muted)
+                Text(verbatim: [quote.speaker, quote.timestamp].filter { !$0.isEmpty }.joined(separator: " · ")).font(.app(.footnote).weight(.medium)).foregroundStyle(Color.muted)
                 Spacer(minLength: 0)
                 if quote.isFromAI { Badge("AI", tone: .violet, icon: "sparkles") }
             }
             Text(verbatim: quote.text).foregroundStyle(Color.ink).lineLimit(6)
             FlowLayout(spacing: 6) { ForEach(quote.codeIDs.compactMap(model.code)) { CodingChip(name: $0.name, color: $0.color) } }
-            if !quote.comment.isEmpty { Label(quote.comment, systemImage: "text.bubble").font(.footnote).foregroundStyle(Color.muted).lineLimit(3) }
+            if !quote.comment.isEmpty { Label(quote.comment, systemImage: "text.bubble").font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(3) }
         }
         .padding(.vertical, 4)
         .contentShape(.rect)

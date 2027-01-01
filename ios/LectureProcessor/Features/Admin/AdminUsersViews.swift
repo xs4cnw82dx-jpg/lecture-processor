@@ -34,7 +34,7 @@ struct AdminUserSearchView: View {
                     }
                 }
             }
-            .listRowBackground(Color.surface)
+            .listRowBackground(Color.row)
         }
         .appBackground()
         .navigationTitle("Find a user")
@@ -72,10 +72,10 @@ struct AdminUserView: View {
                                 ForEach(grants.indices, id: \.self) { AdminGrantRow(grant: grants[$0], showsUser: false) }
                             }
                         }
-                        .listRowBackground(Color.surface)
+                        .listRowBackground(Color.row)
                     }
                     .appBackground()
-                    .refreshable { await load() }
+                    .reloads { await load() }
                 }
             }
         }
@@ -89,15 +89,15 @@ struct AdminUserView: View {
     private func account(_ user: JSONValue) -> some View {
         Section {
             VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: user.email.stringOrNil ?? email).font(.headline).foregroundStyle(Color.ink).textSelection(.enabled)
+                Text(verbatim: user.email.stringOrNil ?? email).font(.app(.headline)).foregroundStyle(Color.ink).textSelection(.enabled)
                 HStack {
                     AdminStatusBadge(status: user.account_status.string)
                     if user.is_configured_admin.bool { Badge("Administrator", tone: .brand) }
                 }
             }
             if user.credits_version.int == 2 {
-                LabeledContent("Credits") { Text(verbatim: AdminFormat.integer(user.credits)).font(.title3.bold().monospacedDigit()).foregroundStyle(Color.ink) }
-                if let before = Self.legacy(user.legacy_credits_snapshot) { LabeledContent("Before conversion") { Text(verbatim: before).font(.footnote) } }
+                LabeledContent("Credits") { Text(verbatim: AdminFormat.integer(user.credits)).font(.app(.title3).bold().monospacedDigit()).foregroundStyle(Color.ink) }
+                if let before = Self.legacy(user.legacy_credits_snapshot) { LabeledContent("Before conversion") { Text(verbatim: before).font(.app(.footnote)) } }
             } else {
                 ForEach(AdminCreditKind.allCases) { kind in
                     LabeledContent(kind.name) { Text(verbatim: user.effective_unlimited[kind.rawValue].bool ? loc("Unlimited") : AdminFormat.integer(user.credits[kind.rawValue])).monospacedDigit() }
@@ -246,10 +246,10 @@ struct AdminGrantRow: View {
     var showsUser = true
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if showsUser { Text(verbatim: grant.email.stringOrNil ?? grant.uid.string).font(.body.weight(.medium)).foregroundStyle(Color.ink) }
-            Text(verbatim: change).font(showsUser ? .subheadline : .body.weight(.medium)).foregroundStyle(showsUser ? Color.inkSoft : Color.ink)
-            if let note = grant.note.stringOrNil { Text(verbatim: note).font(.footnote).foregroundStyle(Color.inkSoft) }
-            Text(verbatim: [Format.dateTime(grant.created_at.double), grant.admin_email.string].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(Color.muted)
+            if showsUser { Text(verbatim: grant.email.stringOrNil ?? grant.uid.string).font(.app(.body).weight(.medium)).foregroundStyle(Color.ink) }
+            Text(verbatim: change).font(showsUser ? .app(.subheadline) : .app(.body).weight(.medium)).foregroundStyle(showsUser ? Color.inkSoft : Color.ink)
+            if let note = grant.note.stringOrNil { Text(verbatim: note).font(.app(.footnote)).foregroundStyle(Color.inkSoft) }
+            Text(verbatim: [Format.dateTime(grant.created_at.double), grant.admin_email.string].filter { !$0.isEmpty }.joined(separator: " · ")).font(.app(.footnote)).foregroundStyle(Color.muted)
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
@@ -274,13 +274,13 @@ struct AdminGrantsView: View {
     var body: some View {
         LoadState(value: grants, error: error, retry: load) { grants in
             let shown = grants.filter { search.isEmpty || "\($0.email.string) \($0.note.string)".localizedStandardContains(search) }
-            List { ForEach(shown.indices, id: \.self) { AdminGrantRow(grant: shown[$0]) }.listRowBackground(Color.surface) }
+            List { ForEach(shown.indices, id: \.self) { AdminGrantRow(grant: shown[$0]) }.listRowBackground(Color.row) }
                 .appBackground()
                 .overlay {
                     if grants.isEmpty { EmptyState("No changes yet", message: "Granted credits and changes to unlimited access appear here.", icon: "clock.arrow.circlepath") } else if shown.isEmpty { ContentUnavailableView.search(text: search) }
                 }
                 .searchable(text: $search, prompt: "Email or reason")
-                .refreshable { await load() }
+                .reloads { await load() }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.canvas)

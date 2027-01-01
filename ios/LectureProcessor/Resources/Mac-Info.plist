@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>Management</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>lectureprocessor</string>
+			</array>
+		</dict>
+	</array>
+	<key>GoogleIOSClientID</key>
+	<string>$(GOOGLE_IOS_CLIENT_ID)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.productivity</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Show your appointments next to your tasks, and add or change them when you ask for it.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Your tasks are kept in Reminders. The app shows, adds and completes them.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Turn what you say into tasks and appointments.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Record lectures, interviews and voice notes, and add tasks by voice.</string>
+</dict>
+</plist>

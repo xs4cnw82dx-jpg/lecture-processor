@@ -68,13 +68,14 @@ struct WorkoutSettingsView: View {
                                 Stepper(value: $draft.warmupSteps[index].reps, in: 1...50) { Text(verbatim: "\(draft.warmupSteps[index].reps)×").monospacedDigit() }
                             }
                             .accessibilityElement(children: .contain)
+                            .macMenu { if draft.warmupSteps.count > 1 { Button("Delete", systemImage: "trash", role: .destructive) { draft.warmupSteps.remove(at: index) } } }
                         }
                         .onDelete { if draft.warmupSteps.count > $0.count { draft.warmupSteps.remove(atOffsets: $0) } }
                         if draft.warmupSteps.count < 6 { Button("Add step", systemImage: "plus") { draft.warmupSteps.append(WorkoutWarmupStep(percent: min((draft.warmupSteps.last?.percent ?? 30) + 10, 100), reps: 3)) } }
                     } header: { Text("Warm-up sets") } footer: { Text("Percentage of the first working weight, and reps. Weights are rounded down to your equipment.") }
                     Section("Equipment") { WorkoutNumberRow(title: "Dumbbell handle (kg)", value: $handle, range: 0...10) }
                 }
-                .listRowBackground(Color.surface)
+                .listRowBackground(Color.row)
             }
             .appBackground()
             .navigationTitle("Logging and rest timer")
@@ -106,7 +107,7 @@ struct WorkoutSettingsView: View {
     }
 
     private func label(_ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
-        VStack(alignment: .leading, spacing: 2) { Text(title); Text(detail).font(.footnote).foregroundStyle(Color.muted) }
+        VStack(alignment: .leading, spacing: 2) { Text(title); Text(detail).font(.app(.footnote)).foregroundStyle(Color.muted) }
     }
 }
 
@@ -121,19 +122,19 @@ struct WorkoutSharesView: View {
             Group {
                 ForEach(shares) { share in
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(name(share)).font(.body.weight(.medium)).foregroundStyle(Color.ink)
-                        Text("\(share.kind == "routine" ? loc("Routine") : loc("Workout")) · \(WorkoutFormat.date(share.createdAt))").font(.footnote).foregroundStyle(Color.muted)
+                        Text(name(share)).font(.app(.body).weight(.medium)).foregroundStyle(Color.ink)
+                        Text("\(share.kind == "routine" ? loc("Routine") : loc("Workout")) · \(WorkoutFormat.date(share.createdAt))").font(.app(.footnote)).foregroundStyle(Color.muted)
                         HStack(spacing: 20) {
                             ShareLink(item: share.url) { Text("Share").workoutHitArea() }
-                            Button { UIPasteboard.general.url = share.url; Toasts.shared.show(loc("Link copied")) } label: { Text("Copy link").workoutHitArea() }
+                            Button { Platform.copy(share.url); Toasts.shared.show(loc("Link copied")) } label: { Text("Copy link").workoutHitArea() }
                             Spacer()
                             Button(role: .destructive) { revoking = share } label: { Text("Revoke").workoutHitArea() }.foregroundStyle(Tone.danger.ink)
                         }
-                        .font(.subheadline.weight(.medium)).buttonStyle(.borderless)
+                        .font(.app(.subheadline).weight(.medium)).buttonStyle(.borderless)
                     }
                 }
             }
-            .listRowBackground(Color.surface)
+            .listRowBackground(Color.row)
         }
         .appBackground()
         .overlay { if shares.isEmpty { EmptyState("No shared links", message: "Links to routines and workouts you share appear here.", icon: "link") } }

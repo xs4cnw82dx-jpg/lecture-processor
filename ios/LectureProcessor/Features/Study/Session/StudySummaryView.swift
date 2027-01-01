@@ -13,7 +13,7 @@ struct StudySummaryView: View {
                 if summary.answered > 0 { ScoreRing(correct: summary.correct, total: summary.answered) } else {
                     Image(systemName: "checkmark.circle.fill").font(.system(size: 64)).foregroundStyle(Tone.success.ink)
                 }
-                Text(title).font(.title2.bold()).foregroundStyle(Color.ink).multilineTextAlignment(.center)
+                Text(title).font(.app(.title2).bold()).foregroundStyle(Color.ink).multilineTextAlignment(.center)
                 if model.mode == .match, model.planned == nil { matchResult }
             }
             .frame(maxWidth: .infinity)
@@ -26,10 +26,10 @@ struct StudySummaryView: View {
                 }
             }
             ForEach(model.completedSessions, id: \.self) { title in
-                Label("This also completes “\(title)” in your plan today.", systemImage: "calendar.badge.checkmark").font(.subheadline).foregroundStyle(Tone.success.ink)
+                Label("This also completes “\(title)” in your plan today.", systemImage: "calendar.badge.checkmark").font(.app(.subheadline)).foregroundStyle(Tone.success.ink)
             }
             if store.hasUnsyncedChanges || model.planned?.status == .onDevice {
-                Label("Saved on this device. It syncs when there is a connection.", systemImage: "iphone").font(.footnote).foregroundStyle(Color.muted)
+                Label("Saved on this device. It syncs when there is a connection.", systemImage: "iphone").font(.app(.footnote)).foregroundStyle(Color.muted)
             }
             if !summary.missed.isEmpty { missed }
         }
@@ -48,12 +48,12 @@ struct StudySummaryView: View {
 
     private var matchResult: some View {
         VStack(spacing: 6) {
-            Text(verbatim: String(format: "%.2f s", model.matchSeconds)).font(.largeTitle.bold().monospacedDigit()).foregroundStyle(Color.ink)
+            Text(verbatim: String(format: "%.2f s", model.matchSeconds)).font(.app(.largeTitle).bold().monospacedDigit()).foregroundStyle(Color.ink)
             if let rank = model.bestTimes.firstIndex(of: model.matchSeconds), rank < 3, model.bestTimes.count > 1 || rank == 0 {
                 Badge(rank == 0 ? "Best time" : rank == 1 ? "Second best time" : "Third best time", tone: rank == 0 ? .warning : .neutral, icon: "trophy.fill")
             }
             if model.bestTimes.count > 1 {
-                Text(verbatim: model.bestTimes.prefix(3).enumerated().map { "\($0.offset + 1). " + String(format: "%.2f s", $0.element) }.joined(separator: "   ")).font(.footnote.monospacedDigit()).foregroundStyle(Color.muted)
+                Text(verbatim: model.bestTimes.prefix(3).enumerated().map { "\($0.offset + 1). " + String(format: "%.2f s", $0.element) }.joined(separator: "   ")).font(.app(.footnote).monospacedDigit()).foregroundStyle(Color.muted)
             }
         }
     }
@@ -74,7 +74,7 @@ struct StudySummaryView: View {
                         AsyncButton { try await model.startPlanned(mode, timer: planned.run.timerMode) } label: {
                             HStack(spacing: 12) {
                                 IconTile(icon: mode.icon, tone: mode.tone)
-                                Text(verbatim: kind == .card ? StudyText.cards(items.count) : kind == .question ? StudyText.questions(items.count) : loc("\(max(1, (first.seconds - planned.run.notesSeconds) / 60)) min notes")).font(.headline).foregroundStyle(Color.ink)
+                                Text(verbatim: kind == .card ? StudyText.cards(items.count) : kind == .question ? StudyText.questions(items.count) : loc("\(max(1, (first.seconds - planned.run.notesSeconds) / 60)) min notes")).font(.app(.headline)).foregroundStyle(Color.ink)
                                 Spacer()
                                 Image(systemName: "chevron.right").foregroundStyle(Color.muted)
                             }
@@ -84,7 +84,7 @@ struct StudySummaryView: View {
                     }
                 }
                 if !planned.run.canFinish {
-                    Text("You can finish when everything is answered or the planned time is over. Your progress is kept until then.").font(.footnote).foregroundStyle(Color.muted)
+                    Text("You can finish when everything is answered or the planned time is over. Your progress is kept until then.").font(.app(.footnote)).foregroundStyle(Color.muted)
                 }
             }
         }
@@ -106,9 +106,9 @@ struct StudySummaryView: View {
     }
     private func missedRow(_ front: String, _ back: String, _ explanation: String?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(Markdown.card(front)).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
-            Text(Markdown.card(back)).font(.subheadline).foregroundStyle(Tone.success.ink)
-            if let explanation, !explanation.isEmpty { Text(Markdown.card(explanation)).font(.footnote).foregroundStyle(Color.muted) }
+            Text(Markdown.card(front)).font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink)
+            Text(Markdown.card(back)).font(.app(.subheadline)).foregroundStyle(Tone.success.ink)
+            if let explanation, !explanation.isEmpty { Text(Markdown.card(explanation)).font(.app(.footnote)).foregroundStyle(Color.muted) }
         }
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -147,8 +147,8 @@ struct ScoreRing: View {
             Circle().stroke(Color.surfaceSoft, lineWidth: 12)
             Circle().trim(from: 0, to: shown).stroke(Tone.success.ink, style: StrokeStyle(lineWidth: 12, lineCap: .round)).rotationEffect(.degrees(-90))
             VStack(spacing: 0) {
-                Text(verbatim: "\(Int((share * 100).rounded()))%").font(.title.bold().monospacedDigit()).foregroundStyle(Color.ink)
-                Text("\(correct) of \(total)").font(.footnote).foregroundStyle(Color.muted)
+                Text(verbatim: "\(Int((share * 100).rounded()))%").font(.app(.title).bold().monospacedDigit()).foregroundStyle(Color.ink)
+                Text("\(correct) of \(total)").font(.app(.footnote)).foregroundStyle(Color.muted)
             }
         }
         .frame(width: size, height: size)

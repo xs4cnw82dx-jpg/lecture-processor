@@ -38,7 +38,7 @@ struct CreateView: View {
                 }
                 .disabled(form.upload != nil)
                 if form.totalBytes > 0 {
-                    Label { Text(verbatim: mode.estimate) } icon: { Image(systemName: "clock") }.font(.footnote).foregroundStyle(Color.muted)
+                    Label { Text(verbatim: mode.estimate) } icon: { Image(systemName: "clock") }.font(.app(.footnote)).foregroundStyle(Color.muted)
                 }
             }
             .onChange(of: form.problem?.message) { _, message in if message != nil { withAnimation { proxy.scrollTo("notices", anchor: .center) } } }
@@ -52,7 +52,7 @@ struct CreateView: View {
         #endif
         .navigationTitle(mode.title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
+        .hidesTabBar()
         .toolbar {
             if !form.isEmpty, form.upload == nil {
                 Button("Clear form", systemImage: "eraser") { confirmReset = true }
@@ -134,7 +134,7 @@ struct CreateDocumentPicker: View {
     var body: some View {
         Group {
             if adding {
-                HStack(spacing: 12) { ProgressView().frame(width: 40, height: 40); Text("Adding the file…").font(.subheadline); Spacer() }
+                HStack(spacing: 12) { ProgressView().frame(width: 40, height: 40); Text("Adding the file…").font(.app(.subheadline)); Spacer() }
             } else if let file {
                 CreateFileRow(icon: "checkmark", name: file.name, detail: Format.bytes(file.size)) {
                     Menu("File options", systemImage: "ellipsis") {
@@ -145,7 +145,7 @@ struct CreateDocumentPicker: View {
             } else {
                 Button { picking = true } label: {
                     Label(addLabel, systemImage: icon)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.app(.subheadline).weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 48)
                         .foregroundStyle(Color.brand)
                         .background(Color.brandSoft, in: .rect(cornerRadius: Metrics.smallRadius))
@@ -153,6 +153,7 @@ struct CreateDocumentPicker: View {
                 .buttonStyle(.plain)
             }
         }
+        .takesFiles(kind.types) { choose($0[0]) }
         .fileImporter(isPresented: $picking, allowedContentTypes: kind.types) { result in
             switch result {
             case .success(let url): choose(url)

@@ -34,6 +34,15 @@ struct HelpView: View {
                     "Your progress is shared with the website. What you study offline is sent when you are back online.",
                 ])
                 Divider().padding(.leading, 60)
+                #if os(macOS)
+                topic("Keyboard and mouse", icon: "keyboard", lines: [
+                    "Studying: Space shows the answer, 1 to 4 rate a card or choose an answer, the arrows go to another card and Return goes on.",
+                    "⌘N adds a task or appointment, ⇧⌘N does that by voice, and ⌘1 to ⌘8 go to the places in the sidebar. The menus have the rest.",
+                    "In the planning you can drag an appointment to another time or day. Drag its lower edge to make it longer, and double-click an empty hour to add something.",
+                    "Click with the right mouse button for what you can do with a row, and drag files from the Finder to where you choose them.",
+                ])
+                Divider().padding(.leading, 60)
+                #endif
                 topic("Something does not work", icon: "wrench.and.screwdriver.fill", lines: [
                     "Pull down on a list to refresh it.",
                     "Check your balance under Credits if a button to start is not available.",
@@ -62,19 +71,19 @@ struct HelpView: View {
                 }
                 extra().fontWeight(.semibold)
             }
-            .font(.subheadline)
+            .font(.app(.subheadline))
             .foregroundStyle(Color.inkSoft)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 10)
         } label: {
-            HStack(spacing: 12) { IconTile(icon: icon, size: 34); Text(title).font(.headline).foregroundStyle(Color.ink) }
+            HStack(spacing: 12) { IconTile(icon: icon, size: 34); Text(title).font(.app(.headline)).foregroundStyle(Color.ink) }
         }
         .padding(14)
     }
 
     private func link(_ title: LocalizedStringKey, _ page: InfoPage) -> some View {
         NavigationLink(value: Route.page(page)) {
-            HStack { Text(title); Spacer(); Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(Color.muted) }.foregroundStyle(Color.ink).padding(12).contentShape(.rect)
+            HStack { Text(title); Spacer(); Image(systemName: "chevron.right").font(.app(.footnote).bold()).foregroundStyle(Color.muted) }.foregroundStyle(Color.ink).padding(12).contentShape(.rect)
         }
     }
 }
@@ -85,5 +94,11 @@ struct InfoPageView: View {
     private var url: URL {
         AppConfig.productionURL.appending(path: page == .faq ? "FAQ" : page.rawValue)
     }
-    var body: some View { SafariView(url: url).ignoresSafeArea(edges: .bottom).toolbarVisibility(.hidden, for: .navigationBar) }
+    var body: some View {
+        #if os(iOS)
+        SafariView(url: url).ignoresSafeArea(edges: .bottom).toolbarVisibility(.hidden, for: .navigationBar)
+        #else
+        WebPage(url: url).navigationTitle(page == .faq ? "Frequently asked questions" : page == .privacy ? "Privacy policy" : page == .terms ? "Terms" : "Help")
+        #endif
+    }
 }

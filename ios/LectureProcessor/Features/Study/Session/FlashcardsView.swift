@@ -17,11 +17,11 @@ struct FlashcardsView: View {
                     StudyBottomBar {
                         RatingButtons(model: model, card: card)
                         HStack {
-                            Button("Previous card", systemImage: "chevron.left") { model.move(by: -1) }.disabled(model.flashcards.index == 0)
+                            Button("Previous card", systemImage: "chevron.left") { model.move(by: -1) }.disabled(model.flashcards.index == 0).key(.leftArrow, "←")
                             Spacer()
-                            Button("Undo last rating", systemImage: "arrow.uturn.backward") { withAnimation(.snappy) { model.undo() } }.disabled(!model.canUndo)
+                            Button("Undo last rating", systemImage: "arrow.uturn.backward") { withAnimation(.snappy) { model.undo() } }.disabled(!model.canUndo).key("z", "Z")
                             Spacer()
-                            Button("Skip card", systemImage: "chevron.right") { model.move(by: 1) }
+                            Button("Skip card", systemImage: "chevron.right") { model.move(by: 1) }.key(.rightArrow, "→")
                         }
                         .labelStyle(.iconOnly)
                         .buttonStyle(StudyIconButtonStyle())
@@ -38,7 +38,7 @@ struct StudyIconButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.body.weight(.semibold))
+            .font(.app(.body).weight(.semibold))
             .foregroundStyle(Color.inkSoft)
             .frame(width: 48, height: 44)
             .background(Color.surfaceSoft, in: .capsule)
@@ -54,25 +54,27 @@ struct RatingButtons: View {
     var body: some View {
         if model.isFlipped {
             HStack(spacing: 8) {
-                ForEach(ReviewAction.allCases, id: \.self) { action in
+                ForEach(Array(ReviewAction.allCases.enumerated()), id: \.element) { index, action in
                     Button { model.rate(action) } label: {
                         VStack(spacing: 2) {
-                            Text(action.name).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
-                            Text(verbatim: interval(action)).font(.caption).opacity(0.8)
+                            Text(action.name).font(.app(.subheadline).weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                            Text(verbatim: interval(action)).font(.app(.caption)).opacity(0.8)
                         }
                         .foregroundStyle(action.tone.ink)
-                        .frame(maxWidth: .infinity, minHeight: 56)
-                        .background(action.tone.soft, in: .rect(cornerRadius: 14))
+                        .frame(maxWidth: .infinity, minHeight: Platform.isMac ? 46 : 56)
+                        .background(action.tone.soft, in: .rect(cornerRadius: Metrics.buttonRadius))
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    .key(KeyEquivalent(Character("\(index + 1)")), "\(index + 1)")
                     .accessibilityHint(Text("Next review: \(interval(action))"))
                 }
             }
         } else {
             Button("Show answer") { withAnimation(.smooth(duration: 0.4)) { model.flip() } }
                 .buttonStyle(.primary)
-                .frame(minHeight: 56)
+                .key(.space, loc("Space"))
+                .frame(minHeight: Platform.isMac ? 46 : 56)
         }
     }
     private func interval(_ action: ReviewAction) -> String {
@@ -122,7 +124,7 @@ struct RatedCard: View {
         if abs(offset) > 30 {
             let action: ReviewAction = offset > 0 ? .good : .retry
             Text(action.name)
-                .font(.headline)
+                .font(.app(.headline))
                 .foregroundStyle(action.tone.ink)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
@@ -210,13 +212,13 @@ private struct CardSide: View {
         .background { RoundedRectangle(cornerRadius: 24).fill(Color.surface).shadow(color: .black.opacity(0.07), radius: 14, y: 6) }
         .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(isAnswer ? Color.brand.opacity(0.45) : Color.line.opacity(0.8)))
     }
-    private var font: Font { text.count > 260 ? .body : text.count > 110 ? .title3 : .title2.weight(.semibold) }
+    private var font: Font { text.count > 260 ? .app(.body) : text.count > 110 ? .app(.title3) : .app(.title2).weight(.semibold) }
 }
 
 /// Pictures of a flashcard, enlarged with a tap.
 struct StudyPictures: View {
     var card: SessionCard
-    @State private var opened: UIImage?
+    @State private var opened: PlatformImage?
     var body: some View {
         ForEach(card.pictures, id: \.self) { picture in
             Button {
@@ -261,21 +263,21 @@ struct StudyCardListView: View {
 
     private func row(_ card: SessionCard, _ index: Int) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Text(verbatim: "\(index + 1)").font(.footnote.monospacedDigit()).foregroundStyle(Color.muted).frame(minWidth: 22, alignment: .trailing)
+            Text(verbatim: "\(index + 1)").font(.app(.footnote).monospacedDigit()).foregroundStyle(Color.muted).frame(minWidth: 22, alignment: .trailing)
             VStack(alignment: .leading, spacing: 6) {
-                Text(Markdown.card(card.front)).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
+                Text(Markdown.card(card.front)).font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink)
                 if showsAll || revealed.contains(index) {
-                    Text(Markdown.card(card.back)).font(.subheadline).foregroundStyle(Color.inkSoft)
+                    Text(Markdown.card(card.back)).font(.app(.subheadline)).foregroundStyle(Color.inkSoft)
                     StudyPictures(card: card)
                 } else {
-                    Button("Show answer") { withAnimation(.snappy) { _ = revealed.insert(index) } }.font(.subheadline.weight(.medium)).buttonStyle(.roomy).frame(minHeight: 32)
+                    Button("Show answer") { withAnimation(.snappy) { _ = revealed.insert(index) } }.font(.app(.subheadline).weight(.medium)).buttonStyle(.roomy).frame(minHeight: 32)
                 }
             }
             Spacer(minLength: 0)
-            Button { model.show(cardAt: index); dismiss() } label: { Label("Continue from this card", systemImage: "arrow.right.circle").labelStyle(.iconOnly).font(.title3).frame(width: 44, height: 44).contentShape(.rect) }
+            Button { model.show(cardAt: index); dismiss() } label: { Label("Continue from this card", systemImage: "arrow.right.circle").labelStyle(.iconOnly).font(.app(.title3)).frame(width: 44, height: 44).contentShape(.rect) }
                 .buttonStyle(.borderless)
         }
-        .listRowBackground(index == model.flashcards.index ? Color.brandSoft : Color.surface)
+        .listRowBackground(index == model.flashcards.index ? Color.brandSoft : Color.row)
         .id(index)
     }
 }

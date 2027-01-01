@@ -73,7 +73,7 @@ struct WorkoutMuscleMap: View {
             .frame(height: height)
             .frame(maxWidth: .infinity)
             legend
-            if !showsSets { names } else if let selected { detail(selected) } else if !load.isEmpty { Text("Tap a muscle to see its exercises.").font(.footnote).foregroundStyle(Color.muted) }
+            if !showsSets { names } else if let selected { detail(selected) } else if !load.isEmpty { Text("Tap a muscle to see its exercises.").font(.app(.footnote)).foregroundStyle(Color.muted) }
         }
         .sensoryFeedback(.selection, trigger: selected)
         .accessibilityElement(children: .combine)
@@ -92,7 +92,7 @@ struct WorkoutMuscleMap: View {
         .accessibilityHidden(true)
     }
     private func key(_ color: Color, _ title: LocalizedStringKey) -> some View {
-        HStack(spacing: 6) { Circle().fill(color).frame(width: 12, height: 12); Text(title).font(.footnote).foregroundStyle(Color.inkSoft) }
+        HStack(spacing: 6) { Circle().fill(color).frame(width: 12, height: 12); Text(title).font(.app(.footnote)).foregroundStyle(Color.inkSoft) }
     }
 
     /// "Chest" and "Triceps, Front delts"
@@ -103,7 +103,7 @@ struct WorkoutMuscleMap: View {
                 if !list.isEmpty {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Circle().fill(isMain ? Color.musclePrimary : .muscleSecondary).frame(width: 8, height: 8)
-                        Text(verbatim: list.map(\.name).joined(separator: ", ")).font(.subheadline.weight(isMain ? .semibold : .regular)).foregroundStyle(isMain ? Color.ink : .inkSoft)
+                        Text(verbatim: list.map(\.name).joined(separator: ", ")).font(.app(.subheadline).weight(isMain ? .semibold : .regular)).foregroundStyle(isMain ? Color.ink : .inkSoft)
                     }
                 }
             }
@@ -115,9 +115,9 @@ struct WorkoutMuscleMap: View {
         let main = load.main(muscle), also = load.also(muscle), parts = load.parts[muscle] ?? []
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text(verbatim: muscle.name).font(.headline).foregroundStyle(Color.ink)
+                Text(verbatim: muscle.name).font(.app(.headline)).foregroundStyle(Color.ink)
                 Spacer()
-                Text(main + also == 0 ? loc("Not trained") : [main > 0 ? loc("\(main) sets") : "", also > 0 ? loc("\(also) as secondary") : ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline.monospacedDigit()).foregroundStyle(Color.muted)
+                Text(main + also == 0 ? loc("Not trained") : [main > 0 ? loc("\(main) sets") : "", also > 0 ? loc("\(also) as secondary") : ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.app(.subheadline).monospacedDigit()).foregroundStyle(Color.muted)
             }
             ForEach(parts.prefix(5), id: \.self) { part in
                 HStack(spacing: 8) {
@@ -126,7 +126,7 @@ struct WorkoutMuscleMap: View {
                     Spacer(minLength: 4)
                     Text(verbatim: "\(part.sets)").foregroundStyle(Color.muted).monospacedDigit()
                 }
-                .font(.subheadline)
+                .font(.app(.subheadline))
             }
         }
         .padding(12)
@@ -178,7 +178,7 @@ struct WorkoutMusclePeriodSection: View {
         VStack(alignment: .leading, spacing: 10) {
             SectionTitle("Muscles")
             VStack(spacing: 16) {
-                Picker("Period", selection: Binding(get: { period }, set: { chosen = $0 })) { ForEach(Period.allCases) { Text($0.name).tag($0) } }.pickerStyle(.segmented)
+                Picker("Period", selection: Binding(get: { period }, set: { chosen = $0 })) { ForEach(Period.allCases) { Text($0.name).tag($0) } }.pickerStyle(.segmented).labelsHidden()
                 WorkoutMuscleMap(load: MuscleLoad(sessions), height: 290)
             }
             .card()

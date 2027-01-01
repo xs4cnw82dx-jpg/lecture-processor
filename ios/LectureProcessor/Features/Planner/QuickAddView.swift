@@ -61,7 +61,7 @@ struct QuickAddView: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
                 TextField("For example: call Sanne tomorrow at 3", text: $text, axis: .vertical)
-                    .font(.title3).foregroundStyle(Color.ink).lineLimit(1...5).focused($isFocused).submitLabel(.send)
+                    .font(.app(.title3)).foregroundStyle(Color.ink).lineLimit(1...5).focused($isFocused).submitLabel(.send)
                     .onSubmit { add(); isFocused = true }
                     .onChange(of: text) { _, value in
                         // Return adds, also in a field with several lines.
@@ -69,8 +69,8 @@ struct QuickAddView: View {
                         if !value.isEmpty { confirmation = "" }
                         read(value)
                     }
-                if !confirmation.isEmpty { Label { Text(verbatim: confirmation).lineLimit(1) } icon: { Image(systemName: "checkmark.circle.fill") }.font(.subheadline).foregroundStyle(Tone.success.ink).transition(.opacity) }
-                if isChanged { Label { Text(verbatim: draft.title).lineLimit(1) } icon: { Image(systemName: draft.kind == .task ? "circle" : "calendar") }.font(.subheadline).foregroundStyle(Color.muted).transition(.opacity) }
+                if !confirmation.isEmpty { Label { Text(verbatim: confirmation).lineLimit(1) } icon: { Image(systemName: "checkmark.circle.fill") }.font(.app(.subheadline)).foregroundStyle(Tone.success.ink).transition(.opacity) }
+                if isChanged { Label { Text(verbatim: draft.title).lineLimit(1) } icon: { Image(systemName: draft.kind == .task ? "circle" : "calendar") }.font(.app(.subheadline)).foregroundStyle(Color.muted).transition(.opacity) }
             }
             .padding(.top, 22)
             ScrollView(.horizontal, showsIndicators: false) {
@@ -102,15 +102,15 @@ struct QuickAddView: View {
                     HStack(spacing: 8) {
                         Circle().fill(list?.color ?? .muted).frame(width: 10, height: 10)
                         Text(verbatim: list?.name ?? loc("Default")).lineLimit(1)
-                        Image(systemName: "chevron.down").font(.caption.weight(.semibold))
+                        Image(systemName: "chevron.down").font(.app(.caption).weight(.semibold))
                     }
-                    .font(.subheadline.weight(.medium)).foregroundStyle(Color.inkSoft).frame(minHeight: 44).contentShape(.rect)
+                    .font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.inkSoft).frame(minHeight: 44).contentShape(.rect)
                 }
                 Spacer()
                 Button("Add by voice", systemImage: "waveform") { dismiss(); Task { try? await Task.sleep(for: .milliseconds(450)); PlannerSheets.shared.sheet = .voice } }
-                    .labelStyle(.iconOnly).font(.headline).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 46, height: 46)).background(Color.brandSoft, in: .circle)
+                    .labelStyle(.iconOnly).font(.app(.headline)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 46, height: 46)).background(Color.brandSoft, in: .circle)
                 Button("Add", systemImage: "arrow.up", action: add)
-                    .labelStyle(.iconOnly).font(.headline.weight(.bold)).foregroundStyle(.white).buttonStyle(AreaButtonStyle(width: 46, height: 46)).background(Color.brandFill.opacity(draft.title.trimmed.isEmpty ? 0.4 : 1), in: .circle)
+                    .labelStyle(.iconOnly).font(.app(.headline).weight(.bold)).foregroundStyle(.white).buttonStyle(AreaButtonStyle(width: 46, height: 46)).background(Color.brandFill.opacity(draft.title.trimmed.isEmpty ? 0.4 : 1), in: .circle)
                     .disabled(draft.title.trimmed.isEmpty)
             }
         }
@@ -139,13 +139,13 @@ struct QuickAddView: View {
     private func chip(_ text: String, _ icon: String, color: Color?, clear: (() -> Void)?, action: @escaping () -> Void) -> some View {
         HStack(spacing: 0) {
             Button(action: action) { chipText(text, icon, color).padding(.leading, 12).padding(.trailing, clear == nil ? 12 : 4) }
-            if let clear { IconButton("Remove", "xmark", width: 32, height: 38, action: clear).font(.caption2.weight(.bold)).foregroundStyle(Color.muted) }
+            if let clear { IconButton("Remove", "xmark", width: 32, height: 38, action: clear).font(.app(.caption2).weight(.bold)).foregroundStyle(Color.muted) }
         }
         .buttonStyle(.plain)
         .overlay(Capsule().strokeBorder(Color.line))
     }
     private func chipText(_ text: String, _ icon: String, _ color: Color?) -> some View {
-        HStack(spacing: 6) { Image(systemName: icon).imageScale(.small); Text(verbatim: text).lineLimit(1) }.font(.subheadline.weight(.medium)).foregroundStyle(color ?? .muted).frame(maxWidth: 220).fixedSize(horizontal: true, vertical: false).frame(height: 38).contentShape(.rect)
+        HStack(spacing: 6) { Image(systemName: icon).imageScale(.small); Text(verbatim: text).lineLimit(1) }.font(.app(.subheadline).weight(.medium)).foregroundStyle(color ?? .muted).frame(maxWidth: 220).fixedSize(horizontal: true, vertical: false).frame(height: 38).contentShape(.rect)
     }
     private func chipLabel(_ text: String, _ icon: String, color: Color?) -> some View { chipText(text, icon, color).padding(.horizontal, 12).overlay(Capsule().strokeBorder(Color.line)) }
 

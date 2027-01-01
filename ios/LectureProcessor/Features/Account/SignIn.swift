@@ -42,10 +42,10 @@ struct SignInView: View {
                         field(icon: "lock.rotation") {
                             SecureField("Confirm password", text: $confirm).textContentType(.newPassword).focused($focus, equals: .confirm).submitLabel(.go).onSubmit(submit)
                         }
-                        Text("Use at least 6 characters.").font(.footnote).foregroundStyle(Color.muted).frame(maxWidth: .infinity, alignment: .leading)
+                        Text("Use at least 6 characters.").font(.app(.footnote)).foregroundStyle(Color.muted).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if mode == .signIn {
-                        Button("Forgot password?") { change(.reset) }.font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, alignment: .trailing)
+                        Button("Forgot password?") { change(.reset) }.font(.app(.subheadline).weight(.medium)).frame(maxWidth: .infinity, alignment: .trailing)
                     }
                 }
                 if let message { Banner(verbatim: message, tone: .danger, icon: "exclamationmark.triangle.fill") }
@@ -73,9 +73,9 @@ struct SignInView: View {
         VStack(spacing: 10) {
             Image(systemName: "book.pages.fill").font(.system(size: 34, weight: .semibold)).foregroundStyle(.white)
                 .frame(width: 76, height: 76).background(Color.brandFill.gradient, in: .rect(cornerRadius: 20)).accessibilityHidden(true)
-            Text(mode == .signIn ? "Welcome back" : mode == .signUp ? "Create your account" : "Reset your password").font(.title.bold()).foregroundStyle(Color.ink)
+            Text(mode == .signIn ? "Welcome back" : mode == .signUp ? "Create your account" : "Reset your password").font(.app(.title).bold()).foregroundStyle(Color.ink)
             Text(mode == .signIn ? "Use the same account as on lectureprocessor.com." : mode == .signUp ? "Use your university email or a major email provider." : "Enter your email address to get a reset link.")
-                .font(.subheadline).foregroundStyle(Color.muted).multilineTextAlignment(.center)
+                .font(.app(.subheadline)).foregroundStyle(Color.muted).multilineTextAlignment(.center)
         }
         .padding(.top, 36)
     }
@@ -83,13 +83,13 @@ struct SignInView: View {
     @ViewBuilder private var switches: some View {
         switch mode {
         case .signIn:
-            Button("Create an account") { change(.signUp) }.font(.subheadline.weight(.semibold))
+            Button("Create an account") { change(.signUp) }.font(.app(.subheadline).weight(.semibold))
             if !GoogleSignIn.isAvailable {
                 Text("Accounts that sign in with Google on the website cannot sign in here yet.")
-                    .font(.footnote).foregroundStyle(Color.muted).multilineTextAlignment(.center)
+                    .font(.app(.footnote)).foregroundStyle(Color.muted).multilineTextAlignment(.center)
             }
         case .signUp, .reset:
-            Button("Back to sign in") { change(.signIn) }.font(.subheadline.weight(.semibold))
+            Button("Back to sign in") { change(.signIn) }.font(.app(.subheadline).weight(.semibold))
         }
     }
 
@@ -148,13 +148,13 @@ struct VerifyEmailView: View {
         VStack(spacing: 18) {
             Spacer()
             IconTile(icon: "envelope.badge.fill", size: 76)
-            Text("Confirm your email address").font(.title2.bold()).foregroundStyle(Color.ink)
+            Text("Confirm your email address").font(.app(.title2).bold()).foregroundStyle(Color.ink)
             Text("Open the link that was sent to \(email), then come back here.").multilineTextAlignment(.center).foregroundStyle(Color.muted)
             if notYet { Banner("This address is not confirmed yet. Check your spam folder if you cannot find the email.", tone: .warning, icon: "exclamationmark.triangle.fill") }
             Spacer()
             AsyncButton("I have confirmed it") { notYet = try await !auth.checkVerification() }.buttonStyle(.primary)
             AsyncButton("Send the email again") { try await auth.sendVerification(); Toasts.shared.show(loc("Email sent")) }.buttonStyle(.secondary)
-            Button("Use another account") { auth.signOut() }.font(.subheadline.weight(.semibold)).padding(.top, 6)
+            Button("Use another account") { auth.signOut() }.font(.app(.subheadline).weight(.semibold)).padding(.top, 6)
         }
         .padding(24)
         .frame(maxWidth: 460)

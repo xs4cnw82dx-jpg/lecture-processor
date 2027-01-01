@@ -19,19 +19,34 @@ struct FocusRing: View {
 }
 
 /// The large dial. Core Animation moves it, so it glides at the full speed of the screen and costs the app nothing.
-struct FocusDial: UIViewRepresentable {
+struct FocusDial {
     var run: FocusRun?
     var isStopwatch: Bool
     var tint: Color
     var track: Color
-
-    func makeUIView(context: Context) -> FocusDialView { FocusDialView() }
-    func updateUIView(_ view: FocusDialView, context: Context) {
-        view.show(run, isStopwatch: isStopwatch, tint: UIColor(tint).resolvedColor(with: view.traitCollection), track: UIColor(track).resolvedColor(with: view.traitCollection))
-    }
 }
 
-final class FocusDialView: UIView {
+#if os(iOS)
+extension FocusDial: UIViewRepresentable {
+    func makeUIView(context: Context) -> FocusDialView { FocusDialView() }
+    func updateUIView(_ view: FocusDialView, context: Context) {
+        view.show(run, isStopwatch: isStopwatch, tint: UIColor(tint).resolvedColor(with: view.traitCollection).cgColor, track: UIColor(track).resolvedColor(with: view.traitCollection).cgColor)
+    }
+}
+typealias FocusDialBase = UIView
+#else
+extension FocusDial: NSViewRepresentable {
+    func makeNSView(context: Context) -> FocusDialView { FocusDialView() }
+    func updateNSView(_ view: FocusDialView, context: Context) {
+        // Layers do not follow dark mode, so the colours are worked out here.
+        let environment = context.environment
+        view.show(run, isStopwatch: isStopwatch, tint: tint.resolve(in: environment).cgColor, track: track.resolve(in: environment).cgColor)
+    }
+}
+typealias FocusDialBase = NSView
+#endif
+
+final class FocusDialView: FocusDialBase {
     private let track = CAShapeLayer(), progress = CAShapeLayer(), reveal = CAShapeLayer()
     private var run: FocusRun?
     private var isStopwatch = false
@@ -39,49 +54,65 @@ final class FocusDialView: UIView {
 
     init() {
         super.init(frame: .zero)
+        #if os(iOS)
         isUserInteractionEnabled = false
+        let canvas = layer
+        #else
+        let canvas = CALayer()
+        layer = canvas
+        wantsLayer = true
+        #endif
         for shape in [track, progress] {
             shape.fillColor = nil
             shape.lineCap = .round
-            layer.addSublayer(shape)
+            canvas.addSublayer(shape)
         }
         reveal.fillColor = nil
-        reveal.strokeColor = UIColor.black.cgColor
-        NotificationCenter.default.addObserver(self, selector: #selector(restart), name: UIApplication.didBecomeActiveNotification, object: nil)
+        reveal.strokeColor = CGColor(gray: 0, alpha: 1)
+        NotificationCenter.default.addObserver(self, selector: #selector(restart), name: Platform.didBecomeActive, object: nil)
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    func show(_ run: FocusRun?, isStopwatch: Bool, tint: UIColor, track color: UIColor) {
+    func show(_ run: FocusRun?, isStopwatch: Bool, tint: CGColor, track color: CGColor) {
         CATransaction.begin()
         CATransaction.setAnimationDuration(0.35)
-        track.strokeColor = color.cgColor
-        progress.strokeColor = tint.cgColor
+        track.strokeColor = color
+        progress.strokeColor = tint
         CATransaction.commit()
         // Only a change of the timer starts the movement again; a new second does not.
         let next = "\(isStopwatch)-\(run?.isPaused ?? true)-\(run?.startedAt.timeIntervalSince1970 ?? 0)-\(run.map { $0.isPaused ? $0.elapsed(at: .now) : $0.planned } ?? 0)"
         (self.run, self.isStopwatch) = (run, isStopwatch)
         guard next != state else { return }
         state = next
-        setNeedsLayout()
+        restart()
     }
-    @objc private func restart() { setNeedsLayout() }
 
-    override func layoutSubviews() {
-        super.layoutSubviews()
+    #if os(iOS)
+    @objc private func restart() { setNeedsLayout() }
+    override func layoutSubviews() { super.layoutSubviews(); draw() }
+    #else
+    @objc private func restart() { needsLayout = true }
+    /// Angles go clockwise and y goes down, as on the iPhone.
+    override var isFlipped: Bool { true }
+    override func layout() { super.layout(); draw() }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    #endif
+
+    private func draw() {
         let side = min(bounds.width, bounds.height), center = CGPoint(x: bounds.midX, y: bounds.midY)
         guard side > 0 else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for shape in [track, progress, reveal] { shape.frame = bounds }
-        func circle(_ radius: CGFloat, from start: CGFloat = -.pi / 2) -> CGPath { UIBezierPath(arcCenter: center, radius: radius, startAngle: start, endAngle: start + .pi * 2, clockwise: true).cgPath }
+        func circle(_ radius: CGFloat, from start: CGFloat = -.pi / 2) -> CGPath { let path = CGMutablePath(); path.addRelativeArc(center: center, radius: radius, startAngle: start, delta: .pi * 2); return path }
         if isStopwatch {
-            let radius = side / 2, length = radius * 0.08, marks = UIBezierPath()
+            let radius = side / 2, length = radius * 0.08, marks = CGMutablePath()
             for index in 0..<120 {
                 let angle = Double(index) / 120 * 2 * .pi - .pi / 2
                 marks.move(to: CGPoint(x: center.x + cos(angle) * (radius - length - 2), y: center.y + sin(angle) * (radius - length - 2)))
                 marks.addLine(to: CGPoint(x: center.x + cos(angle) * (radius - 2), y: center.y + sin(angle) * (radius - 2)))
             }
-            for shape in [track, progress] { shape.path = marks.cgPath; shape.lineWidth = max(2, radius * 0.014); shape.strokeEnd = 1; shape.removeAllAnimations() }
+            for shape in [track, progress] { shape.path = marks; shape.lineWidth = max(2, radius * 0.014); shape.strokeEnd = 1; shape.removeAllAnimations() }
             // Starts between two marks, so that none is cut in half.
             reveal.path = circle(radius - length / 2, from: -.pi / 2 - .pi / 120)
             reveal.lineWidth = length + 10

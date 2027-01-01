@@ -21,7 +21,7 @@ struct PlanGoalView: View {
         .background(Color.canvas)
         .navigationTitle(goalID == nil ? "New study goal" : "Study goal")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
+        .hidesTabBar()
         .navigationBarBackButtonHidden(model.step != .packs || model.hasChanges)
         .toolbar { toolbar }
         .task { await prepare() }
@@ -145,15 +145,15 @@ private struct PlanPacksStep: View {
                     if packs.isEmpty { Text("No packs match this search.").foregroundStyle(Color.muted) }
                 } header: {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("What do you need to study?").font(.title2.bold()).foregroundStyle(Color.ink)
+                        Text("What do you need to study?").font(.app(.title2).bold()).foregroundStyle(Color.ink)
                         Picker("Filter", selection: $filter) {
                             Text("All").tag(Filter.all)
                             Text("Cards").tag(Filter.cards)
                             Text("Questions").tag(Filter.questions)
                             Text("Notes").tag(Filter.notes)
                         }
-                        .pickerStyle(.segmented)
-                        Text("\(model.packIDs.count) selected").font(.footnote.weight(.medium)).foregroundStyle(Color.muted)
+                        .pickerStyle(.segmented).labelsHidden()
+                        Text("\(model.packIDs.count) selected").font(.app(.footnote).weight(.medium)).foregroundStyle(Color.muted)
                     }
                     .textCase(nil)
                     .padding(.vertical, 6)
@@ -171,17 +171,17 @@ private struct PlanPacksStep: View {
             if isSelected { model.packIDs.removeAll { $0 == pack.id } } else { model.packIDs.append(pack.id) }
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle").font(.title2).foregroundStyle(isSelected ? Color.brand : .line)
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle").font(.app(.title2)).foregroundStyle(isSelected ? Color.brand : .line)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: pack.title).font(.body.weight(.medium)).foregroundStyle(Color.ink)
-                    Text(verbatim: [StudyText.material(cards: pack.cards, questions: pack.questions), pack.folder].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(Color.muted)
+                    Text(verbatim: pack.title).font(.app(.body).weight(.medium)).foregroundStyle(Color.ink)
+                    Text(verbatim: [StudyText.material(cards: pack.cards, questions: pack.questions), pack.folder].filter { !$0.isEmpty }.joined(separator: " · ")).font(.app(.footnote)).foregroundStyle(Color.muted)
                 }
                 Spacer(minLength: 0)
                 if pack.isInPlan { Badge("In plan", tone: .success) }
             }
             .contentShape(.rect)
         }
-        .listRowBackground(Color.surface)
+        .listRowBackground(Color.row)
         .sensoryFeedback(.selection, trigger: isSelected)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -194,9 +194,9 @@ private struct PlanDeadlineStep: View {
     @FocusState private var isTyping: Bool
     var body: some View {
         Screen(spacing: 18) {
-            Text("Name the goal and choose the deadline").font(.title2.bold()).foregroundStyle(Color.ink)
+            Text("Name the goal and choose the deadline").font(.app(.title2).bold()).foregroundStyle(Color.ink)
             VStack(alignment: .leading, spacing: 8) {
-                Text("Goal name").font(.subheadline.weight(.semibold)).foregroundStyle(Color.inkSoft)
+                Text("Goal name").font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.inkSoft)
                 TextField("Anatomy final", text: $model.title)
                     .focused($isTyping).submitLabel(.done)
                     .padding(14).background(Color.surface, in: .rect(cornerRadius: 12))
@@ -205,9 +205,9 @@ private struct PlanDeadlineStep: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text("Exam or deadline").font(.subheadline.weight(.semibold)).foregroundStyle(Color.inkSoft)
+                    Text("Exam or deadline").font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.inkSoft)
                     Spacer()
-                    Text(verbatim: PlanText.countdown(model.examDate, today: PlanStore.shared.today)).font(.subheadline.weight(.medium)).foregroundStyle(Color.brand)
+                    Text(verbatim: PlanText.countdown(model.examDate, today: PlanStore.shared.today)).font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.brand)
                 }
                 DatePicker("Exam or deadline", selection: Binding(get: { Format.day(model.examDate) ?? .now }, set: { model.examDate = Format.dayKey($0) }),
                            in: (Format.day(model.firstDay) ?? .now)...(Format.day(model.lastDay) ?? .distantFuture), displayedComponents: .date)
@@ -229,8 +229,8 @@ private struct PlanTimesStep: View {
     var body: some View {
         Screen(spacing: 18) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("When can you study?").font(.title2.bold()).foregroundStyle(Color.ink)
-                Text("Study every day, or give the times that are free and let the work decide.").font(.subheadline).foregroundStyle(Color.muted)
+                Text("When can you study?").font(.app(.title2).bold()).foregroundStyle(Color.ink)
+                Text("Study every day, or give the times that are free and let the work decide.").font(.app(.subheadline)).foregroundStyle(Color.muted)
             }
             VStack(spacing: 10) {
                 option(.balanced, "Balanced week", loc("Mon and Wed 17:00–19:00, Sat 10:00–12:00"), "calendar")
@@ -255,7 +255,7 @@ private struct PlanTimesStep: View {
             }
             .card(padding: 14)
             if model.preset == .custom { days }
-            Text("Times are in \(model.zoneName).").font(.footnote).foregroundStyle(Color.muted)
+            Text("Times are in \(model.zoneName).").font(.app(.footnote)).foregroundStyle(Color.muted)
         }
         .animation(.snappy, value: model.preset)
     }
@@ -268,11 +268,11 @@ private struct PlanTimesStep: View {
             HStack(spacing: 12) {
                 IconTile(icon: icon)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.headline).foregroundStyle(Color.ink)
-                    Text(verbatim: detail).font(.footnote).foregroundStyle(Color.muted).multilineTextAlignment(.leading)
+                    Text(title).font(.app(.headline)).foregroundStyle(Color.ink)
+                    Text(verbatim: detail).font(.app(.footnote)).foregroundStyle(Color.muted).multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(isSelected ? Color.brand : .line)
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle").font(.app(.title3)).foregroundStyle(isSelected ? Color.brand : .line)
             }
             .padding(12)
             .background(isSelected ? Color.brandSoft : .surface, in: .rect(cornerRadius: Metrics.radius))
@@ -288,7 +288,7 @@ private struct PlanTimesStep: View {
             ForEach($model.days) { $day in
                 if day.weekday > 0 { Divider() }
                 VStack(spacing: 4) {
-                    Toggle(isOn: $day.isOn) { Text(verbatim: name(day.weekday)).font(.body.weight(.medium)) }.frame(minHeight: 48)
+                    Toggle(isOn: $day.isOn) { Text(verbatim: name(day.weekday)).font(.app(.body).weight(.medium)) }.frame(minHeight: 48)
                     if day.isOn {
                         HStack {
                             DatePicker("Start", selection: time($day.start), displayedComponents: .hourAndMinute).labelsHidden()
@@ -317,8 +317,8 @@ private struct PlanPreviewStep: View {
             let sessions = (proposal.sessions.map { ($0, false) } + proposal.keptSessions.map { ($0, true) }).sorted { $0.0.sortKey < $1.0.sortKey }
             Screen(spacing: 18) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Look before you save").font(.title2.bold()).foregroundStyle(Color.ink)
-                    if model.goal != nil { Text("Completed work, learning progress and sessions in progress stay as they are.").font(.subheadline).foregroundStyle(Color.muted) }
+                    Text("Look before you save").font(.app(.title2).bold()).foregroundStyle(Color.ink)
+                    if model.goal != nil { Text("Completed work, learning progress and sessions in progress stay as they are.").font(.app(.subheadline)).foregroundStyle(Color.muted) }
                 }
                 HStack(spacing: 10) {
                     StatTile(title: "Study sessions", value: "\(sessions.count)", icon: "calendar")
@@ -355,21 +355,21 @@ private struct PlanPreviewStep: View {
                 }
             }
         }
-        if proposal.isDaily { Label("Every session has the same length. Revision fills the time after the first round.", systemImage: "arrow.triangle.2.circlepath").font(.footnote).foregroundStyle(Color.muted) }
-        if proposal.excludedDays > 0 { Label("\(StudyText.days(proposal.excludedDays)) that you removed stay free.", systemImage: "calendar.badge.minus").font(.footnote).foregroundStyle(Color.muted) }
+        if proposal.isDaily { Label("Every session has the same length. Revision fills the time after the first round.", systemImage: "arrow.triangle.2.circlepath").font(.app(.footnote)).foregroundStyle(Color.muted) }
+        if proposal.excludedDays > 0 { Label("\(StudyText.days(proposal.excludedDays)) that you removed stay free.", systemImage: "calendar.badge.minus").font(.app(.footnote)).foregroundStyle(Color.muted) }
     }
 
     private func row(_ session: PlanSession, isKept: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: StudyDay.label(session.date, .dateTime.weekday(.abbreviated).day().month(.abbreviated))).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
-                Text(verbatim: session.time).font(.footnote.monospacedDigit()).foregroundStyle(Color.muted)
+                Text(verbatim: StudyDay.label(session.date, .dateTime.weekday(.abbreviated).day().month(.abbreviated))).font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink)
+                Text(verbatim: session.time).font(.app(.footnote).monospacedDigit()).foregroundStyle(Color.muted)
             }
             .frame(width: 96, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: session.title).font(.subheadline).foregroundStyle(Color.ink)
+                Text(verbatim: session.title).font(.app(.subheadline)).foregroundStyle(Color.ink)
                 Text(verbatim: [StudyText.minutes(session.duration), isKept ? loc("Stays as planned") : session.intent == "mixed" ? loc("With revision") : session.intent == "review" ? loc("Revision") : StudyText.work(session)].joined(separator: " · "))
-                    .font(.footnote).foregroundStyle(Color.muted)
+                    .font(.app(.footnote)).foregroundStyle(Color.muted)
             }
             Spacer(minLength: 0)
         }

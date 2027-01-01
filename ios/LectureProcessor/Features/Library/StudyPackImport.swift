@@ -116,16 +116,16 @@ struct StudyPackImportCard: View {
             let counts = waiting.counts
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("New study packs").font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand)
-                    Text(verbatim: waiting.waiting?.title.stringOrNil ?? loc("Study packs")).font(.title3.bold()).foregroundStyle(Color.ink)
-                    Text(waiting.packs.count == 1 ? "1 pack with \(counts.cards) flashcards and \(counts.questions) questions" : "\(waiting.packs.count) packs with \(counts.cards) flashcards and \(counts.questions) questions").font(.subheadline).foregroundStyle(Color.muted)
+                    Text("New study packs").font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.brand)
+                    Text(verbatim: waiting.waiting?.title.stringOrNil ?? loc("Study packs")).font(.app(.title3).bold()).foregroundStyle(Color.ink)
+                    Text(waiting.packs.count == 1 ? "1 pack with \(counts.cards) flashcards and \(counts.questions) questions" : "\(waiting.packs.count) packs with \(counts.cards) flashcards and \(counts.questions) questions").font(.app(.subheadline)).foregroundStyle(Color.muted)
                 }
                 if let progress = waiting.progress {
-                    ProgressView(value: Double(progress.done), total: Double(max(1, progress.total))) { Text("\(progress.done) of \(progress.total)").font(.footnote.monospacedDigit()).foregroundStyle(Color.muted) }.tint(.brand)
-                    Text("Keep the app open until this is done.").font(.footnote).foregroundStyle(Color.muted)
+                    ProgressView(value: Double(progress.done), total: Double(max(1, progress.total))) { Text("\(progress.done) of \(progress.total)").font(.app(.footnote).monospacedDigit()).foregroundStyle(Color.muted) }.tint(.brand)
+                    Text("Keep the app open until this is done.").font(.app(.footnote)).foregroundStyle(Color.muted)
                 } else {
                     Button(waiting.isStarted ? "Go on adding" : "Add to my library") { add() }.buttonStyle(.primary)
-                    Button("Not now") { asksDiscard = true }.font(.subheadline.weight(.medium)).foregroundStyle(Color.muted).buttonStyle(AreaButtonStyle(width: 44, height: 40, isWide: true))
+                    Button("Not now") { asksDiscard = true }.font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.muted).buttonStyle(AreaButtonStyle(width: 44, height: 40, isWide: true))
                 }
             }
             .card()

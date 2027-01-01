@@ -38,7 +38,7 @@ struct WorkoutStartTestsView: View {
     var body: some View {
         Form {
             Group {
-                Section { Text("Do one hard set per exercise and enter the weight and reps. The advice tells you which weight to start with.").font(.subheadline).foregroundStyle(Color.muted) }
+                Section { Text("Do one hard set per exercise and enter the weight and reps. The advice tells you which weight to start with.").font(.app(.subheadline)).foregroundStyle(Color.muted) }
                 ForEach($tests) { $test in
                     Section {
                         WorkoutNumberRow(title: "Test weight (kg)", value: $test.kg, range: 0...500)
@@ -46,12 +46,12 @@ struct WorkoutStartTestsView: View {
                             TextField("Reps", value: $test.reps, format: .number, prompt: Text("Not tested")).keyboardType(.numberPad).multilineTextAlignment(.trailing)
                         }
                         if let advice = Self.advice(test, loads: store.data?.loads(for: test.loadType) ?? []) {
-                            LabeledContent { Text(verbatim: WorkoutFormat.kg(advice.kg)).fontWeight(.semibold).foregroundStyle(Color.ink) } label: { Text(advice.text).foregroundStyle(Color.muted) }.font(.subheadline)
+                            LabeledContent { Text(verbatim: WorkoutFormat.kg(advice.kg)).fontWeight(.semibold).foregroundStyle(Color.ink) } label: { Text(advice.text).foregroundStyle(Color.muted) }.font(.app(.subheadline))
                         }
                     } header: { Text(verbatim: "\(test.name) · \(test.repMin)–\(test.repMax)").textCase(nil) }
                 }
             }
-            .listRowBackground(Color.surface)
+            .listRowBackground(Color.row)
             Section { AsyncButton("Save start tests") { try await store.saveStartTests(tests); Toasts.shared.show(loc("Start tests saved")); dismiss() }.buttonStyle(.primary).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
         }
         .appBackground()

@@ -27,7 +27,7 @@ struct WorkoutHistoryView: View {
                     }
                 }
             }
-            .listRowBackground(Color.surface)
+            .listRowBackground(Color.row)
         }
         .appBackground()
         .searchable(text: $search, prompt: "Search workouts and exercises")
@@ -39,7 +39,7 @@ struct WorkoutHistoryView: View {
         .navigationTitle("History")
         .navigationBarTitleDisplayMode(.inline)
         .task { await store.loadArchive() }
-        .refreshable { await store.refresh(); await store.loadArchive(isAsked: true) }
+        .reloads { await store.refresh(); await store.loadArchive(isAsked: true) }
         .workoutDeleteSession($deleting)
     }
 }
@@ -51,13 +51,13 @@ struct WorkoutSessionRow: View {
         HStack(spacing: 14) {
             WorkoutDateTile(day: session.dayDone)
             VStack(alignment: .leading, spacing: 2) {
-                Text(session.title).font(.body.weight(.medium)).foregroundStyle(Color.ink)
+                Text(session.title).font(.app(.body).weight(.medium)).foregroundStyle(Color.ink)
                 Text([loc("\(WorkoutMath.completedSets(session)) sets"), WorkoutFormat.kg(WorkoutMath.volume(session), digits: 0), WorkoutFormat.hours(session.elapsedSeconds)].joined(separator: " · "))
-                    .font(.footnote.monospacedDigit()).foregroundStyle(Color.muted)
+                    .font(.app(.footnote).monospacedDigit()).foregroundStyle(Color.muted)
             }
             Spacer(minLength: 0)
-            if isUnsent { Image(systemName: "icloud.slash").font(.footnote).foregroundStyle(Tone.warning.ink).accessibilityLabel("Not sent yet") }
-            if !session.records.isEmpty { Image(systemName: "trophy.fill").font(.footnote).foregroundStyle(Tone.warning.ink).accessibilityLabel("New records") }
+            if isUnsent { Image(systemName: "icloud.slash").font(.app(.footnote)).foregroundStyle(Tone.warning.ink).accessibilityLabel("Not sent yet") }
+            if !session.records.isEmpty { Image(systemName: "trophy.fill").font(.app(.footnote)).foregroundStyle(Tone.warning.ink).accessibilityLabel("New records") }
         }
         .accessibilityElement(children: .combine)
     }
@@ -74,9 +74,9 @@ struct WorkoutSessionView: View {
     var body: some View {
         Screen {
             VStack(alignment: .leading, spacing: 4) {
-                Text(session.title).font(.title2.bold()).foregroundStyle(Color.ink)
+                Text(session.title).font(.app(.title2).bold()).foregroundStyle(Color.ink)
                 Text([WorkoutFormat.date(session.dayDone, .dateTime.weekday(.wide).day().month(.wide).year()), session.week > 0 ? loc("Week \(session.week)") : ""].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.subheadline).foregroundStyle(Color.muted)
+                    .font(.app(.subheadline)).foregroundStyle(Color.muted)
             }
             WorkoutSessionTiles(session: session)
             if !session.notes.isEmpty { Text(session.notes).foregroundStyle(Color.inkSoft).card() }
@@ -103,18 +103,18 @@ struct WorkoutSessionView: View {
             NavigationLink { WorkoutExerciseHistoryView(exerciseID: entry.exerciseID) } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(entry.name).font(.headline).foregroundStyle(Color.ink)
-                        Text([entry.muscle, store.target(entry)].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(Color.muted)
+                        Text(entry.name).font(.app(.headline)).foregroundStyle(Color.ink)
+                        Text([entry.muscle, store.target(entry)].filter { !$0.isEmpty }.joined(separator: " · ")).font(.app(.footnote)).foregroundStyle(Color.muted)
                     }
                     Spacer()
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted)
+                    Image(systemName: "chevron.right").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted)
                 }
                 .multilineTextAlignment(.leading)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
             WorkoutSetTable(sets: entry.sets.filter(\.completed), tracking: entry.tracking)
-            if !entry.notes.isEmpty { Label(entry.notes, systemImage: "note.text").font(.footnote).foregroundStyle(Color.inkSoft) }
+            if !entry.notes.isEmpty { Label(entry.notes, systemImage: "note.text").font(.app(.footnote)).foregroundStyle(Color.inkSoft) }
         }
         .card()
     }
@@ -125,18 +125,18 @@ struct WorkoutSetTable: View {
     var tracking: WorkoutTracking
     var body: some View {
         let rests = WorkoutCoach.rests(sets)
-        if sets.isEmpty { Text("No sets done").font(.subheadline).foregroundStyle(Color.muted) }
+        if sets.isEmpty { Text("No sets done").font(.app(.subheadline)).foregroundStyle(Color.muted) }
         VStack(alignment: .leading, spacing: 6) {
             ForEach(Array(sets.enumerated()), id: \.element.id) { index, set in
                 HStack(spacing: 10) {
                     Text(verbatim: "\(index + 1)").foregroundStyle(Color.muted).frame(minWidth: 18, alignment: .leading)
                     Text(WorkoutFormat.result(kg: set.kg, reps: set.reps, seconds: set.seconds, tracking: tracking)).foregroundStyle(Color.ink)
-                    if let effort = WorkoutEffort.text(set), WorkoutEffort.counts(set, tracking) { Text(verbatim: effort).font(.footnote).foregroundStyle(Color.muted) }
+                    if let effort = WorkoutEffort.text(set), WorkoutEffort.counts(set, tracking) { Text(verbatim: effort).font(.app(.footnote)).foregroundStyle(Color.muted) }
                     Spacer(minLength: 0)
-                    if set.kind != .normal { Text(set.kind.name).font(.footnote).foregroundStyle(Color.muted) }
-                    if let rest = rests[index] { Label(WorkoutFormat.rest(rest), systemImage: "timer").labelStyle(WorkoutRestLabelStyle()).font(.footnote).foregroundStyle(Color.muted).accessibilityLabel("Rest before this set: \(WorkoutFormat.rest(rest))") }
+                    if set.kind != .normal { Text(set.kind.name).font(.app(.footnote)).foregroundStyle(Color.muted) }
+                    if let rest = rests[index] { Label(WorkoutFormat.rest(rest), systemImage: "timer").labelStyle(WorkoutRestLabelStyle()).font(.app(.footnote)).foregroundStyle(Color.muted).accessibilityLabel("Rest before this set: \(WorkoutFormat.rest(rest))") }
                 }
-                .font(.subheadline.monospacedDigit())
+                .font(.app(.subheadline).monospacedDigit())
             }
         }
     }

@@ -28,8 +28,8 @@ nonisolated struct PlannerBlockText: Equatable {
     var scale: CGFloat = 1
 
     struct Style {
-        var title: UIFont
-        var time: UIFont
+        var title: PlatformFont
+        var time: PlatformFont
         /// Width of the repeat icon and of the clock, with the space next to them.
         var icon: CGFloat
         /// In a narrow column a cut title says too little, so the time only comes when the whole title is there.
@@ -39,8 +39,12 @@ nonisolated struct PlannerBlockText: Equatable {
 
         static func make(isWeek: Bool, size: DynamicTypeSize) -> Style {
             if isWeek { return Style(title: .systemFont(ofSize: 11, weight: .semibold), time: .monospacedDigitSystemFont(ofSize: 10, weight: .regular), icon: 10, needsWholeTitle: true) }
+            #if os(macOS)
+            let title = PlatformFont.app(.subheadline), time = PlatformFont.app(.caption)
+            #else
             let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
             let title = UIFont.preferredFont(forTextStyle: .caption1, compatibleWith: traits), time = UIFont.preferredFont(forTextStyle: .caption2, compatibleWith: traits)
+            #endif
             return Style(title: .systemFont(ofSize: title.pointSize, weight: .semibold), time: .monospacedDigitSystemFont(ofSize: time.pointSize, weight: .regular), icon: ceil(time.pointSize * 1.3))
         }
     }
@@ -93,7 +97,7 @@ nonisolated struct PlannerBlockText: Equatable {
     }
 
     /// The number of lines that shows most of a title. The time does not take those away.
-    private static func readable(_ rows: [String], _ font: UIFont) -> Int {
+    private static func readable(_ rows: [String], _ font: PlatformFont) -> Int {
         let widths = rows.map { measure($0, font) }, all = widths.reduce(0, +)
         var seen: CGFloat = 0
         for (index, width) in widths.enumerated() { seen += width; if seen >= all * 0.6 { return index + 1 } }
@@ -101,7 +105,7 @@ nonisolated struct PlannerBlockText: Equatable {
     }
 
     /// Breaks a title between words, and a word that is wider than a line between letters.
-    static func wrap(_ text: String, first: CGFloat, rest: CGFloat, font: UIFont) -> [String] {
+    static func wrap(_ text: String, first: CGFloat, rest: CGFloat, font: PlatformFont) -> [String] {
         var rows: [String] = [], row = ""
         var limit: CGFloat { rows.isEmpty ? first : rest }
         for word in text.split(separator: " ").map(String.init) {
@@ -118,7 +122,7 @@ nonisolated struct PlannerBlockText: Equatable {
         return rows
     }
 
-    private static func cut(_ word: String, to width: CGFloat, _ font: UIFont) -> String {
+    private static func cut(_ word: String, to width: CGFloat, _ font: PlatformFont) -> String {
         var word = word
         while word.count > 1, measure(word, font) > width { word.removeLast() }
         return word
@@ -126,7 +130,7 @@ nonisolated struct PlannerBlockText: Equatable {
 
     /// Kept, because every block asks again while the hours are pinched.
     private static let widths = NSCache<NSString, NSNumber>()
-    static func measure(_ text: String, _ font: UIFont) -> CGFloat {
+    static func measure(_ text: String, _ font: PlatformFont) -> CGFloat {
         let key = "\(font.fontName) \(font.pointSize) \(text)" as NSString
         if let known = widths.object(forKey: key) { return CGFloat(known.doubleValue) }
         let width = ceil((text as NSString).size(withAttributes: [.font: font]).width * 2) / 2

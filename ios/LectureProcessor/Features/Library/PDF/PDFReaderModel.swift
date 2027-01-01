@@ -1,6 +1,7 @@
 import PDFKit
 import SwiftUI
 
+#if os(iOS)
 /// Shows a PDF, with own actions in the menu of selected text.
 final class ReaderPDFView: PDFView {
     var actions: () -> [UIMenuElement] = { [] }
@@ -23,10 +24,11 @@ struct PDFCanvas: UIViewRepresentable {
     func makeUIView(context: Context) -> ReaderPDFView { view }
     func updateUIView(_ view: ReaderPDFView, context: Context) {}
 }
+#endif
 
 /// One open PDF: where you are, what you search and what you marked.
 @Observable
-final class PDFReaderModel: NSObject, UIGestureRecognizerDelegate {
+final class PDFReaderModel: NSObject {
     struct Match: Identifiable { var id: Int; var page: Int; var selection: PDFSelection; var snippet: PDFSnippet }
     struct Heading: Identifiable { var id: Int; var title: String; var depth: Int; var page: Int; var destination: PDFDestination? }
 
@@ -53,6 +55,8 @@ final class PDFReaderModel: NSObject, UIGestureRecognizerDelegate {
     @ObservationIgnored private var boxes: [CGRect] = []
     @ObservationIgnored private var trimmed: [CGRect] = []
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    /// The size was chosen by the app, so it follows a narrower window.
+    @ObservationIgnored private var fitted: CGFloat?
     @ObservationIgnored private var lastColor: NotesHighlightColor { NotesHighlightColor(rawValue: UserDefaults.standard.string(forKey: "pdfColor") ?? "") ?? .yellow }
     private var shelf: PDFShelf { .shared }
 
@@ -80,21 +84,33 @@ final class PDFReaderModel: NSObject, UIGestureRecognizerDelegate {
         view.backgroundColor = .clear
         view.displayBox = .cropBox
         view.displaysPageBreaks = true
-        view.pageBreakMargins = UIEdgeInsets(top: 3, left: 0, bottom: 5, right: 0)
         view.pageShadowsEnabled = false
-        view.displayDirection = isPaged ? .horizontal : .vertical
-        view.displayMode = .singlePageContinuous
-        if isPaged { view.usePageViewController(true) }
+        #if os(iOS)
+        view.pageBreakMargins = UIEdgeInsets(top: 3, left: 0, bottom: 5, right: 0)
+        #else
+        view.pageBreakMargins = NSEdgeInsets(top: 6, left: 0, bottom: 10, right: 0)
+        #endif
+        turnPages(isPaged)
         view.document = document
         view.autoScales = true
         for mark in file.marks { draw(mark) }
         headings = Self.headings(document)
         view.actions = { [weak self] in self?.menu() ?? [] }
         view.onSize = { [weak self] in self?.fit() }
+        #if os(iOS)
         let tap = UITapGestureRecognizer(target: self, action: #selector(tap(_:)))
         tap.delegate = self
         view.addGestureRecognizer(tap)
+        #else
+        view.onClick = { [weak self] point in
+            guard let self, let mark = mark(at: point) else { return }
+            tapped = mark
+        }
+        #endif
         observers.append(NotificationCenter.default.addObserver(forName: .PDFViewPageChanged, object: view, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.turned() } })
+        #if os(macOS)
+        observers.append(NotificationCenter.default.addObserver(forName: .PDFViewVisiblePagesChanged, object: view, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.turned() } })
+        #endif
         // The view needs its size before it can go to a place.
         try? await Task.sleep(for: .milliseconds(60))
         fit()
@@ -107,8 +123,15 @@ final class PDFReaderModel: NSObject, UIGestureRecognizerDelegate {
         guard view.bounds.width > 0 else { return }
         let scale = view.scaleFactorForSizeToFit
         guard scale > 0 else { return }
+        #if os(macOS)
+        // As wide as the window the letters would be huge. A size that was chosen with two fingers stays. Asked first, because the limits below turn it off.
+        let follows = view.autoScales || fitted.map { abs($0 - view.scaleFactor) < 0.01 } == true, wanted = min(scale, 1.45)
+        (view.minScaleFactor, view.maxScaleFactor) = (min(0.25, scale), max(6, scale * 5))
+        if follows { (view.autoScales, view.scaleFactor, fitted) = (false, wanted, wanted) }
+        #else
         view.minScaleFactor = min(scale, view.minScaleFactor > 0 && !view.autoScales ? view.scaleFactor : scale)
         view.maxScaleFactor = max(6, scale * 5)
+        #endif
     }
     func set(trims: Bool) {
         guard let document = view.document else { return }
@@ -122,12 +145,20 @@ final class PDFReaderModel: NSObject, UIGestureRecognizerDelegate {
     /// Page by page is another way to turn, so the view is set up again.
     func set(isPaged: Bool) {
         let place = page
-        view.usePageViewController(isPaged)
-        view.displayDirection = isPaged ? .horizontal : .vertical
-        view.displayMode = .singlePageContinuous
+        turnPages(isPaged)
         view.autoScales = true
         fit()
         go(to: place)
+    }
+    private func turnPages(_ isPaged: Bool) {
+        #if os(iOS)
+        if isPaged || view.isUsingPageViewController { view.usePageViewController(isPaged) }
+        view.displayDirection = isPaged ? .horizontal : .vertical
+        view.displayMode = .singlePageContinuous
+        #else
+        view.displayDirection = .vertical
+        view.displayMode = isPaged ? .singlePage : .singlePageContinuous
+        #endif
     }
     /// Zoomed or cut margins say nothing about the parts of a page that are not shown.
     var canTrim: Bool { zip(boxes, trimmed).contains { $0.width - $1.width > 8 } }
@@ -149,11 +180,26 @@ final class PDFReaderModel: NSObject, UIGestureRecognizerDelegate {
     // MARK: Places
 
     private func turned() {
-        guard let current = view.currentPage, let document = view.document else { return }
+        guard let document = view.document else { return }
+        #if os(macOS)
+        // Several pages fit in a window, and PDFKit takes the one in the middle. People mean the one they begin to read, or the one they just chose.
+        if let chosen, Date.now < chosen.until { page = chosen.page; return }
+        let top = CGPoint(x: view.bounds.midX, y: view.isFlipped ? view.bounds.minY + 60 : view.bounds.maxY - 60)
+        guard let current = view.page(for: top, nearest: true) ?? view.currentPage else { return }
+        #else
+        guard let current = view.currentPage else { return }
+        #endif
         page = document.index(for: current)
     }
+    #if os(macOS)
+    @ObservationIgnored private var chosen: (page: Int, until: Date)?
+    #endif
     func go(to index: Int, top: Double? = nil) {
         guard let target = view.document?.page(at: max(0, min(pageCount - 1, index))) else { return }
+        #if os(macOS)
+        // The last page cannot always reach the top of the window.
+        chosen = (max(0, min(pageCount - 1, index)), .now.addingTimeInterval(0.6))
+        #endif
         view.go(to: PDFDestination(page: target, at: CGPoint(x: kPDFDestinationUnspecifiedValue, y: top.map { CGFloat($0) } ?? target.bounds(for: .cropBox).maxY)))
         page = max(0, min(pageCount - 1, index))
     }
@@ -161,7 +207,8 @@ final class PDFReaderModel: NSObject, UIGestureRecognizerDelegate {
     /// Keeps where reading stopped.
     func remember() {
         guard isOpen, let place = view.currentDestination, let current = place.page, let document = view.document else { return }
-        let index = document.index(for: current), top = Double(place.point.y)
+        // In a window the place can be on a page that is still just in sight.
+        let index = Platform.isMac ? page : document.index(for: current), top = index == document.index(for: current) ? Double(place.point.y) : .infinity
         shelf.update(fileID) { $0.page = index; $0.top = top.isFinite && abs(top) < 100_000 ? top : nil }
     }
     var currentHeading: Int? { headings.last { $0.page <= page }?.id }
@@ -203,7 +250,7 @@ final class PDFReaderModel: NSObject, UIGestureRecognizerDelegate {
     func step(_ count: Int) { if !matches.isEmpty { show((index + count + matches.count) % matches.count) } }
     func show(_ next: Int) {
         index = next
-        for match in matches { match.selection.color = match.id == next ? UIColor(red: 1, green: 0.55, blue: 0.1, alpha: 0.75) : UIColor(red: 1, green: 0.85, blue: 0.2, alpha: 0.5) }
+        for match in matches { match.selection.color = match.id == next ? PlatformColor(red: 1, green: 0.55, blue: 0.1, alpha: 0.75) : PlatformColor(red: 1, green: 0.85, blue: 0.2, alpha: 0.5) }
         view.highlightedSelections = matches.isEmpty ? nil : matches.map(\.selection)
         guard matches.indices.contains(next), let target = view.document?.page(at: matches[next].page) else { return }
         // A third from the top, so the lines around it are on screen too.
@@ -214,14 +261,28 @@ final class PDFReaderModel: NSObject, UIGestureRecognizerDelegate {
 
     // MARK: Marking
 
+    private var selected: String? {
+        let text = PDFFinder.flat(view.currentSelection?.string ?? "").split(separator: " ").joined(separator: " ").trimmed
+        return text.isEmpty ? nil : text
+    }
+    #if os(iOS)
     private func menu() -> [UIMenuElement] {
-        guard let text = view.currentSelection?.string?.trimmed, !text.isEmpty else { return [] }
+        guard let text = selected else { return [] }
         let colors = NotesHighlightColor.allCases.map { color in UIAction(title: color.label, image: UIImage(systemName: "circle.fill")?.withTintColor(color.ink, renderingMode: .alwaysOriginal)) { [weak self] _ in self?.mark(color) } }
         return [UIAction(title: loc("Mark"), image: UIImage(systemName: "highlighter")) { [weak self] _ in self.map { $0.mark($0.lastColor) } },
-                UIAction(title: loc("Make flashcard"), image: UIImage(systemName: "rectangle.on.rectangle.angled")) { [weak self] _ in self?.cardText = PDFFinder.flat(text).split(separator: " ").joined(separator: " ") },
-                UIAction(title: loc("Find in PDF"), image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in self?.wanted = PDFFinder.flat(text).split(separator: " ").joined(separator: " ") },
+                UIAction(title: loc("Make flashcard"), image: UIImage(systemName: "rectangle.on.rectangle.angled")) { [weak self] _ in self?.cardText = text },
+                UIAction(title: loc("Find in PDF"), image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in self?.wanted = text },
                 UIMenu(title: loc("Color"), image: UIImage(systemName: "paintpalette"), children: colors)]
     }
+    #else
+    private func menu() -> [NSMenuItem] {
+        guard let text = selected else { return [] }
+        return [MenuAction(loc("Mark"), icon: "highlighter") { [weak self] in self.map { $0.mark($0.lastColor) } },
+                MenuAction(loc("Color"), icon: "paintpalette", items: NotesHighlightColor.allCases.map { color in MenuAction(color.label, icon: "circle.fill", tint: color.ink) { [weak self] in self?.mark(color) } }),
+                MenuAction(loc("Make flashcard"), icon: "rectangle.on.rectangle.angled") { [weak self] in self?.cardText = text },
+                MenuAction(loc("Find in PDF"), icon: "magnifyingglass") { [weak self] in self?.wanted = text }]
+    }
+    #endif
     func mark(_ color: NotesHighlightColor) {
         guard let selection = view.currentSelection, let document = view.document else { return }
         UserDefaults.standard.set(color.rawValue, forKey: "pdfColor")
@@ -261,19 +322,24 @@ final class PDFReaderModel: NSObject, UIGestureRecognizerDelegate {
         guard let page = view.page(for: point, nearest: false), let id = page.annotation(at: view.convert(point, to: page))?.userName else { return nil }
         return shelf.file(fileID)?.marks.first { $0.id == id }
     }
+    #if os(iOS)
     @objc private func tap(_ recognizer: UITapGestureRecognizer) { if let mark = mark(at: recognizer.location(in: view)) { tapped = mark } }
     func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool { mark(at: touch.location(in: view)) != nil }
     func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    #endif
 }
+#if os(iOS)
+extension PDFReaderModel: UIGestureRecognizerDelegate {}
+#endif
 
 extension NotesHighlightColor {
     /// On the white paper of a PDF.
-    var ink: UIColor {
+    var ink: PlatformColor {
         switch self {
-        case .yellow: UIColor(hex: 0xFDE047)
-        case .green: UIColor(hex: 0x86EFAC)
-        case .blue: UIColor(hex: 0x93C5FD)
-        case .pink: UIColor(hex: 0xF9A8D4)
+        case .yellow: PlatformColor(hex: 0xFDE047)
+        case .green: PlatformColor(hex: 0x86EFAC)
+        case .blue: PlatformColor(hex: 0x93C5FD)
+        case .pink: PlatformColor(hex: 0xF9A8D4)
         }
     }
 }

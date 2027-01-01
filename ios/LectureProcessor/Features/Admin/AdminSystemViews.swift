@@ -26,10 +26,10 @@ struct AdminBatchesView: View {
                         ForEach(batches, id: \.batch_id) { batch in NavigationLink { AdminBatchView(batch: batch) } label: { row(batch) } }
                     }
                 }
-                .listRowBackground(Color.surface)
+                .listRowBackground(Color.row)
             }
             .appBackground()
-            .refreshable { await load() }
+            .reloads { await load() }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.canvas)
@@ -40,9 +40,9 @@ struct AdminBatchesView: View {
 
     private func row(_ batch: JSONValue) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack { Text(verbatim: batch.batch_title.stringOrNil ?? batch.batch_id.string).font(.body.weight(.medium)).foregroundStyle(Color.ink).lineLimit(2); Spacer(); AdminStatusBadge(status: batch.status.string) }
-            Text(verbatim: "\(batch.email.stringOrNil ?? "–") · \(AdminFormat.mode(batch.mode.string))").font(.footnote).foregroundStyle(Color.inkSoft).lineLimit(1)
-            Text("\(batch.completed_rows.int) of \(batch.total_rows.int) done, \(batch.failed_rows.int) failed · \(Format.dateTime(batch.created_at.double))").font(.footnote.monospacedDigit()).foregroundStyle(Color.muted)
+            HStack { Text(verbatim: batch.batch_title.stringOrNil ?? batch.batch_id.string).font(.app(.body).weight(.medium)).foregroundStyle(Color.ink).lineLimit(2); Spacer(); AdminStatusBadge(status: batch.status.string) }
+            Text(verbatim: "\(batch.email.stringOrNil ?? "–") · \(AdminFormat.mode(batch.mode.string))").font(.app(.footnote)).foregroundStyle(Color.inkSoft).lineLimit(1)
+            Text("\(batch.completed_rows.int) of \(batch.total_rows.int) done, \(batch.failed_rows.int) failed · \(Format.dateTime(batch.created_at.double))").font(.app(.footnote).monospacedDigit()).foregroundStyle(Color.muted)
         }
         .accessibilityElement(children: .combine)
     }
@@ -91,7 +91,7 @@ private struct AdminBatchView: View {
                     AdminFieldRow(title: "Email", value: AdminFormat.status(batch.completion_email_status.string))
                 }
             }
-            .listRowBackground(Color.surface)
+            .listRowBackground(Color.row)
         }
         .appBackground()
         .navigationTitle("Batch")
@@ -145,13 +145,13 @@ struct AdminHealthView: View {
                         Button { confirmsCleanup = true } label: { Text("Clean up audio marks").opacity(cleaning ? 0 : 1).overlay { if cleaning { ProgressView() } } }.disabled(cleaning)
                             .alert("Clean up audio marks?", isPresented: $confirmsCleanup) { Button("Clean up") { cleanUp() }; Button("Cancel", role: .cancel) {} }
                                 message: { Text("Checks up to 250 study packs. Notes, cards and saved audio details stay unchanged.") }
-                        if let cleanupResult { Text(verbatim: cleanupResult).font(.subheadline).foregroundStyle(Color.inkSoft) }
+                        if let cleanupResult { Text(verbatim: cleanupResult).font(.app(.subheadline)).foregroundStyle(Color.inkSoft) }
                     } header: { Text("Maintenance") } footer: { Text("Removes the play button from study packs whose audio file no longer exists.") }
                 }
-                .listRowBackground(Color.surface)
+                .listRowBackground(Color.row)
             }
             .appBackground()
-            .refreshable { await model.load() }
+            .reloads { await model.load() }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.canvas)
@@ -169,7 +169,7 @@ struct AdminHealthView: View {
                 ForEach(warnings.indices, id: \.self) { index in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: Self.stage(warnings[index].stage.string)).fontWeight(.medium).foregroundStyle(Color.ink)
-                        Text(verbatim: Self.reason(warnings[index].reason.string)).font(.subheadline).foregroundStyle(Color.muted)
+                        Text(verbatim: Self.reason(warnings[index].reason.string)).font(.app(.subheadline)).foregroundStyle(Color.muted)
                     }
                 }
             }

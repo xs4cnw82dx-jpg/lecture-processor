@@ -31,7 +31,7 @@ struct PlanResetSheet: View {
                     ])
                 }
                 .card()
-                Text("This cannot be undone.").font(.footnote).foregroundStyle(Color.muted)
+                Text("This cannot be undone.").font(.app(.footnote)).foregroundStyle(Color.muted)
             }
             .safeAreaInset(edge: .bottom) {
                 StudyBottomBar {
@@ -56,12 +56,12 @@ struct PlanResetSheet: View {
             HStack(spacing: 12) {
                 IconTile(icon: icon, tone: value == .remove ? .danger : .brand)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.headline).foregroundStyle(Color.ink)
-                    Text(detail).font(.subheadline).foregroundStyle(Color.muted)
+                    Text(title).font(.app(.headline)).foregroundStyle(Color.ink)
+                    Text(detail).font(.app(.subheadline)).foregroundStyle(Color.muted)
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                Image(systemName: isOn ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(isOn ? Color.brand : Color.line)
+                Image(systemName: isOn ? "checkmark.circle.fill" : "circle").font(.app(.title3)).foregroundStyle(isOn ? Color.brand : Color.line)
             }
             .card(padding: 14)
             .overlay { if isOn { RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Color.brand, lineWidth: 2) } }
@@ -73,9 +73,9 @@ struct PlanResetSheet: View {
 
     private func list(_ title: LocalizedStringKey, _ icon: String, _ tone: Tone, _ lines: [String?]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
+            Text(title).font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink)
             ForEach(lines.compactMap { $0 }, id: \.self) { line in
-                Label { Text(verbatim: line).foregroundStyle(Color.inkSoft) } icon: { Image(systemName: icon).foregroundStyle(tone.ink) }.font(.subheadline)
+                Label { Text(verbatim: line).foregroundStyle(Color.inkSoft) } icon: { Image(systemName: icon).foregroundStyle(tone.ink) }.font(.app(.subheadline))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

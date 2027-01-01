@@ -42,7 +42,7 @@ struct LearnView: View {
         step.isRepeat ? "Once more" : step.task == .choose ? "Choose the answer" : step.task == .recall ? "Recall the answer" : "Practice question"
     }
     private var next: some View {
-        StudyBottomBar { Button("Continue") { withAnimation(.snappy) { model.continueLearning() } }.buttonStyle(.primary).disabled(model.choice == nil) }
+        StudyBottomBar { Button("Continue") { withAnimation(.snappy) { model.continueLearning() } }.buttonStyle(.primary).disabled(model.choice == nil).key(.return, loc("Return")) }
     }
 
     @ViewBuilder private func recall(_ card: SessionCard) -> some View {
@@ -57,11 +57,11 @@ struct LearnView: View {
         StudyBottomBar {
             if model.isFlipped {
                 HStack(spacing: 10) {
-                    Button("Not yet") { withAnimation(.snappy) { model.continueLearning(knewIt: false) } }.buttonStyle(.secondary(.danger))
-                    Button("I knew it") { withAnimation(.snappy) { model.continueLearning(knewIt: true) } }.buttonStyle(.secondary(.success))
+                    Button("Not yet") { withAnimation(.snappy) { model.continueLearning(knewIt: false) } }.buttonStyle(.secondary(.danger)).key("1", "1")
+                    Button("I knew it") { withAnimation(.snappy) { model.continueLearning(knewIt: true) } }.buttonStyle(.secondary(.success)).key("2", "2")
                 }
             } else {
-                Button("Show answer") { withAnimation(.smooth(duration: 0.4)) { model.flip() } }.buttonStyle(.primary)
+                Button("Show answer") { withAnimation(.smooth(duration: 0.4)) { model.flip() } }.buttonStyle(.primary).key(.space, loc("Space"))
             }
         }
     }

@@ -12,10 +12,10 @@ struct MoreView: View {
             Section {
                 NavigationLink(value: Route.settings) {
                     HStack(spacing: 14) {
-                        Text(verbatim: String(session.email.first ?? "?").uppercased()).font(.title2.bold()).foregroundStyle(.white).frame(width: 52, height: 52).background(Color.brandFill.gradient, in: .circle).accessibilityHidden(true)
+                        Text(verbatim: String(session.email.first ?? "?").uppercased()).font(.app(.title2).bold()).foregroundStyle(.white).frame(width: 52, height: 52).background(Color.brandFill.gradient, in: .circle).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(verbatim: session.email.isEmpty ? auth.account?.email ?? "" : session.email).font(.headline).foregroundStyle(Color.ink).lineLimit(1).truncationMode(.middle)
-                            Text("Account and settings").font(.subheadline).foregroundStyle(Color.muted)
+                            Text(verbatim: session.email.isEmpty ? auth.account?.email ?? "" : session.email).font(.app(.headline)).foregroundStyle(Color.ink).lineLimit(1).truncationMode(.middle)
+                            Text("Account and settings").font(.app(.subheadline)).foregroundStyle(Color.muted)
                         }
                     }
                     .padding(.vertical, 4)
@@ -44,10 +44,10 @@ struct MoreView: View {
                 NavigationLink(value: Route.help) { Label("Help", systemImage: "questionmark.circle.fill") }
                 Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { confirmSignOut = true }
             }
-        }.listRowBackground(Color.surface) }
+        }.listRowBackground(Color.row) }
         .appBackground()
         .navigationTitle("More")
-        .refreshable { await session.refresh() }
+        .reloads { await session.refresh() }
         .alert("Sign out of this device?", isPresented: $confirmSignOut) {
             Button("Sign out", role: .destructive) { auth.signOut() }
             Button("Cancel", role: .cancel) {}
@@ -57,7 +57,7 @@ struct MoreView: View {
     private func row(_ title: LocalizedStringKey, _ detail: LocalizedStringKey, _ icon: String, _ tone: Tone) -> some View {
         HStack(spacing: 12) {
             IconTile(icon: icon, tone: tone, size: 38)
-            VStack(alignment: .leading, spacing: 2) { Text(title).font(.body.weight(.medium)).foregroundStyle(Color.ink); Text(detail).font(.caption).foregroundStyle(Color.muted).lineLimit(2) }
+            VStack(alignment: .leading, spacing: 2) { Text(title).font(.app(.body).weight(.medium)).foregroundStyle(Color.ink); Text(detail).font(.app(.caption)).foregroundStyle(Color.muted).lineLimit(2) }
         }
         .padding(.vertical, 2)
     }

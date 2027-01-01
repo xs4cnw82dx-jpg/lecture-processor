@@ -11,15 +11,15 @@ struct PlannerAccessCard: View {
             }
         } else if store.taskAccess == .denied || store.eventAccess == .denied {
             card(store.taskAccess == .denied ? store.eventAccess == .denied ? "No access to Reminders and Calendar" : "No access to Reminders" : "No access to Calendar", "Turn this on in Settings under Privacy & Security to see and add your tasks and appointments here.") {
-                Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }.buttonStyle(.primary)
+                Button("Open Settings") { if let url = Platform.settings { openURL(url) } }.buttonStyle(.primary)
             }
         }
     }
     private func card<Actions: View>(_ title: LocalizedStringKey, _ text: LocalizedStringKey, @ViewBuilder actions: () -> Actions) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Image(systemName: "calendar.badge.checkmark").font(.title).foregroundStyle(Color.brand)
-            Text(title).font(.title3.bold()).foregroundStyle(Color.ink)
-            Text(text).font(.subheadline).foregroundStyle(Color.muted)
+            Image(systemName: "calendar.badge.checkmark").font(.app(.title)).foregroundStyle(Color.brand)
+            Text(title).font(.app(.title3).bold()).foregroundStyle(Color.ink)
+            Text(text).font(.app(.subheadline)).foregroundStyle(Color.muted)
             actions()
         }
         .card()
@@ -46,12 +46,12 @@ struct PlannerSettingsView: View {
                         Toggle(isOn: Binding(get: { !store.hiddenCalendars.contains(calendar.id) }, set: { if $0 { store.hiddenCalendars.remove(calendar.id) } else { store.hiddenCalendars.insert(calendar.id) } })) {
                             HStack(spacing: 10) {
                                 Circle().fill(calendar.color).frame(width: 12, height: 12)
-                                VStack(alignment: .leading, spacing: 1) { Text(verbatim: calendar.name); if !calendar.account.isEmpty { Text(verbatim: calendar.account).font(.caption).foregroundStyle(Color.muted) } }
+                                VStack(alignment: .leading, spacing: 1) { Text(verbatim: calendar.name); if !calendar.account.isEmpty { Text(verbatim: calendar.account).font(.app(.caption)).foregroundStyle(Color.muted) } }
                             }
                         }
                     }
                 }
-            }.listRowBackground(Color.surface) }
+            }.listRowBackground(Color.row) }
             .appBackground()
             .navigationTitle("Tasks and calendar")
             .navigationBarTitleDisplayMode(.inline)

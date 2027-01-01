@@ -19,8 +19,8 @@ struct WorkoutOccurrenceView: View {
         if let item = store.occurrences.first(where: { $0.id == occurrenceID }) {
             Screen {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(item.name).font(.title2.bold()).foregroundStyle(Color.ink)
-                    Text("Week \(item.week) · \(WorkoutMath.phase(item.phase)) · \(WorkoutFormat.date(item.date))").font(.subheadline).foregroundStyle(Color.muted)
+                    Text(item.name).font(.app(.title2).bold()).foregroundStyle(Color.ink)
+                    Text("Week \(item.week) · \(WorkoutMath.phase(item.phase)) · \(WorkoutFormat.date(item.date))").font(.app(.subheadline)).foregroundStyle(Color.muted)
                     if item.status == .skipped { Badge("Skipped").padding(.top, 4) } else if item.optional { Badge("Optional").padding(.top, 4) }
                 }
                 WorkoutPlanList(items: item.exercises)
@@ -77,13 +77,13 @@ struct WorkoutPlanList: View {
                 NavigationLink { WorkoutExerciseHistoryView(exerciseID: item.exerciseID) } label: {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(store.name(of: item)).font(.body.weight(.medium)).foregroundStyle(Color.ink)
-                            Text(detail(item, exercise)).font(.footnote).foregroundStyle(Color.muted)
+                            Text(store.name(of: item)).font(.app(.body).weight(.medium)).foregroundStyle(Color.ink)
+                            Text(detail(item, exercise)).font(.app(.footnote)).foregroundStyle(Color.muted)
                             if !item.supersetID.isEmpty { Badge("Superset", tone: .violet, icon: "link") }
                         }
                         .multilineTextAlignment(.leading)
                         Spacer(minLength: 4)
-                        Text(verbatim: Self.target(item, exercise)).font(.subheadline.monospacedDigit()).foregroundStyle(Color.inkSoft).fixedSize()
+                        Text(verbatim: Self.target(item, exercise)).font(.app(.subheadline).monospacedDigit()).foregroundStyle(Color.inkSoft).fixedSize()
                         WorkoutChevron()
                     }
                     .padding(.horizontal, 16).padding(.vertical, 12).contentShape(.rect)
@@ -111,13 +111,13 @@ struct WorkoutOccurrenceRow: View {
         HStack(spacing: 14) {
             WorkoutDateTile(day: item.date)
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.name).font(.body.weight(.medium)).foregroundStyle(item.status == .skipped ? Color.muted : Color.ink)
+                Text(item.name).font(.app(.body).weight(.medium)).foregroundStyle(item.status == .skipped ? Color.muted : Color.ink)
                 if item.status == .active, let log = WorkoutStore.shared.active { WorkoutRunningLabel(log: log) } else if item.status == .skipped { Text("Skipped") } else if isMissed { Text("Missed") } else if item.optional { Text("Optional") }
             }
-            .font(.footnote).foregroundStyle(Color.muted).multilineTextAlignment(.leading)
+            .font(.app(.footnote)).foregroundStyle(Color.muted).multilineTextAlignment(.leading)
             Spacer(minLength: 4)
             switch item.status {
-            case .completed: Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Tone.success.ink).accessibilityLabel("Done")
+            case .completed: Image(systemName: "checkmark.circle.fill").font(.app(.title3)).foregroundStyle(Tone.success.ink).accessibilityLabel("Done")
             case .active, .planned, .skipped: WorkoutChevron()
             }
         }
@@ -131,8 +131,8 @@ struct WorkoutDateTile: View {
     var day: String
     var body: some View {
         VStack(spacing: 1) {
-            Text(WorkoutFormat.date(day, .dateTime.weekday(.abbreviated))).font(.caption2.weight(.medium)).foregroundStyle(Color.muted)
-            Text(WorkoutFormat.date(day, .dateTime.day())).font(.title3.weight(.semibold).monospacedDigit()).foregroundStyle(Color.ink)
+            Text(WorkoutFormat.date(day, .dateTime.weekday(.abbreviated))).font(.app(.caption2).weight(.medium)).foregroundStyle(Color.muted)
+            Text(WorkoutFormat.date(day, .dateTime.day())).font(.app(.title3).weight(.semibold).monospacedDigit()).foregroundStyle(Color.ink)
         }
         .frame(minWidth: 34, minHeight: 44)
         .accessibilityElement(children: .ignore)
@@ -154,7 +154,7 @@ struct WorkoutMoveView: View {
     var body: some View {
         NavigationStack {
             Screen {
-                Text(item.name).font(.headline).foregroundStyle(Color.ink)
+                Text(item.name).font(.app(.headline)).foregroundStyle(Color.ink)
                 DatePicker("New date", selection: $date, displayedComponents: .date).datePickerStyle(.graphical).card(padding: 8)
                 AsyncButton("Move workout") {
                     try await WorkoutStore.shared.update(item, date: Format.dayKey(date))

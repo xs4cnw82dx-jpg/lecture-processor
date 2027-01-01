@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import UIKit
+import SwiftUI
 @testable import LectureProcessor
 
 struct MarkdownTests {
@@ -198,7 +198,10 @@ struct CardTextTests {
         ScreenAwake.beginReading()
         ScreenAwake.beginReading()
         ScreenAwake.endReading()
-        #expect(ScreenAwake.isOn(for: "reading") && UIApplication.shared.isIdleTimerDisabled)
+        #expect(ScreenAwake.isOn(for: "reading"))
+        #if os(iOS)
+        #expect(UIApplication.shared.isIdleTimerDisabled)
+        #endif
         ScreenAwake.endReading()
         #expect(!ScreenAwake.isOn(for: "reading"))
     }

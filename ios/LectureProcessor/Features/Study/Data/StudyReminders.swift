@@ -18,7 +18,7 @@ enum StudyReminders {
         // An unanswered prompt would cover every app on a shared simulator.
         if UserDefaults.standard.bool(forKey: "LPAutoSignIn") { return false }
         #endif
-        let allowed = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
+        let allowed = await Platform.askForNotifications()
         guard allowed else { return false }
         UserDefaults.standard.set(minutes, forKey: key)
         update(PlanStore.shared.sessions, timeZone: PlanStore.shared.timeZone)

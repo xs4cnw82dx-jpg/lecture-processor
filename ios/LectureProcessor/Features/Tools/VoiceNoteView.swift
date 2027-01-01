@@ -35,7 +35,7 @@ struct VoiceNoteView: View {
         .navigationTitle("Voice note")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { if let note = store.note(packID) { ToolbarItem(placement: .topBarTrailing) { menu(note) } } }
-        .refreshable { await load() }
+        .reloads { await load() }
         .task {
             store.activate()
             await load()
@@ -65,12 +65,12 @@ struct VoiceNoteView: View {
     private func header(_ note: VoiceNote) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Button { editing = true } label: {
-                Text(verbatim: note.title).font(.title2.bold()).foregroundStyle(Color.ink).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                Text(verbatim: note.title).font(.app(.title2).bold()).foregroundStyle(Color.ink).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(.plain)
             .accessibilityHint("Edits title and tags")
             HStack(spacing: 8) {
-                Text(verbatim: Format.dateTime(note.createdAt)).font(.subheadline).foregroundStyle(Color.muted)
+                Text(verbatim: Format.dateTime(note.createdAt)).font(.app(.subheadline)).foregroundStyle(Color.muted)
                 if note.pinned { Badge("Pinned", tone: .brand, icon: "pin.fill") }
                 if note.archived { Badge("Archived", icon: "archivebox") }
             }
@@ -85,7 +85,7 @@ struct VoiceNoteView: View {
         VStack(alignment: .leading, spacing: 12) {
             SectionTitle("Transcript") {
                 Menu {
-                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = note.transcript; Toasts.shared.show(loc("Copied")) }
+                    Button("Copy", systemImage: "doc.on.doc") { Platform.copy(note.transcript); Toasts.shared.show(loc("Copied")) }
                     ShareLink(item: "\(note.title)\n\n\(note.transcript)") { Label("Share text", systemImage: "square.and.arrow.up") }
                     ShareLink(item: SharedText(text: note.transcript, name: "\(note.title.fileNameSafe).txt"), preview: SharePreview(note.title)) { Label("Share as text file", systemImage: "doc.plaintext") }
                     if let highlights = note.highlights, !highlights.ranges.isEmpty || !history.undo.isEmpty || !history.redo.isEmpty {
@@ -95,14 +95,14 @@ struct VoiceNoteView: View {
                             Button("Remove all highlights", systemImage: "eraser", role: .destructive) { mark(note) { $0 = VoiceHighlights() } }.disabled(highlights.ranges.isEmpty)
                         }
                     }
-                } label: { Image(systemName: "ellipsis").font(.title3).frame(width: 44, height: 32, alignment: .trailing) }
+                } label: { Image(systemName: "ellipsis").font(.app(.title3)).frame(width: 44, height: 32, alignment: .trailing) }
                 .accessibilityLabel("Transcript options")
             }
             if note.transcript.isEmpty { Text("This note has no transcript.").foregroundStyle(Color.muted) } else {
                 VoiceTranscriptText(text: note.transcript, highlights: note.highlights ?? VoiceHighlights()) { start, end, color in
                     mark(note) { $0.mark(start, end, color) }
                 }
-                Text("Select text to highlight it.").font(.footnote).foregroundStyle(Color.muted)
+                Text("Select text to highlight it.").font(.app(.footnote)).foregroundStyle(Color.muted)
             }
         }
         .card()
@@ -113,8 +113,8 @@ struct VoiceNoteView: View {
             HStack(spacing: 12) {
                 ProgressView()
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Making study tools").font(.headline)
-                    Text(verbatim: job.stepDescription).font(.footnote).foregroundStyle(Color.muted)
+                    Text("Making study tools").font(.app(.headline))
+                    Text(verbatim: job.stepDescription).font(.app(.footnote)).foregroundStyle(Color.muted)
                 }
             }
             .foregroundStyle(Color.ink)
@@ -284,7 +284,7 @@ private struct VoiceAudioCard: View {
                     AudioPlayerBar(id: "voice-\(current.id)", title: current.title) { try await current.address(packID: note.id) }.id(current.id)
                 }
                 Text(current.file != nil ? "Stored on this device. Server copies are temporary, so save recordings you want to keep." : "Server copies are temporary. Save recordings you want to keep.")
-                    .font(.footnote).foregroundStyle(Color.muted)
+                    .font(.app(.footnote)).foregroundStyle(Color.muted)
             }
             .card()
         } else if !sessions.isEmpty {
@@ -296,14 +296,14 @@ private struct VoiceAudioCard: View {
 
     private func row(_ session: VoiceSession, isCurrent: Bool) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: isCurrent ? "waveform.circle.fill" : session.isPlayable ? "waveform.circle" : "waveform.slash").font(.title3).foregroundStyle(session.isPlayable ? Color.brand : .muted)
+            Image(systemName: isCurrent ? "waveform.circle.fill" : session.isPlayable ? "waveform.circle" : "waveform.slash").font(.app(.title3)).foregroundStyle(session.isPlayable ? Color.brand : .muted)
             VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: session.title).font(.subheadline.weight(isCurrent ? .semibold : .regular)).lineLimit(2)
-                Text(verbatim: Format.dateTime(session.createdAt)).font(.caption).foregroundStyle(Color.muted)
+                Text(verbatim: session.title).font(.app(.subheadline).weight(isCurrent ? .semibold : .regular)).lineLimit(2)
+                Text(verbatim: Format.dateTime(session.createdAt)).font(.app(.caption)).foregroundStyle(Color.muted)
             }
             Spacer(minLength: 0)
-            if !session.isPlayable { Text("Not available").font(.caption).foregroundStyle(Color.muted) }
-            else if session.seconds > 0 { Text(verbatim: Format.duration(session.seconds)).font(.caption.monospacedDigit()).foregroundStyle(Color.muted) }
+            if !session.isPlayable { Text("Not available").font(.app(.caption)).foregroundStyle(Color.muted) }
+            else if session.seconds > 0 { Text(verbatim: Format.duration(session.seconds)).font(.app(.caption).monospacedDigit()).foregroundStyle(Color.muted) }
         }
         .foregroundStyle(Color.ink)
         .frame(minHeight: 44)
@@ -355,8 +355,8 @@ private struct VoiceNoteEditor: View {
                         FlowLayout(spacing: 8) {
                             ForEach(tags, id: \.self) { tag in
                                 Button { tags.removeAll { $0 == tag } } label: {
-                                    HStack(spacing: 6) { Text(verbatim: tag); Image(systemName: "xmark").font(.caption2.bold()) }
-                                        .font(.subheadline.weight(.medium)).foregroundStyle(Color.brand).padding(.horizontal, 12).frame(minHeight: 36).background(Color.brandSoft, in: .capsule)
+                                    HStack(spacing: 6) { Text(verbatim: tag); Image(systemName: "xmark").font(.app(.caption2).bold()) }
+                                        .font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.brand).padding(.horizontal, 12).frame(minHeight: 36).background(Color.brandSoft, in: .capsule)
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel(Text("Remove tag \(tag)"))
@@ -370,7 +370,7 @@ private struct VoiceNoteEditor: View {
                     }
                 } header: { Text("Tags") } footer: { Text("Up to 12 tags.") }
                 if !note.instruction.isEmpty { Section("Instruction used") { Text(verbatim: note.instruction).foregroundStyle(Color.muted) } }
-            }.listRowBackground(Color.surface) }
+            }.listRowBackground(Color.row) }
             .appBackground()
             .navigationTitle("Edit note")
             .navigationBarTitleDisplayMode(.inline)
@@ -425,7 +425,7 @@ private struct VoiceStudyToolsSheet: View {
                     if features != "flashcards" { amount("Test questions", ["5", "10", "15"], $questions) }
                 } footer: { Text("What you make replaces the flashcards or questions this note already has.") }
                 Section { CreditCostView(actions: ["regenerate_study_tools"]) }
-            }.listRowBackground(Color.surface) }
+            }.listRowBackground(Color.row) }
             .appBackground()
             .safeAreaInset(edge: .bottom) {
                 AsyncButton("Make study tools") {

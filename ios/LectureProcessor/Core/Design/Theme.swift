@@ -1,20 +1,24 @@
 import SwiftUI
-import UIKit
 
 /// The website's colour tokens (static/css/theme.css) in light and dark.
 extension Color {
     nonisolated init(light: UInt32, dark: UInt32) {
-        self.init(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) })
+        self.init(platform: .adaptive(light: light, dark: dark))
     }
     /// "#RRGGBB" or "RRGGBB".
     nonisolated init?(hex: String) {
         let text = hex.trimmingCharacters(in: CharacterSet(charactersIn: "# "))
         guard text.count == 6, let value = UInt32(text, radix: 16) else { return nil }
-        self.init(uiColor: UIColor(hex: value))
+        self.init(platform: PlatformColor(hex: value))
     }
     nonisolated var hexString: String {
         var (red, green, blue, alpha): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
-        UIColor(self).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        #if os(macOS)
+        // Reading the parts of a colour from another colour space stops the app.
+        PlatformColor(self).usingColorSpace(.sRGB)?.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        #else
+        PlatformColor(self).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        #endif
         func byte(_ value: CGFloat) -> Int { Int((min(max(value, 0), 1) * 255).rounded()) }
         return String(format: "#%02x%02x%02x", byte(red), byte(green), byte(blue))
     }
@@ -22,6 +26,8 @@ extension Color {
     // Neutral greys: only actions, dates and lists have a colour.
     nonisolated static let canvas = Color(light: 0xF7F7F8, dark: 0x1C1C1D)
     nonisolated static let surface = Color(light: 0xFFFFFF, dark: 0x282829)
+    /// Behind a row of a list or form. A Mac has no white blocks in a list, and draws the groups of a form itself.
+    nonisolated static let row = Platform.isMac ? Color.clear : surface
     nonisolated static let surfaceSoft = Color(light: 0xEFEFF1, dark: 0x353537)
     nonisolated static let ink = Color(light: 0x202124, dark: 0xF4F4F5)
     nonisolated static let inkSoft = Color(light: 0x3D4046, dark: 0xD8D8DB)
@@ -38,12 +44,6 @@ extension Color {
     /// Later, and pinned to the top.
     nonisolated static let laterFill = Color(light: 0xB86A00, dark: 0xC77A12)
     nonisolated static let brandSoft = Color(light: 0xE9EFFF, dark: 0x2A3550)
-}
-
-extension UIColor {
-    nonisolated convenience init(hex: UInt32) {
-        self.init(red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
-    }
 }
 
 /// A colour with a meaning, for badges, banners and buttons.
@@ -72,7 +72,10 @@ enum Tone: Hashable {
 }
 
 nonisolated enum Metrics {
-    static let radius: CGFloat = 18
+    static let radius: CGFloat = Platform.isMac ? 12 : 18
+    /// Height and corners of the large buttons.
+    static let button: CGFloat = Platform.isMac ? 34 : 50
+    static let buttonRadius: CGFloat = Platform.isMac ? 9 : 14
     static let smallRadius: CGFloat = 11
     static let spacing: CGFloat = 16
     /// Keeps text lines readable on iPad and in landscape.

@@ -1,3 +1,4 @@
+#if os(iOS)
 import SwiftUI
 import UIKit
 
@@ -117,3 +118,4 @@ final class NotesTyping {
         view.scrollRangeToVisible(view.selectedRange)
     }
 }
+#endif

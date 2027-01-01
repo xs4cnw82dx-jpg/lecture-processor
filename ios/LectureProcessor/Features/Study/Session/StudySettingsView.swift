@@ -38,7 +38,7 @@ struct StudySettingsView: View {
                     Toggle("Ignore ; , and /", isOn: $model.settings.ignoreDeterminers)
                     Toggle("Ignore text in brackets", isOn: $model.settings.ignoreBrackets)
                 } header: { Text("Typed answers") }
-            }.listRowBackground(Color.surface) }
+            }.listRowBackground(Color.row) }
             .appBackground()
             .navigationTitle("Study settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -121,16 +121,16 @@ struct StudySettingsView: View {
                     Spacer()
                     Text("\(overview.due) due today").foregroundStyle(overview.due > 0 ? Tone.warning.ink : .muted)
                 }
-                .font(.footnote).foregroundStyle(Color.muted)
+                .font(.app(.footnote)).foregroundStyle(Color.muted)
                 if overview.seen > 0 {
                     FlowLayout {
                         ForEach(ReviewAction.allCases, id: \.self) { action in
                             HStack(spacing: 4) { Text(action.name); Text(verbatim: "\(overview.actions[action] ?? 0)").fontWeight(.bold) }
-                                .font(.caption).foregroundStyle(action.tone.ink).padding(.horizontal, 10).padding(.vertical, 5).background(action.tone.soft, in: .capsule)
+                                .font(.app(.caption)).foregroundStyle(action.tone.ink).padding(.horizontal, 10).padding(.vertical, 5).background(action.tone.soft, in: .capsule)
                         }
                     }
                 }
-                if let pace = examPace(overview) { Text(verbatim: pace).font(.footnote).foregroundStyle(Color.muted) }
+                if let pace = examPace(overview) { Text(verbatim: pace).font(.app(.footnote)).foregroundStyle(Color.muted) }
             }
             .padding(.vertical, 4)
         }
@@ -167,7 +167,7 @@ struct MasteryBar: View {
                     }
                 }
             }
-            .font(.caption)
+            .font(.app(.caption))
             .foregroundStyle(Color.inkSoft)
         }
         .accessibilityElement(children: .combine)

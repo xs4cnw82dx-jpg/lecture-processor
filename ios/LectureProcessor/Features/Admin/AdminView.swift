@@ -117,10 +117,10 @@ private struct AdminHome: View {
                     }
                 }
             }
-            .listRowBackground(Color.surface)
+            .listRowBackground(Color.row)
         }
         .appBackground()
-        .refreshable { await model.load() }
+        .reloads { await model.load() }
         .task(id: model.period) { if model.overview?.window.key.string != model.period.rawValue { await model.load() } }
         #if DEBUG
         .navigationDestination(item: $previewed) { AdminPreview.screen($0, model) }
@@ -160,7 +160,7 @@ private struct AdminHome: View {
 struct AdminPeriodPicker: View {
     @Bindable var model: AdminModel
     var body: some View {
-        Picker("Period", selection: $model.period) { ForEach(AdminPeriod.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
+        Picker("Period", selection: $model.period) { ForEach(AdminPeriod.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented).labelsHidden()
     }
 }
 
@@ -177,7 +177,7 @@ struct AdminActivityScreen<Content: View>: View {
                 if let error = model.error { Banner(verbatim: error.message, tone: .danger, icon: "exclamationmark.circle.fill") }
                 VStack(alignment: .leading, spacing: Metrics.spacing) { content(overview) }.opacity(model.isLoading ? 0.6 : 1)
             }
-            .refreshable { await model.load() }
+            .reloads { await model.load() }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.canvas)

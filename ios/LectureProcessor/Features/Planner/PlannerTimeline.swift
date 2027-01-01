@@ -59,13 +59,16 @@ private struct PlannerTimelinePage: View {
     @State private var isPlaced = false
     @State private var y: CGFloat = 0
     @State private var pinch: Double?
+    /// The day from which something is being dragged.
+    @State private var dragged: Date?
     @AppStorage("plannerHourHeight") private var height = 56.0
     @Environment(\.dynamicTypeSize) private var typeSize
     private let calendar: Calendar = { var calendar = Calendar.current; calendar.firstWeekday = 2; return calendar }()
     private var store: PlannerStore { .shared }
 
     private var hour: CGFloat { height }
-    private var isWeek: Bool { count == 7 }
+    /// Seven columns on a phone need smaller text than in a window.
+    private var isWeek: Bool { count == 7 && !Platform.isMac }
     private var gutter: CGFloat { isWeek ? 32 : 50 }
     private func date(_ offset: Int) -> Date { calendar.date(byAdding: .day, value: offset, to: start) ?? start }
 
@@ -75,7 +78,7 @@ private struct PlannerTimelinePage: View {
             ScrollView {
                 HStack(alignment: .top, spacing: 0) {
                     hours
-                    ForEach(0..<count, id: \.self) { index in column(date(index)).frame(maxWidth: .infinity) }
+                    ForEach(0..<count, id: \.self) { index in column(date(index)).frame(maxWidth: .infinity).zIndex(dragged == date(index) ? 1 : 0) }
                 }
                 .padding(.top, 8)
                 .padding(.bottom, 170)
@@ -100,7 +103,7 @@ private struct PlannerTimelinePage: View {
     private var heading: some View {
         HStack(alignment: .top, spacing: 0) {
             Group {
-                if isWeek { Text(verbatim: "\(calendar.component(.weekOfYear, from: start))").font(.caption2.weight(.semibold).monospacedDigit()).foregroundStyle(Color.muted).padding(.top, 2).accessibilityLabel("Week \(calendar.component(.weekOfYear, from: start))") } else { Color.clear.frame(height: 1) }
+                if count == 7 { Text(verbatim: "\(calendar.component(.weekOfYear, from: start))").font(.app(.caption2).weight(.semibold).monospacedDigit()).foregroundStyle(Color.muted).padding(.top, 2).accessibilityLabel("Week \(calendar.component(.weekOfYear, from: start))") } else { Color.clear.frame(height: 1) }
             }
             .frame(width: gutter)
             ForEach(0..<count, id: \.self) { index in
@@ -111,13 +114,13 @@ private struct PlannerTimelinePage: View {
                             Group {
                                 if isWeek { VStack(spacing: 3) { weekday(value, isToday); number(value, isToday) } } else { HStack(spacing: 5) { weekday(value, isToday); number(value, isToday) } }
                             }
-                            .font(isWeek ? .footnote.weight(.semibold) : .subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: isWeek ? 44 : 28).contentShape(.rect)
+                            .font(isWeek ? .app(.footnote).weight(.semibold) : .app(.subheadline).weight(.semibold)).frame(maxWidth: .infinity, minHeight: isWeek ? 44 : 28).contentShape(.rect)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(Text(verbatim: value.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(AppLanguage.current)))).accessibilityHint("Opens this day")
                     }
                     ForEach(items.prefix(count == 1 ? 4 : 2)) { item in chip(item) }
-                    if items.count > (count == 1 ? 4 : 2) { Text("+\(items.count - (count == 1 ? 4 : 2))").font(.caption2.weight(.semibold)).foregroundStyle(Color.muted) }
+                    if items.count > (count == 1 ? 4 : 2) { Text("+\(items.count - (count == 1 ? 4 : 2))").font(.app(.caption2).weight(.semibold)).foregroundStyle(Color.muted) }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, isWeek ? 1 : 2)
@@ -147,14 +150,14 @@ private struct PlannerTimelinePage: View {
                     if item.isRepeating { Spacer(minLength: 2); PlannerRepeatMark(color: item.list.color, size: 10) }
                 }
             }
-            .font(isWeek ? .caption2.weight(.medium) : .caption.weight(.medium)).foregroundStyle(Color.ink).padding(.horizontal, isWeek ? 3 : 6).frame(maxWidth: .infinity, minHeight: isWeek ? 20 : 24, alignment: .leading).background(item.kind == .event ? AnyShapeStyle(item.list.color.opacity(0.28)) : AnyShapeStyle(Color.surfaceSoft), in: .rect(cornerRadius: 7))
+            .font(isWeek ? .app(.caption2).weight(.medium) : .app(.caption).weight(.medium)).foregroundStyle(Color.ink).padding(.horizontal, isWeek ? 3 : 6).frame(maxWidth: .infinity, minHeight: isWeek ? 20 : 24, alignment: .leading).background(item.kind == .event ? AnyShapeStyle(item.list.color.opacity(0.28)) : AnyShapeStyle(Color.surfaceSoft), in: .rect(cornerRadius: 7))
         }
         .buttonStyle(.plain)
     }
 
     private var hours: some View {
         VStack(spacing: 0) {
-            ForEach(0..<24, id: \.self) { value in Text(verbatim: value == 0 ? "" : String(format: isWeek ? "%02d" : "%02d:00", value)).font(.caption.monospacedDigit()).foregroundStyle(Color.muted).frame(width: gutter, height: hour, alignment: .top).offset(y: -7) }
+            ForEach(0..<24, id: \.self) { value in Text(verbatim: value == 0 ? "" : String(format: isWeek ? "%02d" : "%02d:00", value)).font(.app(.caption).monospacedDigit()).foregroundStyle(Color.muted).frame(width: gutter, height: hour, alignment: .top).offset(y: -7) }
         }
         .accessibilityHidden(true)
     }
@@ -166,7 +169,7 @@ private struct PlannerTimelinePage: View {
             ZStack(alignment: .topLeading) {
                 Path { path in for index in 0...24 { path.move(to: CGPoint(x: 0, y: CGFloat(index) * hour)); path.addLine(to: CGPoint(x: geometry.size.width, y: CGFloat(index) * hour)) } }.stroke(Color.line, lineWidth: 0.6)
                 Rectangle().fill(Color.line).frame(width: 0.6)
-                Color.clear.contentShape(.rect).gesture(SpatialTapGesture().onEnded { value in
+                Color.clear.contentShape(.rect).gesture(SpatialTapGesture(count: Platform.isMac ? 2 : 1).onEnded { value in
                     let half = max(0, min(47, Int(value.location.y / hour * 2)))
                     var draft = PlannerDraft(kind: .event)
                     draft.move(to: calendar.date(bySettingHour: half / 2, minute: half % 2 * 30, second: 0, of: day), hasTime: true)
@@ -175,7 +178,13 @@ private struct PlannerTimelinePage: View {
                 ForEach(blocks) { block in
                     let all = geometry.size.width - 4, left = edge(block.column, block), right = count == 1 ? edge(block.column + 1, block) : edge(block.right, block)
                     let size = CGSize(width: max(8, (right - left) * all - 2), height: max(isWeek ? 16 : 22, CGFloat(block.length) * hour - 2))
-                    view(block, size, narrow: max(8, (edge(block.column + 1, block) - left) * all - 2)).frame(width: size.width, height: size.height).offset(x: 2 + left * all, y: CGFloat(block.from) * hour + 1)
+                    view(block, size, narrow: max(8, (edge(block.column + 1, block) - left) * all - 2))
+                        #if os(macOS)
+                        .modifier(MacTimelineDrag(item: block.item, size: size, hour: hour, day: geometry.size.width) { dragged = $0 ? day : nil })
+                        #else
+                        .frame(width: size.width, height: size.height)
+                        #endif
+                        .offset(x: 2 + left * all, y: CGFloat(block.from) * hour + 1)
                 }
                 if calendar.isDateInToday(day) {
                     TimelineView(.everyMinute) { _ in

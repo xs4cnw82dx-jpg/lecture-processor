@@ -2,7 +2,6 @@ import CoreLocation
 import EventKit
 import Foundation
 import Observation
-import UIKit
 
 /// Tasks live in Apple Reminders and appointments in Apple Calendar, so they are also on the
 /// user's other devices and stay when this app is deleted. This store reads and changes them.
@@ -52,14 +51,18 @@ final class PlannerStore {
 
     private init() {
         NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { _ in MainActor.assumeIsolated { PlannerStore.shared.reload(after: 0.3) } }
-        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { PlannerStore.shared.reload() } }
+        NotificationCenter.default.addObserver(forName: Platform.didBecomeActive, object: nil, queue: .main) { _ in MainActor.assumeIsolated { PlannerStore.shared.reload() } }
         NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { _ in MainActor.assumeIsolated { PlannerStore.shared.reload() } }
         checkAccess()
     }
 
     // MARK: Access
 
+    /// A test on a Mac runs next to the real calendar, so it never asks for it.
+    @ObservationIgnored private var isPretending = false
+
     private func checkAccess() {
+        if isPretending { return }
         func access(_ type: EKEntityType) -> Access {
             switch EKEventStore.authorizationStatus(for: type) {
             case .fullAccess: .granted
@@ -73,6 +76,7 @@ final class PlannerStore {
 
     /// Asks for what was not asked before.
     func requestAccess() async {
+        if isPretending { return }
         if taskAccess == .unknown { _ = try? await store.requestFullAccessToReminders() }
         if eventAccess == .unknown { _ = try? await store.requestFullAccessToEvents() }
         checkAccess()
@@ -117,6 +121,7 @@ final class PlannerStore {
     }
 
     private func loadTasks() async {
+        if isPretending { return }
         guard taskAccess == .granted else { (tasks, doneTasks, lists) = ([], [], []); arrange(); return }
         // The first question to Reminders opens a connection. That takes a while, and the app is just starting.
         nonisolated(unsafe) let source = store
@@ -137,6 +142,7 @@ final class PlannerStore {
 
     /// Reading many months takes a while, so it does not happen on the main thread: that would stop a swipe halfway.
     private func loadEvents() async {
+        if isPretending { return }
         guard eventAccess == .granted else { (events, calendars, objects) = ([], [], [:]); arrange(); return }
         let all = store.calendars(for: .event)
         usualCalendar = store.defaultCalendarForNewEvents?.calendarIdentifier
@@ -526,6 +532,45 @@ final class PlannerStore {
     }
 }
 
+#if DEBUG && os(macOS)
+extension PlannerStore {
+    /// A realistic week in memory for screenshots. Nothing of it reaches Calendar or Reminders.
+    func pretend() {
+        guard AppConfig.usesPreviewServer else { return }
+        isPretending = true
+        (taskAccess, eventAccess) = (.granted, .granted)
+        func list(_ name: String, _ hex: UInt32) -> PlannerList { PlannerList(id: "sample-" + name, name: name, account: "iCloud", hex: hex, isWritable: true) }
+        let study = list("Studie", 0x4C7DF0), work = list("Stage", 0x2FA97C), home = list("Privé", 0xD0559B), sport = list("Sport", 0xE2762B), shop = list("Boodschappen", 0x35A853), job = list("Werk", 0xF29D38)
+        (calendars, lists) = ([study, work, home, sport], [shop, job])
+        let midnight = Calendar.current.startOfDay(for: .now)
+        func at(_ day: Int, _ hour: Double) -> Date { midnight.addingTimeInterval(Double(day) * 86_400 + hour * 3600) }
+        func event(_ title: String, _ day: Int, _ from: Double, _ length: Double, _ list: PlannerList, _ place: String = "", weekly: Bool = false) -> PlannerItem {
+            PlannerItem(id: "\(title)|\(day)", sourceID: title, kind: .event, title: title, start: at(day, from), end: at(day, from + length), hasTime: true, list: list, place: place, repeats: weekly ? .init(frequency: .weekly) : nil)
+        }
+        func task(_ title: String, _ day: Int?, _ hour: Double? = nil, _ priority: PlannerPriority = .none, _ list: PlannerList) -> PlannerItem {
+            PlannerItem(id: title, sourceID: title, kind: .task, title: title, start: day.map { at($0, hour ?? 0) }, hasTime: hour != nil, priority: priority, list: list)
+        }
+        for week in [-7, 0, 7] {
+            events.append(event("Teamoverleg", week, 9, 1.5, work, "Kamer 2.14", weekly: true))
+            events.append(event("Lunch met Sanne", week, 12.5, 1, home, "Coffee Company"))
+            events.append(event("Hoorcollege pijn", week, 15, 2, study, "Lokaal 3.12"))
+            events.append(event("Eten bij oma", week, 18.5, 1.5, home))
+            events.append(event("Stagebegeleiding", week + 1, 10, 1.5, work, "Amsterdam UMC"))
+            events.append(event("Werkgroep statistiek", week + 1, 10.5, 1.5, study, "Lokaal 1.08"))
+            events.append(event("Gym B", week + 2, 5, 1.25, sport))
+            events.append(event("Tandarts", week + 2, 9.25, 0.5, home, "Kerkstraat 14"))
+            events.append(event("Gym A", week - 1, 5, 1.25, sport))
+            events.append(event("Hardlopen 7 km", week - 1, 18, 0.75, sport))
+            events.append(event("Tentamen anatomie", week - 2, 13, 2, study, "Sporthal Zuid"))
+            events.append(event("Stage", week - 3, 8.5, 8, work, "Amsterdam UMC"))
+        }
+        tasks = [task("Factuur telefoon betalen", -2, nil, .high, job), task("Presentatie afmaken", 0, 16.5, .high, job), task("Planten water geven", 0, nil, .none, shop), task("Boek terugbrengen", 0, nil, .low, shop), task("Melk, brood en eieren", 0, nil, .none, shop), task("Verslag inleveren", 1, 17, .medium, job), task("Cadeau kopen voor Tom", 2, nil, .medium, shop), task("Fiets laten repareren", nil, nil, .none, job)]
+        isLoaded = true
+        arrange()
+    }
+}
+#endif
+
 #if DEBUG && targetEnvironment(simulator)
 extension PlannerStore {
     /// A realistic week for screenshots and tests, in a simulator only.
@@ -537,7 +582,7 @@ extension PlannerStore {
         func make(_ name: String, _ type: EKEntityType, _ color: UInt32) -> String {
             let new = EKCalendar(for: type, eventStore: store)
             new.title = name
-            new.cgColor = UIColor(hex: color).cgColor
+            new.cgColor = PlatformColor(hex: color).cgColor
             new.source = (type == .event ? store.defaultCalendarForNewEvents?.source : store.defaultCalendarForNewReminders()?.source) ?? store.sources.first { $0.sourceType == .local }
             try? store.saveCalendar(new, commit: true)
             return new.calendarIdentifier

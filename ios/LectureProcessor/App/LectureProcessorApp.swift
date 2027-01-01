@@ -1,13 +1,10 @@
 import SwiftUI
 import UserNotifications
 
+#if os(iOS)
 @main
 struct LectureProcessorApp: App {
     @UIApplicationDelegateAdaptor private var delegate: AppDelegate
-    @State private var auth = AuthStore.shared
-    @State private var session = AppSession.shared
-    @State private var jobs = JobCenter.shared
-    @State private var router = AppDelegate.router
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -18,25 +15,17 @@ struct LectureProcessorApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
-                .environment(auth)
-                .environment(session)
-                .environment(jobs)
-                .environment(router)
-                .environment(\.locale, session.language.locale)
-                .preferredColorScheme(session.colorScheme)
-                .tint(.brand)
-                .toggleStyle(BrandToggleStyle())
-                .onOpenURL { router.open($0) }
+                .appSurroundings()
+                .onOpenURL { AppDelegate.router.open($0) }
                 .onChange(of: scenePhase) { _, phase in
-                    guard phase == .active, auth.isSignedIn else { return }
-                    FocusStore.shared.settle()
-                    Task { await jobs.resume() }
+                    guard phase == .active else { return }
+                    AppReturn.run()
                 }
         }
     }
 }
 
-final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+final class AppDelegate: NSObject, UIApplicationDelegate {
     static let router = Router()
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
@@ -49,7 +38,42 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
         UploadSession.shared.handleBackgroundEvents(completionHandler)
     }
+}
+#endif
 
+/// What happens every time somebody comes back to the app.
+enum AppReturn {
+    static func run() {
+        guard AuthStore.shared.isSignedIn else { return }
+        FocusStore.shared.settle()
+        Task { await JobCenter.shared.resume() }
+    }
+}
+
+private struct AppSurroundings: ViewModifier {
+    @State private var auth = AuthStore.shared
+    @State private var session = AppSession.shared
+    @State private var jobs = JobCenter.shared
+    @State private var router = AppDelegate.router
+    func body(content: Content) -> some View {
+        content
+            .environment(auth)
+            .environment(session)
+            .environment(jobs)
+            .environment(router)
+            .environment(\.locale, session.language.locale)
+            .preferredColorScheme(session.colorScheme)
+            .tint(.brand)
+            .toggleStyle(BrandToggleStyle())
+    }
+}
+
+extension View {
+    /// What every window of the app needs: the account, the routes, the language and the colours.
+    func appSurroundings() -> some View { modifier(AppSurroundings()) }
+}
+
+extension AppDelegate: UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .sound] }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {

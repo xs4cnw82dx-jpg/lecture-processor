@@ -68,7 +68,7 @@ final class TrainingReminders {
         // An unanswered question would cover every app on a shared simulator.
         if UserDefaults.standard.bool(forKey: "LPAutoSignIn") { settings.isOn = true; return true }
         #endif
-        guard (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false else { return false }
+        guard await Platform.askForNotifications() else { return false }
         settings.isOn = true
         return true
     }
@@ -159,7 +159,7 @@ struct TrainingRemindersView: View {
                     }
                 }
             }
-            .listRowBackground(Color.surface)
+            .listRowBackground(Color.row)
         }
         .appBackground()
         .navigationTitle("Notifications")

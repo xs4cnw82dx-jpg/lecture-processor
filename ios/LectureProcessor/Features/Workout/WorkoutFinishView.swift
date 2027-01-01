@@ -28,14 +28,14 @@ struct WorkoutFinishView: View {
                     let choice = WorkoutFlow.finish(sets: done, minutes: minutes)
                     VStack(alignment: .leading, spacing: 4) {
                         // Without the warm-ups, as on the other screens. A workout with only warm-ups is still something to save.
-                        Text("\(WorkoutMath.completedSets(log.session)) of \(WorkoutMath.plannedSets(log.session)) sets done").font(.title2.bold()).foregroundStyle(Color.ink)
+                        Text("\(WorkoutMath.completedSets(log.session)) of \(WorkoutMath.plannedSets(log.session)) sets done").font(.app(.title2).bold()).foregroundStyle(Color.ink)
                         switch choice {
                         case .save: if done < all { Text("Only sets with a check mark are saved as done.") }
                         case .tooShort: Text("Shorter than \(WorkoutLimits.minutes) minutes, so it is not saved. Raise the duration to save it.")
                         case .noSets, .noSetsAndShort: Text("There is nothing to save: no set has a check mark.")
                         }
                     }
-                    .font(.subheadline).foregroundStyle(choice == .save ? Color.muted : Tone.warning.ink)
+                    .font(.app(.subheadline)).foregroundStyle(choice == .save ? Color.muted : Tone.warning.ink)
                     VStack(spacing: 0) {
                         if let lastSet {
                             end("Until your last set", at: lastSet.date, seconds: lastSet.seconds)
@@ -49,7 +49,7 @@ struct WorkoutFinishView: View {
                         .frame(minHeight: 52)
                         if choice == .tooShort {
                             Divider()
-                            Button { minutes = WorkoutLimits.minutes; changedDuration = true } label: { Text("Set to \(WorkoutLimits.minutes) minutes").font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect) }.buttonStyle(WorkoutPressStyle())
+                            Button { minutes = WorkoutLimits.minutes; changedDuration = true } label: { Text("Set to \(WorkoutLimits.minutes) minutes").font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.brand).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect) }.buttonStyle(WorkoutPressStyle())
                         }
                         Divider()
                         TextField("Notes about this workout", text: Binding(get: { store.active?.session.notes ?? "" }, set: { text in store.edit { $0.notes = String(text.prefix(WorkoutLimits.notes)) } }), axis: .vertical)
@@ -89,10 +89,10 @@ struct WorkoutFinishView: View {
         let isChosen = minutes == seconds / 60
         return Button { minutes = seconds / 60; changedDuration = true } label: {
             HStack(spacing: 12) {
-                Image(systemName: isChosen ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(isChosen ? Color.brand : .muted)
+                Image(systemName: isChosen ? "checkmark.circle.fill" : "circle").font(.app(.title3)).foregroundStyle(isChosen ? Color.brand : .muted)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).foregroundStyle(Color.ink)
-                    Text(verbatim: PlannerText.time(date)).font(.footnote).foregroundStyle(Color.muted)
+                    Text(verbatim: PlannerText.time(date)).font(.app(.footnote)).foregroundStyle(Color.muted)
                 }
                 Spacer(minLength: 0)
                 // Whole minutes, like the duration below.
@@ -117,7 +117,7 @@ struct WorkoutSummaryView: View {
             Screen(spacing: 20) {
                 VStack(spacing: 6) {
                     Image(systemName: "checkmark.circle.fill").font(.system(size: 56)).foregroundStyle(Tone.success.ink).symbolEffect(.bounce, value: reduceMotion ? false : store.finishedIsSent)
-                    Text("Workout saved").font(.title.bold()).foregroundStyle(Color.ink)
+                    Text("Workout saved").font(.app(.title).bold()).foregroundStyle(Color.ink)
                     Text(session.title).foregroundStyle(Color.muted).multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity)
@@ -171,8 +171,8 @@ struct WorkoutFacts: View {
     }
     private func fact(_ index: Int) -> some View {
         VStack(spacing: 3) {
-            Text(verbatim: facts[index].value).font(.title3.bold().monospacedDigit()).foregroundStyle(Color.ink).lineLimit(1)
-            Text(facts[index].title).font(.caption).foregroundStyle(Color.muted).lineLimit(1)
+            Text(verbatim: facts[index].value).font(.app(.title3).bold().monospacedDigit()).foregroundStyle(Color.ink).lineLimit(1)
+            Text(facts[index].title).font(.app(.caption)).foregroundStyle(Color.muted).lineLimit(1)
         }
         .accessibilityElement(children: .combine)
     }
@@ -209,10 +209,10 @@ struct WorkoutRecordList: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(shown) { line in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Image(systemName: "trophy.fill").font(.subheadline).foregroundStyle(Tone.warning.ink).accessibilityHidden(true)
+                        Image(systemName: "trophy.fill").font(.app(.subheadline)).foregroundStyle(Tone.warning.ink).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(line.name).font(.body.weight(.medium)).foregroundStyle(Color.ink)
-                            Text(line.text).font(.footnote.monospacedDigit()).foregroundStyle(Color.muted)
+                            Text(line.name).font(.app(.body).weight(.medium)).foregroundStyle(Color.ink)
+                            Text(line.text).font(.app(.footnote).monospacedDigit()).foregroundStyle(Color.muted)
                         }
                         Spacer(minLength: 0)
                     }
@@ -233,7 +233,7 @@ struct WorkoutShowAllButton: View {
     @Binding var showsAll: Bool
     var count: Int
     var body: some View {
-        Button { showsAll.toggle() } label: { Text(showsAll ? "Show less" : "Show all \(count)").font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).frame(maxWidth: .infinity, minHeight: 48).contentShape(.rect) }.buttonStyle(WorkoutPressStyle())
+        Button { showsAll.toggle() } label: { Text(showsAll ? "Show less" : "Show all \(count)").font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.brand).frame(maxWidth: .infinity, minHeight: 48).contentShape(.rect) }.buttonStyle(WorkoutPressStyle())
     }
 }
 

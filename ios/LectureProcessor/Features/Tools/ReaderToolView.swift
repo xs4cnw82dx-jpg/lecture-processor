@@ -92,7 +92,7 @@ private struct ReaderURLField: View {
     @Binding var address: String
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Web address").font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
+            Text("Web address").font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink)
             HStack(spacing: 8) {
                 TextField("https://example.com/article", text: $address)
                     .keyboardType(.URL).textContentType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.done)
@@ -114,18 +114,18 @@ private struct ReaderQuestionField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Question (optional)").font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
+                Text("Question (optional)").font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink)
                 Spacer()
                 Menu {
                     ForEach(ReaderTemplate.options(model.source)) { template in Button(template.name) { model.apply(template) } }
-                } label: { Label("Templates", systemImage: "text.badge.plus").font(.subheadline.weight(.medium)).frame(minHeight: 32) }
+                } label: { Label("Templates", systemImage: "text.badge.plus").font(.app(.subheadline).weight(.medium)).frame(minHeight: 32) }
             }
             TextField(placeholder, text: $model.question, axis: .vertical).lineLimit(3...10).toolsField()
             HStack(alignment: .top) {
-                Text(help).font(.footnote).foregroundStyle(Color.muted)
+                Text(help).font(.app(.footnote)).foregroundStyle(Color.muted)
                 Spacer(minLength: 0)
                 if model.question.count > ReaderModel.questionLimit - 500 {
-                    Text(verbatim: "\(model.question.count)/\(ReaderModel.questionLimit)").font(.footnote.monospacedDigit()).foregroundStyle(Color.muted)
+                    Text(verbatim: "\(model.question.count)/\(ReaderModel.questionLimit)").font(.app(.footnote).monospacedDigit()).foregroundStyle(Color.muted)
                 }
             }
         }
@@ -158,15 +158,15 @@ private struct ReaderImagesField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Images").font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
+                Text("Images").font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink)
                 Spacer()
-                Text("\(model.images.count) of \(ReaderModel.imageLimit)").font(.footnote.monospacedDigit()).foregroundStyle(Color.muted)
+                Text("\(model.images.count) of \(ReaderModel.imageLimit)").font(.app(.footnote).monospacedDigit()).foregroundStyle(Color.muted)
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], spacing: 10) {
                 ForEach(model.images) { image in
                     Button { preview = image } label: {
                         Color.surfaceSoft.aspectRatio(1, contentMode: .fit)
-                            .overlay { Image(uiImage: image.thumbnail).resizable().scaledToFill() }
+                            .overlay { Image(platform: image.thumbnail).resizable().scaledToFill() }
                             .clipShape(.rect(cornerRadius: Metrics.smallRadius))
                             .contentShape(.rect)
                     }
@@ -174,7 +174,7 @@ private struct ReaderImagesField: View {
                     .accessibilityLabel(Text(verbatim: image.name))
                     .overlay(alignment: .topTrailing) {
                         Button("Remove image", systemImage: "xmark.circle.fill") { model.images.removeAll { $0.id == image.id } }
-                            .labelStyle(.iconOnly).font(.title3).symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.6))
+                            .labelStyle(.iconOnly).font(.app(.title3)).symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.6))
                             .frame(width: 44, height: 44).offset(x: 8, y: -8)
                     }
                     .contextMenu {
@@ -191,7 +191,7 @@ private struct ReaderImagesField: View {
                     source("Files", "folder.fill") { choosingFiles = true }
                 }
             }
-            Text("PNG, JPG, WEBP or HEIC. Pages are read in this order.").font(.footnote).foregroundStyle(Color.muted)
+            Text("PNG, JPG, WEBP or HEIC. Pages are read in this order.").font(.app(.footnote)).foregroundStyle(Color.muted)
         }
         .photosPicker(isPresented: $choosingPhotos, selection: $photos, maxSelectionCount: max(1, ReaderModel.imageLimit - model.images.count),
                       selectionBehavior: .ordered, matching: .images)
@@ -203,17 +203,18 @@ private struct ReaderImagesField: View {
         .fileImporter(isPresented: $choosingFiles, allowedContentTypes: [.png, .jpeg, .webP, .heic, .heif], allowsMultipleSelection: true) { result in
             Task { await model.add(files: result) }
         }
+        .takesFiles([.png, .jpeg, .webP, .heic, .heif]) { urls in Task { await model.add(files: .success(urls)) } }
         .fullScreenCover(isPresented: $usingCamera) {
             CameraPicker { image in Task { await model.add(camera: image) } }.ignoresSafeArea()
         }
-        .fullScreenCover(item: $preview) { ImageViewer(image: UIImage(contentsOfFile: $0.url.path) ?? $0.thumbnail) }
+        .fullScreenCover(item: $preview) { ImageViewer(image: PlatformImage(contentsOfFile: $0.url.path) ?? $0.thumbnail) }
     }
 
     private func source(_ title: LocalizedStringKey, _ icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 6) {
-                Image(systemName: icon).font(.title3)
-                Text(title).font(.caption.weight(.semibold))
+                Image(systemName: icon).font(.app(.title3))
+                Text(title).font(.app(.caption).weight(.semibold))
             }
             .foregroundStyle(Color.brand)
             .frame(maxWidth: .infinity, minHeight: 64)

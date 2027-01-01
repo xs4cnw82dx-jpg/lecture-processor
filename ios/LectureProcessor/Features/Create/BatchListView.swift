@@ -68,7 +68,7 @@ struct BatchListView: View {
                             Text(item.title)
                             Text(verbatim: "\(matching.count(where: item.includes))").monospacedDigit().opacity(0.7)
                         }
-                        .font(.subheadline.weight(.semibold))
+                        .font(.app(.subheadline).weight(.semibold))
                         .foregroundStyle(selected ? Color.white : .inkSoft)
                         .padding(.horizontal, 14)
                         .frame(minHeight: 40)
@@ -94,7 +94,7 @@ struct BatchListView: View {
             Section {
                 ForEach(visible) { batch in
                     NavigationLink(value: Route.batchDetail(batch.id, instant: batch.instant)) { row(batch) }
-                        .listRowBackground(Color.surface)
+                        .listRowBackground(Color.row)
                         .swipeActions { if batch.isDone { archiveButton(batch).tint(.archiveFill) } }
                         .contextMenu {
                             if batch.canDownload { Button("Download ZIP", systemImage: "square.and.arrow.down") { exporter.run { try await APIClient.shared.download(batch.apiPath + "/download.zip") } } }
@@ -109,7 +109,7 @@ struct BatchListView: View {
         .listStyle(.insetGrouped)
         .appBackground()
         .contentMargins(.top, 6, for: .scrollContent)
-        .refreshable { await model.load() }
+        .reloads { await model.load() }
         .overlay { if visible.isEmpty { empty(items) } }
     }
 
@@ -118,14 +118,14 @@ struct BatchListView: View {
             HStack(alignment: .top, spacing: 12) {
                 IconTile(icon: CreateJobInfo.icon(batch.mode), tone: CreateJobInfo.tone(batch.mode), size: 36)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: batch.title).font(.headline).foregroundStyle(Color.ink).lineLimit(2)
-                    Text(verbatim: "\(batch.kind) · \(Format.dateTime(batch.payload.created_at.double))").font(.caption).foregroundStyle(Color.muted)
+                    Text(verbatim: batch.title).font(.app(.headline)).foregroundStyle(Color.ink).lineLimit(2)
+                    Text(verbatim: "\(batch.kind) · \(Format.dateTime(batch.payload.created_at.double))").font(.app(.caption)).foregroundStyle(Color.muted)
                 }
             }
             if !batch.isDone { BatchProgressBar(batch: batch) }
             FlowLayout(spacing: 6) {
                 BatchStatusBadge(status: batch.status)
-                Text(verbatim: batch.progressText).font(.caption).foregroundStyle(Color.muted).padding(.vertical, 4)
+                Text(verbatim: batch.progressText).font(.app(.caption)).foregroundStyle(Color.muted).padding(.vertical, 4)
             }
         }
         .padding(.vertical, 6)
@@ -148,9 +148,9 @@ struct BatchListView: View {
 
     private func undoBar(_ batch: BatchSummary) -> some View {
         HStack {
-            Text(batch.archived ? "Batch archived. The results stay available." : "Batch restored.").font(.subheadline)
+            Text(batch.archived ? "Batch archived. The results stay available." : "Batch restored.").font(.app(.subheadline))
             Spacer()
-            Button("Undo") { setArchived(batch, !batch.archived, offerUndo: false) }.font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44))
+            Button("Undo") { setArchived(batch, !batch.archived, offerUndo: false) }.font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44))
         }
         .padding(.horizontal, 16).padding(.vertical, 4)
         .background(.regularMaterial, in: .rect(cornerRadius: Metrics.radius))

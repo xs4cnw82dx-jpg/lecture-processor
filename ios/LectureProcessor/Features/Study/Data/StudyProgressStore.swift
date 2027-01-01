@@ -1,7 +1,6 @@
 import Foundation
 import Network
 import Observation
-import UIKit
 
 /// Card progress, streak and study time of the signed-in account. Every change is
 /// written to disk first and sent to the server later, so studying works offline.
@@ -50,10 +49,10 @@ final class StudyProgressStore {
     private init() {
         device = StudyDevice.current()
         let center = NotificationCenter.default
-        center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+        center.addObserver(forName: Platform.didBecomeActive, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { StudyProgressStore.shared.resume() }
         }
-        center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
+        center.addObserver(forName: Platform.didEnterBackground, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { StudyProgressStore.shared.syncInBackground() }
         }
         network.pathUpdateHandler = { path in
@@ -106,7 +105,7 @@ final class StudyProgressStore {
 
     private func resume() {
         activate()
-        guard !uid.isEmpty, UIApplication.shared.applicationState != .background else { return }
+        guard !uid.isEmpty, !Platform.isInBackground else { return }
         Task { await sync() }
     }
 
@@ -409,11 +408,10 @@ final class StudyProgressStore {
         delay?.cancel()
         StudyFiles.finishWriting()
         guard hasUnsyncedChanges else { return }
-        var task = UIBackgroundTaskIdentifier.invalid
-        task = UIApplication.shared.beginBackgroundTask(withName: "study-progress") { UIApplication.shared.endBackgroundTask(task); task = .invalid }
+        let time = BackgroundTime("study-progress")
         Task {
             await sync()
-            if task != .invalid { UIApplication.shared.endBackgroundTask(task) }
+            time.end()
         }
     }
 }

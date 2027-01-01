@@ -43,10 +43,10 @@ struct WorkoutWeeksSection: View {
             VStack(alignment: .leading, spacing: 10) {
                 SectionTitle("Per week")
                 VStack(alignment: .leading, spacing: 16) {
-                    Picker("Graph", selection: $measure) { ForEach(Measure.allCases) { Text($0.name).tag($0) } }.pickerStyle(.segmented)
+                    Picker("Graph", selection: $measure) { ForEach(Measure.allCases) { Text($0.name).tag($0) } }.pickerStyle(.segmented).labelsHidden()
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: headline(week)).font(.title2.bold().monospacedDigit()).foregroundStyle(Color.ink)
-                        Text(verbatim: [name(week), measure == .sets ? group : nil].compactMap { $0 }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Color.muted)
+                        Text(verbatim: headline(week)).font(.app(.title2).bold().monospacedDigit()).foregroundStyle(Color.ink)
+                        Text(verbatim: [name(week), measure == .sets ? group : nil].compactMap { $0 }.joined(separator: " · ")).font(.app(.subheadline)).foregroundStyle(Color.muted)
                     }
                     .accessibilityElement(children: .combine)
                     if shown.count > 9 {
@@ -54,7 +54,7 @@ struct WorkoutWeeksSection: View {
                             .onAppear { position = ScrollPosition(x: max(0, Double(shown.firstIndex { $0.monday >= current } ?? 0) * Self.column - 190)) }
                     } else { chart(shown, week) }
                     if measure == .sets { muscles(week) }
-                    if measure == .workouts, let adherence { Text("You did \(WorkoutFormat.number(adherence, digits: 0))% of the planned workouts so far.").font(.footnote).foregroundStyle(Color.muted) }
+                    if measure == .workouts, let adherence { Text("You did \(WorkoutFormat.number(adherence, digits: 0))% of the planned workouts so far.").font(.app(.footnote)).foregroundStyle(Color.muted) }
                 }
                 .card()
             }
@@ -94,8 +94,8 @@ struct WorkoutWeeksSection: View {
                     let day = Calendar.current.component(.day, from: date), isFirst = day <= 7 || key == weeks.first.map { Format.dayKey($0.monday) }
                     AxisValueLabel {
                         VStack(spacing: 0) {
-                            Text(verbatim: "\(day)").font(.caption.weight(date == selected.monday ? .bold : .regular).monospacedDigit())
-                            Text(verbatim: isFirst ? date.formatted(.dateTime.month(.abbreviated).locale(AppLanguage.current)) : " ").font(.caption2)
+                            Text(verbatim: "\(day)").font(.app(.caption).weight(date == selected.monday ? .bold : .regular).monospacedDigit())
+                            Text(verbatim: isFirst ? date.formatted(.dateTime.month(.abbreviated).locale(AppLanguage.current)) : " ").font(.app(.caption2))
                         }
                         .foregroundStyle(date == selected.monday ? Color.brand : Color.muted)
                         .fixedSize()
@@ -120,8 +120,8 @@ struct WorkoutWeeksSection: View {
                         .accessibilityAddTraits(group == name ? .isSelected : [])
                 }
             }
-            Text(group == nil ? "Tap a muscle group to see only its sets in the graph." : "The graph shows only this muscle group. Tap it again for everything.").font(.footnote).foregroundStyle(Color.muted)
-        } else { Text("No workouts in this week.").font(.footnote).foregroundStyle(Color.muted) }
+            Text(group == nil ? "Tap a muscle group to see only its sets in the graph." : "The graph shows only this muscle group. Tap it again for everything.").font(.app(.footnote)).foregroundStyle(Color.muted)
+        } else { Text("No workouts in this week.").font(.app(.footnote)).foregroundStyle(Color.muted) }
     }
 
     private func row(_ name: String, _ done: Int, _ planned: Int, share: Double) -> some View {
@@ -135,7 +135,7 @@ struct WorkoutWeeksSection: View {
             .frame(height: 8)
             Text(verbatim: planned > 0 ? "\(done)/\(planned)" : "\(done)").foregroundStyle(Color.muted).monospacedDigit().frame(minWidth: 44, alignment: .trailing)
         }
-        .font(.subheadline)
+        .font(.app(.subheadline))
         .frame(minHeight: 32)
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)

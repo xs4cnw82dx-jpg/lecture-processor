@@ -13,8 +13,8 @@ struct WorkoutExerciseHistoryView: View {
         let shown = period.filter(all), tracking = all.last?.tracking ?? exercise?.tracking ?? .weightReps
         Screen(spacing: 24) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(exercise?.name ?? entries.first?.entry.name ?? "").font(.title2.bold()).foregroundStyle(Color.ink)
-                if let exercise { Text([exercise.muscle, exercise.equipment].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Color.muted) }
+                Text(exercise?.name ?? entries.first?.entry.name ?? "").font(.app(.title2).bold()).foregroundStyle(Color.ink)
+                if let exercise { Text([exercise.muscle, exercise.equipment].filter { !$0.isEmpty }.joined(separator: " · ")).font(.app(.subheadline)).foregroundStyle(Color.muted) }
             }
             if let tip { WorkoutTipCard(tip: tip) }
             if !all.isEmpty { graphs(all, shown, tracking, tip) }
@@ -30,7 +30,7 @@ struct WorkoutExerciseHistoryView: View {
             if let exercise { WorkoutMuscleSection(load: MuscleLoad(planned: [(exercise.name, exercise.muscle, 1)]), title: "Muscles", showsSets: false) }
             if let exercise, !exercise.technique.isEmpty || !exercise.cues.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Technique").font(.headline).foregroundStyle(Color.ink)
+                    Text("Technique").font(.app(.headline)).foregroundStyle(Color.ink)
                     if !exercise.technique.isEmpty { Text(exercise.technique).fontWeight(.medium) }
                     if !exercise.cues.isEmpty { Text(exercise.cues) }
                 }
@@ -66,15 +66,15 @@ struct WorkoutExerciseHistoryView: View {
                 }
             }
             VStack(alignment: .leading, spacing: 14) {
-                if measures.count > 1 { Picker("Graph", selection: Binding(get: { selected }, set: { measure = $0 })) { ForEach(measures) { Text($0.name).tag($0) } }.pickerStyle(.segmented) }
+                if measures.count > 1 { Picker("Graph", selection: Binding(get: { selected }, set: { measure = $0 })) { ForEach(measures) { Text($0.name).tag($0) } }.pickerStyle(.segmented).labelsHidden() }
                 WorkoutResultChart(results: (shown.isEmpty ? all : shown).filter { selected != .effort || !$0.left.isEmpty }, measure: selected, range: tip?.range ?? 8...12, ceiling: tip?.ceiling ?? 12)
                     .id(selected)
                 if selected == .strength, let trend = WorkoutCoach.trend(all), abs(trend.percent) >= 1 {
                     Label { Text("\(trend.percent > 0 ? "+" : "−")\(WorkoutFormat.number(abs(trend.percent), digits: 0))% in \(trend.weeks) weeks") } icon: { Image(systemName: trend.percent > 0 ? "arrow.up.right" : "arrow.down.right").foregroundStyle(trend.percent > 0 ? Tone.success.ink : Tone.warning.ink) }
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
+                        .font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink)
                 }
-                if let note = selected.note(tracking) { Text(note).font(.footnote).foregroundStyle(Color.muted) }
-                if selected != .volume, shown.contains(where: \.isDeload) { Text("Grey is a deload week. It does not count for the goal.").font(.footnote).foregroundStyle(Color.muted) }
+                if let note = selected.note(tracking) { Text(note).font(.app(.footnote)).foregroundStyle(Color.muted) }
+                if selected != .volume, shown.contains(where: \.isDeload) { Text("Grey is a deload week. It does not count for the goal.").font(.app(.footnote)).foregroundStyle(Color.muted) }
             }
             .card()
         }
@@ -87,9 +87,9 @@ struct WorkoutExerciseHistoryView: View {
                 WorkoutResultChart(results: shown.filter { $0.rest != nil }, measure: .rest, range: 8...12, ceiling: 12)
                 if let effect = WorkoutCoach.restEffect(all) {
                     Label { Text("After more than \(WorkoutFormat.rest(effect.seconds)) of rest you keep \(effect.longer)% of your reps, after a shorter rest \(effect.shorter)%.") } icon: { Image(systemName: "lightbulb.fill").foregroundStyle(Tone.warning.ink) }
-                        .font(.subheadline).foregroundStyle(Color.ink)
+                        .font(.app(.subheadline)).foregroundStyle(Color.ink)
                 }
-                Text("Measured from the moments you check off a set, without the time of the set itself.").font(.footnote).foregroundStyle(Color.muted)
+                Text("Measured from the moments you check off a set, without the time of the set itself.").font(.app(.footnote)).foregroundStyle(Color.muted)
             }
             .card()
         }
@@ -97,9 +97,9 @@ struct WorkoutExerciseHistoryView: View {
 
     private func earlier(_ session: WorkoutSession, _ entry: WorkoutEntry) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack { Text(WorkoutFormat.date(session.dayDone)).font(.headline).foregroundStyle(Color.ink); Spacer(); Text(verbatim: WorkoutFormat.kg(WorkoutMath.volume(entry, bodyweight: session.bodyweightKg), digits: 0)).font(.footnote).foregroundStyle(Color.muted) }
+            HStack { Text(WorkoutFormat.date(session.dayDone)).font(.app(.headline)).foregroundStyle(Color.ink); Spacer(); Text(verbatim: WorkoutFormat.kg(WorkoutMath.volume(entry, bodyweight: session.bodyweightKg), digits: 0)).font(.app(.footnote)).foregroundStyle(Color.muted) }
             WorkoutSetTable(sets: entry.sets.filter(\.completed), tracking: entry.tracking)
-            if !entry.notes.isEmpty { Label(entry.notes, systemImage: "note.text").font(.footnote).foregroundStyle(Color.inkSoft) }
+            if !entry.notes.isEmpty { Label(entry.notes, systemImage: "note.text").font(.app(.footnote)).foregroundStyle(Color.inkSoft) }
         }
         .card()
     }
@@ -189,12 +189,12 @@ struct WorkoutResultChart: View {
             let shown = selected.flatMap { date in results.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) } } ?? last
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(verbatim: measure.text(shown)).font(.title3.bold()).foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(verbatim: measure.text(shown)).font(.app(.title3).bold()).foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.7)
                     Spacer(minLength: 4)
-                    Text(shown.date.formatted(.dateTime.day().month().locale(AppLanguage.current))).font(.footnote).foregroundStyle(Color.muted).fixedSize()
+                    Text(shown.date.formatted(.dateTime.day().month().locale(AppLanguage.current))).font(.app(.footnote)).foregroundStyle(Color.muted).fixedSize()
                 }
                 .accessibilityElement(children: .combine)
-                if results.count > 1 { chart(selected == nil ? nil : shown) } else { Text("After your next workout a line appears here.").font(.footnote).foregroundStyle(Color.muted) }
+                if results.count > 1 { chart(selected == nil ? nil : shown) } else { Text("After your next workout a line appears here.").font(.app(.footnote)).foregroundStyle(Color.muted) }
             }
             .sensoryFeedback(.selection, trigger: selected == nil ? nil : shown.id)
         }
@@ -274,7 +274,7 @@ struct WorkoutResultChart: View {
     @ChartContentBuilder private var planned: some ChartContent {
         if let rest = results.last?.plannedRest, rest > 0 {
             RuleMark(y: .value("Planned", Double(rest))).foregroundStyle(Color.muted).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
-                .annotation(position: .top, alignment: .leading, spacing: 2) { Text("Plan \(WorkoutFormat.rest(rest))").font(.caption2.weight(.medium)).foregroundStyle(Color.muted) }
+                .annotation(position: .top, alignment: .leading, spacing: 2) { Text("Plan \(WorkoutFormat.rest(rest))").font(.app(.caption2).weight(.medium)).foregroundStyle(Color.muted) }
         }
     }
 
@@ -283,7 +283,7 @@ struct WorkoutResultChart: View {
         let span = max(dates.upperBound.timeIntervalSince(dates.lowerBound), 1)
         RectangleMark(yStart: .value("From", Double(range.lowerBound)), yEnd: .value("To", Double(range.upperBound))).foregroundStyle(Color.brand.opacity(0.09)).accessibilityHidden(true)
         RuleMark(y: .value("Goal", Double(ceiling))).foregroundStyle(Color.muted).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
-            .annotation(position: .top, alignment: .trailing, spacing: 2) { Text("\(ceiling) reps").font(.caption2.weight(.medium)).foregroundStyle(Color.muted) }
+            .annotation(position: .top, alignment: .trailing, spacing: 2) { Text("\(ceiling) reps").font(.app(.caption2).weight(.medium)).foregroundStyle(Color.muted) }
         ForEach(runs) { run in
             if run.id > 0, let first = run.results.first { RuleMark(x: .value("Date", first.date.addingTimeInterval(-span * 0.012))).foregroundStyle(Color.line).lineStyle(StrokeStyle(lineWidth: 1)).accessibilityHidden(true) }
             ForEach(run.results) { result in
@@ -300,7 +300,7 @@ struct WorkoutResultChart: View {
         ForEach(labels(span)) { run in
             if let first = run.results.first {
                 PointMark(x: .value("Date", first.date), y: .value("Value", domain.lowerBound)).symbolSize(0).accessibilityHidden(true)
-                    .annotation(position: dates.upperBound.timeIntervalSince(first.date) < span * 0.16 ? .topLeading : .topTrailing, spacing: 2) { Text(verbatim: WorkoutFormat.kg(run.kg, digits: 2)).font(.caption2.weight(.semibold)).foregroundStyle(Color.inkSoft).fixedSize() }
+                    .annotation(position: dates.upperBound.timeIntervalSince(first.date) < span * 0.16 ? .topLeading : .topTrailing, spacing: 2) { Text(verbatim: WorkoutFormat.kg(run.kg, digits: 2)).font(.app(.caption2).weight(.semibold)).foregroundStyle(Color.inkSoft).fixedSize() }
             }
         }
     }
@@ -320,13 +320,13 @@ struct WorkoutTipCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) { Text("Next time"); Text(verbatim: "·"); Label { Text(tip.step.name) } icon: { Image(systemName: tip.step.icon) }.labelStyle(WorkoutRestLabelStyle()).foregroundStyle(tip.step.tone.ink) }
-                .font(.subheadline.weight(.semibold)).foregroundStyle(Color.muted)
-            Text(verbatim: tip.goalText).font(.title2.bold()).foregroundStyle(Color.ink)
-            Text(tip.reason).font(.subheadline).foregroundStyle(Color.inkSoft).fixedSize(horizontal: false, vertical: true)
+                .font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.muted)
+            Text(verbatim: tip.goalText).font(.app(.title2).bold()).foregroundStyle(Color.ink)
+            Text(tip.reason).font(.app(.subheadline)).foregroundStyle(Color.inkSoft).fixedSize(horizontal: false, vertical: true)
             if let next = tip.nextKg, [.addReps, .settle, .restLonger, .pushHarder].contains(tip.step) {
                 VStack(alignment: .leading, spacing: 6) {
                     Capsule().fill(Color.brandSoft).frame(height: 8).overlay(alignment: .leading) { GeometryReader { proxy in Capsule().fill(Color.brand).frame(width: max(8, proxy.size.width * tip.progress)) } }
-                    HStack { Text("On the way to \(WorkoutFormat.kg(next, digits: 2))"); Spacer(); Text(verbatim: "\(Int((tip.progress * 100).rounded()))%").monospacedDigit() }.font(.footnote).foregroundStyle(Color.muted)
+                    HStack { Text("On the way to \(WorkoutFormat.kg(next, digits: 2))"); Spacer(); Text(verbatim: "\(Int((tip.progress * 100).rounded()))%").monospacedDigit() }.font(.app(.footnote)).foregroundStyle(Color.muted)
                 }
                 .padding(.top, 2)
                 .accessibilityElement(children: .combine)
@@ -346,11 +346,11 @@ struct WorkoutTipRow: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: tip.step.icon).foregroundStyle(tip.step.tone.ink).padding(.top, 1)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Goal: \(tip.goalText)").font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
-                    Text(tip.reason).font(.footnote).foregroundStyle(Color.muted).lineLimit(2)
+                    Text("Goal: \(tip.goalText)").font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink)
+                    Text(tip.reason).font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(2)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chart.xyaxis.line").font(.subheadline).foregroundStyle(Color.brand).padding(.top, 1)
+                Image(systemName: "chart.xyaxis.line").font(.app(.subheadline)).foregroundStyle(Color.brand).padding(.top, 1)
             }
             .multilineTextAlignment(.leading)
             .padding(.horizontal, 4).padding(.vertical, 6).frame(minHeight: 44).contentShape(.rect)
@@ -368,9 +368,9 @@ struct WorkoutTipLine: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Image(systemName: tip.step.icon).foregroundStyle(tip.step.tone.ink).frame(width: 22)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: name).font(.body.weight(.medium)).foregroundStyle(Color.ink)
-                Text(verbatim: tip.goalText).font(.subheadline.weight(.semibold)).foregroundStyle(Color.inkSoft)
-                Text(tip.reason).font(.footnote).foregroundStyle(Color.muted)
+                Text(verbatim: name).font(.app(.body).weight(.medium)).foregroundStyle(Color.ink)
+                Text(verbatim: tip.goalText).font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.inkSoft)
+                Text(tip.reason).font(.app(.footnote)).foregroundStyle(Color.muted)
             }
             Spacer(minLength: 0)
         }

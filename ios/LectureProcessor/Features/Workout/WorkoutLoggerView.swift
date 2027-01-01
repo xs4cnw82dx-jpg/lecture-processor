@@ -61,9 +61,9 @@ struct WorkoutLoggerView: View {
             .onChange(of: log.session.exercises.map(\.id)) { logger.begin() }
             .navigationTitle(log.session.title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Color.canvas, for: .navigationBar)
+            .plainBar()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close, the workout stays open", systemImage: "chevron.down") { dismiss() }.tint(.ink) }
+                ToolbarItem(placement: .cancellationAction) { Button(Platform.isMac ? "Close" : "Close, the workout stays open", systemImage: "chevron.down") { dismiss() }.tint(.ink) }
                 ToolbarItem(placement: .principal) { WorkoutLoggerTitle(log: log) }
                 ToolbarItem(placement: .confirmationAction) { Button("End") { sheet = .finish }.fontWeight(.semibold).tint(.ink) }
             }
@@ -132,7 +132,7 @@ struct WorkoutLoggerView: View {
                 Button("Add exercise", systemImage: "plus") { sheet = .add }.buttonStyle(WorkoutMainButtonStyle())
             } else {
                 HStack {
-                    Label("All sets are done", systemImage: "checkmark.circle.fill").font(.headline).foregroundStyle(Tone.success.ink)
+                    Label("All sets are done", systemImage: "checkmark.circle.fill").font(.app(.headline)).foregroundStyle(Tone.success.ink)
                     Spacer()
                     WorkoutUndoButton(logger: logger)
                 }
@@ -155,9 +155,9 @@ struct WorkoutLoggerView: View {
             let tip = store.tip(after: entry, in: log.session)
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Next time").font(.caption.weight(.medium)).foregroundStyle(Color.muted)
-                    Text(tip.map { $0.goalText } ?? loc("Exercise done")).font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Color.ink)
-                    if let tip { Text(tip.reason).font(.footnote).foregroundStyle(Color.inkSoft).lineLimit(3) }
+                    Text("Next time").font(.app(.caption).weight(.medium)).foregroundStyle(Color.muted)
+                    Text(tip.map { $0.goalText } ?? loc("Exercise done")).font(.app(.subheadline).weight(.semibold).monospacedDigit()).foregroundStyle(Color.ink)
+                    if let tip { Text(tip.reason).font(.app(.footnote)).foregroundStyle(Color.inkSoft).lineLimit(3) }
                 }
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 0)
@@ -174,8 +174,8 @@ struct WorkoutLoggerView: View {
                 let position = (log.session.exercises.firstIndex { $0.id == logger.focus } ?? 0) + 1
                 Button { sheet = .overview } label: {
                     VStack(spacing: 2) {
-                        Image(systemName: "list.bullet").font(.body.weight(.semibold))
-                        Text(verbatim: "\(position)/\(log.session.exercises.count)").font(.caption.weight(.semibold).monospacedDigit())
+                        Image(systemName: "list.bullet").font(.app(.body).weight(.semibold))
+                        Text(verbatim: "\(position)/\(log.session.exercises.count)").font(.app(.caption).weight(.semibold).monospacedDigit())
                     }
                     .foregroundStyle(Color.ink)
                     .frame(width: 64, height: 60)
@@ -266,10 +266,10 @@ struct WorkoutLoggerTitle: View {
         VStack(spacing: 0) {
             HStack(spacing: 5) {
                 if log.session.status == .paused { Image(systemName: "pause.fill").imageScale(.small).foregroundStyle(Tone.warning.ink) }
-                WorkoutClock(log: log).font(.headline.monospacedDigit()).foregroundStyle(Color.ink)
+                WorkoutClock(log: log).font(.app(.headline).monospacedDigit()).foregroundStyle(Color.ink)
                 if WorkoutStore.shared.sync == .waiting { Image(systemName: "icloud.slash").imageScale(.small).foregroundStyle(Tone.warning.ink).accessibilityLabel("Saved on this device, not sent yet") }
             }
-            Text(log.session.title).font(.caption).foregroundStyle(Color.muted).lineLimit(1)
+            Text(log.session.title).font(.app(.caption)).foregroundStyle(Color.muted).lineLimit(1)
         }
         .accessibilityElement(children: .combine)
     }
@@ -366,16 +366,16 @@ struct WorkoutExercisePage<Options: View>: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.name).font(.title2.bold()).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
-                    Text([store.target(entry), entry.muscle].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Color.muted)
+                    Text(entry.name).font(.app(.title2).bold()).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
+                    Text([store.target(entry), entry.muscle].filter { !$0.isEmpty }.joined(separator: " · ")).font(.app(.subheadline)).foregroundStyle(Color.muted)
                     if !entry.supersetID.isEmpty { Badge("Superset", tone: .violet, icon: "link").padding(.vertical, 4) }
                 }
                 Spacer(minLength: 0)
-                Menu { options() } label: { Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(Color.ink).frame(width: 44, height: 44).background(Color.surfaceSoft, in: .circle).contentShape(.circle) }
+                Menu { options() } label: { Image(systemName: "ellipsis").font(.app(.body).weight(.semibold)).foregroundStyle(Color.ink).frame(width: 44, height: 44).background(Color.surfaceSoft, in: .circle).contentShape(.circle) }
                     .accessibilityLabel("Options for \(entry.name)")
             }
             if !entry.technique.isEmpty || !entry.cues.isEmpty { cues }
-            if !entry.notes.isEmpty { Label(entry.notes, systemImage: "note.text").font(.footnote).foregroundStyle(Color.inkSoft) }
+            if !entry.notes.isEmpty { Label(entry.notes, systemImage: "note.text").font(.app(.footnote)).foregroundStyle(Color.inkSoft) }
         }
     }
 
@@ -383,10 +383,10 @@ struct WorkoutExercisePage<Options: View>: View {
         Button { withAnimation(reduceMotion ? nil : .snappy) { showsCues.toggle() } } label: {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text([entry.technique, entry.cues].filter { !$0.isEmpty }.joined(separator: showsCues ? "\n" : " · ")).lineLimit(showsCues ? nil : 1)
-                Image(systemName: "chevron.down").rotationEffect(.degrees(showsCues ? 180 : 0)).font(.caption.weight(.semibold))
+                Image(systemName: "chevron.down").rotationEffect(.degrees(showsCues ? 180 : 0)).font(.app(.caption).weight(.semibold))
                 Spacer(minLength: 0)
             }
-            .font(.footnote).foregroundStyle(Color.muted).multilineTextAlignment(.leading)
+            .font(.app(.footnote)).foregroundStyle(Color.muted).multilineTextAlignment(.leading)
             .frame(minHeight: 30).contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -403,12 +403,12 @@ struct WorkoutExercisePage<Options: View>: View {
                 if hasPast { Text("Last time") }
                 Color.clear.frame(width: 40, height: 1)
             }
-            .font(.caption.weight(.medium)).foregroundStyle(Color.muted)
+            .font(.app(.caption).weight(.medium)).foregroundStyle(Color.muted)
             .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 4)
             .accessibilityHidden(true)
             ForEach(Array(entry.sets.enumerated()), id: \.element.id) { index, set in row(set, index).id(WorkoutSetRef(entry: entry.id, set: set.id)) }
             Button { logger.addSet(entry.id) } label: {
-                Label("Add set", systemImage: "plus").font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).frame(maxWidth: .infinity, minHeight: 46, alignment: .leading).padding(.leading, 14).contentShape(.rect)
+                Label("Add set", systemImage: "plus").font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.brand).frame(maxWidth: .infinity, minHeight: 46, alignment: .leading).padding(.leading, 14).contentShape(.rect)
             }
             .buttonStyle(.plain)
         }
@@ -422,16 +422,16 @@ struct WorkoutExercisePage<Options: View>: View {
         let value = WorkoutFormat.result(kg: shown.kg, reps: shown.reps, seconds: shown.seconds, tracking: entry.tracking)
         return HStack(spacing: 10) {
             Text(WorkoutFlow.label(entry, index))
-                .font(.subheadline.weight(.bold).monospacedDigit())
+                .font(.app(.subheadline).weight(.bold).monospacedDigit())
                 .foregroundStyle(set.kind == .warmup ? Tone.warning.ink : isSelected ? Color.brand : Color.muted)
                 .frame(width: 30)
             VStack(alignment: .leading, spacing: 1) {
-                Text(entry.tracking == .duration && shown.seconds == 0 ? "–" : value).font(.body.weight(set.completed || isSelected ? .semibold : .regular).monospacedDigit()).foregroundStyle(set.completed || isSelected ? Color.ink : Color.muted).lineLimit(1).minimumScaleFactor(0.7)
-                if let detail = detail(set) { Text(detail).font(.caption.monospacedDigit()).foregroundStyle(Color.muted) }
+                Text(entry.tracking == .duration && shown.seconds == 0 ? "–" : value).font(.app(.body).weight(set.completed || isSelected ? .semibold : .regular).monospacedDigit()).foregroundStyle(set.completed || isSelected ? Color.ink : Color.muted).lineLimit(1).minimumScaleFactor(0.7)
+                if let detail = detail(set) { Text(detail).font(.app(.caption).monospacedDigit()).foregroundStyle(Color.muted) }
             }
             Spacer(minLength: 0)
             if let past = entry.past(for: index), entry.tracking != .duration {
-                Text(entry.usesWeight ? "\(WorkoutFormat.number(past.kg, digits: 2)) × \(past.reps)" : "\(past.reps)").font(.subheadline.monospacedDigit()).foregroundStyle(Color.muted)
+                Text(entry.usesWeight ? "\(WorkoutFormat.number(past.kg, digits: 2)) × \(past.reps)" : "\(past.reps)").font(.app(.subheadline).monospacedDigit()).foregroundStyle(Color.muted)
             }
             Color.clear.frame(width: 40, height: 1)
         }
@@ -453,7 +453,7 @@ struct WorkoutExercisePage<Options: View>: View {
                 } else { logger.complete(ref) }
             } label: {
                 Image(systemName: set.completed ? "checkmark.circle.fill" : "circle")
-                    .font(.title2)
+                    .font(.app(.title2))
                     .foregroundStyle(set.completed ? Tone.success.ink : isSelected ? Color.brand : Color.muted.opacity(0.6))
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 56, height: 50)
@@ -476,12 +476,12 @@ struct WorkoutExercisePage<Options: View>: View {
         Button { logger.show(next.id) } label: {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Next").font(.caption.weight(.medium)).foregroundStyle(Color.muted)
-                    Text(next.name).font(.subheadline.weight(.medium)).foregroundStyle(Color.inkSoft)
+                    Text("Next").font(.app(.caption).weight(.medium)).foregroundStyle(Color.muted)
+                    Text(next.name).font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.inkSoft)
                 }
                 Spacer(minLength: 4)
-                Text(store.target(next)).font(.subheadline.monospacedDigit()).foregroundStyle(Color.muted)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted)
+                Text(store.target(next)).font(.app(.subheadline).monospacedDigit()).foregroundStyle(Color.muted)
+                Image(systemName: "chevron.right").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted)
             }
             .multilineTextAlignment(.leading)
             .padding(.horizontal, 14).frame(minHeight: 52).contentShape(.rect)
@@ -518,11 +518,11 @@ struct WorkoutOverviewSheet: View {
                         .frame(minHeight: 32)
                         Section { DeleteButton("Discard workout") { confirmsDiscard = true } }
                     }
-                    .listRowBackground(Color.surface)
+                    .listRowBackground(Color.row)
                 }
                 .appBackground()
                 // Shows the handles for changing the order.
-                .environment(\.editMode, .constant(.active))
+                .reorders(.constant(.active))
                 .navigationTitle("\(WorkoutMath.completedSets(log.session)) of \(WorkoutMath.plannedSets(log.session)) sets done")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } } }
@@ -538,14 +538,14 @@ struct WorkoutOverviewSheet: View {
     private func row(_ entry: WorkoutEntry) -> some View {
         let done = entry.sets.count(where: \.completed), isDone = done == entry.sets.count && done > 0
         return HStack(spacing: 12) {
-            Image(systemName: isDone ? "checkmark.circle.fill" : done > 0 ? "circle.lefthalf.filled" : "circle").font(.title3).foregroundStyle(isDone ? Tone.success.ink : done > 0 ? Color.brand : Color.muted.opacity(0.6))
+            Image(systemName: isDone ? "checkmark.circle.fill" : done > 0 ? "circle.lefthalf.filled" : "circle").font(.app(.title3)).foregroundStyle(isDone ? Tone.success.ink : done > 0 ? Color.brand : Color.muted.opacity(0.6))
             VStack(alignment: .leading, spacing: 2) {
-                Text(entry.name).font(.body.weight(entry.id == logger.focus ? .semibold : .regular)).foregroundStyle(entry.id == logger.focus ? Color.brand : Color.ink)
+                Text(entry.name).font(.app(.body).weight(entry.id == logger.focus ? .semibold : .regular)).foregroundStyle(entry.id == logger.focus ? Color.brand : Color.ink)
                 HStack(spacing: 4) {
                     if !entry.supersetID.isEmpty { Image(systemName: "link").imageScale(.small).accessibilityLabel("Superset") }
                     Text("\(done) of \(entry.sets.count) sets")
                 }
-                .font(.footnote.monospacedDigit()).foregroundStyle(Color.muted)
+                .font(.app(.footnote).monospacedDigit()).foregroundStyle(Color.muted)
             }
             Spacer(minLength: 0)
         }

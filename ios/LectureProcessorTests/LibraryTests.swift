@@ -1,7 +1,6 @@
 import Foundation
 import SwiftUI
 import Testing
-import UIKit
 @testable import LectureProcessor
 
 @Suite("Library notes")
@@ -77,6 +76,7 @@ struct LibraryNotesTests {
     }
 }
 
+#if os(iOS)
 @Suite("Library reader", .serialized)
 struct LibraryReaderTests {
     /// Shows a part in a window and gives its text view.
@@ -155,6 +155,7 @@ struct LibraryReaderTests {
         #expect(painted == ["0..<5 pink", "6..<10 -"])
     }
 }
+#endif
 
 @Suite("Library writing")
 struct LibraryWritingTests {
@@ -874,7 +875,7 @@ struct LibraryServerTests {
     @Test func picturesUploadAndStayOnTheirCard() async throws {
         try await signIn()
         let id = try await make()
-        let picture = UIGraphicsImageRenderer(size: CGSize(width: 60, height: 40)).jpegData(withCompressionQuality: 0.8) { UIColor.red.setFill(); $0.fill(CGRect(x: 0, y: 0, width: 60, height: 40)) }
+        let picture = try #require(samplePicture(CGSize(width: 60, height: 40)).jpegData(compressionQuality: 0.8))
         let url = FileManager.default.temporaryDirectory.appending(path: "test.jpg")
         try picture.write(to: url)
         let image = try await api.upload(LibraryAPI.pack(id, "images"), files: [UploadFile(field: "image", url: url)]).image.id.string

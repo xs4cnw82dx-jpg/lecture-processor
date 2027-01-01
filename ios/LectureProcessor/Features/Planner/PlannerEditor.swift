@@ -105,19 +105,19 @@ struct PlannerEditor: View {
             DeleteButton(draft.kind == .task ? "Delete task" : "Delete appointment") { if let onRemove { onRemove(); dismiss() } else { asksDelete = true } }
         }
         if let place = draft.place, place.latitude != nil, draft.original != nil {
-            Button("Directions", systemImage: "arrow.triangle.turn.up.right.diamond") { openMap(place) }.font(.subheadline.weight(.medium)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44, isWide: true))
+            Button("Directions", systemImage: "arrow.triangle.turn.up.right.diamond") { openMap(place) }.font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44, isWide: true))
         }
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
-            TextField("Title", text: $draft.title, axis: .vertical).font(.title2.bold()).foregroundStyle(Color.ink).focused($focusesTitle)
-            TextField("Notes", text: $draft.notes, axis: .vertical).font(.body).foregroundStyle(Color.inkSoft).lineLimit(1...12)
+            TextField("Title", text: $draft.title, axis: .vertical).font(.app(.title2).bold()).foregroundStyle(Color.ink).focused($focusesTitle)
+            TextField("Notes", text: $draft.notes, axis: .vertical).font(.app(.body)).foregroundStyle(Color.inkSoft).lineLimit(1...12)
             Picker("Kind", selection: Binding(get: { draft.kind }, set: setKind)) {
                 Text("Task").tag(PlannerItem.Kind.task)
                 Text("Appointment").tag(PlannerItem.Kind.event)
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.segmented).labelsHidden()
         }
         .card()
     }
@@ -146,7 +146,7 @@ struct PlannerEditor: View {
                 label(title, icon)
                 Spacer(minLength: 12)
                 Text(verbatim: value).foregroundStyle(color).multilineTextAlignment(.trailing).lineLimit(2)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted.opacity(0.6))
+                Image(systemName: "chevron.right").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted.opacity(0.6))
             }
             .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 52).contentShape(.rect)
         }
@@ -159,7 +159,7 @@ struct PlannerEditor: View {
                 Spacer(minLength: 12)
                 if let dot { Circle().fill(dot).frame(width: 10, height: 10) }
                 Text(verbatim: value).foregroundStyle(Color.inkSoft).lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Color.muted.opacity(0.7))
+                Image(systemName: "chevron.up.chevron.down").font(.app(.caption).weight(.semibold)).foregroundStyle(Color.muted.opacity(0.7))
             }
             .padding(.horizontal, 14).frame(minHeight: 52).contentShape(.rect)
         }
@@ -179,7 +179,7 @@ struct PlannerEditor: View {
                     Toggle(isOn: Binding(get: { current.contains(alert) }, set: { isOn in draft.alerts = PlannerAlert.sorted(isOn ? current + [alert] : current.filter { $0 != alert }) })) { Text(verbatim: name(alert)) }
                 }
             }
-            .menuActionDismissBehavior(.disabled)
+            .staysOpen()
         }
     }
     private var priorityRow: some View {
@@ -212,7 +212,7 @@ struct PlannerEditor: View {
     private func openMap(_ place: PlannerPlace) {
         var parts = URLComponents(string: "https://maps.apple.com/")!
         parts.queryItems = [URLQueryItem(name: "daddr", value: place.latitude.map { "\($0),\(place.longitude ?? 0)" } ?? place.name.replacingOccurrences(of: "\n", with: ", "))]
-        if let url = parts.url { UIApplication.shared.open(url) }
+        if let url = parts.url { Task { await Platform.open(url) } }
     }
 }
 
@@ -269,7 +269,7 @@ struct PlannerDateSheet: View {
                                     ForEach(options, id: \.self) { Text(verbatim: $0.name).tag(PlannerRepeat?.some($0)) }
                                 }
                             } label: {
-                                HStack { Label("Repeat", systemImage: "repeat").foregroundStyle(Color.ink); Spacer(); Text(verbatim: copy.repeats?.name ?? loc("Never")).foregroundStyle(Color.muted); Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(Color.muted) }
+                                HStack { Label("Repeat", systemImage: "repeat").foregroundStyle(Color.ink); Spacer(); Text(verbatim: copy.repeats?.name ?? loc("Never")).foregroundStyle(Color.muted); Image(systemName: "chevron.up.chevron.down").font(.app(.caption)).foregroundStyle(Color.muted) }
                                     .padding(.horizontal, 14).frame(minHeight: 52).contentShape(.rect)
                             }
                             .buttonStyle(.plain)
@@ -307,7 +307,7 @@ struct PlannerDateSheet: View {
             ForEach(1...7, id: \.self) { day in
                 let isOn = chosen.contains(day)
                 Button { choose(isOn ? chosen.filter { $0 != day } : chosen + [day]) } label: {
-                    Text(verbatim: calendar.veryShortStandaloneWeekdaySymbols[day % 7]).font(.subheadline.weight(.semibold)).foregroundStyle(isOn ? .white : Color.inkSoft).frame(maxWidth: .infinity, minHeight: 40).background(isOn ? Color.brandFill : .surfaceSoft, in: .rect(cornerRadius: 11)).contentShape(.rect)
+                    Text(verbatim: calendar.veryShortStandaloneWeekdaySymbols[day % 7]).font(.app(.subheadline).weight(.semibold)).foregroundStyle(isOn ? .white : Color.inkSoft).frame(maxWidth: .infinity, minHeight: 40).background(isOn ? Color.brandFill : .surfaceSoft, in: .rect(cornerRadius: 11)).contentShape(.rect)
                 }
                 .buttonStyle(.plain).accessibilityLabel(Text(verbatim: calendar.standaloneWeekdaySymbols[day % 7])).accessibilityAddTraits(isOn ? .isSelected : [])
             }
@@ -375,11 +375,11 @@ struct PlannerPlaceSheet: View {
                     if place != nil { Button("Remove place", systemImage: "xmark.circle", role: .destructive) { choose(nil) } }
                     ForEach(search.results, id: \.self) { result in
                         Button { Task { choose(await search.place(result)) } } label: {
-                            Label { VStack(alignment: .leading, spacing: 2) { Text(verbatim: result.title).foregroundStyle(Color.ink); if !result.subtitle.isEmpty { Text(verbatim: result.subtitle).font(.footnote).foregroundStyle(Color.muted) } } } icon: { Image(systemName: "mappin.circle.fill") }
+                            Label { VStack(alignment: .leading, spacing: 2) { Text(verbatim: result.title).foregroundStyle(Color.ink); if !result.subtitle.isEmpty { Text(verbatim: result.subtitle).font(.app(.footnote)).foregroundStyle(Color.muted) } } } icon: { Image(systemName: "mappin.circle.fill") }
                         }
                     }
                 }
-                .listRowBackground(Color.surface)
+                .listRowBackground(Color.row)
             }
             .appBackground()
             .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Address, building or name")

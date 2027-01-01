@@ -32,6 +32,7 @@ struct AudioTests {
         #expect(MIMEType.of(url) == "audio/aac")
     }
 
+    #if os(iOS)
     /// iOS closes the file at an interruption, so the recording goes on in another one.
     @Test func recordingGoesOnAfterACall() async throws {
         func post(_ type: AVAudioSession.InterruptionType) { NotificationCenter.default.post(name: AVAudioSession.interruptionNotification, object: nil, userInfo: [AVAudioSessionInterruptionTypeKey: type.rawValue]) }
@@ -58,6 +59,7 @@ struct AudioTests {
         #expect(try await length(url) > 4)
         #expect(!AudioRecorder.isBusy)
     }
+    #endif
 
     /// The lock screen and the beep of the rest timer must not take the microphone away.
     @Test func nothingPlaysDuringARecording() async throws {
@@ -76,6 +78,7 @@ struct AudioTests {
         #expect(AudioPlayer.shared.isPlaying)
     }
 
+    #if os(iOS)
     @Test func aSpokenNoteGoesOnAfterAnotherAppSpoke() async throws {
         let url = try await record(3)
         defer { AudioPlayer.shared.stop(); try? FileManager.default.removeItem(at: url) }
@@ -93,6 +96,7 @@ struct AudioTests {
         post(.ended, resumes: true)
         #expect(!AudioPlayer.shared.isPlaying)
     }
+    #endif
 
     @Test func playerFinishesLoadingAndKnowsTheLength() async throws {
         let url = try await record(2)

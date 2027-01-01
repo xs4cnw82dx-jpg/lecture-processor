@@ -49,15 +49,15 @@ struct AdminCostAnalysisView: View {
                         HStack {
                             Text("Jobs")
                             Spacer()
-                            if !jobs.isEmpty { Button(selecting ? "Done" : "Select") { selecting.toggle(); if !selecting { selected = [] } }.font(.subheadline).textCase(nil) }
+                            if !jobs.isEmpty { Button(selecting ? "Done" : "Select") { selecting.toggle(); if !selecting { selected = [] } }.font(.app(.subheadline)).textCase(nil) }
                         }
                     } footer: { if selecting { Text("Totals and the export use the selected jobs. Without a selection they use all jobs.") } }
                 }
-                .listRowBackground(Color.surface)
+                .listRowBackground(Color.row)
             }
             .appBackground()
             .opacity(loading ? 0.6 : 1)
-            .refreshable { await load() }
+            .reloads { await load() }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.canvas)
@@ -82,8 +82,8 @@ struct AdminCostAnalysisView: View {
         Section {
             LabeledContent("Cost") {
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text(verbatim: AdminFormat.eur(counted.reduce(0) { $0 + $1.cost_eur.double })).font(.title3.bold().monospacedDigit()).foregroundStyle(Color.ink)
-                    Text(verbatim: AdminFormat.usd(counted.reduce(0) { $0 + $1.cost_usd.double })).font(.footnote.monospacedDigit())
+                    Text(verbatim: AdminFormat.eur(counted.reduce(0) { $0 + $1.cost_eur.double })).font(.app(.title3).bold().monospacedDigit()).foregroundStyle(Color.ink)
+                    Text(verbatim: AdminFormat.usd(counted.reduce(0) { $0 + $1.cost_usd.double })).font(.app(.footnote).monospacedDigit())
                 }
             }
             LabeledContent("Jobs") { Text(verbatim: selected.isEmpty ? "\(jobs.count)" : loc("\(counted.count) of \(jobs.count)")).monospacedDigit() }
@@ -107,7 +107,7 @@ struct AdminCostAnalysisView: View {
         let id = job.job_id.string
         if selecting {
             Button { if selected.contains(id) { selected.remove(id) } else { selected.insert(id) } } label: {
-                HStack { Image(systemName: selected.contains(id) ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(selected.contains(id) ? Color.brand : Color.muted); summary(job) }.contentShape(.rect)
+                HStack { Image(systemName: selected.contains(id) ? "checkmark.circle.fill" : "circle").font(.app(.title3)).foregroundStyle(selected.contains(id) ? Color.brand : Color.muted); summary(job) }.contentShape(.rect)
             }
             .buttonStyle(.plain).accessibilityAddTraits(selected.contains(id) ? .isSelected : [])
         } else {
@@ -118,12 +118,12 @@ struct AdminCostAnalysisView: View {
     private func summary(_ job: JSONValue) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) { Text(verbatim: AdminFormat.mode(job.mode.string)).font(.body.weight(.medium)).foregroundStyle(Color.ink); if job.status.string != "complete" { AdminStatusBadge(status: job.status.string) } }
-                Text(verbatim: job.email.stringOrNil ?? job.uid.string).font(.footnote).foregroundStyle(Color.inkSoft).lineLimit(1)
-                Text(verbatim: "\(Format.dateTime(job.finished_at.double)) · \(loc("\(AdminFormat.tokens(job.token_total)) tokens"))").font(.footnote.monospacedDigit()).foregroundStyle(Color.muted)
+                HStack(spacing: 6) { Text(verbatim: AdminFormat.mode(job.mode.string)).font(.app(.body).weight(.medium)).foregroundStyle(Color.ink); if job.status.string != "complete" { AdminStatusBadge(status: job.status.string) } }
+                Text(verbatim: job.email.stringOrNil ?? job.uid.string).font(.app(.footnote)).foregroundStyle(Color.inkSoft).lineLimit(1)
+                Text(verbatim: "\(Format.dateTime(job.finished_at.double)) · \(loc("\(AdminFormat.tokens(job.token_total)) tokens"))").font(.app(.footnote).monospacedDigit()).foregroundStyle(Color.muted)
             }
             Spacer()
-            Text(verbatim: AdminFormat.eur(job.cost_eur.double)).font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Color.ink)
+            Text(verbatim: AdminFormat.eur(job.cost_eur.double)).font(.app(.subheadline).weight(.semibold).monospacedDigit()).foregroundStyle(Color.ink)
         }
         .accessibilityElement(children: .combine)
     }
@@ -169,7 +169,7 @@ private struct AdminCostFilterView: View {
                     Section { AdminNumberField(title: "Euros per dollar", value: $draft.usdToEur) }
                     Button("Reset filters") { draft = AdminCostFilters(period: draft.period) }
                 }
-                .listRowBackground(Color.surface)
+                .listRowBackground(Color.row)
             }
             .appBackground()
             .navigationTitle("Filters")
@@ -209,7 +209,7 @@ private struct AdminJobCostView: View {
                     }
                 }
             }
-            .listRowBackground(Color.surface)
+            .listRowBackground(Color.row)
         }
         .appBackground()
         .navigationTitle(AdminFormat.mode(job.mode.string))
@@ -287,7 +287,7 @@ struct AdminCalculatorView: View {
                     }
                     Section {} footer: { Text("Prices version \(pricing.version.string), valid on \(pricing.pricing_as_of.stringOrNil ?? pricing.version.string).") }
                 }
-                .listRowBackground(Color.surface)
+                .listRowBackground(Color.row)
             }
             .appBackground()
             .scrollDismissesKeyboard(.interactively)
@@ -307,8 +307,8 @@ struct AdminCalculatorView: View {
         return Section("Result") {
             LabeledContent("Margin") {
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text(verbatim: AdminFormat.percent(revenue > 0 ? margin / revenue * 100 : 0)).font(.title3.bold().monospacedDigit()).foregroundStyle(margin >= 0 ? Tone.success.ink : Tone.danger.ink)
-                    Text(verbatim: AdminFormat.usd(margin)).font(.footnote.monospacedDigit())
+                    Text(verbatim: AdminFormat.percent(revenue > 0 ? margin / revenue * 100 : 0)).font(.app(.title3).bold().monospacedDigit()).foregroundStyle(margin >= 0 ? Tone.success.ink : Tone.danger.ink)
+                    Text(verbatim: AdminFormat.usd(margin)).font(.app(.footnote).monospacedDigit())
                 }
             }
             AdminFieldRow(title: "Processing cost", value: AdminFormat.usd(total))
@@ -365,8 +365,8 @@ struct AdminPricingView: View {
                         ForEach(models, id: \.key) { id, model in
                             VStack(alignment: .leading, spacing: 8) {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(verbatim: model.label.stringOrNil ?? id).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
-                                    Text(verbatim: id).font(.caption).foregroundStyle(Color.muted).textSelection(.enabled)
+                                    Text(verbatim: model.label.stringOrNil ?? id).font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink)
+                                    Text(verbatim: id).font(.app(.caption)).foregroundStyle(Color.muted).textSelection(.enabled)
                                 }
                                 HStack(alignment: .top) {
                                     price("Text input", model.input_text_per_M)
@@ -377,9 +377,9 @@ struct AdminPricingView: View {
                             .padding(.vertical, 4)
                         }
                     }
-                    if !pricing.notes.strings.isEmpty, search.isEmpty { Section("Notes") { ForEach(pricing.notes.strings, id: \.self) { Text(verbatim: $0).font(.footnote).foregroundStyle(Color.inkSoft) } } }
+                    if !pricing.notes.strings.isEmpty, search.isEmpty { Section("Notes") { ForEach(pricing.notes.strings, id: \.self) { Text(verbatim: $0).font(.app(.footnote)).foregroundStyle(Color.inkSoft) } } }
                 }
-                .listRowBackground(Color.surface)
+                .listRowBackground(Color.row)
             }
             .appBackground()
             .searchable(text: $search, prompt: "Search models")
@@ -394,8 +394,8 @@ struct AdminPricingView: View {
 
     private func price(_ title: LocalizedStringKey, _ value: JSONValue) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: value.doubleOrNil.map { $0.formatted(.currency(code: "USD").presentation(.narrow).precision(.fractionLength(2...4)).locale(AppLanguage.current)) } ?? "–").font(.subheadline.weight(.medium).monospacedDigit()).foregroundStyle(Color.ink)
-            Text(title).font(.caption).foregroundStyle(Color.muted)
+            Text(verbatim: value.doubleOrNil.map { $0.formatted(.currency(code: "USD").presentation(.narrow).precision(.fractionLength(2...4)).locale(AppLanguage.current)) } ?? "–").font(.app(.subheadline).weight(.medium).monospacedDigit()).foregroundStyle(Color.ink)
+            Text(title).font(.app(.caption)).foregroundStyle(Color.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -420,12 +420,12 @@ struct AdminPromptsView: View {
                         NavigationLink { AdminPromptView(prompt: prompt) } label: {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(verbatim: prompt.name.string).foregroundStyle(Color.ink)
-                                Text(verbatim: prompt.template.string).font(.footnote).foregroundStyle(Color.muted).lineLimit(2)
+                                Text(verbatim: prompt.template.string).font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(2)
                             }
                         }
                     }
                 }
-                .listRowBackground(Color.surface)
+                .listRowBackground(Color.row)
             }
             .appBackground()
             .searchable(text: $search, prompt: "Search prompts")
@@ -447,9 +447,9 @@ private struct AdminPromptView: View {
     var prompt: JSONValue
     var body: some View {
         Screen {
-            Text(verbatim: prompt.name.string).font(.title2.bold()).foregroundStyle(Color.ink)
-            if let version = prompt.version.stringOrNil { Text("Version \(version)").font(.subheadline).foregroundStyle(Color.muted) }
-            Text(verbatim: prompt.template.string).font(.callout.monospaced()).foregroundStyle(Color.inkSoft).textSelection(.enabled).card()
+            Text(verbatim: prompt.name.string).font(.app(.title2).bold()).foregroundStyle(Color.ink)
+            if let version = prompt.version.stringOrNil { Text("Version \(version)").font(.app(.subheadline)).foregroundStyle(Color.muted) }
+            Text(verbatim: prompt.template.string).font(.app(.callout).monospaced()).foregroundStyle(Color.inkSoft).textSelection(.enabled).card()
         }
         .navigationTitle("Prompt")
         .navigationBarTitleDisplayMode(.inline)

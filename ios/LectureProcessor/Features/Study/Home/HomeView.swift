@@ -26,7 +26,7 @@ struct StudyHubView: View {
         }
         .navigationTitle("Study")
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("New study material", systemImage: "plus") { router.open(.createHub) }.tint(.ink) } }
-        .refreshable { await model.load() }
+        .reloads { await model.load() }
         .task(id: jobs.finishedCount) { await model.load() }
         .onReturn { await model.returned() }
         .sheet(isPresented: $showsGoal) { DailyGoalSheet() }
@@ -36,9 +36,9 @@ struct StudyHubView: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 IconTile(icon: icon, tone: tone)
-                VStack(alignment: .leading, spacing: 2) { Text(title).font(.body.weight(.medium)).foregroundStyle(Color.ink); Text(verbatim: detail).font(.footnote).foregroundStyle(Color.muted).lineLimit(1) }
+                VStack(alignment: .leading, spacing: 2) { Text(title).font(.app(.body).weight(.medium)).foregroundStyle(Color.ink); Text(verbatim: detail).font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(1) }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted.opacity(0.6))
+                Image(systemName: "chevron.right").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted.opacity(0.6))
             }
             .padding(14).contentShape(.rect)
         }
@@ -133,9 +133,9 @@ private struct StudyTodayCard: View {
     private func hero(_ moment: String, _ title: String, _ detail: String, _ button: LocalizedStringKey, isQuiet: Bool = false, action: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 5) {
-                Text(verbatim: moment).font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand)
-                Text(verbatim: title).font(.title2.bold()).foregroundStyle(Color.ink).lineLimit(3)
-                Text(verbatim: detail).font(.subheadline).foregroundStyle(Color.muted)
+                Text(verbatim: moment).font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.brand)
+                Text(verbatim: title).font(.app(.title2).bold()).foregroundStyle(Color.ink).lineLimit(3)
+                Text(verbatim: detail).font(.app(.subheadline)).foregroundStyle(Color.muted)
             }
             Group { if isQuiet { Button(button, action: action).buttonStyle(.secondary) } else { Button(action: action) { Label(button, systemImage: "play.fill") }.buttonStyle(.primary) } }
         }
@@ -150,9 +150,9 @@ struct StudyWorkTitle: View {
     var body: some View {
         let split = StudyText.split(work), isOneKind = [work.reviews, work.new, work.extra, work.questions, work.notesMinutes + work.openMinutes].count { $0 > 0 } == 1
         VStack(alignment: .leading, spacing: 5) {
-            if let day { Text(day).font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand) }
-            Text(verbatim: isOneKind ? (work.reviews > 0 ? (work.reviews == 1 ? loc("1 card to review") : loc("\(work.reviews) cards to review")) : split) : StudyText.amount(work)).font(.title2.bold()).foregroundStyle(Color.ink)
-            if !isOneKind { Text(verbatim: split).font(.subheadline).foregroundStyle(Color.muted) }
+            if let day { Text(day).font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.brand) }
+            Text(verbatim: isOneKind ? (work.reviews > 0 ? (work.reviews == 1 ? loc("1 card to review") : loc("\(work.reviews) cards to review")) : split) : StudyText.amount(work)).font(.app(.title2).bold()).foregroundStyle(Color.ink)
+            if !isOneKind { Text(verbatim: split).font(.app(.subheadline)).foregroundStyle(Color.muted) }
         }
         .accessibilityElement(children: .combine)
     }
@@ -175,7 +175,7 @@ struct StudyTodayRows: View {
             StudyReviewRows(reviews: today.reviews)
             if done > 0 {
                 Label { Text("\(StudyText.sessions(done)) done").foregroundStyle(Color.muted) } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(Tone.success.ink) }
-                    .font(.subheadline)
+                    .font(.app(.subheadline))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 18).padding(.top, 10)
             }
@@ -201,7 +201,7 @@ struct StudyReviewRows: View {
             }
             if limit < reviews.count {
                 Button { withAnimation(.snappy) { showsAll = true } } label: {
-                    Text(reviews.count - limit == 1 ? "Show 1 more pack" : "Show \(reviews.count - limit) more packs").font(.subheadline.weight(.medium)).foregroundStyle(Color.brand).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).padding(.leading, 66).contentShape(.rect)
+                    Text(reviews.count - limit == 1 ? "Show 1 more pack" : "Show \(reviews.count - limit) more packs").font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.brand).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).padding(.leading, 66).contentShape(.rect)
                 }
             }
         }
@@ -225,8 +225,8 @@ private struct HomeJobs: View {
                                     IconTile(icon: job.isComplete ? "checkmark" : "exclamationmark.triangle", tone: job.isComplete ? .success : .danger)
                                 }
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(verbatim: job.title.isEmpty ? loc("Untitled") : job.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(1)
-                                    Text(verbatim: detail(job)).font(.footnote).foregroundStyle(Color.muted).lineLimit(2)
+                                    Text(verbatim: job.title.isEmpty ? loc("Untitled") : job.title).font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink).lineLimit(1)
+                                    Text(verbatim: detail(job)).font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(2)
                                 }
                                 Spacer(minLength: 0)
                             }
@@ -235,7 +235,7 @@ private struct HomeJobs: View {
                         }
                         if !job.isActive {
                             Button { withAnimation { jobs.dismiss(job.id) } } label: {
-                                Label("Dismiss", systemImage: "xmark").labelStyle(.iconOnly).font(.footnote.weight(.bold)).foregroundStyle(Color.muted).frame(width: 44, height: 44).contentShape(.rect)
+                                Label("Dismiss", systemImage: "xmark").labelStyle(.iconOnly).font(.app(.footnote).weight(.bold)).foregroundStyle(Color.muted).frame(width: 44, height: 44).contentShape(.rect)
                             }
                         }
                     }
@@ -261,14 +261,14 @@ private struct HomeStat: View {
     var progress: Double?
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: icon).font(.subheadline.weight(.semibold)).foregroundStyle(tone.ink).frame(height: 20)
+            Image(systemName: icon).font(.app(.subheadline).weight(.semibold)).foregroundStyle(tone.ink).frame(height: 20)
             HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(verbatim: value).font(.title2.bold().monospacedDigit()).foregroundStyle(Color.ink).contentTransition(.numericText())
-                Text(unit).font(.caption).foregroundStyle(Color.muted)
+                Text(verbatim: value).font(.app(.title2).bold().monospacedDigit()).foregroundStyle(Color.ink).contentTransition(.numericText())
+                Text(unit).font(.app(.caption)).foregroundStyle(Color.muted)
             }
             .lineLimit(1)
             .minimumScaleFactor(0.6)
-            Text(title).font(.caption).foregroundStyle(Color.muted).lineLimit(1).minimumScaleFactor(0.8)
+            Text(title).font(.app(.caption)).foregroundStyle(Color.muted).lineLimit(1).minimumScaleFactor(0.8)
             if let progress { ProgressView(value: min(1, max(0, progress))).tint(tone.ink) }
             Spacer(minLength: 0)
         }
@@ -290,12 +290,12 @@ struct HomeRow<Trailing: View>: View {
         HStack(spacing: 12) {
             IconTile(icon: icon, tone: tone)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(2).multilineTextAlignment(.leading)
-                if !detail.isEmpty { Text(verbatim: detail).font(.footnote).foregroundStyle(Color.muted).lineLimit(1) }
+                Text(verbatim: title).font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink).lineLimit(2).multilineTextAlignment(.leading)
+                if !detail.isEmpty { Text(verbatim: detail).font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(1) }
             }
             Spacer(minLength: 0)
             trailing()
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted.opacity(0.6))
+            Image(systemName: "chevron.right").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted.opacity(0.6))
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
@@ -309,8 +309,8 @@ private struct HomeHint: View {
     var perform: () -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(text).font(.subheadline).foregroundStyle(Color.muted)
-            Button(action, action: perform).font(.subheadline.weight(.semibold)).buttonStyle(.roomy).frame(minHeight: 32)
+            Text(text).font(.app(.subheadline)).foregroundStyle(Color.muted)
+            Button(action, action: perform).font(.app(.subheadline).weight(.semibold)).buttonStyle(.roomy).frame(minHeight: 32)
         }
         .card()
     }
@@ -328,7 +328,7 @@ private struct HomeSkeleton: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Loading")
         } else {
-            Text("Could not load this.").font(.subheadline).foregroundStyle(Color.muted).card()
+            Text("Could not load this.").font(.app(.subheadline)).foregroundStyle(Color.muted).card()
         }
     }
 }
@@ -344,7 +344,7 @@ struct DailyGoalSheet: View {
                     step(-5, "minus")
                     VStack(spacing: 0) {
                         Text(verbatim: "\(goal)").font(.system(size: 56, weight: .bold, design: .rounded)).monospacedDigit().contentTransition(.numericText()).foregroundStyle(Color.ink)
-                        Text("answers a day").font(.subheadline).foregroundStyle(Color.muted)
+                        Text("answers a day").font(.app(.subheadline)).foregroundStyle(Color.muted)
                     }
                     .frame(minWidth: 130)
                     step(5, "plus")
@@ -370,7 +370,7 @@ struct DailyGoalSheet: View {
         .presentationDetents([.height(330), .medium])
     }
     private func step(_ amount: Int, _ icon: String) -> some View {
-        Button { change(by: amount) } label: { Image(systemName: icon).font(.title3.weight(.semibold)).frame(width: 52, height: 52).background(Color.brandSoft, in: .circle) }
+        Button { change(by: amount) } label: { Image(systemName: icon).font(.app(.title3).weight(.semibold)).frame(width: 52, height: 52).background(Color.brandSoft, in: .circle) }
             .accessibilityHidden(true)
     }
     private func change(by amount: Int) { withAnimation(.snappy) { goal = min(DailyGoal.range.upperBound, max(1, goal == 1 && amount > 0 ? amount : goal + amount)) } }

@@ -10,9 +10,9 @@ struct PlannedIntroView: View {
     var body: some View {
         Screen {
             VStack(alignment: .leading, spacing: 8) {
-                Text(verbatim: planned.session.title).font(.title2.bold()).foregroundStyle(Color.ink)
+                Text(verbatim: planned.session.title).font(.app(.title2).bold()).foregroundStyle(Color.ink)
                 Text(verbatim: "\(StudyDay.label(planned.session.date, .dateTime.weekday(.wide).day().month())) · \(planned.session.time) · \(StudyText.minutes(planned.session.duration))")
-                    .font(.subheadline).foregroundStyle(Color.muted)
+                    .font(.app(.subheadline)).foregroundStyle(Color.muted)
             }
             HStack(spacing: 10) {
                 let pending = planned.run.pending
@@ -37,10 +37,10 @@ struct PlannedIntroView: View {
                 Text("Countdown").tag(StudyTimerMode.countdown)
                 Text("Pomodoro").tag(StudyTimerMode.pomodoro)
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.segmented).labelsHidden()
             .disabled(planned.run.slotSeconds > 0)
             Text(planned.run.slotSeconds > 0 ? "The timer type stays the same during a session." : timer == .pomodoro ? "25 minutes of focus, then a break of 5 minutes." : "Counts down the planned time. It pauses when you leave the app.")
-                .font(.footnote).foregroundStyle(Color.muted)
+                .font(.app(.footnote)).foregroundStyle(Color.muted)
         }
         .safeAreaInset(edge: .bottom) {
             StudyBottomBar {
@@ -75,11 +75,11 @@ struct StudyModeRow: View {
             HStack(spacing: 12) {
                 IconTile(icon: mode.icon, tone: mode.tone)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: name).font(.headline).foregroundStyle(Color.ink)
-                    Text(verbatim: summary).font(.footnote).foregroundStyle(Color.muted)
+                    Text(verbatim: name).font(.app(.headline)).foregroundStyle(Color.ink)
+                    Text(verbatim: summary).font(.app(.footnote)).foregroundStyle(Color.muted)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(isSelected ? Color.brand : .line)
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle").font(.app(.title3)).foregroundStyle(isSelected ? Color.brand : .line)
             }
             .padding(12)
             .background(isSelected ? Color.brandSoft : .surface, in: .rect(cornerRadius: Metrics.radius))
@@ -105,12 +105,12 @@ struct PlannedBar: View {
                 Button(planned.isRunning ? "Pause" : "Continue", systemImage: planned.isRunning ? "pause.fill" : "play.fill") { planned.isRunning ? planned.pause() : planned.resume() }
                     .labelStyle(.iconOnly).buttonStyle(StudyIconButtonStyle()).disabled(planned.isFinished || planned.isConflict)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: StudyText.clock(planned.run.phaseSeconds)).font(.headline.monospacedDigit()).foregroundStyle(Color.ink).contentTransition(.numericText(countsDown: true))
-                    Text(phase).font(.caption).foregroundStyle(Color.muted)
+                    Text(verbatim: StudyText.clock(planned.run.phaseSeconds)).font(.app(.headline).monospacedDigit()).foregroundStyle(Color.ink).contentTransition(.numericText(countsDown: true))
+                    Text(phase).font(.app(.caption)).foregroundStyle(Color.muted)
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 1) {
-                    Text("\(planned.run.answers.count) of \(planned.run.targetCount) answers").font(.caption.weight(.medium)).foregroundStyle(Color.inkSoft)
+                    Text("\(planned.run.answers.count) of \(planned.run.targetCount) answers").font(.app(.caption).weight(.medium)).foregroundStyle(Color.inkSoft)
                     status
                 }
                 if planned.run.canFinish { AsyncButton("Finish", action: onFinish).buttonStyle(.borderedProminent).tint(.brandFill) }
@@ -140,7 +140,7 @@ struct PlannedBar: View {
             default: Text("Saved")
             }
         }
-        .font(.caption)
+        .font(.app(.caption))
         .foregroundStyle(Color.muted)
         .lineLimit(1)
     }
@@ -152,9 +152,9 @@ struct BreakView: View {
     var body: some View {
         VStack(spacing: 14) {
             Image(systemName: "cup.and.saucer.fill").font(.system(size: 44)).foregroundStyle(Color.brand)
-            Text("Take a short break").font(.title2.bold()).foregroundStyle(Color.ink)
-            Text(verbatim: StudyText.clock(planned.run.phaseSeconds)).font(.title.monospacedDigit().weight(.semibold)).foregroundStyle(Color.inkSoft)
-            Text("Your cards return when the next focus period starts.").font(.subheadline).foregroundStyle(Color.muted).multilineTextAlignment(.center)
+            Text("Take a short break").font(.app(.title2).bold()).foregroundStyle(Color.ink)
+            Text(verbatim: StudyText.clock(planned.run.phaseSeconds)).font(.app(.title).monospacedDigit().weight(.semibold)).foregroundStyle(Color.inkSoft)
+            Text("Your cards return when the next focus period starts.").font(.app(.subheadline)).foregroundStyle(Color.muted).multilineTextAlignment(.center)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -193,7 +193,7 @@ struct PlannedMixView: View {
     private func notes(_ item: PlannedRun.Item, _ run: PlannedRun) -> some View {
         StudyNotesView(model: model).safeAreaInset(edge: .bottom) {
             StudyBottomBar {
-                Text("\(min(run.notesSeconds, item.seconds) / 60) of \(StudyText.minutes(max(1, item.seconds / 60))) read").font(.footnote.weight(.medium)).foregroundStyle(Color.muted)
+                Text("\(min(run.notesSeconds, item.seconds) / 60) of \(StudyText.minutes(max(1, item.seconds / 60))) read").font(.app(.footnote).weight(.medium)).foregroundStyle(Color.muted)
                 Button("Continue without reading on") { model.skipNotes() }.buttonStyle(.secondary)
             }
             .background(Color.canvas)

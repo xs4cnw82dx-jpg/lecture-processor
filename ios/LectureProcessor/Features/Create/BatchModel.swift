@@ -1,6 +1,5 @@
 import Foundation
 import Observation
-import UIKit
 
 nonisolated struct BatchDraft: Codable, Hashable, Sendable {
     nonisolated struct Row: Codable, Hashable, Sendable {

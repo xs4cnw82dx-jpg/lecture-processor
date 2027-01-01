@@ -70,7 +70,7 @@ final class JobCenter {
         // Nobody can answer the system prompt in an automated screenshot run, and it stays on top of every app.
         if UserDefaults.standard.bool(forKey: "LPAutoSignIn") { return }
         #endif
-        Task { try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) }
+        Task { await Platform.askForNotifications() }
     }
 
     /// Picks up jobs that were started earlier or on the website.

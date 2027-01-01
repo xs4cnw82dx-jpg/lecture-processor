@@ -27,8 +27,8 @@ struct LectureDownloaderView: View {
                     .buttonStyle(.primary)
                     .disabled(model.address.trimmed.isEmpty)
             }
-            Text("Free to use. Prepared files stay on the server for up to 30 minutes.").font(.footnote).foregroundStyle(Color.muted)
-            Button("How to find the playlist address", systemImage: "questionmark.circle") { showHelp = true }.font(.subheadline.weight(.medium)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44))
+            Text("Free to use. Prepared files stay on the server for up to 30 minutes.").font(.app(.footnote)).foregroundStyle(Color.muted)
+            Button("How to find the playlist address", systemImage: "questionmark.circle") { showHelp = true }.font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44))
             if !model.items.isEmpty { downloads.id("downloads") }
         }
         .navigationTitle("Lecture downloader")
@@ -53,7 +53,7 @@ struct LectureDownloaderView: View {
 
     private var address: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Playlist address").font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
+            Text("Playlist address").font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink)
             HStack(spacing: 8) {
                 TextField("https://…/index.m3u8", text: $model.address, axis: .vertical)
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().lineLimit(1...4)
@@ -69,15 +69,15 @@ struct LectureDownloaderView: View {
 
     private var format: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Format").font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
+            Text("Format").font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink)
             HStack(spacing: 8) {
                 ForEach(LectureDownloads.Kind.allCases) { kind in
                     let selected = model.kind == kind
                     Button { model.kind = kind } label: {
                         VStack(spacing: 5) {
-                            Image(systemName: kind == .video ? "play.rectangle.fill" : kind == .audio ? "headphones" : "square.stack.fill").font(.title3)
-                            Text(kind == .video ? "Video" : kind == .audio ? "Audio" : "Both").font(.subheadline.weight(.semibold))
-                            Text(verbatim: kind == .video ? "MP4" : kind == .audio ? "MP3" : "MP4 + MP3").font(.caption).foregroundStyle(selected ? Color.brand : .muted)
+                            Image(systemName: kind == .video ? "play.rectangle.fill" : kind == .audio ? "headphones" : "square.stack.fill").font(.app(.title3))
+                            Text(kind == .video ? "Video" : kind == .audio ? "Audio" : "Both").font(.app(.subheadline).weight(.semibold))
+                            Text(verbatim: kind == .video ? "MP4" : kind == .audio ? "MP3" : "MP4 + MP3").font(.app(.caption)).foregroundStyle(selected ? Color.brand : .muted)
                         }
                         .foregroundStyle(selected ? Color.brand : .inkSoft)
                         .frame(maxWidth: .infinity, minHeight: 84)
@@ -98,22 +98,22 @@ struct LectureDownloaderView: View {
             switch model.phase {
             case .downloading(let value):
                 HStack {
-                    Text("Downloading…").font(.headline)
+                    Text("Downloading…").font(.app(.headline))
                     Spacer()
-                    Text(value, format: .percent.precision(.fractionLength(0))).font(.subheadline.monospacedDigit()).foregroundStyle(Color.muted)
+                    Text(value, format: .percent.precision(.fractionLength(0))).font(.app(.subheadline).monospacedDigit()).foregroundStyle(Color.muted)
                 }
                 ProgressView(value: value)
             case .preparing(let step):
                 HStack(spacing: 12) {
                     ProgressView()
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: step).font(.headline)
-                        Text("The server fetches the lecture first. Long recordings take a few minutes.").font(.footnote).foregroundStyle(Color.muted)
+                        Text(verbatim: step).font(.app(.headline))
+                        Text("The server fetches the lecture first. Long recordings take a few minutes.").font(.app(.footnote)).foregroundStyle(Color.muted)
                     }
                 }
-            default: HStack(spacing: 12) { ProgressView(); Text("Unpacking video and audio…").font(.headline) }
+            default: HStack(spacing: 12) { ProgressView(); Text("Unpacking video and audio…").font(.app(.headline)) }
             }
-            Button("Cancel") { model.cancel() }.font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44))
+            Button("Cancel") { model.cancel() }.font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44))
         }
         .foregroundStyle(Color.ink)
         .card()
@@ -122,15 +122,15 @@ struct LectureDownloaderView: View {
     private var downloads: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionTitle("Downloads")
-            Text("iOS can remove these when the device runs low on space. Save what you want to keep.").font(.footnote).foregroundStyle(Color.muted)
+            Text("iOS can remove these when the device runs low on space. Save what you want to keep.").font(.app(.footnote)).foregroundStyle(Color.muted)
             ForEach(model.items) { item in
                 VStack(alignment: .leading, spacing: 12) {
                     Button { preview = item.url } label: {
                         HStack(spacing: 12) {
                             IconTile(icon: item.isVideo ? "play.fill" : item.isAudio ? "waveform" : "doc.zipper", tone: item.isAudio ? .violet : .brand)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(verbatim: item.url.lastPathComponent).font(.subheadline.weight(.semibold)).lineLimit(1).truncationMode(.middle)
-                                Text(verbatim: "\(Format.bytes(item.bytes)) · \(Format.dateTime(item.date.timeIntervalSince1970))").font(.caption).foregroundStyle(Color.muted)
+                                Text(verbatim: item.url.lastPathComponent).font(.app(.subheadline).weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                                Text(verbatim: "\(Format.bytes(item.bytes)) · \(Format.dateTime(item.date.timeIntervalSince1970))").font(.app(.caption)).foregroundStyle(Color.muted)
                             }
                             Spacer(minLength: 0)
                         }
@@ -139,18 +139,22 @@ struct LectureDownloaderView: View {
                     .buttonStyle(.plain)
                     .accessibilityHint("Opens a preview")
                     HStack(spacing: 8) {
+                        #if os(macOS)
+                        Button("Save…", systemImage: "square.and.arrow.down") { MacFiles.save(item.url) }
+                        #else
                         if item.isVideo {
                             AsyncButton {
                                 try await LectureDownloads.saveToPhotos(item)
                                 Toasts.shared.show(loc("Saved to Photos"))
                             } label: { Label("Save to Photos", systemImage: "photo.badge.arrow.down") }
                         }
+                        #endif
                         ShareLink(item: item.url) { Label("Share", systemImage: "square.and.arrow.up") }
                         Spacer(minLength: 0)
                         Button("Delete", systemImage: "trash", role: .destructive) { deleting = item }.labelStyle(.iconOnly).tint(Tone.danger.ink)
                     }
                     .buttonStyle(.bordered)
-                    .font(.subheadline.weight(.medium))
+                    .font(.app(.subheadline).weight(.medium))
                 }
                 .foregroundStyle(Color.ink)
                 .card(padding: 14)
@@ -172,11 +176,11 @@ private struct LectureDownloadHelp: View {
             Screen {
                 ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text(verbatim: "\(index + 1)").font(.subheadline.bold().monospacedDigit()).foregroundStyle(Color.brand).frame(width: 28, height: 28).background(Color.brandSoft, in: .circle)
+                        Text(verbatim: "\(index + 1)").font(.app(.subheadline).bold().monospacedDigit()).foregroundStyle(Color.brand).frame(width: 28, height: 28).background(Color.brandSoft, in: .circle)
                         Text(step).foregroundStyle(Color.ink)
                     }
                 }
-                Text("Only recordings on supported lecture platforms, such as Kaltura and Brightspace, can be downloaded.").font(.footnote).foregroundStyle(Color.muted)
+                Text("Only recordings on supported lecture platforms, such as Kaltura and Brightspace, can be downloaded.").font(.app(.footnote)).foregroundStyle(Color.muted)
             }
             .navigationTitle("Find the playlist address")
             .navigationBarTitleDisplayMode(.inline)
