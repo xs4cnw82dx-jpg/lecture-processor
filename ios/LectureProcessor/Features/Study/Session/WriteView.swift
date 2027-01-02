@@ -72,7 +72,8 @@ struct WriteView: View {
                 Text(Markdown.card(model.writeAnswer)).foregroundStyle(Color.ink)
             }
             if verdict == .wrong, model.planned == nil {
-                Button("Count as correct") { withAnimation { model.acceptWriting() } }.font(.app(.subheadline).weight(.semibold)).buttonStyle(.roomy).frame(minHeight: 36).disabled(!model.store.canUndo)
+                // With ⌘, because somebody types here.
+                Button { withAnimation { model.acceptWriting() } } label: { HStack(spacing: 8) { Text("Count as correct"); KeyHint("⌘↩") } }.command(.return).font(.app(.subheadline).weight(.semibold)).buttonStyle(.roomy).frame(minHeight: 36).disabled(!model.store.canUndo)
             }
         }
         .padding(14)
@@ -83,7 +84,7 @@ struct WriteView: View {
     @ViewBuilder private var buttons: some View {
         if model.write.verdict == nil {
             HStack(spacing: 10) {
-                Button("Show answer") { withAnimation { model.revealWriting() } }.buttonStyle(.secondary)
+                Button { withAnimation { model.revealWriting() } } label: { HStack(spacing: 8) { Text("Show answer"); KeyHint("⌘↩") } }.buttonStyle(.secondary).command(.return)
                 Button("Check", action: check).buttonStyle(.primary).disabled(model.write.draft.trimmed.isEmpty)
             }
         } else {

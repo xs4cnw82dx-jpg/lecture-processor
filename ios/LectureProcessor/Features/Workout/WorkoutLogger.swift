@@ -17,7 +17,7 @@ final class WorkoutLogger {
     /// The exercise on screen.
     private(set) var focus: UUID? { didSet { Self.lastFocus = focus } }
     /// The set that the controls change. Nil when the exercise on screen has no open set.
-    private(set) var selected: WorkoutSetRef?
+    private(set) var selected: WorkoutSetRef? { didSet { if selected != oldValue { typing = nil } } }
     /// Runs while a set is timed.
     private(set) var stopwatch: Stopwatch? { didSet { Self.running = stopwatch } }
     /// Counts completed sets, for the haptic.
@@ -31,6 +31,9 @@ final class WorkoutLogger {
     }() { didSet { if running != oldValue { UserDefaults.standard.set(running.map { [$0.ref.text, "\($0.start.timeIntervalSince1970)"] }, forKey: stopwatchKey) } } }
     private static let stopwatchKey = "workoutStopwatch"
     static var lastCompletion = Date.distantPast
+    private static var lastPress = Date.distantPast
+    /// The set whose weight is being typed, with the later sets that had the same weight when that began.
+    @ObservationIgnored private var typing: (ref: WorkoutSetRef, followers: Set<String>)?
     @ObservationIgnored private let store: WorkoutStore
     private var rest: WorkoutRestTimer { .shared }
 
@@ -65,15 +68,25 @@ final class WorkoutLogger {
     }
 
     /// The set with the values that one tap logs.
-    func filled(_ entry: WorkoutEntry, _ index: Int) -> WorkoutSet {
-        guard let session else { return entry.sets[index] }
-        return WorkoutFlow.filled(shown(entry), index, planned: store.plannedKg(entry.exerciseID, in: session), isDeload: session.phase == "Semi-deload", isEdited: entry.isWeightChosen == true, goals: goals(entry))
+    func filled(_ entry: WorkoutEntry, _ index: Int) -> WorkoutSet { filled(entry, only: [index])[0] }
+    /// All sets in one go, because every look at the goals asks the coach.
+    func filled(_ entry: WorkoutEntry) -> [WorkoutSet] { filled(entry, only: entry.sets.indices.map { $0 }) }
+    private func filled(_ entry: WorkoutEntry, only indices: [Int]) -> [WorkoutSet] {
+        guard let session else { return indices.map { entry.sets[$0] } }
+        let shown = shown(entry), planned = startKg(shown, in: session), goals = goals(entry)
+        return indices.map { WorkoutFlow.filled(shown, $0, planned: planned, isDeload: session.phase == "Semi-deload", isEdited: entry.isWeightChosen == true, goals: goals) }
+    }
+    /// The weights of a set that nobody chose: those of the plan, and for an exercise that is not in it those of last time.
+    private func startKg(_ shown: WorkoutEntry, in session: WorkoutSession) -> [Double] {
+        let planned = store.plannedKg(shown.exerciseID, in: session)
+        return planned.isEmpty ? shown.previous.filter { $0.kind != .warmup }.map(\.kg) : planned
     }
     /// The goal for every set, when goals are filled in.
-    private func goals(_ entry: WorkoutEntry) -> [WorkoutTip.Goal?] { store.rules.fillsIn ? entry.sets.indices.map { goal(entry, $0) } : [] }
-    func goal(_ entry: WorkoutEntry, _ index: Int) -> WorkoutTip.Goal? {
-        guard let session, session.phase != "Semi-deload", let tip = store.tip(for: entry) else { return nil }
-        return WorkoutCoach.goal(tip, for: index, in: entry, bodyweight: session.bodyweightKg)
+    private func goals(_ entry: WorkoutEntry) -> [WorkoutTip.Goal?] { store.rules.fillsIn ? goals(entry, only: entry.sets.indices.map { $0 }) : [] }
+    func goal(_ entry: WorkoutEntry, _ index: Int) -> WorkoutTip.Goal? { goals(entry, only: [index]).first ?? nil }
+    private func goals(_ entry: WorkoutEntry, only indices: [Int]) -> [WorkoutTip.Goal?] {
+        guard let session, session.phase != "Semi-deload", let tip = store.tip(for: entry) else { return [] }
+        return indices.map { WorkoutCoach.goal(tip, for: $0, in: entry, bodyweight: session.bodyweightKg) }
     }
 
     /// The set that comes now, also when nothing is chosen. The lock screen and the notification name this one.
@@ -136,6 +149,19 @@ final class WorkoutLogger {
 
     // MARK: Logging a set
 
+    /// A plank or run that nobody timed yet: it starts with the stopwatch.
+    func needsTime(_ entry: WorkoutEntry, _ index: Int) -> Bool {
+        entry.tracking == .duration && stopwatch?.ref != WorkoutSetRef(entry: entry.id, set: entry.sets[index].id) && filled(entry, index).seconds == 0
+    }
+    /// The main button for the set in hand, and Return on a Mac. There one press can arrive twice, from the field in which somebody types and from
+    /// the button, and a key that is held repeats itself. So only the first counts until it was quiet for half a second.
+    func press(at now: Date = .now) {
+        let last = Self.lastPress
+        Self.lastPress = now
+        guard let selected, let (entry, index) = position(selected), abs(now.timeIntervalSince(last)) > 0.5 else { return }
+        // Corrections are saved while typing, so this only goes back to the set that was in hand.
+        if entry.sets[index].completed { deselect() } else if needsTime(entry, index) { startStopwatch(selected) } else { completeSelected() }
+    }
     /// The button under the thumb. A second tap within half a second is an accident.
     func completeSelected() {
         guard let selected, Date.now.timeIntervalSince(Self.lastCompletion) > 0.5 else { return }
@@ -191,12 +217,15 @@ final class WorkoutLogger {
 
     // MARK: Changing a set
 
-    func setKg(_ kg: Double, _ ref: WorkoutSetRef) {
+    /// - Parameter isTyped: One of the numbers on the way to the weight that somebody means.
+    func setKg(_ kg: Double, _ ref: WorkoutSetRef, isTyped: Bool = false) {
         guard let (_, index) = position(ref) else { return }
         change(ref.entry) { entry in
             self.fixWeights(&entry)
             entry.isWeightChosen = true
-            WorkoutFlow.setWeight(min(max(kg, 0), 500), at: index, in: &entry)
+            let known = isTyped && self.typing?.ref == ref ? self.typing?.followers : nil, followers = known ?? WorkoutFlow.followers(of: index, in: entry)
+            self.typing = isTyped ? (ref, followers) : nil
+            WorkoutFlow.setWeight(min(max(kg, 0), 500), at: index, in: &entry, followers: followers)
         }
     }
     func stepKg(up: Bool, _ ref: WorkoutSetRef) {
@@ -242,9 +271,20 @@ final class WorkoutLogger {
         select(WorkoutSetRef(entry: id, set: set.id))
     }
     func removeSet(_ ref: WorkoutSetRef) {
+        let removed = position(ref)
         if stopwatch?.ref == ref { stopwatch = nil }
         change(ref.entry) { entry in self.fixWeights(&entry); entry.sets.removeAll { $0.id == ref.set } }
         deselect()
+        // The result of a set that was done is gone with it.
+        guard let (entry, index) = removed, entry.sets[index].completed else { return }
+        Toasts.shared.show(loc("Set removed"), action: ("Undo", { [store] in
+            store.edit { session in
+                guard let place = session.exercises.firstIndex(where: { $0.id == ref.entry }) else { return }
+                let sets = session.exercises[place].sets
+                guard sets.count < WorkoutLimits.sets, !sets.contains(where: { $0.id == ref.set }) else { return }
+                session.exercises[place].sets.insert(entry.sets[index], at: min(index, sets.count))
+            }
+        }))
     }
     func addWarmups(_ id: UUID) {
         guard let entry = entry(id), let data = store.data else { return }
@@ -285,12 +325,9 @@ final class WorkoutLogger {
     func remove(_ id: UUID) {
         guard let session, let position = session.exercises.firstIndex(where: { $0.id == id }) else { return }
         if stopwatch?.ref.entry == id { stopwatch = nil }
-        let group = session.exercises[position].supersetID
         store.edit { session in
             session.exercises.remove(at: position)
-            // One exercise is not a superset.
-            let left = session.exercises.indices.filter { !group.isEmpty && session.exercises[$0].supersetID == group }
-            if left.count == 1 { session.exercises[left[0]].supersetID = "" }
+            for (index, group) in WorkoutFlow.supersets(session.exercises.map(\.supersetID)).enumerated() { session.exercises[index].supersetID = group }
         }
         guard focus == id, let entries = self.session?.exercises, !entries.isEmpty else { begin(); return }
         show(entries[min(position, entries.count - 1)].id)
@@ -343,7 +380,7 @@ final class WorkoutLogger {
         guard let session else { return }
         let previous = entry.previous
         entry.previous = shown(entry).previous
-        WorkoutFlow.fixWeights(&entry, planned: store.plannedKg(entry.exerciseID, in: session), isDeload: session.phase == "Semi-deload", isEdited: entry.isWeightChosen == true, goals: goals(entry))
+        WorkoutFlow.fixWeights(&entry, planned: startKg(entry, in: session), isDeload: session.phase == "Semi-deload", isEdited: entry.isWeightChosen == true, goals: goals(entry))
         entry.previous = previous
     }
     private func tooManySets() { Toasts.shared.show(loc("An exercise can have \(WorkoutLimits.sets) sets."), error: true) }

@@ -59,9 +59,8 @@ struct CreditsView: View {
     }
     private var history: some View {
             NavigationLink(value: Route.purchaseHistory) {
-                HStack { Label("Purchase history", systemImage: "clock.arrow.circlepath"); Spacer(); Image(systemName: "chevron.right").font(.app(.footnote).bold()).foregroundStyle(Color.muted) }.foregroundStyle(Color.ink)
+                HStack { Label("Purchase history", systemImage: "clock.arrow.circlepath"); Spacer(); RowChevron() }.foregroundStyle(Color.ink).card().contentShape(.rect)
             }
-            .card()
     }
 
     private func bundleRow(_ bundle: CreditBundle) -> some View {
@@ -117,14 +116,18 @@ struct CreditsView: View {
         do {
             let config = try await APIClient.shared.json("GET", "/api/config")
             bundles = config.bundles.object.map { id, value in
-                CreditBundle(id: id, name: value.name.string, description: value.description.string, badge: value.badge_label.string,
+                CreditBundle(id: id, name: AppLanguage.server(value.name.string), description: AppLanguage.server(value.description.string), badge: AppLanguage.server(value.badge_label.string),
                              credits: value.credits.int, cents: value.price_cents.int, currency: value.currency.stringOrNil ?? "eur")
             }.sorted { $0.cents < $1.cents }
             costs = config.action_costs.object.compactMapValues { value in
                 CreditCategory(rawValue: value.category.string).map { ActionCost(category: $0, instant: value.instant.int, overnight: value.overnight.intOrNil) }
             }
             error = nil
-        } catch { self.error = .from(error) }
+        } catch {
+            self.error = .from(error)
+            // The old list stays, so this is the only sign.
+            if bundles != nil { Toasts.shared.show(error) }
+        }
     }
 
     private func buy(_ bundle: CreditBundle) async throws {
@@ -195,7 +198,7 @@ struct PurchaseHistoryView: View {
                         ForEach(Array(purchases.enumerated()), id: \.offset) { _, purchase in
                             HStack {
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(verbatim: purchase.bundle_name.string).font(.app(.headline)).foregroundStyle(Color.ink)
+                                    Text(verbatim: AppLanguage.server(purchase.bundle_name.string)).font(.app(.headline)).foregroundStyle(Color.ink)
                                     Text(verbatim: Format.date(purchase.created_at.double > 0 ? purchase.created_at.double : purchase.fulfilled_at.double)).font(.app(.caption)).foregroundStyle(Color.muted)
                                 }
                                 Spacer()
@@ -214,6 +217,6 @@ struct PurchaseHistoryView: View {
     }
 
     private func load() async {
-        do { purchases = try await APIClient.shared.json("GET", "/api/purchase-history").purchases.array; error = nil } catch { self.error = .from(error) }
+        do { purchases = try await APIClient.shared.json("GET", "/api/purchase-history").purchases.array; error = nil } catch { self.error = .from(error); if purchases != nil { Toasts.shared.show(error) } }
     }
 }

@@ -35,7 +35,7 @@ struct SignInView: View {
                                 .submitLabel(mode == .signUp ? .next : .go)
                                 .onSubmit { mode == .signUp ? (focus = .confirm) : submit() }
                             Button(showPassword ? "Hide password" : "Show password", systemImage: showPassword ? "eye.slash" : "eye") { showPassword.toggle() }
-                                .labelStyle(.iconOnly).foregroundStyle(Color.muted)
+                                .labelStyle(.iconOnly).foregroundStyle(Color.muted).buttonStyle(AreaButtonStyle()).padding(.trailing, -10)
                         }
                     }
                     if mode == .signUp {
@@ -45,7 +45,7 @@ struct SignInView: View {
                         Text("Use at least 6 characters.").font(.app(.footnote)).foregroundStyle(Color.muted).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if mode == .signIn {
-                        Button("Forgot password?") { change(.reset) }.font(.app(.subheadline).weight(.medium)).frame(maxWidth: .infinity, alignment: .trailing)
+                        Button("Forgot password?") { change(.reset) }.font(.app(.subheadline).weight(.medium)).buttonStyle(.roomy).frame(maxWidth: .infinity, alignment: .trailing)
                     }
                 }
                 if let message { Banner(verbatim: message, tone: .danger, icon: "exclamationmark.triangle.fill") }
@@ -83,13 +83,13 @@ struct SignInView: View {
     @ViewBuilder private var switches: some View {
         switch mode {
         case .signIn:
-            Button("Create an account") { change(.signUp) }.font(.app(.subheadline).weight(.semibold))
+            Button("Create an account") { change(.signUp) }.font(.app(.subheadline).weight(.semibold)).buttonStyle(.roomy)
             if !GoogleSignIn.isAvailable {
                 Text("Accounts that sign in with Google on the website cannot sign in here yet.")
                     .font(.app(.footnote)).foregroundStyle(Color.muted).multilineTextAlignment(.center)
             }
         case .signUp, .reset:
-            Button("Back to sign in") { change(.signIn) }.font(.app(.subheadline).weight(.semibold))
+            Button("Back to sign in") { change(.signIn) }.font(.app(.subheadline).weight(.semibold)).buttonStyle(.roomy)
         }
     }
 
@@ -154,7 +154,7 @@ struct VerifyEmailView: View {
             Spacer()
             AsyncButton("I have confirmed it") { notYet = try await !auth.checkVerification() }.buttonStyle(.primary)
             AsyncButton("Send the email again") { try await auth.sendVerification(); Toasts.shared.show(loc("Email sent")) }.buttonStyle(.secondary)
-            Button("Use another account") { auth.signOut() }.font(.app(.subheadline).weight(.semibold)).padding(.top, 6)
+            Button("Use another account") { auth.signOut() }.font(.app(.subheadline).weight(.semibold)).buttonStyle(.roomy).padding(.top, 6)
         }
         .padding(24)
         .frame(maxWidth: 460)

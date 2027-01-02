@@ -11,7 +11,6 @@ nonisolated struct VoiceNote: Identifiable, Codable, Hashable, Sendable {
     var instruction: String
     var hasAudio: Bool
     var createdAt: Double
-    var updatedAt: Double
     var highlights: VoiceHighlights?
 
     init(_ value: JSONValue) {
@@ -24,7 +23,6 @@ nonisolated struct VoiceNote: Identifiable, Codable, Hashable, Sendable {
         instruction = value.custom_instruction.string
         hasAudio = value.has_audio_playback.bool
         createdAt = value.created_at.double
-        updatedAt = value.updated_at.double
         highlights = VoiceHighlights(value.notes_highlights, packID: id)
     }
 
@@ -35,6 +33,11 @@ nonisolated struct VoiceNote: Identifiable, Codable, Hashable, Sendable {
 
     func matches(_ query: String) -> Bool {
         ([title, transcript] + tags).haveWords(of: query)
+    }
+    @concurrent static func find(_ query: String, in notes: [VoiceNote]) async -> Set<String> {
+        var found: Set<String> = []
+        for note in notes { if Task.isCancelled { break }; if note.matches(query) { found.insert(note.id) } }
+        return found
     }
 
     /// Trims, removes doubles and applies the server's limits.
@@ -84,8 +87,9 @@ nonisolated struct VoiceHighlights: Codable, Hashable, Sendable {
 }
 
 /// A recording on this device: first a place in the upload queue, later the local copy of a note's audio.
+/// The list is on disk. A new property has to be optional, or a list of before the update cannot be read.
 nonisolated struct VoiceRecording: Identifiable, Codable, Hashable, Sendable {
-    /// `checking`: the app stopped during the upload, so the server is asked first what it has.
+    /// `checking`: nobody saw how the upload ended, so the server is asked first what it has.
     nonisolated enum State: String, Codable, Sendable { case waiting, uploading, checking, transcribing, adding, done, failed }
 
     var id = UUID().uuidString
@@ -112,9 +116,47 @@ nonisolated struct VoiceRecording: Identifiable, Codable, Hashable, Sendable {
     var retryAt = 0.0
     /// The app stopped during the upload and this newer note may be the result.
     var possiblePackID = ""
+    /// When an upload broke off that can have arrived.
+    var endedAt: Double?
 
     var isPending: Bool { state != .done }
     var url: URL { URL.documentsDirectory.appending(path: "Recordings").appending(path: file) }
+
+    /// What happens after a step that failed. Returns whether the queue goes on with the next recording.
+    /// An upload that can have arrived is never sent again from here, because that would cost credits twice.
+    mutating func fail(_ error: APIError, wasSent: Bool, now: Double = Date.now.timeIntervalSince1970) -> Bool {
+        let connection = error.isOffline || ["timeout", "network", "cancelled"].contains(error.code)
+        self.error = connection ? loc("Waiting for a connection") : error.message
+        needsCredits = error.needsCredits
+        if state == .uploading {
+            if UploadFate.isUncertain(error, wasSent: wasSent) {
+                (state, endedAt, retryAt, self.error) = (.checking, now, now + 15, "")
+                return !connection
+            }
+            state = .waiting
+        }
+        if connection || error.needsCredits {
+            retryAt = now + 30
+        } else if error.status == 429 || error.status >= 500 {
+            attempts += 1
+            retryAt = now + max(error.retryAfter ?? 0, 20 * Double(attempts))
+            if error.status >= 500, attempts >= 4 { state = .failed }
+        } else { state = .failed }
+        return !connection && !error.needsCredits && error.status != 429
+    }
+
+    /// Takes over what became of an upload that nobody saw end. `title` names a note that may be the result.
+    mutating func settle(_ fate: UploadFate, title: (String) -> String, now: Double = Date.now.timeIntervalSince1970) {
+        retryAt = 0
+        switch fate {
+        case .job(let id): (jobID, state, error, endedAt) = (id, .transcribing, "", nil)
+        case .made(let note): (state, possiblePackID, error) = (.failed, note, loc("The app did not see this upload end. “\(title(note))” may be this recording."))
+        case .sending, .tooSoon, .unknown: retryAt = now + 15
+        case .refused(let answer): state = .uploading; _ = fail(answer.error, wasSent: false, now: now)
+        case .cutOff: (state, endedAt) = (.waiting, nil)
+        case .gone: (state, error) = (.failed, loc("The app did not see whether this arrived, and the website has no transcript of it. Send it again?"))
+        }
+    }
 }
 
 nonisolated struct VoiceSettings: Codable, Equatable, Sendable {

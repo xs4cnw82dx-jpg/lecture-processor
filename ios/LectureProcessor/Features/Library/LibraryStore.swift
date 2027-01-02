@@ -29,6 +29,8 @@ final class LibraryStore {
     var canLoadMore: Bool { hasMore && !cursor.isEmpty }
     private(set) var loaded = false
     private(set) var error: APIError?
+    /// Why the next page did not come.
+    private(set) var pageError: APIError?
     /// Set while the list on screen comes from this device.
     private(set) var savedAt: Date?
     /// Kept on this device, as the website does in the browser.
@@ -53,7 +55,7 @@ final class LibraryStore {
         loadingPage?.cancel()
         (refreshing, loadingPage) = (nil, nil)
         folders = []; packs = []; membership = []; pinnedFolderIDs = []
-        hasMore = false; loaded = false; error = nil; savedAt = nil; cursor = ""
+        hasMore = false; loaded = false; error = nil; pageError = nil; savedAt = nil; cursor = ""
         refreshedAt = .distantPast
         if let next { pinnedFolderIDs = UserDefaults.standard.stringArray(forKey: "pinnedFolders-\(next)") ?? [] }
     }
@@ -117,6 +119,7 @@ final class LibraryStore {
             hasMore = page.has_more.bool
             cursor = page.next_cursor.string
             error = nil
+            pageError = nil
             savedAt = nil
             loaded = true
             refreshedAt = .now
@@ -153,6 +156,7 @@ final class LibraryStore {
 
     private func loadPage() async {
         let start = cursor, account = account
+        pageError = nil
         do {
             let page = try await Self.page(after: start)
             // A refresh in the meantime has its own place to continue from.
@@ -161,7 +165,7 @@ final class LibraryStore {
             packs += page.study_packs.array.map(LibraryPack.init).filter { !known.contains($0.id) }
             hasMore = page.has_more.bool
             cursor = page.next_cursor.string
-        } catch { Toasts.shared.show(error) }
+        } catch { if self.account == account, !APIError.isCancellation(error) { pageError = .from(error) } }
     }
 
     /// The numbers and contents of folders, search and sorting by title need the whole library.
@@ -312,6 +316,7 @@ final class LibraryStore {
                 LibraryCache.remove("pack-\(id)", account: account)
                 LibraryCache.removeDraft("pack-\(id)", account: account)
                 LibraryCache.removeDraft("highlights-\(id)", account: account)
+                LibraryCache.removeDraft(PackProgress.name(id), account: account)
             }
         }
         later()
@@ -337,6 +342,15 @@ enum LibraryOutbox {
     }
     static func discard(_ packID: String) { if let account = LibraryAccount.current { LibraryCache.removeDraft(name(packID), account: account) } }
 
+    /// The last highlights that the server took, by pack.
+    private static var accepted: [String: (highlights: NotesHighlights, at: Date)] = [:]
+    /// An answer that was asked for before the last highlights arrived still has the older ones.
+    static func update(_ answer: inout JSONValue, packID: String, askedAt: Date = .distantPast) {
+        guard let (highlights, at) = accepted[packID], at > askedAt, highlights.updatedAt > answer.notes_highlights.updated_at.double,
+              NotesHighlights.isCompatible(highlights.baseKey, packID: packID, notes: answer.notes_markdown.string) else { return }
+        answer["notes_highlights"] = highlights.ranges.isEmpty ? .null : highlights.json
+    }
+
     /// Sends the pending highlights of one pack. Newer changes made meanwhile stay pending.
     static func send(_ packID: String) async throws {
         while let payload = pending(packID) {
@@ -346,6 +360,7 @@ enum LibraryOutbox {
                 if pending(packID) == payload { discard(packID) }
                 throw error
             }
+            accepted[packID] = (payload, .now)
             if pending(packID) == payload { discard(packID) }
         }
     }
@@ -353,12 +368,13 @@ enum LibraryOutbox {
     /// Sends what was highlighted offline, unless the website has newer highlights.
     static func sendAll(account: String) async {
         await PackDraft.sendWaitingNotes(account: account)
+        await PackProgress.settleAll(account: account)
         for draft in LibraryCache.drafts("highlights-", account: account) {
             let id = String(draft.dropFirst("highlights-".count))
             // Highlights of notes that still wait here belong to those notes.
             guard !PackDraft.hasWaitingNotes(id, account: account), let payload = pending(id), let answer = try? await APIClient.shared.json("GET", LibraryAPI.pack(id)) else { continue }
             let pack = LibraryPackDetail(answer)
-            if !NotesHighlights.isCompatible(payload.baseKey, packID: id, notes: pack.notes) || (pack.highlights?.updatedAt ?? 0) > payload.updatedAt { discard(id) } else { try? await send(id) }
+            if !NotesHighlights.isCompatible(payload.baseKey, packID: id, notes: pack.notes) || (pack.highlights?.updatedAt ?? 0) > payload.updatedAt { if pending(id) == payload { discard(id) } } else { try? await send(id) }
         }
     }
 }

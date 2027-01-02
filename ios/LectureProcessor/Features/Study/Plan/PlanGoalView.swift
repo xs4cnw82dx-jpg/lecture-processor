@@ -155,7 +155,8 @@ private struct PlanPacksStep: View {
                             Text("All").tag(Filter.all)
                             Text("Cards").tag(Filter.cards)
                             Text("Questions").tag(Filter.questions)
-                            Text("Notes").tag(Filter.notes)
+                            // The Dutch for notes does not fit next to the other three on a phone.
+                            Text("Text").tag(Filter.notes)
                         }
                         .pickerStyle(.segmented).labelsHidden()
                         Text("\(model.packIDs.count) selected").font(.app(.footnote).weight(.medium)).foregroundStyle(Color.muted)
@@ -268,24 +269,7 @@ private struct PlanTimesStep: View {
     private func time(_ value: Binding<String>) -> Binding<Date> { Binding(get: { PlanText.date(time: value.wrappedValue) }, set: { value.wrappedValue = PlanText.time($0) }) }
 
     private func option(_ preset: PlanGoalModel.Preset, _ title: LocalizedStringKey, _ detail: String, _ icon: String) -> some View {
-        let isSelected = model.preset == preset
-        return Button { model.preset = preset } label: {
-            HStack(spacing: 12) {
-                IconTile(icon: icon)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.app(.headline)).foregroundStyle(Color.ink)
-                    Text(verbatim: detail).font(.app(.footnote)).foregroundStyle(Color.muted).multilineTextAlignment(.leading)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle").font(.app(.title3)).foregroundStyle(isSelected ? Color.brand : .line)
-            }
-            .padding(12)
-            .background(isSelected ? Color.brandSoft : .surface, in: .rect(cornerRadius: Metrics.radius))
-            .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(isSelected ? Color.brand : .line, lineWidth: isSelected ? 1.5 : 1))
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        StudyChoiceRow(icon: icon, title: Text(title), detail: Text(verbatim: detail), isSelected: model.preset == preset) { model.preset = preset }
     }
 
     private var days: some View {
@@ -298,7 +282,7 @@ private struct PlanTimesStep: View {
                         HStack {
                             DatePicker("Start", selection: time($day.start), displayedComponents: .hourAndMinute).labelsHidden()
                             Text("to").foregroundStyle(Color.muted)
-                            DatePicker("End", selection: time($day.end), displayedComponents: .hourAndMinute).labelsHidden()
+                            DatePicker("End time", selection: time($day.end), displayedComponents: .hourAndMinute).labelsHidden()
                             Spacer()
                         }
                         .padding(.bottom, 10)
@@ -358,6 +342,7 @@ private struct PlanPreviewStep: View {
                     Button("Fewer packs") { model.go(to: .packs) }
                     Button("Later deadline") { model.go(to: .goal) }
                 }
+                .buttonStyle(.roomy)
             }
         }
         if proposal.isDaily { Label("Every session has the same length. Revision fills the time after the first round.", systemImage: "arrow.triangle.2.circlepath").font(.app(.footnote)).foregroundStyle(Color.muted) }

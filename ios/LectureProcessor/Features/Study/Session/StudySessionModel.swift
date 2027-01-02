@@ -10,7 +10,6 @@ final class StudySessionModel {
         var answered = 0
         var correct = 0
         var missed: [String] = []
-        var seconds = 0
     }
     /// The place in one mode, valid for one version of the pack.
     private struct Saved<Deck: Codable>: Codable { var revision: String; var deck: Deck }
@@ -35,6 +34,10 @@ final class StudySessionModel {
     /// Answers to choose from in learn mode, and the chosen one.
     private(set) var choices: [String] = []
     private(set) var choice: String?
+    /// The question of the planned mix that was just answered. It stays on screen until "Continue".
+    private var answeredItem: PlannedRun.Item?
+    /// Rounds of a planned test or of writing before this one: what went wrong comes back in a new round.
+    private var earlier = (answered: 0, correct: 0)
     private(set) var matchSeconds = 0.0
     private(set) var bestTimes: [Double] = []
 
@@ -108,8 +111,6 @@ final class StudySessionModel {
             ids = ids.filter { CardState.dueCount(store.states[$0] ?? [:], on: store.today) > 0 }
             guard !ids.isEmpty else { phase = .empty(.caughtUp); return }
         }
-        // Only cards have a due date that counts.
-        if isDueReview, mode == .test { mode = .flashcards }
         let copies = ids.compactMap(SessionPackLoader.saved)
         if copies.count == ids.count {
             take(copies)
@@ -140,12 +141,12 @@ final class StudySessionModel {
         let fresh = try? await SessionPackLoader.load(ids)
         await progress
         guard case .studying = phase, let fresh, !fresh.isEmpty else { return }
-        let isEdited = fresh.map(\.revision) != packs.map(\.revision)
+        let isEdited = fresh.map(\.revision) != packs.map(\.revision), hasAnswers = summary.answered > 0
         if isEdited { take(fresh) }
         // Cards are kept by their place in the pack, so an edited pack always starts again. Otherwise only an untouched session changes,
         // and only for news from another device: two queues of the same cards never have the same order.
         if isEdited || (isUntouched && known(ids) != before) { begin(mode) }
-        if isEdited, summary.answered > 0 { Toasts.shared.show(loc("This pack was changed on another device.")) }
+        if isEdited, hasAnswers { Toasts.shared.show(loc("This pack was changed on another device.")) }
     }
 
     /// What the order of the cards depends on.
@@ -198,12 +199,15 @@ final class StudySessionModel {
 
     /// Builds the queue of a mode. A saved place continues unless `fresh` is set.
     /// - Parameter goesOn: The session after one with a limit, so without what is known by now.
-    func begin(_ mode: StudyMode, fresh: Bool = false, only ids: [String]? = nil, goesOn: Bool = false) {
+    func begin(_ chosen: StudyMode, fresh: Bool = false, only ids: [String]? = nil, goesOn: Bool = false) {
         settle()
+        // Only cards have a due date that counts.
+        let mode = chosen == .test && isDueReview && ids == nil ? .flashcards : chosen
         self.mode = mode
         summary = Summary()
+        earlier = (0, 0)
         isFlipped = false
-        choice = nil
+        (choice, answeredItem) = (nil, nil)
         planned?.isReadingNotes = mode == .notes
         switch mode {
         case .flashcards:
@@ -305,16 +309,20 @@ final class StudySessionModel {
         guard parts.count == 2 else { return false }
         if let planned {
             guard planned.record(parts[1], action) else { return false }
+            // The website counts these answers on the day on which it gets them, and without a connection that can be tomorrow.
+            store.recordStudyDay()
         } else {
+            activity = currentActivity()
             store.review(parts[0], parts[1], action) { [weak self] in self?.log(parts[1], action.isCorrect) }
         }
         summary.answered += 1
         if action.isCorrect { summary.correct += 1 }
         return true
     }
-    private func record(_ id: String, correct: Bool) {
+    @discardableResult
+    private func record(_ id: String, correct: Bool) -> Bool {
         let difficulty = cards[id].flatMap(state)?.difficulty ?? questions[id].flatMap { store.state($0.packID, $0.cardID) }?.difficulty
-        record(id, ReviewAction(correct: correct, difficulty: difficulty ?? "medium"))
+        return record(id, ReviewAction(correct: correct, difficulty: difficulty ?? "medium"))
     }
     private func undoRecord(correct: Bool) {
         var correct = correct
@@ -342,7 +350,12 @@ final class StudySessionModel {
 
     func rate(_ action: ReviewAction) {
         if mode == .learn { ratePlannedItem(action); return }
-        guard let id = flashcards.current, record(id, action) else { return }
+        guard let id = flashcards.current else { return }
+        guard record(id, action) else {
+            // In a planned session a card that was right takes no second answer.
+            if planned?.acceptsAnswers == true { move(by: 1) }
+            return
+        }
         flashcards.rate(action)
         isFlipped = false
         savePlace()
@@ -391,10 +404,15 @@ final class StudySessionModel {
         savePlace()
         if test.isFinished {
             let again = planned == nil ? [] : questionQueue()
-            if again.isEmpty { conclude() } else { test = TestDeck(order: again) }
+            if again.isEmpty { conclude() } else {
+                earlier = (earlier.answered + test.answers.count, rightSoFar)
+                test = TestDeck(order: again)
+            }
         }
     }
     func previousQuestion() { test.previous() }
+    /// Also in the rounds before this one.
+    var rightSoFar: Int { earlier.correct + testScore }
     var testScore: Int { test.answers.count { questions[$0.key]?.answer == $0.value } }
     var missedQuestions: [SessionQuestion] { test.order.compactMap { id in test.answers[id].flatMap { $0 == questions[id]?.answer ? nil : questions[id] } } }
 
@@ -427,7 +445,10 @@ final class StudySessionModel {
         savePlace()
         guard write.isFinished else { return }
         let again = planned == nil ? [] : cardQueue()
-        if again.isEmpty { conclude() } else { write = WriteDeck(order: again, swapped: swapped(again)) }
+        if again.isEmpty { conclude() } else {
+            earlier = (earlier.answered + write.results.count, earlier.correct + write.results.count { $0.value })
+            write = WriteDeck(order: again, swapped: swapped(again))
+        }
     }
 
     // Match
@@ -480,7 +501,9 @@ final class StudySessionModel {
     func choose(_ option: String) {
         guard choice == nil, let step = learn.current else { return }
         choice = option
-        if step.task == .choose, learn.missed.contains(step.id) == false, option != cards[step.id]?.back { record(step.id, .retry) }
+        // Counted now and not at "Continue", because somebody can stop here. To choose the right answer of a card is not to know it yet.
+        let isCorrect = option == choiceAnswer
+        if step.task != .recall, !learn.missed.contains(step.id), !isCorrect || step.task == .question { record(step.id, correct: isCorrect) }
     }
     /// The answer to compare a choice with.
     var choiceAnswer: String {
@@ -492,8 +515,8 @@ final class StudySessionModel {
         guard let step = learn.current else { return }
         let isCorrect = knewIt ?? (choice == choiceAnswer)
         let decides = learn.answer(correct: isCorrect)
-        // A wrong choice was recorded when it was made.
-        if decides, step.task != .choose { record(step.id, correct: isCorrect) }
+        // A choice was recorded when it was made.
+        if decides, step.task == .recall { record(step.id, correct: isCorrect) }
         isFlipped = false
         if learn.isFinished { conclude() } else { makeChoices() }
     }
@@ -503,7 +526,7 @@ final class StudySessionModel {
     /// The next item of the plan, in the order of the server.
     var plannedItem: PlannedRun.Item? {
         guard let run = planned?.run else { return nil }
-        return run.pending.first { !(skippedNotes && $0.kind == .notes) } ?? run.pending.first
+        return answeredItem ?? run.pending.first { !(skippedNotes && $0.kind == .notes) } ?? run.pending.first
     }
     private var plannedItemID: String? { plannedItem.flatMap { item in item.kind == .notes ? nil : packs.first.map { $0.id + "/" + item.id } } }
     var plannedCard: SessionCard? { card(plannedItemID) }
@@ -516,13 +539,13 @@ final class StudySessionModel {
         advancePlan()
     }
     func answerPlannedQuestion(_ option: String) {
-        guard choice == nil, planned?.acceptsAnswers ?? false else { return }
-        choice = option
+        guard choice == nil, planned?.acceptsAnswers ?? false, let item = plannedItem, let id = plannedItemID, let question = questions[id] else { return }
+        (choice, answeredItem) = (option, item)
+        if !record(id, correct: option == question.answer) { (choice, answeredItem) = (nil, nil) }
     }
     func continuePlannedQuestion() {
-        guard let id = plannedItemID, let choice, let question = questions[id] else { return }
-        self.choice = nil
-        record(id, correct: choice == question.answer)
+        guard choice != nil else { return }
+        (choice, answeredItem) = (nil, nil)
         advancePlan()
     }
     func skipNotes() {
@@ -566,17 +589,26 @@ final class StudySessionModel {
             (summary.answered, summary.correct) = (flashcards.ratings.count, flashcards.ratings.count { $0.action.isCorrect })
             summary.missed = flashcards.missed
         case .test:
-            (summary.answered, summary.correct) = (test.answers.count, testScore)
+            (summary.answered, summary.correct) = (earlier.answered + test.answers.count, rightSoFar)
             summary.missed = missedQuestions.map(\.id)
         case .write:
-            (summary.answered, summary.correct) = (write.results.count, write.results.count { $0.value })
+            (summary.answered, summary.correct) = (earlier.answered + write.results.count, earlier.correct + write.results.count { $0.value })
             summary.missed = write.missed
         case .learn where planned == nil:
             summary.missed = learn.steps.map(\.id).filter(learn.missed.contains).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
         case .learn, .match, .notes: break
         }
     }
-    func repeatMissed() { begin(mode == .learn ? .flashcards : mode, fresh: true, only: summary.missed.filter { mode != .learn || cards[$0] != nil }) }
+    /// The cards that went wrong in Learn come back as flashcards. When those were all right, the questions come back as a test.
+    var missedToRepeat: (mode: StudyMode, ids: [String]) {
+        guard mode == .learn else { return (mode, summary.missed) }
+        let ids = summary.missed.filter { cards[$0] != nil }
+        return ids.isEmpty ? (.test, summary.missed) : (.flashcards, ids)
+    }
+    func repeatMissed() {
+        let missed = missedToRepeat
+        begin(missed.mode, fresh: true, only: missed.ids)
+    }
 
     func finishPlanned() async throws {
         guard let planned else { return }
@@ -594,7 +626,7 @@ final class StudySessionModel {
     }
     private func currentActivity() -> StudyActivity {
         var activity = activity ?? StudyActivity(packID: packs.count == 1 ? packs[0].id : "", mode: mode)
-        if let activeSince { activity.activeSeconds += Date.now.timeIntervalSince(activeSince) }
+        if let activeSince { activity.activeSeconds += StudyActivity.counted(Date.now.timeIntervalSince(activeSince), in: mode) }
         if activeSince != nil { activeSince = .now }
         activity.updatedAt = Date.now.timeIntervalSince1970
         return activity
@@ -604,7 +636,6 @@ final class StudySessionModel {
         if case .studying = phase, planned == nil {
             store.releaseHeld()
             var activity = currentActivity()
-            summary.seconds += Int(activity.activeSeconds)
             activity.end()
             if activity.cards + activity.questions > 0 || (mode == .notes && activity.activeSeconds >= 60) { store.recordStudyDay() }
             store.save(activity)
@@ -617,6 +648,7 @@ final class StudySessionModel {
         guard case .studying = phase else { return }
         if activeSince == nil { activeSince = .now }
         if mode == .match, !match.isFinished, matchSince == nil { matchSince = .now }
+        planned?.comeBack()
     }
     /// The app went to the background: time stops and nothing stays unsent.
     func becameInactive() {

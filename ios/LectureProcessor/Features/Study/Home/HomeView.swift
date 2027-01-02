@@ -6,6 +6,7 @@ struct StudyHubView: View {
     @State private var showsGoal = false
     @Environment(Router.self) private var router
     @Environment(JobCenter.self) private var jobs
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Screen(spacing: 24, maxWidth: Platform.isMac ? Metrics.wideWidth : Metrics.readableWidth) {
@@ -46,7 +47,7 @@ struct StudyHubView: View {
                 IconTile(icon: icon, tone: tone)
                 VStack(alignment: .leading, spacing: 2) { Text(title).font(.app(.body).weight(.medium)).foregroundStyle(Color.ink); Text(verbatim: detail).font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(1) }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted.opacity(0.6))
+                RowChevron()
             }
             .padding(14).contentShape(.rect).lightsUp(Metrics.radius)
         }
@@ -55,12 +56,12 @@ struct StudyHubView: View {
 
     private var stats: some View {
         let due = model.due, count = due?.reduce(0) { $0 + $1.count } ?? 0
-        return HStack(alignment: .top, spacing: 10) {
+        // Three next to each other leave no room for words in large text.
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+        return layout {
             Button { router.open(.progress) } label: { HomeStat(title: "Streak", value: "\(model.streak)", unit: model.streak == 1 ? "day" : "days", icon: "flame.fill", tone: .warning) }
-            Button { router.open(.study(model.dueReview)) } label: {
-                HomeStat(title: "To review", value: due == nil ? "–" : "\(count)", unit: count == 1 ? "card" : "cards", icon: "tray.full.fill", tone: .violet)
-            }
-            .allowsHitTesting(count > 0)
+            let review = HomeStat(title: "To review", value: due == nil ? "–" : "\(count)", unit: count == 1 ? "card" : "cards", icon: "tray.full.fill", tone: .violet)
+            if count > 0 { Button { router.open(.study(model.dueReview)) } label: { review } } else { review }
             Button { showsGoal = true } label: {
                 HomeStat(title: "Daily goal", value: "\(min(model.answeredToday, model.dailyGoal))", unit: "of \(model.dailyGoal)", icon: "target", tone: .success,
                          progress: Double(model.answeredToday) / Double(max(1, model.dailyGoal)))
@@ -127,14 +128,13 @@ private struct StudyTodayCard: View {
             Group {
                 if let first {
                     Button { PlanStore.start(first.session, router) } label: { Label(first.session.hasRun ? "Continue session" : "Start session", systemImage: "play.fill") }
-                } else {
+                // Otherwise only a task of your own is left, and that has nothing to open here.
+                } else if !today.reviews.isEmpty {
                     Button { router.open(.study(model.otherReview)) } label: { Label("Start reviewing", systemImage: "play.fill") }
                 }
             }
             .buttonStyle(.primary)
             .padding(18)
-            // Only a task of your own is left, and that has nothing to open here.
-            .frame(height: first == nil && today.reviews.isEmpty ? 0 : nil).clipped()
         }
         .card(padding: 0)
     }
@@ -204,7 +204,7 @@ struct StudyReviewRows: View {
         VStack(spacing: 0) {
             ForEach(reviews.prefix(limit)) { pack in
                 Button { router.open(.study(StudyRequest(packIDs: [pack.id], mode: .flashcards, dueOnly: true))) } label: {
-                    HomeRow(title: pack.title, detail: loc("\(pack.count) to review"), icon: "rectangle.on.rectangle.angled", tone: .violet) {}
+                    HomeRow(title: pack.title, detail: pack.taken > 0 ? loc("\(pack.count + pack.taken) to review, \(pack.taken) of them in your session") : loc("\(pack.count) to review"), icon: "rectangle.on.rectangle.angled", tone: .violet) {}
                 }
                 if pack.id != reviews.last?.id { Divider().padding(.leading, 66) }
             }
@@ -304,7 +304,7 @@ struct HomeRow<Trailing: View>: View {
             }
             Spacer(minLength: 0)
             trailing()
-            Image(systemName: "chevron.right").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted.opacity(0.6))
+            RowChevron()
         }
         .padding(.horizontal, 14)
         .padding(.vertical, Platform.isMac ? 8 : 11)

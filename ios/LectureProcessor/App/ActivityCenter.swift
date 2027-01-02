@@ -16,6 +16,8 @@ final class ActivityCenter {
     private var looks = 0
     /// iOS refused to show something, which it does when the app is not open.
     private var isMissing = false
+    /// What an earlier start of the app left on the lock screen is only known after the first time.
+    private var hasShown = false
 
     func start() {
         guard !isFollowing else { return }
@@ -47,8 +49,8 @@ final class ActivityCenter {
         let look = looks
         let next = withObservationTracking { (focusState(), workoutState()) } onChange: { Task { @MainActor in if ActivityCenter.shared.looks == look { ActivityCenter.shared.follow() } } }
         let title = WorkoutStore.shared.active?.session.title ?? ""
-        guard next.0 != focus || next.1 != workout else { return }
-        (focus, workout) = next
+        guard !hasShown || next.0 != focus || next.1 != workout else { return }
+        (focus, workout, hasShown) = (next.0, next.1, true)
         let previous = work
         work = Task {
             await previous?.value
@@ -81,7 +83,7 @@ final class ActivityCenter {
         let store = FocusStore.shared
         guard let run = store.run else { return nil }
         let now = Date.now, elapsed = run.elapsed(at: now), start = Date(timeIntervalSinceReferenceDate: (now.timeIntervalSinceReferenceDate - elapsed).rounded())
-        let title = run.phase.isBreak ? FocusText.phase(run.phase) : store.subject.isEmpty ? FocusText.name(store.label) : store.subject
+        let title = run.phase.isBreak ? FocusText.phase(run.phase) : store.title
         let detail = run.isPaused ? loc("Paused") : run.phase.isBreak ? loc("After this: round \(run.phase == .longBreak ? 1 : store.rounds.done + 1)") : run.mode == .stopwatch ? loc("Stopwatch") : loc("Round \(store.rounds.done + 1) of \(store.rounds.of)")
         return .init(title: title, detail: detail, isBreak: run.phase.isBreak, start: start, end: run.planned > 0 ? start.addingTimeInterval(run.planned) : nil, paused: run.isPaused ? run.display(at: now) : nil,
                      finished: run.phase.isBreak ? loc("The break is over") : loc("Focus time is over"))

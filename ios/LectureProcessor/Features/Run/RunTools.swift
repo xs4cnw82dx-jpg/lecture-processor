@@ -96,7 +96,8 @@ extension AssistantTools {
 
     private func run(_ value: JSONValue) throws -> RunLog {
         guard let day = Format.day(value["date"].string) else { throw APIError(message: "date must be YYYY-MM-DD.") }
-        var date = Calendar.current.startOfDay(for: day).addingTimeInterval(12 * 3600)
+        // By the clock: on the day the clock changes, twelve hours after midnight is not noon.
+        var date = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: day) ?? day
         if let time = value.time.stringOrNil {
             guard let (hour, minute) = AssistantTools.clock(time), let exact = Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: day) else { throw APIError(message: "time \"\(time)\" is not HH:MM.") }
             date = exact

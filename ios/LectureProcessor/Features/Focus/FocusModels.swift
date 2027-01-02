@@ -49,6 +49,8 @@ nonisolated struct FocusLink: Codable, Equatable, Sendable {
     var end: Date?
     /// The user chose another length than the time that is left. Optional, so that files of an earlier version stay readable.
     var usesUsualLength: Bool?
+    /// The user took this one from the list, so the calendar does not put another in its place. Optional for the same reason.
+    var isChosen: Bool?
 
     /// Seconds until the end, in whole minutes. Nil when there is hardly any time left, or when the usual length is used.
     func seconds(at now: Date) -> Double? {

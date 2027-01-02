@@ -11,6 +11,8 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     nonisolated(unsafe) private static var bundle: Bundle = .main
     nonisolated(unsafe) private static var activeLocale: Locale = .current
     static let storageKey = "interfaceLanguage"
+    /// The language the app was started in. macOS makes the menus and the titles of windows once, in that language.
+    private(set) static var atStart: AppLanguage?
 
     static var saved: AppLanguage {
         if let value = UserDefaults.standard.string(forKey: storageKey), let language = AppLanguage(rawValue: value) { return language }
@@ -18,6 +20,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     }
 
     func activate() {
+        if Self.atStart == nil { Self.atStart = self }
         UserDefaults.standard.set(rawValue, forKey: Self.storageKey)
         // System dialogs follow this from the next launch.
         UserDefaults.standard.set([rawValue], forKey: "AppleLanguages")
@@ -28,8 +31,16 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     nonisolated static func text(_ value: String.LocalizationValue) -> String {
         String(localized: value, bundle: bundle, locale: activeLocale)
     }
-    /// The server answers in English. Its known messages are in Server.xcstrings; others stay as they are.
-    nonisolated static func server(_ message: String) -> String { bundle.localizedString(forKey: message, value: message, table: "Server") }
+    /// The server answers in English. Its known messages are in Server.xcstrings; others stay as they are. A number is `#` there.
+    nonisolated static func server(_ message: String) -> String {
+        func known(_ key: String) -> String? { let text = bundle.localizedString(forKey: key, value: "\u{0}", table: "Server"); return text == "\u{0}" ? nil : text }
+        if let text = known(message) { return text }
+        let numbers = message.matches(of: /\d+/).map { String($0.output) }
+        guard !numbers.isEmpty, let text = known(message.replacing(/\d+/, with: "#")) else { return message }
+        let parts = text.components(separatedBy: "#")
+        guard parts.count == numbers.count + 1 else { return message }
+        return zip(parts, numbers + [""]).map { $0 + $1 }.joined()
+    }
     nonisolated static var current: Locale { activeLocale }
 }
 

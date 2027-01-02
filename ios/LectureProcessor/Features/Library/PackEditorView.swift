@@ -11,6 +11,8 @@ enum PackEditorStart: Identifiable, Hashable {
 struct PackEditorView: View {
     var packID: String?
     var start = PackEditorStart.details
+    /// The pack as it was on screen a moment ago, so the editor opens at once. Saving finds out when it is older than what the server has.
+    var pack: LibraryPackDetail?
     /// Called with the id of a new pack. Without it the editor opens the pack itself.
     var onCreated: ((String) -> Void)?
 
@@ -36,9 +38,10 @@ struct PackEditorView: View {
     @Environment(\.scenePhase) private var scenePhase
     private var store = LibraryStore.shared
 
-    init(packID: String?, start: PackEditorStart = .details, onCreated: ((String) -> Void)? = nil) {
+    init(packID: String?, start: PackEditorStart = .details, pack: LibraryPackDetail? = nil, onCreated: ((String) -> Void)? = nil) {
         self.packID = packID
         self.start = start
+        self.pack = pack
         self.onCreated = onCreated
         _draft = State(initialValue: PackDraft(packID: packID))
     }
@@ -87,6 +90,7 @@ struct PackEditorView: View {
         var folder = ""
         if case .folder(let id) = start { folder = id }
         let first = !draft.loaded
+        if let pack { draft.start(from: pack, isCopy: false) }
         await draft.load(folderID: folder)
         guard first, draft.loaded else { return }
         showsMore = !draft.content.semester.isEmpty || !draft.content.block.isEmpty
@@ -95,8 +99,9 @@ struct PackEditorView: View {
         case .folder: if draft.content.title.isEmpty { titleFocused = true }
         case .cards: pane = .cards; if draft.content.cards.isEmpty { addCard() }
         case .questions: pane = .questions
-        case .card(let index): pane = .cards; if draft.content.cards.indices.contains(index) { sheet = .card(draft.content.cards[index].id) }
-        case .question(let index): pane = .questions; if draft.content.questions.indices.contains(index) { sheet = .question(draft.content.questions[index].id) }
+        // The number is the place in the saved pack. In a draft that was kept, the card can stand somewhere else.
+        case .card(let index): pane = .cards; sheet = draft.content.cards.first { $0.origin == index }.map { .card($0.id) }
+        case .question(let index): pane = .questions; sheet = draft.content.questions.first { $0.origin == index }.map { .question($0.id) }
         }
         #if DEBUG
         // "edit/<id>/<state>"
@@ -149,15 +154,19 @@ struct PackEditorView: View {
         }
         .onChange(of: pane) { editMode = .inactive }
         .safeAreaInset(edge: .bottom, spacing: 0) { if pane != .details { bottomBar } }
+        // What is typed after a new pack was sent would be in neither of the two.
+        .disabled(saving && packID == nil)
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { if draft.isDirty { confirmsLeave = true } else { draft.keepNow(); dismiss() } }.disabled(saving) }
         ToolbarItem(placement: .confirmationAction) {
             ConfirmButton("Save", isBusy: saving, action: checkAndSave)
-                .disabled(saving || !draft.loaded || (packID != nil && !draft.isDirty) || (packID == nil && shown == PackContent()))
+                .disabled(saving || !draft.loaded || (packID == nil ? isEmpty : !draft.isDirty))
         }
     }
+    /// A folder alone is not a pack yet.
+    private var isEmpty: Bool { shown.changes(from: PackContent()).allSatisfy { $0 == .folder } }
 
     private var bottomBar: some View {
         HStack(spacing: 12) {
@@ -215,7 +224,7 @@ struct PackEditorView: View {
                             .font(.app(.subheadline)).foregroundStyle(Color.muted).lineLimit(3).multilineTextAlignment(.leading)
                         }
                         Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted).padding(.top, 4)
+                        RowChevron().padding(.top, 4)
                     }
                     .contentShape(.rect)
                 }
@@ -508,7 +517,8 @@ private struct PictureEditor: View {
     @State private var picksPhoto = false
     @State private var picksFile = false
     @State private var usesCamera = false
-    @State private var uploading = false
+    /// How many pictures are on their way.
+    @State private var uploading = 0
     @State private var failure: APIError?
 
     var body: some View {
@@ -534,9 +544,10 @@ private struct PictureEditor: View {
                 if CameraPicker.isAvailable { Button("Take a photo", systemImage: "camera") { usesCamera = true } }
                 Button("Choose a file", systemImage: "folder") { picksFile = true }
             } label: {
-                HStack { Label(uploading ? "Saving picture" : "Add picture", systemImage: "photo.badge.plus"); Spacer(); if uploading { ProgressView() } }.frame(minHeight: 30)
+                HStack { Label(uploading > 0 ? "Saving picture" : "Add picture", systemImage: "photo.badge.plus"); Spacer(); if uploading > 0 { ProgressView() } }.frame(minHeight: 30)
             }
-            .disabled(uploading || ids.count >= LibraryLimits.pictures)
+            .disabled(uploading > 0 || ids.count >= LibraryLimits.pictures)
+            .takesFiles([.image]) { files in files.prefix(max(0, LibraryLimits.pictures - ids.count - uploading)).forEach { file in add { try Data(contentsOf: PickedFile(importing: file).url) } } }
         } header: { Text("Pictures") } footer: { Text("Up to 8 pictures of 10 MB. They show on the back of the card.") }
         .photosPicker(isPresented: $picksPhoto, selection: $photo, matching: .images)
         .onChange(of: photo) { _, item in
@@ -550,7 +561,7 @@ private struct PictureEditor: View {
     }
 
     private func add(_ read: @escaping () async throws -> Data?) {
-        uploading = true
+        uploading += 1
         Task {
             do {
                 guard let data = try await read(), let picture = await Self.prepare(data) else { throw APIError(message: loc("This picture cannot be read.")) }
@@ -563,7 +574,7 @@ private struct PictureEditor: View {
                 guard let id = answer.image.id.stringOrNil else { throw APIError(message: loc("Could not save the picture.")) }
                 withAnimation { if !ids.contains(id) { ids.append(id) } }
             } catch { if (error as? CocoaError)?.code != .userCancelled, !APIError.isCancellation(error) { failure = .from(error) } }
-            uploading = false
+            uploading -= 1
         }
     }
 

@@ -19,6 +19,8 @@ struct VoiceNotesView: View {
     @State private var search = ""
     /// Where the words of the search are said, by spoken note.
     @State private var said: [String: ListenText.Sentence] = [:]
+    /// Notes with the words of the search in their transcript. Looked up after typing, because all transcripts together are long.
+    @State private var written: Set<String> = []
     @State private var isListening = false
     @State private var filter = Filter.all
     @State private var tag = ""
@@ -71,25 +73,25 @@ struct VoiceNotesView: View {
         // The same button at the same place as on Today and Planning.
         .toolbar { ToolbarItem(placement: .primaryAction) { Button("Record a voice note", systemImage: "waveform") { recording = true }.help("Record a voice note") } }
         #endif
-        .task(id: search) {
-            guard search.trimmed.count > 1, !shelf.notes.isEmpty else { said = [:]; isListening = false; return }
+        .task(id: [search, "\(store.notes.count)"]) {
+            guard search.trimmed.count > 1 else { (said, written) = ([:], []); isListening = false; return }
             isListening = true
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }
-            let found = await shelf.find(search)
+            let found = shelf.notes.isEmpty ? [:] : await shelf.find(search), inText = await VoiceNote.find(search.trimmed, in: store.notes)
             guard !Task.isCancelled else { return }
-            withAnimation(.snappy) { said = found }
+            withAnimation(.snappy) { (said, written) = (found, inText) }
             isListening = false
         }
         .reloads { await store.refresh(); store.work() }
         .task {
-            shelf.activate(); shelf.follow(); store.activate()
-            // Opening the list or a folder again does not get every transcript again.
-            if store.refreshedAt.timeIntervalSinceNow < -60 { await store.refresh() }
-            store.work()
+            shelf.activate(); shelf.follow()
+            await store.open()
             if folderID == nil { openForPreview() }
         }
-        .sheet(isPresented: $recording) { VoiceRecorderView() }
+        // Notes that were recorded on another device. On a Mac this list stays open for days.
+        .onReturn { await store.open() }
+        .sheet(isPresented: $recording) { VoiceRecorderView(whereItIs: whereItIs) }
         .sheet(isPresented: $showSettings) { VoiceSettingsView() }
         .fileImporter(isPresented: $picking, allowedContentTypes: ToolsAudio.types) { result in Task { await importFile(result) } }
         .takesFiles(ToolsAudio.types) { urls in Task { for url in urls { await importFile(.success(url)) } } }
@@ -139,7 +141,7 @@ struct VoiceNotesView: View {
                     let isPlaying = shelf.isPlaying(next)
                     Button { shelf.toggle(next) } label: {
                         HStack(spacing: 14) {
-                            Image(systemName: isPlaying ? "pause.circle.fill" : "play.circle.fill").font(.system(size: 36)).contentTransition(.symbolEffect(.replace)).frame(width: 38, height: 38)
+                            Image(systemName: isPlaying ? "pause.circle.fill" : "play.circle.fill").font(.system(size: 36)).playSign().contentTransition(.symbolEffect(.replace)).frame(width: 38, height: 38)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(isPlaying ? "Pause" : next.position > 3 ? "Go on listening" : "Play in order").font(.app(.headline))
                                 if isPlaying || next.position > 3 { Text(verbatim: next.title).font(.app(.subheadline)).foregroundStyle(Color.muted).lineLimit(1) }
@@ -202,7 +204,7 @@ struct VoiceNotesView: View {
             // Without a search or a filter a note is only in its own folder.
             let place = shelf.place(of: note.id)
             if filter == .all, tag.isEmpty, search.trimmed.isEmpty { guard place == folderID else { return false } } else if let folderID { guard place.map(shelf.tree(folderID).contains) == true else { return false } }
-            return note.matches(search.trimmed)
+            return ([note.title] + note.tags).haveWords(of: search.trimmed) || written.contains(note.id)
         }
         .sorted { $0.createdAt > $1.createdAt }
     }
@@ -341,12 +343,18 @@ struct VoiceNotesView: View {
     private func delete(_ note: VoiceNote) {
         Task { do { try await store.deleteNote(note.id); chosen = []; router.close(.voiceNote(note.id)); Toasts.shared.show(loc("Voice note deleted")) } catch { self.error = .from(error) } }
     }
+    /// The queue is only in the main list.
+    private var whereItIs: String? { folderID == nil ? nil : loc("Saved in Voice notes. Move the note to this folder when it has its transcript.") }
+
     private func importFile(_ result: Result<URL, Error>) async {
         importing = true
         defer { importing = false }
         do {
-            let source = try result.get()
-            await store.add(try await ToolsAudio.importFile(source, into: AudioRecorder.folder), title: source.deletingPathExtension().lastPathComponent)
+            let source = try result.get(), scoped = source.startAccessingSecurityScopedResource()
+            let madeAt = (try? source.resourceValues(forKeys: [.creationDateKey]))?.creationDate
+            if scoped { source.stopAccessingSecurityScopedResource() }
+            await store.add(try await ToolsAudio.importFile(source, into: AudioRecorder.folder), title: source.deletingPathExtension().lastPathComponent, madeAt: madeAt)
+            if let whereItIs { Toasts.shared.show(whereItIs) }
         } catch { if (error as? CocoaError)?.code != .userCancelled { self.error = .from(error) } }
     }
 

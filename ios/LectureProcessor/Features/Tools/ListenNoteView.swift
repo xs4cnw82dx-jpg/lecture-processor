@@ -60,7 +60,7 @@ struct ListenNoteView: View {
                     Button("Move to folder", systemImage: "folder") { isMoving = true }
                     if !note.isDone { Button("Mark as heard", systemImage: "checkmark.circle") { shelf.setDone(note.id, true) } }
                     if shelf.isStarted(note) { Button("Reset player", systemImage: "arrow.counterclockwise") { shelf.reset([note.id]); follows = true } }
-                    ShareLink(item: shelf.audio(note)) { Label("Share audio", systemImage: "square.and.arrow.up") }
+                    if shelf.hasAudio(note) { ShareLink(item: shelf.audio(note)) { Label("Share audio", systemImage: "square.and.arrow.up") } }
                     ShareLink(item: note.title + "\n\n" + text.plain) { Label("Share text", systemImage: "doc.plaintext") }
                     Button("Delete", systemImage: "trash", role: .destructive) { asksDelete = true }
                 }.tint(.ink)
@@ -71,9 +71,13 @@ struct ListenNoteView: View {
     private func controls(_ note: ListenNote) -> some View {
         VStack(spacing: 4) {
             if !follows, player.sourceID == playerID, player.isPlaying {
-                Button("Follow the voice", systemImage: "text.line.first.and.arrowtriangle.forward") { follows = true }.font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.brand).frame(minHeight: 36)
+                Button("Follow the voice", systemImage: "text.line.first.and.arrowtriangle.forward") { follows = true }.font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: Metrics.chipArea))
             }
-            AudioPlayerBar(id: playerID, title: note.title, length: note.seconds, start: { note.start }) { shelf.follow(); return shelf.audio(note) }
+            AudioPlayerBar(id: playerID, title: note.title, length: note.seconds, start: { note.start }) {
+                guard shelf.hasAudio(note) else { throw VoiceShelf.missingAudio }
+                shelf.follow()
+                return shelf.audio(note)
+            }
         }
         .padding(.horizontal, 20)
         .padding(.top, 10)

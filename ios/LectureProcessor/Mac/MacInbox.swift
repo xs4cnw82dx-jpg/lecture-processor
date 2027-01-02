@@ -30,7 +30,7 @@ enum MacInbox {
         for item in items.sorted(by: { (isList($0.path) ? 1 : 0, $0.path) < (isList($1.path) ? 1 : 0, $1.path) }) {
             let place = target.appending(path: item.path), isNew = item.path.contains("incoming")
             // What the app has of its own is never written over.
-            guard isNew || !files.fileExists(atPath: place.path) else { continue }
+            guard isNew || !files.fileExists(atPath: place.path), files.fileExists(atPath: item.from.path) else { continue }
             do {
                 try files.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
                 if isNew { try? files.removeItem(at: place) }

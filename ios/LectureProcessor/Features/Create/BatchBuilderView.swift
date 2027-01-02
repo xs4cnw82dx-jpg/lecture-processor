@@ -199,7 +199,7 @@ private struct BatchRowCard: View {
                     if let price = session.cost(of: batch.actions(row), overnight: !batch.instant), price > 0 {
                         Text("\(price) credits").font(.app(.footnote)).foregroundStyle(Color.muted)
                     }
-                    Image(systemName: "chevron.right").font(.app(.caption).weight(.semibold)).foregroundStyle(Color.muted.opacity(0.6)).accessibilityHidden(true)
+                    RowChevron()
                 }
                 if batch.mode.needsSlides { slot("Add slides", icon: "doc.fill", file: row.files[.slides], busy: row.adding.contains(.slides)) }
                 if batch.mode.needsAudio { audio }

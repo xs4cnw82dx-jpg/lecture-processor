@@ -101,7 +101,7 @@ final class WorkoutRestTimer {
             try? SoundSession.begin(.signal)
             Task {
                 try? await Task.sleep(for: .seconds(1.2))
-                if !AudioPlayer.shared.isPlaying { SoundSession.end() }
+                if !AudioPlayer.shared.isPlaying, !AudioRecorder.isBusy { SoundSession.end() }
             }
         }
         player?.play()

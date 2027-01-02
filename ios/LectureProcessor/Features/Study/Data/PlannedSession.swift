@@ -43,13 +43,21 @@ final class PlannedSession {
     @ObservationIgnored private var lastTick = Date.now
     @ObservationIgnored private var lastCheckpoint = Date.now
     @ObservationIgnored private var isClosed = false
+    /// When the app was left while the timer ran.
+    @ObservationIgnored private var leftAt: Date?
+    /// The focus period after which the break was skipped.
+    private var skippedBreak: Int?
+    @ObservationIgnored private var finishing: Task<Void, Error>?
+    private(set) var isFinishing = false
 
     private static var openRuns: Set<String> = []
     static func isOpen(_ session: PlanSession) -> Bool { openRuns.contains(session.raw.active_run_id.string) }
 
     var isFinished: Bool { status == .finished }
     /// Answers are accepted: not during a break, and not when the session is gone.
-    var acceptsAnswers: Bool { !isFinished && status != .unavailable && !run.isOnBreak && !isConflict }
+    var acceptsAnswers: Bool { !isFinished && status != .unavailable && !isResting && !isConflict }
+    /// On a break that was not skipped.
+    var isResting: Bool { run.isOnBreak && skippedBreak != run.slotSeconds / 1800 }
     var isConflict: Bool { if case .conflict = status { true } else { false } }
     var isStarted: Bool { run.slotSeconds > 0 || !run.answers.isEmpty }
 
@@ -122,6 +130,7 @@ final class PlannedSession {
 
     func resume() {
         guard acceptsAnswers || run.isOnBreak, !isClosed else { return }
+        leftAt = nil
         lastTick = .now
         if status == .slotComplete { status = .saved }
         isRunning = true
@@ -144,9 +153,34 @@ final class PlannedSession {
     func suspend() {
         guard !isClosed, !isFinished else { return }
         tick()
+        if isRunning { leftAt = .now }
         stopTimer()
-        held = []
+        // On a Mac this is every step to another window. The last answers can still be taken back then; they are on the disk already.
+        if !Platform.isMac { held = [] }
         save()
+    }
+    /// Back in the app: a break went on in the meantime, and the timer goes on where it was.
+    func comeBack() {
+        guard let leftAt else { return }
+        self.leftAt = nil
+        guard !isClosed, !isFinished, !isConflict, status != .unavailable, !passAway(Date.now.timeIntervalSince(leftAt)) else { return }
+        resume()
+    }
+    /// Time in which nobody was here. Returns true when the planned time ended with it.
+    private func passAway(_ seconds: TimeInterval) -> Bool {
+        guard run.advanceAway(Int(seconds)) else { return false }
+        endSlot()
+        return true
+    }
+    private func endSlot() {
+        stopTimer()
+        save()
+        status = .slotComplete
+    }
+    /// The cards come back at once. The timer stays on the break, so the website counts no study time for it.
+    func skipBreak() {
+        skippedBreak = run.slotSeconds / 1800
+        if !isRunning { resume() }
     }
     private func stopTimer() {
         isRunning = false
@@ -158,11 +192,8 @@ final class PlannedSession {
         let seconds = Int(Date.now.timeIntervalSince(lastTick))
         guard seconds > 0 else { return }
         lastTick = lastTick.addingTimeInterval(Double(seconds))
-        if run.advance(seconds, readingNotes: isReadingNotes) {
-            stopTimer()
-            save()
-            status = .slotComplete
-        } else if Date.now.timeIntervalSince(lastCheckpoint) >= 15 { save() }
+        // It ticks every second, so after a longer gap the Mac was asleep.
+        if seconds > 60 { _ = passAway(Double(seconds)) } else if run.advance(seconds, readingNotes: isReadingNotes) { endSlot() } else if Date.now.timeIntervalSince(lastCheckpoint) >= 15 { save() }
     }
 
     // MARK: Answers
@@ -249,8 +280,16 @@ final class PlannedSession {
 
     // MARK: Ending
 
+    /// The app finishes by itself after the last answer. A tap on the button in the meantime waits for that.
     func finish() async throws {
+        if let finishing { return try await finishing.value }
         guard run.canFinish, isCurrent, !isFinished else { return }
+        let task = Task { try await complete() }
+        (finishing, isFinishing) = (task, true)
+        defer { (finishing, isFinishing) = (nil, false) }
+        try await task.value
+    }
+    private func complete() async throws {
         tick()
         stopTimer()
         held = []

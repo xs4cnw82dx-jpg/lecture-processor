@@ -33,12 +33,13 @@ struct RootView: View {
         .onReturn { if session.isAdmin { await WorkoutStore.shared.activate(after: Platform.isMac ? 600 : 60) } }
         // The file can arrive while the app is open.
         .onReceive(NotificationCenter.default.publisher(for: Platform.didBecomeActive)) { _ in RunImport.takeAndTell(); VoiceShelf.shared.takeAndTell(); StudyPackImport.shared.activate(); CardTranslations.shared.activate(); PDFShelf.shared.takeAndTell() }
-        .task(id: auth.account?.uid) {
+        .task(id: auth.isSignedIn ? auth.account?.uid : nil) {
             #if DEBUG
             await PreviewLaunch.prepare(auth: auth, router: router)
             #endif
             guard auth.isSignedIn else {
-                AccountEnd.clean(router)
+                // Before the first unlock nobody knows yet who is signed in.
+                if !auth.isLocked { AccountEnd.clean(router) }
                 return
             }
             SpokenMomentStore.shared.activate()
@@ -67,6 +68,7 @@ enum AccountEnd {
         ReaderModel.forget()
         PlanGoalModel.forget()
         BatchListModel.forget()
+        AssistantDesk.shared.forget()
         VoiceNoteStore.shared.activate()
         PDFShelf.shared.activate()
         CardTranslations.shared.activate()

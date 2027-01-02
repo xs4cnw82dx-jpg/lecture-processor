@@ -5,14 +5,20 @@ struct WorkoutNumberRow: View {
     var title: LocalizedStringKey
     @Binding var value: Double
     var range: ClosedRange<Double>
+    /// With it there is a minus and a plus next to the number.
+    var onStep: ((_ up: Bool) -> Void)?
     @State private var text = ""
     @FocusState private var focused: Bool
     var body: some View {
         LabeledContent(title) {
-            TextField(title, text: $text, prompt: Text(verbatim: WorkoutFormat.number(value)))
-                .keyboardType(.decimalPad).multilineTextAlignment(.trailing).focused($focused).frame(maxWidth: 100)
+            HStack(spacing: 12) {
+                TextField(title, text: $text, prompt: Text(verbatim: WorkoutFormat.number(value)))
+                    .keyboardType(.decimalPad).multilineTextAlignment(.trailing).focused($focused).frame(maxWidth: 100)
+                if let onStep { Stepper(title) { focused = false; onStep(true) } onDecrement: { focused = false; onStep(false) }.labelsHidden() }
+            }
         }
         .onAppear { text = WorkoutFormat.number(value) }
+        .onChange(of: value) { if !focused { text = WorkoutFormat.number(value) } }
         .onChange(of: text) { _, text in if focused, let number = WorkoutFormat.parse(text) { value = min(max(number, range.lowerBound), range.upperBound) } }
         .onChange(of: focused) { _, focused in if !focused { text = WorkoutFormat.number(value) } }
         .toolbar { if focused { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { focused = false } } } }
@@ -22,6 +28,8 @@ struct WorkoutNumberRow: View {
 /// Tests that find the right start weight.
 struct WorkoutStartTestsView: View {
     @State private var tests = Self.tests(WorkoutStore.shared.data)
+    @State private var original = Self.tests(WorkoutStore.shared.data)
+    @State private var confirmsClose = false
     @Environment(\.dismiss) private var dismiss
     private var store: WorkoutStore { .shared }
 
@@ -58,6 +66,10 @@ struct WorkoutStartTestsView: View {
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Start tests")
         .navigationBarTitleDisplayMode(.inline)
+        // Filled in between sets, so this page is left more than once before everything is in.
+        .navigationBarBackButtonHidden(tests != original)
+        .toolbar { if tests != original { ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { confirmsClose = true } } } }
+        .asksToDiscard($confirmsClose, isChanged: tests != original) { dismiss() }
     }
 
     /// The server's rule (start_test_advice), shown while typing.

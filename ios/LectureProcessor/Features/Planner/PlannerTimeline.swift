@@ -18,7 +18,8 @@ struct PlannerTimeline: View {
     @State private var scroll: PlannerScroll
     @Environment(Router.self) private var router
 
-    private static let calendar: Calendar = { var calendar = Calendar.current; calendar.firstWeekday = 2; return calendar }()
+    /// Not kept: in another country the days begin at another moment.
+    private static var calendar: Calendar { var calendar = Calendar.current; calendar.firstWeekday = 2; return calendar }
     /// The first day of page 0.
     private static func origin(_ count: Int) -> Date { count == 7 ? calendar.dateInterval(of: .weekOfYear, for: .now)?.start ?? calendar.startOfDay(for: .now) : calendar.startOfDay(for: .now) }
     static func page(of day: Date, count: Int) -> Int { Int((Double(calendar.dateComponents([.day], from: origin(count), to: calendar.startOfDay(for: day)).day ?? 0) / Double(count)).rounded(.down)) }
@@ -59,6 +60,8 @@ private struct PlannerTimelinePage: View {
     @State private var isPlaced = false
     @State private var y: CGFloat = 0
     @State private var pinch: Double?
+    /// Every item without a time, in the view of one day.
+    @State private var showsAll = false
     /// The day from which something is being dragged.
     @State private var dragged: Date?
     @AppStorage("plannerHourHeight") private var height = 56.0
@@ -107,20 +110,28 @@ private struct PlannerTimelinePage: View {
             }
             .frame(width: gutter)
             ForEach(0..<count, id: \.self) { index in
-                let value = date(index), items = store.items(on: value).filter { !$0.hasTime }, isToday = calendar.isDateInToday(value)
+                let value = date(index), items = store.items(on: value).filter { !$0.hasTime }, isToday = calendar.isDateInToday(value), limit = count > 1 ? 2 : showsAll ? items.count : 4
                 VStack(spacing: 4) {
                     if count > 1 {
                         Button { onOpen(value) } label: {
                             Group {
                                 if isWeek { VStack(spacing: 3) { weekday(value, isToday); number(value, isToday) } } else { HStack(spacing: 5) { weekday(value, isToday); number(value, isToday) } }
                             }
-                            .font(isWeek ? .app(.footnote).weight(.semibold) : .app(.subheadline).weight(.semibold)).frame(maxWidth: .infinity, minHeight: isWeek ? 44 : 28).contentShape(.rect)
+                            .font(isWeek ? .app(.footnote).weight(.semibold) : .app(.subheadline).weight(.semibold)).frame(maxWidth: .infinity, minHeight: Platform.isMac ? 28 : 44).contentShape(.rect)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(Text(verbatim: value.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(AppLanguage.current)))).accessibilityHint("Opens this day")
                     }
-                    ForEach(items.prefix(count == 1 ? 4 : 2)) { item in chip(item) }
-                    if items.count > (count == 1 ? 4 : 2) { Text("+\(items.count - (count == 1 ? 4 : 2))").font(.app(.caption2).weight(.semibold)).foregroundStyle(Color.muted) }
+                    if items.count > 10, showsAll, count == 1 { ScrollView { VStack(spacing: 4) { ForEach(items) { item in chip(item) } } }.frame(height: 280) } else { ForEach(items.prefix(limit)) { item in chip(item) } }
+                    if items.count > limit || showsAll && count == 1 && items.count > 4 {
+                        // Next to other days there is no room for all of them, so the day itself opens.
+                        Button { if count == 1 { withAnimation(.snappy) { showsAll.toggle() } } else { onOpen(value) } } label: {
+                            Group { if count == 1 { if showsAll { Text("Show less") } else { Text("\(items.count - limit) more") } } else { Text("+\(items.count - limit)") } }
+                                .font(count == 1 ? .app(.caption).weight(.semibold) : .app(.caption2).weight(.semibold)).foregroundStyle(count == 1 ? Color.brand : .muted).frame(maxWidth: .infinity, minHeight: count == 1 ? Platform.isMac ? 24 : 36 : 18).contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(showsAll && count == 1 ? Text("Show less") : Text("\(items.count - limit) more"))
+                    }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, isWeek ? 1 : 2)

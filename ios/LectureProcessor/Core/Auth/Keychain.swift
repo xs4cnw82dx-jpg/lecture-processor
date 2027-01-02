@@ -9,11 +9,15 @@ nonisolated enum Keychain {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: key]
     }
 
-    static func read(_ key: String) -> Data? {
+    /// `locked` is not the same as nothing: after a restart an iPhone keeps these values closed until it is unlocked once.
+    enum Found: Equatable { case value(Data), nothing, locked }
+    static func look(_ key: String) -> Found {
         var result: AnyObject?
         let status = SecItemCopyMatching(query(key).merging([kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]) { $1 } as CFDictionary, &result)
-        return status == errSecSuccess ? result as? Data : nil
+        return found(status, result as? Data)
     }
+    static func found(_ status: OSStatus, _ data: Data?) -> Found { status == errSecInteractionNotAllowed ? .locked : status == errSecSuccess ? data.map(Found.value) ?? .nothing : .nothing }
+    static func read(_ key: String) -> Data? { if case .value(let data) = look(key) { data } else { nil } }
 
     static func write(_ data: Data?, for key: String) {
         SecItemDelete(query(key) as CFDictionary)

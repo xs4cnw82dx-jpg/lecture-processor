@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 
+/// Is on disk. A new property has to be optional, or a draft of before an update cannot be read.
 nonisolated struct BatchDraft: Codable, Hashable, Sendable {
     nonisolated struct Row: Codable, Hashable, Sendable {
         var id: String
@@ -195,6 +196,8 @@ final class BatchModel {
 
     /// Copies the files and spreads them over the rows. Slides and recordings with matching names end up together.
     func add(_ urls: [URL]) async {
+        // Dropped on the window during an upload they would be gone with the form, and the batch would count as another one.
+        guard upload == nil, adding == nil else { return Toasts.shared.show(loc("Wait until the files before these are ready."), error: true) }
         problem = nil
         var slides: [CreateFile] = [], audio: [CreateFile] = [], texts: [CreateFile] = [], failures: [String] = []
         for (index, url) in urls.enumerated() {
@@ -364,14 +367,16 @@ final class BatchModel {
         } catch {
             // A definite answer uses up the id: the server keeps it for the refused batch.
             // Without an answer the same id has to be sent again.
-            if APIError.isCancellation(error), upload?.isSent != true { submissionID = pending }
+            if APIError.isCancellation(error), upload?.wasSent != true { submissionID = pending }
             else if APIError.isCancellation(error) || CreateCenter.isUncertain(error) { submissionID = submissionID ?? pending }
             else { submissionID = nil }
             save()
             guard !APIError.isCancellation(error) else { return }
             let error = APIError.from(error)
-            if error.message.lowercased().contains("imported audio") {
-                for row in rows where error.message.hasPrefix("Row \((rows.firstIndex { $0.id == row.id } ?? 0) + 1):") {
+            // In the words of the server, because the message can be Dutch.
+            let words = error.payload.error.string
+            if words.lowercased().contains("imported audio") {
+                for row in rows where words.hasPrefix("Row \((rows.firstIndex { $0.id == row.id } ?? 0) + 1):") {
                     let id = submissionID
                     row.audio.forgetImport()
                     submissionID = id

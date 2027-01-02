@@ -96,6 +96,11 @@ nonisolated struct PlannedRun: Codable, Hashable, Sendable {
         if readingNotes { notesSeconds += focus }
         return before < durationSeconds && slotSeconds >= durationSeconds
     }
+    /// Time in which nobody looked at the session: only a break goes on then, up to its end. Returns true when that ends the planned slot.
+    mutating func advanceAway(_ seconds: Int) -> Bool {
+        guard isOnBreak, seconds > 0 else { return false }
+        return advance(min(seconds, phaseSeconds), readingNotes: false)
+    }
 
     // MARK: Work
 

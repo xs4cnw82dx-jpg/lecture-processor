@@ -55,7 +55,7 @@ struct RunAsPlannedButton: View {
         let store = RunStore.shared
         guard let run = store.asPlanned(item) else {
             // Without a pace somebody has to say how long it took.
-            RunSheetCenter.shared.editing = RunLog(date: min(.now, item.day.addingTimeInterval(12 * 3600)), km: item.km, seconds: 0, kind: item.kind)
+            RunSheetCenter.shared.editing = RunLog(date: min(.now, Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: item.day) ?? item.day), km: item.km, seconds: 0, kind: item.kind)
             return
         }
         let saved = withAnimation(.snappy) { store.save(run) }
@@ -90,6 +90,7 @@ struct RunPlanView: View {
     @State private var movesStart = false
     @State private var showsCalendar = false
     @Environment(Router.self) private var router
+    @ScaledMetric(relativeTo: .headline) private var dayWidth = 36.0
     private var store: RunStore { .shared }
     private let calendar: Calendar = { var calendar = Calendar(identifier: .iso8601); calendar.timeZone = .current; return calendar }()
 
@@ -157,7 +158,7 @@ struct RunPlanView: View {
                     Text(verbatim: item.day.formatted(.dateTime.weekday(.abbreviated).locale(AppLanguage.current))).font(.app(.caption).weight(.medium)).foregroundStyle(Color.muted)
                     Text(verbatim: "\(Calendar.current.component(.day, from: item.day))").font(.app(.headline).monospacedDigit()).foregroundStyle(item.day == today ? Color.brand : isMissed ? .muted : .ink)
                 }
-                .frame(width: 36)
+                .frame(width: dayWidth)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: item.title).font(.app(.body).weight(.medium)).foregroundStyle(isMissed ? Color.muted : .ink)
                     if !item.detail.isEmpty { Text(verbatim: item.detail).font(.app(.footnote)).foregroundStyle(Color.muted) }
@@ -173,8 +174,13 @@ struct RunPlanView: View {
             if store.canLogAsPlanned(item) { RunAsPlannedButton(item: item, isSwipe: true) }
             if !isDone, item.itemID == nil, TrainingCalendar.isHere { Button("Calendar", systemImage: "calendar.badge.plus") { addAll([item]) }.tint(.brandFill) }
         } trailing: {
-            Button("Remove", systemImage: "trash", role: .destructive) { store.remove(item); Toasts.shared.show(loc("Taken out of your plan"), action: ("Undo", { var copy = item; copy.itemID = nil; RunStore.shared.put(copy) })) }.tint(.deleteFill)
+            Button("Remove", systemImage: "trash", role: .destructive) { Self.remove(item) }.tint(.deleteFill)
         }
+    }
+    /// Takes a run out of the plan, with a way back.
+    static func remove(_ item: RunPlanItem) {
+        RunStore.shared.remove(item)
+        Toasts.shared.show(loc("Taken out of your plan"), action: ("Undo", { RunStore.shared.putBack(item) }))
     }
 
     private func addAll(_ items: [RunPlanItem]) {
@@ -197,7 +203,7 @@ struct RunInPlanRow: View {
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 4)
-            if isDone { Image(systemName: "checkmark.circle.fill").font(.app(.title3)).foregroundStyle(Tone.success.ink).accessibilityLabel("Done") } else { WorkoutChevron() }
+            if isDone { Image(systemName: "checkmark.circle.fill").font(.app(.title3)).foregroundStyle(Tone.success.ink).accessibilityLabel("Done") } else { RowChevron() }
         }
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
@@ -211,10 +217,14 @@ struct RunPlanEditor: View {
     @State private var from = ""
     @State private var to = ""
     @State private var inCalendar = false
+    @State private var original: [String]?
+    @State private var asksToLeave = false
     @Environment(\.dismiss) private var dismiss
     private var store: RunStore { .shared }
     private var isNew: Bool { !store.planned.contains { $0.id == item.id } }
     private var distance: Double { WorkoutFormat.parse(km) ?? 0 }
+    private var filled: [String] { [Format.dayKey(item.day), item.kind.rawValue, "\(item.clock ?? -1)", item.detail, km, from, to, "\(inCalendar)"] }
+    private var isChanged: Bool { original.map { $0 != filled } ?? false }
 
     init(item: RunPlanItem) { _item = State(initialValue: item) }
 
@@ -239,7 +249,7 @@ struct RunPlanEditor: View {
                     }
                     Section("What to do") { TextField("For example 2 km easy, 5 km faster", text: $item.detail, axis: .vertical).lineLimit(2...6) }
                     if item.runID == nil, TrainingCalendar.isHere { Section { Toggle("In my calendar", isOn: $inCalendar) } footer: { if let plan = store.plan { if let clock = store.clock(of: item, in: plan) { Text("At \(TrainingReminders.clock(clock)). You can move it in the calendar.") } else { Text("As a whole day, until you fill in the start time.") } } } }
-                    if !isNew { Section { DeleteButton("Remove from plan") { store.remove(item); dismiss() } } }
+                    if !isNew { Section { DeleteButton("Remove from plan") { dismiss(); RunPlanView.remove(saved) } } }
                 }
                 .listRowBackground(Color.row)
             }
@@ -247,19 +257,24 @@ struct RunPlanEditor: View {
             .navigationTitle(isNew ? "New run" : "Planned run")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { if isChanged { asksToLeave = true } else { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) { ConfirmButton("Save") { save() }.disabled(distance <= 0) }
             }
+            .asksToDiscard($asksToLeave, isChanged: isChanged) { dismiss() }
             .onAppear {
-                guard km.isEmpty else { return }
+                guard original == nil else { return }
                 km = item.km.formatted(.number.grouping(.never).precision(.fractionLength(0...1)).locale(AppLanguage.current))
                 from = item.paceFrom.map { RunFormat.pace(Double($0)) } ?? ""
                 to = item.paceTo.map { RunFormat.pace(Double($0)) } ?? ""
                 // With the switch on a new run goes there by itself.
                 inCalendar = TrainingCalendar.isHere && (item.itemID != nil || isNew && TrainingCalendar.shared.isOn)
+                original = filled
             }
         }
     }
+
+    /// As it is in the plan, without what was typed here.
+    private var saved: RunPlanItem { store.planned.first { $0.id == item.id } ?? item }
 
     private func save() {
         let isNew = isNew

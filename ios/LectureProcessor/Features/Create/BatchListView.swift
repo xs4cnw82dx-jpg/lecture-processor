@@ -41,9 +41,11 @@ struct BatchListView: View {
 
     var body: some View {
         LoadState(value: model.items, error: model.error, retry: model.load) { items in
-            VStack(spacing: 0) {
-                chips
-                list(items)
+            if Platform.isMac { page(items) } else {
+                VStack(spacing: 0) {
+                    chips.padding(.vertical, 6)
+                    list(items)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -63,30 +65,49 @@ struct BatchListView: View {
             HStack(spacing: 8) {
                 ForEach(Filter.allCases) { item in
                     let selected = item == filter
-                    Button { withAnimation(.snappy) { filter = item } } label: {
-                        HStack(spacing: 6) {
-                            Text(item.title)
-                            Text(verbatim: "\(matching.count(where: item.includes))").monospacedDigit().opacity(0.7)
-                        }
-                        .font(.app(.subheadline).weight(.semibold))
-                        .foregroundStyle(selected ? Color.white : .inkSoft)
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: Platform.isMac ? Metrics.chip : 40)
-                        .background(selected ? Color.brandFill : .surface, in: .capsule)
-                        .overlay(Capsule().strokeBorder(selected ? .clear : Color.line))
-                        .frame(minHeight: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    Button { withAnimation(.snappy) { filter = item } } label: { CountChip(title: Text(item.title), count: matching.count(where: item.includes), selected: selected) }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, Platform.isMac ? 0 : 16)
         }
-        .padding(.vertical, 6)
+    }
+
+    private var visible: [BatchSummary] {
+        matching.filter(filter.includes).sorted { ($0.isDone ? 1 : 0, -$0.payload.created_at.double) < ($1.isDone ? 1 : 0, -$1.payload.created_at.double) }
+    }
+
+    /// In a window the chips and the batches stand below each other in the same column, as on the page of one batch.
+    private func page(_ items: [BatchSummary]) -> some View {
+        let visible = visible
+        return Screen {
+            chips
+            if let error = model.error { Banner(verbatim: error.message, tone: .warning, icon: "wifi.exclamationmark") }
+            if visible.isEmpty { empty(items).padding(.top, 60) } else {
+                VStack(spacing: 0) {
+                    ForEach(visible) { batch in
+                        if batch.id != visible.first?.id { Divider().padding(.leading, 14) }
+                        NavigationLink(value: Route.batchDetail(batch.id, instant: batch.instant)) { row(batch).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 4).contentShape(.rect).lightsUp() }
+                            .buttonStyle(.plain)
+                            .contextMenu { actions(batch) }
+                    }
+                }
+                .card(padding: 0)
+            }
+            if items.count >= 200 { Text("Only the latest 200 batches are shown.").font(.app(.footnote)).foregroundStyle(Color.muted) }
+        }
+        .reloads { await model.load() }
+    }
+
+    @ViewBuilder private func actions(_ batch: BatchSummary) -> some View {
+        if batch.canDownload { Button("Download ZIP", systemImage: "square.and.arrow.down") { exporter.run { try await APIClient.shared.download(batch.apiPath + "/download.zip") } } }
+        if let folder = batch.payload.folder_id.stringOrNil, batch.completed > 0 { Button("Open in library", systemImage: "folder") { router.show(.study, .folder(folder)) } }
+        if batch.isDone { archiveButton(batch) }
     }
 
     private func list(_ items: [BatchSummary]) -> some View {
-        let visible = matching.filter(filter.includes).sorted { ($0.isDone ? 1 : 0, -$0.payload.created_at.double) < ($1.isDone ? 1 : 0, -$1.payload.created_at.double) }
+        let visible = visible
         return List {
             if let error = model.error {
                 Banner(verbatim: error.message, tone: .warning, icon: "wifi.exclamationmark").listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
@@ -96,11 +117,7 @@ struct BatchListView: View {
                     NavigationLink(value: Route.batchDetail(batch.id, instant: batch.instant)) { row(batch) }
                         .listRowBackground(Color.row)
                         .swipeActions { if batch.isDone { archiveButton(batch).tint(.archiveFill) } }
-                        .contextMenu {
-                            if batch.canDownload { Button("Download ZIP", systemImage: "square.and.arrow.down") { exporter.run { try await APIClient.shared.download(batch.apiPath + "/download.zip") } } }
-                            if let folder = batch.payload.folder_id.stringOrNil, batch.completed > 0 { Button("Open in library", systemImage: "folder") { router.show(.study, .folder(folder)) } }
-                            if batch.isDone { archiveButton(batch) }
-                        }
+                        .contextMenu { actions(batch) }
                 }
             } footer: {
                 if items.count >= 200 { Text("Only the latest 200 batches are shown.") }

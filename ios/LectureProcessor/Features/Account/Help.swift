@@ -79,12 +79,13 @@ struct HelpView: View {
         } label: {
             HStack(spacing: 12) { IconTile(icon: icon, size: 34); Text(title).font(.app(.headline)).foregroundStyle(Color.ink) }
         }
+        .foldsOnClick()
         .padding(14)
     }
 
     private func link(_ title: LocalizedStringKey, _ page: InfoPage) -> some View {
         NavigationLink(value: Route.page(page)) {
-            HStack { Text(title); Spacer(); Image(systemName: "chevron.right").font(.app(.footnote).bold()).foregroundStyle(Color.muted) }.foregroundStyle(Color.ink).padding(12).contentShape(.rect)
+            HStack { Text(title); Spacer(); RowChevron() }.foregroundStyle(Color.ink).padding(12).contentShape(.rect)
         }
     }
 }
@@ -99,7 +100,7 @@ struct InfoPageView: View {
         #if os(iOS)
         SafariView(url: url).ignoresSafeArea(edges: .bottom).toolbarVisibility(.hidden, for: .navigationBar)
         #else
-        WebPage(url: url).navigationTitle(page == .faq ? "Frequently asked questions" : page == .privacy ? "Privacy policy" : page == .terms ? "Terms" : "Help")
+        WebPage(url: url).navigationTitle(page == .faq ? "Frequently asked questions" : page == .privacy ? "Privacy policy" : "Terms")
         #endif
     }
 }

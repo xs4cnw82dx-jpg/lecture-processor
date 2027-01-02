@@ -80,14 +80,35 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let info = response.notification.request.content.userInfo
-        let tool = info["tool"] as? String, pack = info["pack"] as? String, job = info["job"] as? String, tab = info["tab"] as? String, isFocus = info["focus"] != nil
+        let tool = info["tool"] as? String, voice = info["voice"] as? String, pack = info["pack"] as? String, job = info["job"] as? String, tab = info["tab"] as? String, isFocus = info["focus"] != nil
         await MainActor.run {
             if isFocus { return Self.router.openFocus() }
             #if os(macOS)
             // The window can be closed while the app goes on in the menu bar.
             Self.show()
             #endif
-            if let tool, let route = ToolRun.route(tool) { Self.router.show(.more, route) } else if let pack { Self.router.show(.study, .pack(pack)) } else if let job { Self.router.show(.study, .job(job)) } else if let tab { Self.router.show(notification: tab) }
+            // Under the sheet it is open already, such as Training while a workout is on screen.
+            if let tab, tool == nil, Platform.isCovered, Self.router.tab.rawValue == tab { return }
+            WhenFree.run {
+                if let tool, let route = ToolRun.route(tool) { Self.router.show(.more, route) } else if let voice { Self.router.show(.more, .voiceNote(voice)) } else if let pack { Self.router.show(.study, .pack(pack)) } else if let job { Self.router.show(.study, .job(job)) } else if let tab { Self.router.show(notification: tab) }
+            }
+        }
+    }
+}
+
+/// Opens what a notification is about as soon as no sheet is open: the page under it would change, and what was typed there would be gone.
+enum WhenFree {
+    private static var waiting: Task<Void, Never>?
+    static func run(isCovered: @escaping () -> Bool = { Platform.isCovered }, _ action: @escaping () -> Void) {
+        // Only the last one that was tapped.
+        waiting?.cancel()
+        guard isCovered() else { return action() }
+        waiting = Task {
+            while isCovered() {
+                try? await Task.sleep(for: .milliseconds(400))
+                if Task.isCancelled { return }
+            }
+            action()
         }
     }
 }

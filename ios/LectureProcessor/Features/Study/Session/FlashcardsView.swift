@@ -35,13 +35,16 @@ struct FlashcardsView: View {
 
 /// A round button of 44 points.
 struct StudyIconButtonStyle: ButtonStyle {
+    /// The blue one, with a word.
+    var isMain = false
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.app(.body).weight(.semibold))
-            .foregroundStyle(Color.inkSoft)
-            .frame(width: 48, height: 44)
-            .background(Color.surfaceSoft, in: .capsule)
+            .foregroundStyle(isMain ? .white : Color.inkSoft)
+            .padding(.horizontal, isMain ? 16 : 0)
+            .frame(minWidth: 48, minHeight: 44).fixedSize()
+            .background(isMain ? Color.brandFill : .surfaceSoft, in: .capsule)
             .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.35)
             .contentShape(.rect)
     }
@@ -71,6 +74,7 @@ struct RatingButtons: View {
                     .accessibilityHint(Text("Next review: \(interval(action))"))
                 }
             }
+            .background { TurnBackKey(model: model) }
         } else {
             Button { withAnimation(.smooth(duration: 0.4)) { model.flip() } } label: { HStack(spacing: 10) { Text("Show answer"); KeyHint(loc("Space"), isOnFill: true) } }
                 .buttonStyle(.primary)
@@ -80,6 +84,14 @@ struct RatingButtons: View {
     }
     private func interval(_ action: ReviewAction) -> String {
         action == .retry ? loc("today") : StudyText.days(action.interval(after: model.state(card)?.intervalDays ?? 0))
+    }
+}
+
+/// Space turns the card to the answer with the button for it, and back with this one, which nobody sees. Only for a keyboard.
+struct TurnBackKey: View {
+    var model: StudySessionModel
+    var body: some View {
+        if Platform.isMac { Button { withAnimation(.smooth(duration: 0.4)) { model.flip() } } label: { Color.clear }.buttonStyle(.plain).key(.space, loc("Space")).opacity(0).allowsHitTesting(false).accessibilityHidden(true) }
     }
 }
 

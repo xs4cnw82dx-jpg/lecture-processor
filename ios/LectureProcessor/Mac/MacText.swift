@@ -274,6 +274,8 @@ struct NotesTextField: NSViewRepresentable {
         view.string = text
         view.delegate = context.coordinator
         typing.view = view
+        // This field is new, also after the preview, and has nothing to undo yet.
+        if typing.canUndo { DispatchQueue.main.async { typing.canUndo = false } }
         let scroll = NSScrollView()
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true

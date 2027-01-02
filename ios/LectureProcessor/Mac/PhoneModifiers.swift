@@ -116,6 +116,7 @@ struct PhoneDrawer {
 }
 extension View {
     func searchable(text: Binding<String>, placement: PhoneDrawer, prompt: LocalizedStringKey) -> some View { modifier(MacSearch(text: text, prompt: prompt)) }
+    func searchable(text: Binding<String>, prompt: LocalizedStringKey) -> some View { modifier(MacSearch(text: text, prompt: prompt)) }
 }
 private struct MacSearch: ViewModifier {
     @Binding var text: String

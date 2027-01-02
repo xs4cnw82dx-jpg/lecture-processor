@@ -49,7 +49,7 @@ struct TodayView: View {
             }
             .overlay(alignment: .bottomTrailing) { if store.hasAnyAccess, !Platform.isMac { PlannerAddButtons() } }
             .sheet(isPresented: $showsSettings) { PlannerSettingsView() }
-            .reloads { await load() }
+            .reloads { await reload() }
             .task(id: jobs.finishedCount) { await load() }
             // Tasks and appointments follow by themselves; see `PlannerStore`.
             .onReturn { await home.returned() }
@@ -64,6 +64,15 @@ struct TodayView: View {
         isSettled = true
         _ = await (study, sessions, training)
     }
+    /// Who pulls down wants to know what it is now, also when it was read a moment ago.
+    private func reload() async {
+        async let items: Void = store.load()
+        async let study: Void = home.load()
+        async let sessions: Void = plan.update()
+        async let training: Void = refreshWorkouts()
+        _ = await (items, study, sessions, training)
+    }
+    private func refreshWorkouts() async { if session.isAdmin, workouts.data != nil { await workouts.refresh() } else { await openWorkouts() } }
     private func openWorkouts() async {
         guard session.isAdmin, workouts.data == nil, let uid = AuthStore.shared.account?.uid else { return }
         workouts.isSignedIn = { AuthStore.shared.account?.uid == $0 }
@@ -142,17 +151,17 @@ struct TodayView: View {
     private func row(_ item: PlannerItem, showsDay: Bool = false, _ now: Date) -> some View {
         // A planned workout or run opens the training. Holding it gives the menu to change it.
         PlannerRow(item: item, showsDay: showsDay, now: now, onOpen: item.training.map { training in { router.show(.training, training.hasPrefix("run-") ? .runPlan : nil) } })
-            .swipeActions(edge: .leading) { if item.kind == .task { Button("Complete", systemImage: "checkmark") { withAnimation { PlannerActions.complete(item) } }.tint(.doneFill) } }
+            .swipeActions(edge: .leading) { if item.kind == .task { Button("Complete task", systemImage: "checkmark") { withAnimation { PlannerActions.complete(item) } }.tint(.doneFill) } }
             .swipeActions(edge: .trailing) {
                 if item.list.isWritable, item.kind == .task || !item.isRepeating {
                     Button("Tomorrow", systemImage: "sun.max") { withAnimation { PlannerActions.move([item], to: Calendar.current.date(byAdding: .day, value: 1, to: now) ?? now) } }.tint(.laterFill)
-                    Button("Delete", systemImage: "trash") { withAnimation { PlannerActions.delete(item) } }.tint(.deleteFill)
+                    if PlannerSeries.canUndoDelete(item) { Button("Delete", systemImage: "trash") { withAnimation { PlannerActions.delete(item) } }.tint(.deleteFill) }
                 }
             }
     }
     private func done(_ item: PlannerItem) -> some View {
         HStack(spacing: 2) {
-            Button("Open again", systemImage: "checkmark.circle.fill") { withAnimation { do { try store.setDone(item, false) } catch { Toasts.shared.show(error) } } }.labelStyle(.iconOnly).font(.app(.title3)).foregroundStyle(Color.muted).buttonStyle(AreaButtonStyle(width: 44, height: 36))
+            Button("Open again", systemImage: "checkmark.circle.fill") { withAnimation { do { try store.setDone(item, false) } catch { Toasts.shared.show(error) } } }.labelStyle(.iconOnly).font(.app(.title3)).foregroundStyle(Color.muted).buttonStyle(AreaButtonStyle(width: 44, height: Platform.isMac ? 36 : 44))
             Text(verbatim: item.title).strikethrough().foregroundStyle(Color.muted).lineLimit(2)
         }
         .buttonStyle(.plain)
@@ -163,7 +172,7 @@ struct TodayView: View {
     private var sessions: [PlanSession] { plan.sessions(on: StudyProgressStore.shared.today).filter { !$0.packID.isEmpty && $0.status != .skipped } }
     private var training: [WorkoutOccurrence] { session.isAdmin ? workouts.occurrences.filter { $0.date == Format.dayKey(.now) && $0.status != .skipped && ($0.status == .completed || !TrainingCalendar.shared.isListed("gym-" + $0.id)) } : [] }
     /// What is in the calendar is already in the list.
-    private var runs: [RunPlanItem] { session.isAdmin ? RunStore.shared.planned(on: .now).filter { $0.itemID == nil || $0.runID != nil || store.eventAccess != .granted } : [] }
+    private var runs: [RunPlanItem] { session.isAdmin ? RunStore.shared.planned(on: .now).filter { $0.runID != nil || !store.isListed($0.itemID, on: .now) } : [] }
     private var hasExtras: Bool { !sessions.isEmpty || (home.today?.reviewCount ?? 0) > 0 || !training.isEmpty || !runs.isEmpty || workouts.active != nil }
 
     @ViewBuilder private var extraRows: some View {
@@ -174,7 +183,7 @@ struct TodayView: View {
                 }
                 ForEach(sessions) { item in
                     let isDone = today?.item(item.id)?.isDone ?? (item.status == .completed)
-                    PlannerExtraRow(icon: "graduationcap.fill", tone: .brand, title: item.title, detail: "\(item.time) · \(StudyText.work(item))", isDone: isDone) { router.show(.study, .study(StudyRequest(packIDs: [item.packID], mode: .learn, sessionID: item.id))) }
+                    PlannerExtraRow(icon: "graduationcap.fill", tone: .brand, title: item.title, detail: "\(item.time) · \(StudyText.work(item))", isDone: isDone) { router.show(.study, .study(PlanStore.request(item))) }
                         .disabled(isDone)
                 }
                 if let log = workouts.active {

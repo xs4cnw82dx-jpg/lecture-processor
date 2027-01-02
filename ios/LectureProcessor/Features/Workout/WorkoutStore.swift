@@ -22,6 +22,8 @@ final class WorkoutStore {
     private(set) var isOffline = false
     private(set) var queue = WorkoutQueue()
     private(set) var sync = Sync.done
+    /// The workout could not be written on this device, so closing the app would lose it. Apart from `sync`, because sending goes on.
+    private(set) var cannotSave = false
     /// The workout that was finished last, for the summary. Records arrive with the server's answer.
     var finished: WorkoutSession?
     private(set) var finishedIsSent = false
@@ -167,6 +169,7 @@ final class WorkoutStore {
 
     private func merge(_ answer: JSONValue, mayChangeQueue: Bool) {
         var next = WorkoutData(answer)
+        if case .array = answer.history { forgetMissing(next.history) }
         for deletion in deletions { next.remove(deletion.session, counts: !deletion.isSent) }
         for weight in queue.weights { next.setWeight(weight.kg, on: weight.date) }
         data = next
@@ -188,6 +191,15 @@ final class WorkoutStore {
             queue.logs.remove(at: open)
             saveQueue()
         }
+    }
+
+    /// The website sends the latest thirty workouts. One of that time that is not among them was deleted on another device.
+    private func forgetMissing(_ latest: [WorkoutSession]) {
+        let ids = Set(latest.map(\.id)), oldest = latest.count < 30 ? "" : String(latest.map(\.finishedAt).min()?.prefix(19) ?? "")
+        let kept = archive.filter { ids.contains($0.id) || $0.finishedAt.prefix(19) <= oldest }
+        guard kept.count < archive.count else { return }
+        archive = kept
+        disk?.save(archive: kept)
     }
 
     private func withPrevious(_ session: WorkoutSession, _ data: WorkoutData) -> WorkoutSession {
@@ -315,7 +327,8 @@ final class WorkoutStore {
     func name(of item: WorkoutPlanItem) -> String { data?.exercise(item.exerciseID)?.name ?? (item.name.isEmpty ? item.exerciseID : item.name) }
 
     func previousSession(with exerciseID: String) -> (session: WorkoutSession, entry: WorkoutEntry)? {
-        for session in history { if let entry = session.exercises.first(where: { $0.exerciseID == exerciseID && $0.sets.contains(where: \.completed) }) { return (session, entry) } }
+        // The latest thirty come with every answer of the website. What was done longer ago is only in the archive.
+        for session in [history, archive].joined() { if let entry = session.exercises.first(where: { $0.exerciseID == exerciseID && $0.sets.contains(where: \.completed) }) { return (session, entry) } }
         return nil
     }
 
@@ -454,7 +467,7 @@ final class WorkoutStore {
         if session.date.isEmpty { session.date = Format.dayKey(.now) }
         session.bodyweightKg = data.profile.bodyweightKg
         session.startedAt = Date.now.formatted(.iso8601)
-        let previous = WorkoutMath.previousValues(history, routineID: session.routineID, day: session.day, scope: data.profile.settings.previousScope)
+        let previous = WorkoutMath.previousValues(fullHistory, routineID: session.routineID, day: session.day, scope: data.profile.settings.previousScope)
         session.exercises = plan.prefix(WorkoutLimits.exercises).map { item in
             var entry = WorkoutEntry(plan: item, exercise: data.exercise(item.exerciseID))
             entry.previous = previous[item.exerciseID] ?? []
@@ -462,8 +475,11 @@ final class WorkoutStore {
         }
         queue.logs.append(WorkoutLog(session: session, start: request))
         saveQueue()
+        remind()
         Task { await flush() }
     }
+    /// A workout that has begun or is done needs no reminder any more, also before the website knows.
+    private func remind() { if self === WorkoutStore.shared { TrainingReminders.shared.update() } }
 
     /// Changes the open workout: first on disk, then on the server.
     func edit(_ change: (inout WorkoutSession) -> Void) {
@@ -493,6 +509,7 @@ final class WorkoutStore {
         finished = queue.logs[index].session
         finishedIsSent = false
         saveQueue()
+        remind()
         Task { await flush() }
     }
 
@@ -503,6 +520,7 @@ final class WorkoutStore {
             queue.logs[index].conflict = nil
         }
         saveQueue()
+        remind()
         Task { await flush() }
     }
 
@@ -711,7 +729,7 @@ final class WorkoutStore {
 
     private func saveQueue() {
         queueChanges += 1
-        do { try disk?.save(queue) } catch { sync = .failed(loc("This device could not save the workout. Free up some storage.")) }
+        do { try disk?.save(queue); if cannotSave { cannotSave = false } } catch { cannotSave = true }
     }
     /// After every change that was made here.
     private func saveData() { changes += 1; keepData() }
@@ -747,7 +765,11 @@ final class WorkoutStore {
     /// Closes the workout that is open on the server, so the one from this device can be sent.
     func closeOther(_ log: WorkoutLog, finish: Bool) async throws {
         guard case .otherOpen(let server) = log.conflict else { return }
-        _ = try await request("POST", "\(Self.api)/sessions/\(server.id.pathEscaped)/\(finish ? "finish" : "discard")", [:])
+        do { _ = try await request("POST", "\(Self.api)/sessions/\(server.id.pathEscaped)/\(finish ? "finish" : "discard")", [:]) } catch {
+            // Deleted or finished on the other device meanwhile, so it no longer stands in the way. Sending this one asks the website again.
+            let error = APIError.from(error)
+            guard error.status == 404 || (!finish && error.status == 409 && error.code != "account_deletion_in_progress") else { throw error }
+        }
         update(log.id) { $0.conflict = nil }
         await flush()
     }
@@ -781,25 +803,34 @@ final class WorkoutStore {
 
     // MARK: Changes that need a connection
 
+    /// Something was changed on another device. Takes what the website has now, so that saving again keeps what is on screen.
+    private func newer(_ error: Error, _ message: String, take: (_ current: JSONValue) -> Void) -> APIError {
+        let error = APIError.from(error)
+        guard error.isConflict, !error.payload.current.isNull else { return error }
+        take(error.payload.current)
+        return APIError(status: 409, message: message)
+    }
+
     func saveProfile(_ changes: JSONValue) async throws {
         var body = changes
         body["base_revision"] = JSONValue(data?.profile.revision ?? 0)
         do {
             data?.profile = WorkoutProfile(try await request("PUT", Self.api + "/profile", body).profile)
-        } catch {
-            // The profile changed on another device. Take its revision, so saving again keeps the changes on screen.
-            let error = APIError.from(error)
-            if error.isConflict, !error.payload.current.isNull { data?.profile.revision = error.payload.current.revision.int }
-            throw error.isConflict ? APIError(status: 409, message: loc("Your settings changed on another device. Save again to use the values on this screen.")) : error
-        }
+        } catch { throw profileChanged(error) }
         saveData()
     }
 
     func saveStartTests(_ tests: [WorkoutStartTest]) async throws {
-        let answer = try await request("PUT", Self.api + "/start-tests",
-                                       ["base_revision": JSONValue(data?.profile.revision ?? 0), "tests": .array(tests.map(\.json))])
-        data?.profile = WorkoutProfile(answer.profile)
+        do {
+            let answer = try await request("PUT", Self.api + "/start-tests",
+                                           ["base_revision": JSONValue(data?.profile.revision ?? 0), "tests": .array(tests.map(\.json))])
+            data?.profile = WorkoutProfile(answer.profile)
+        } catch { throw profileChanged(error) }
         saveData()
+    }
+    /// Body weight, settings, start tests and a new plan share one revision.
+    private func profileChanged(_ error: Error) -> APIError {
+        newer(error, loc("Your settings changed on another device. Save again to use the values on this screen.")) { data?.profile.revision = $0.revision.int }
     }
 
     /// The built-in plan of ten weeks.
@@ -857,7 +888,8 @@ final class WorkoutStore {
         if let skipped { body["status"] = .string(skipped ? "skipped" : "planned") }
         let answer: JSONValue
         do { answer = try await request("PATCH", Self.api + "/occurrences/" + occurrence.id.pathEscaped, body) } catch {
-            if APIError.from(error).isConflict { await refresh() }
+            // Moved, done or gone since the last answer: show how it is now.
+            if APIError.from(error).isConflict || APIError.from(error).status == 404 { await refresh() }
             throw error
         }
         if let index = data?.occurrences.firstIndex(where: { $0.id == occurrence.id }) { data?.occurrences[index] = WorkoutOccurrence(answer.occurrence) }
@@ -915,11 +947,13 @@ final class WorkoutStore {
     func restore(_ routine: WorkoutRoutine) async throws { try await setArchived(false, routine) }
 
     private func setArchived(_ archived: Bool, _ routine: WorkoutRoutine) async throws {
-        let current = data?.routines.first { $0.id == routine.id } ?? routine
-        let answer = try await request("PATCH", Self.api + "/routines/" + routine.id.pathEscaped, [
-            "base_revision": JSONValue(current.revision), "name": .string(routine.name), "focus": .string(routine.focus), "exercises": .array(routine.exercises.map(\.json)),
-            "block": JSONValue(archived ? 0 : routine.block), "day": .string(routine.day), "optional": .bool(routine.optional), "archived": .bool(archived),
-        ])
+        let current = data?.routines.first { $0.id == routine.id } ?? routine, answer: JSONValue
+        do {
+            answer = try await request("PATCH", Self.api + "/routines/" + routine.id.pathEscaped, [
+                "base_revision": JSONValue(current.revision), "name": .string(routine.name), "focus": .string(routine.focus), "exercises": .array(routine.exercises.map(\.json)),
+                "block": JSONValue(archived ? 0 : routine.block), "day": .string(routine.day), "optional": .bool(routine.optional), "archived": .bool(archived),
+            ])
+        } catch { throw newer(error, loc("This changed on another device. Try again.")) { current in update(routine.id) { $0 = WorkoutRoutine(current) } } }
         let saved = WorkoutRoutine(answer.routine)
         update(routine.id) { $0 = saved }
         if answer.propagated_occurrences.int > 0 { await refresh() }
@@ -947,7 +981,12 @@ final class WorkoutStore {
             data?.exercises.append(WorkoutExercise(try await request("POST", Self.api + "/exercises", body).exercise))
         } else {
             body["base_revision"] = JSONValue(exercise.revision)
-            let answer = try await request("PATCH", Self.api + "/exercises/" + exercise.id.pathEscaped, body)
+            let answer: JSONValue
+            do { answer = try await request("PATCH", Self.api + "/exercises/" + exercise.id.pathEscaped, body) } catch {
+                throw newer(error, loc("This changed on another device. Try again.")) { current in
+                    if let index = data?.exercises.firstIndex(where: { $0.id == exercise.id }) { data?.exercises[index].revision = current.revision.int }
+                }
+            }
             var saved = WorkoutExercise(answer.exercise)
             // The answer leaves out the technique texts of the original exercises.
             if let index = data?.exercises.firstIndex(where: { $0.id == exercise.id }) {

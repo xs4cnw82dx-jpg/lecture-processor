@@ -107,7 +107,7 @@ struct WorkoutSessionView: View {
                         Text([entry.muscle, store.target(entry)].filter { !$0.isEmpty }.joined(separator: " · ")).font(.app(.footnote)).foregroundStyle(Color.muted)
                     }
                     Spacer()
-                    Image(systemName: "chevron.right").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted)
+                    RowChevron()
                 }
                 .multilineTextAlignment(.leading)
                 .contentShape(.rect)

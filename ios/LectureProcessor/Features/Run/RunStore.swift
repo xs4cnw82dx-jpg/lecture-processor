@@ -25,6 +25,17 @@ final class RunStore {
             value.races = races.map { race in var race = race; race.date = day(race.date); return race }
             return value
         }
+        /// An earlier version could give two runs on one day the same id, and then a change of one was a change of both. The first keeps it, with
+        /// the appointment in the calendar. Nil when there is nothing to do.
+        func withOwnIDs() -> Saved? {
+            guard var items = plan?.items else { return nil }
+            var seen = Set<String>(), isChanged = false
+            for index in items.indices where !seen.insert(items[index].id).inserted { (items[index].id, items[index].itemID, isChanged) = (UUID().uuidString, nil, true) }
+            guard isChanged else { return nil }
+            var value = self
+            value.plan?.items = items
+            return value
+        }
     }
 
     private var saved = Saved()
@@ -66,10 +77,15 @@ final class RunStore {
     func setPlan(_ items: [RunPlanItem], raceID: String?, hour: Int? = nil, minute: Int? = nil, today: Date = .now) {
         let first = Calendar.current.startOfDay(for: today), old = saved.plan
         let done = planned.filter { $0.runID != nil || $0.day < first }, coming = planned.filter { item in !done.contains { $0.id == item.id } }
+        var free = coming
         // A day that already has a run in the plan does not get a second one.
         let new = items.filter { item in !done.contains { $0.runID != nil && $0.day == item.day } }.map { item in
             // The same kind of run on the same day keeps its place in the calendar and the time that was chosen for it.
-            guard let known = coming.first(where: { $0.day == item.day && $0.kind == item.kind }) else { return item }
+            // Two on one day stay two: each known run is taken once, the one with the same start time or about the same distance first.
+            let same = free.indices.filter { free[$0].day == item.day && free[$0].kind == item.kind }
+            func difference(_ index: Int) -> Double { abs(free[index].km - item.km) + (item.clock != nil && free[index].clock != item.clock ? 100 : 0) }
+            guard let place = same.min(by: { difference($0) < difference($1) }) else { return item }
+            let known = free.remove(at: place)
             var item = item
             (item.id, item.clock, item.itemID) = (known.id, item.clock ?? known.clock, known.itemID)
             return item
@@ -102,6 +118,13 @@ final class RunStore {
         save()
     }
     func remove(_ item: RunPlanItem) { takeOut([item]); saved.plan?.items.removeAll { $0.id == item.id }; save() }
+    /// The way back from `remove`. With the switch of `TrainingCalendar` on the appointment comes back by itself.
+    func putBack(_ item: RunPlanItem) {
+        var copy = item
+        copy.itemID = nil
+        put(copy)
+        if item.itemID != nil, item.runID == nil, !keepsCalendar { _ = try? addToCalendar([copy]) }
+    }
 
     // MARK: Calendar
 
@@ -251,8 +274,12 @@ final class RunStore {
         guard !uid.isEmpty, let data = try? Data(contentsOf: file) else { return }
         if let value = try? JSONDecoder().decode(Saved.self, from: data) {
             saved = value.moved()
+            let repaired = saved.withOwnIDs()
+            if let repaired { saved = repaired }
             // A calendar names its appointments differently on every device, so those of the iPhone mean nothing on a Mac.
             if !TrainingCalendar.isHere, let items = saved.plan?.items { for index in items.indices { saved.plan?.items[index].itemID = nil } }
+            // Written at once, because the next time it would get yet another id.
+            if repaired != nil { save() }
         } else {
             // Keep a file that cannot be read instead of writing over it.
             try? FileManager.default.moveItem(at: file, to: file.deletingPathExtension().appendingPathExtension("unreadable-\(Int(Date.now.timeIntervalSince1970)).json"))

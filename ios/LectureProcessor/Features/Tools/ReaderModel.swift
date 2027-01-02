@@ -29,9 +29,9 @@ struct ReaderTemplate: Identifiable {
 
 @Observable
 final class ReaderModel {
-    static let imageLimit = 5
+    nonisolated static let imageLimit = 5
     static let questionLimit = 6000
-    private static let maxImageBytes = 20 * 1024 * 1024
+    nonisolated private static let maxImageBytes = 20 * 1024 * 1024
 
     let source: ReaderSource
     let run: ToolRun
@@ -134,18 +134,26 @@ final class ReaderModel {
         importing = true
         defer { importing = false }
         do {
-            let urls = try result.get()
-            for url in urls.prefix(Self.imageLimit - images.count) {
-                let file = try PickedFile(importing: url)
-                try await append(Data(contentsOf: file.url), name: url.deletingPathExtension().lastPathComponent, ext: url.pathExtension.lowercased())
+            let urls = try result.get(), room = Self.room(after: images.count)
+            for url in urls.prefix(room) {
+                try await append(Self.read(url), name: url.deletingPathExtension().lastPathComponent, ext: url.pathExtension.lowercased())
             }
-            if urls.count > Self.imageLimit { Toasts.shared.show(loc("Up to 5 images fit in one run."), error: true) }
+            if urls.count > room { Toasts.shared.show(loc("Up to 5 images fit in one run."), error: true) }
         } catch { if (error as? CocoaError)?.code != .userCancelled { self.error = .from(error) } }
     }
 
     func add(camera image: PlatformImage) async {
         guard let data = image.jpegData(compressionQuality: 0.9) else { return }
         do { try await append(data, name: "camera-\(images.count + 1)", ext: "jpg") } catch { self.error = .from(error) }
+    }
+
+    nonisolated static func room(after count: Int) -> Int { max(0, imageLimit - count) }
+
+    /// Off the main thread: a file in iCloud or on another disk can take a while.
+    @concurrent private static func read(_ url: URL) async throws -> Data {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        return try Data(contentsOf: url)
     }
 
     private static let extensions: Set<String> = ["png", "jpg", "jpeg", "webp", "heic", "heif"]
@@ -156,7 +164,7 @@ final class ReaderModel {
         var data = data, ext = ext ?? ""
         guard let image = PlatformImage(data: data) else { throw APIError(message: loc("This image cannot be read.")) }
         if data.count > Self.maxImageBytes || !Self.extensions.contains(ext) {
-            data = try Self.jpeg(image, under: Self.maxImageBytes)
+            data = try await Self.jpeg(image, under: Self.maxImageBytes)
             ext = "jpg"
         }
         let folder = FileManager.default.temporaryDirectory.appending(path: "reader-\(UUID().uuidString)")
@@ -168,7 +176,8 @@ final class ReaderModel {
         images.append(ReaderImage(url: url, thumbnail: thumbnail))
     }
 
-    private static func jpeg(_ image: PlatformImage, under limit: Int) throws -> Data {
+    /// Making a large photo smaller takes seconds, so the window must not wait for it.
+    @concurrent private static func jpeg(_ image: PlatformImage, under limit: Int) async throws -> Data {
         var scale: CGFloat = 1
         while scale > 0.2 {
             let size = CGSize(width: image.pixels.width * scale, height: image.pixels.height * scale)

@@ -110,7 +110,7 @@ struct AssistantView: View {
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted.opacity(0.6))
+            RowChevron()
         }
         .padding(14).contentShape(.rect)
         if model.hasKey { Button { begin(job) } label: { label }.buttonStyle(.plain).contextMenu { Button("In the Claude or ChatGPT app", systemImage: "arrow.up.forward.app") { handing = job } } } else { Button { handing = job } label: { label }.buttonStyle(.plain) }
@@ -183,7 +183,7 @@ struct AssistantView: View {
                             HStack(spacing: 6) {
                                 Image(systemName: file.isPDF ? "doc.fill" : "photo")
                                 Text(verbatim: file.name).lineLimit(1).frame(maxWidth: 140)
-                                Button("Remove", systemImage: "xmark") { files.remove(at: index) }.labelStyle(.iconOnly).font(.app(.caption2).weight(.bold)).buttonStyle(AreaButtonStyle(width: 36, height: 36))
+                                Button("Remove", systemImage: "xmark") { files.remove(at: index) }.labelStyle(.iconOnly).font(.app(.caption2).weight(.bold)).buttonStyle(AreaButtonStyle())
                             }
                             .font(.app(.footnote).weight(.medium)).foregroundStyle(Color.inkSoft).padding(.leading, 12).background(Color.surfaceSoft, in: .capsule)
                         }

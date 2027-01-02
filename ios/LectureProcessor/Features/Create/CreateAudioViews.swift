@@ -57,11 +57,13 @@ struct CreateAudioPicker: View {
     var allowsLink = true
     @State private var action: CreateAudioAction?
     @State private var listening = false
+    @State private var interrupted: [URL] = []
 
     private var choices: [CreateAudioAction] { CreateAudioAction.available(link: allowsLink) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if slot.audio == nil, slot.activity == nil, !interrupted.isEmpty { InterruptedRecordingBanner(files: $interrupted) { slot.useRecording($0) } }
             if let activity = slot.activity {
                 HStack(spacing: 12) {
                     ProgressView().frame(width: 40, height: 40)
@@ -102,6 +104,7 @@ struct CreateAudioPicker: View {
         }
         .modifier(CreateAudioActions(slot: slot, recordingName: recordingName, action: $action))
         .onChange(of: slot.audio) { listening = false }
+        .onAppear { interrupted = InterruptedRecording.files() }
         #if DEBUG
         .onAppear { if let sheet = CreateDemo.sheet { action = sheet } }
         #endif
@@ -119,7 +122,7 @@ struct CreateAudioPicker: View {
                     Button("Remove", systemImage: "trash", role: .destructive) { slot.remove() }
                 }
             }
-            if listening { AudioPlayerBar(id: slot.playerID, title: audio.name) { try await slot.playableURL() } }
+            if listening { AudioPlayerBar(id: slot.playerID, title: audio.name, length: audio.file?.duration ?? 0) { try await slot.playableURL() } }
             if let link = audio.link { CreateExpiryNote(link: link) { slot.forgetImport(); slot.importLink() } }
             if audio.file?.isRecording == true { Text("The recording stays on this phone until you delete it.").font(.app(.footnote)).foregroundStyle(Color.muted) }
         }
@@ -291,6 +294,7 @@ struct CreateRecordingsSheet: View {
     var onPick: (URL) -> Void
     @State private var items: [Item]?
     @State private var deleting: Item?
+    @State private var error: APIError?
     @State private var center = CreateCenter.current()
     private var player = AudioPlayer.shared
     @Environment(\.dismiss) private var dismiss
@@ -324,8 +328,9 @@ struct CreateRecordingsSheet: View {
                 Button("Delete recording", role: .destructive) { delete(item) }
                 Button("Cancel", role: .cancel) {}
             } message: { item in
-                Text(center.recordingsInUse.contains(item.id) ? "“\(item.id)” is also removed from the form that uses it. You cannot undo this." : "“\(item.id)” is only on this phone. You cannot undo this.")
+                Text(waits(item) ? "“\(item.id)” still waits for its transcript in Voice notes and is removed there too. You cannot undo this." : center.recordingsInUse.contains(item.id) ? "“\(item.id)” is also removed from the form that uses it. You cannot undo this." : "“\(item.id)” is only on this phone. You cannot undo this.")
             }
+            .errorAlert($error)
         }
         .task { items = await Self.load() }
         .onDisappear { if player.sourceID?.hasPrefix("recording-") == true { player.stop() } }
@@ -334,11 +339,11 @@ struct CreateRecordingsSheet: View {
     private func row(_ item: Item) -> some View {
         let playing = player.sourceID == "recording-\(item.id)" && player.isPlaying
         return HStack(spacing: 12) {
-            Button(playing ? "Pause" : "Play", systemImage: playing ? "pause.circle.fill" : "play.circle.fill") {
+            Button {
                 player.load(item.url, id: "recording-\(item.id)", title: item.id)
                 player.toggle()
-            }
-            .labelStyle(.iconOnly).font(.app(.title)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44))
+            } label: { Label(playing ? "Pause" : "Play", systemImage: playing ? "pause.circle.fill" : "play.circle.fill").playSign() }
+            .labelStyle(.iconOnly).font(.app(.title)).buttonStyle(AreaButtonStyle(width: 44, height: 44))
             Button { onPick(item.url); dismiss() } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -347,7 +352,7 @@ struct CreateRecordingsSheet: View {
                             .font(.app(.caption)).foregroundStyle(Color.muted)
                     }
                     Spacer()
-                    if center.recordingsInUse.contains(item.id) { Badge("In use", tone: .brand) }
+                    if waits(item) || center.recordingsInUse.contains(item.id) { Badge("In use", tone: .brand) }
                 }
                 .contentShape(.rect)
             }
@@ -358,11 +363,14 @@ struct CreateRecordingsSheet: View {
     private func delete(_ item: Item) {
         if player.sourceID == "recording-\(item.id)" { player.stop() }
         do {
-            try FileManager.default.removeItem(at: item.url)
+            // The list of voice notes has the same file.
+            for recording in VoiceNoteStore.shared.recordings where recording.file == item.id { VoiceNoteStore.shared.deleteRecording(recording.id) }
+            if FileManager.default.fileExists(atPath: item.url.path) { try FileManager.default.removeItem(at: item.url) }
             center.forgetRecording(item.id)
             items?.removeAll { $0.id == item.id }
-        } catch { Toasts.shared.show(error) }
+        } catch { self.error = .from(error) }
     }
+    private func waits(_ item: Item) -> Bool { VoiceNoteStore.shared.pending.contains { $0.file == item.id } }
 
     static func load() async -> [Item] {
         let keys: Set<URLResourceKey> = [.contentModificationDateKey, .fileSizeKey]

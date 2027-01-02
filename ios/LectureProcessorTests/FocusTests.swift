@@ -195,6 +195,29 @@ struct FocusStatisticsTests {
         #expect(store.records.first?.end == evening.addingTimeInterval(600) && store.today(at: morning) == 0)
     }
 
+    private func item(_ title: String, from: Double, to: Double) -> PlannerItem {
+        PlannerItem(id: title, sourceID: title, kind: .event, title: title, start: evening.addingTimeInterval(from * 60), end: evening.addingTimeInterval(to * 60), hasTime: true, list: PlannerList(id: "a", name: "Work", account: "", hex: 0, isWritable: true))
+    }
+    /// The user took the lecture of later, or one of two at the same time. The calendar does not change that, also with following off.
+    @Test func whatWasChosenFromTheCalendarStays() {
+        let store = store(), now = item("Now", from: -30, to: 60), later = item("Later", from: 120, to: 240)
+        for follows in [true, false] {
+            store.settings.followsCalendar = follows
+            store.follow(FocusLink(later))
+            store.followCalendar([now, later], now: evening)
+            #expect(store.subject == "Later" && store.nextSeconds(at: evening) == 7_200)
+            // When it is over the calendar goes on.
+            store.followCalendar([now, later], now: evening.addingTimeInterval(250 * 60))
+            #expect(store.link == nil)
+        }
+    }
+    /// Every Start button takes the appointment of this moment, also one outside the screen of the timer.
+    @Test func startingTakesTheAppointmentOfNow() {
+        let store = store()
+        store.startNow([item("Lecture", from: -30, to: 90)], at: evening)
+        #expect(store.run?.planned == 5_400 && store.title == "Lecture")
+    }
+
     /// Another length than the time that is left, for the same appointment.
     @Test func theUsualLengthDoesNotForgetWhenTheAppointmentEnds() throws {
         let store = store()

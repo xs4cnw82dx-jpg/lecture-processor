@@ -564,6 +564,16 @@
         }
       }
     },
+    "%@ tomorrow": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ morgen"
+          }
+        }
+      }
+    },
     "%@ unlimited off": {
       "localizations": {
         "nl": {
@@ -1019,9 +1029,39 @@
     "%lld exercises": {
       "localizations": {
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld oefeningen"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld oefening"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld oefeningen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld exercise"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld exercises"
+                }
+              }
+            }
           }
         }
       }
@@ -1212,6 +1252,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld items toegevoegd"
+          }
+        }
+      }
+    },
+    "%lld items are deleted from Reminders and Calendar, with all their repeats.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld items worden verwijderd uit Herinneringen en Agenda, met al hun herhalingen."
           }
         }
       }
@@ -1649,9 +1699,39 @@
     "%lld reps": {
       "localizations": {
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld reps"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rep"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld reps"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rep"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld reps"
+                }
+              }
+            }
           }
         }
       }
@@ -1725,25 +1805,39 @@
     "%lld sets": {
       "localizations": {
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld sets"
-          }
-        }
-      }
-    },
-    "%lld sets · %@ · %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "%1$lld sets · %2$@ · %3$@"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld set"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld sets"
+                }
+              }
+            }
           }
         },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld sets · %@ · %@"
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld set"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld sets"
+                }
+              }
+            }
           }
         }
       }
@@ -1890,12 +1984,52 @@
         }
       }
     },
-    "%lld weeks": {
+    "%lld to review, %lld of them in your session": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld weken"
+            "value": "%1$lld te herhalen, waarvan %2$lld in je sessie"
+          }
+        }
+      }
+    },
+    "%lld weeks": {
+      "localizations": {
+        "nl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld week"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld weken"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld week"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld weeks"
+                }
+              }
+            }
           }
         }
       }
@@ -1913,9 +2047,39 @@
     "%lld workouts": {
       "localizations": {
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld trainingen"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld training"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld trainingen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld workout"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld workouts"
+                }
+              }
+            }
           }
         }
       }
@@ -1932,22 +2096,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld trainingen per week, %lld weken lang, vanaf %@"
-          }
-        }
-      }
-    },
-    "%lld workouts · %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "%1$lld workouts · %2$@"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld trainingen · %@"
           }
         }
       }
@@ -2628,6 +2776,16 @@
         }
       }
     },
+    "A batch needs at least two items, so add another one.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een batch heeft minstens twee onderdelen nodig. Voeg er nog een toe."
+          }
+        }
+      }
+    },
     "A clean transcript of each recording": {
       "localizations": {
         "nl": {
@@ -2824,6 +2982,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Een schema tot de wedstrijd, naast je krachttraining"
+          }
+        }
+      }
+    },
+    "A task cannot repeat like this here, so the later ones stay in Calendar.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een taak kan hier niet zo herhalen. De latere blijven daarom in Agenda staan."
           }
         }
       }
@@ -3147,9 +3315,39 @@
     "Add %lld exercises": {
       "localizations": {
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld oefeningen toevoegen"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld oefening toevoegen"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld oefeningen toevoegen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Add %lld exercise"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Add %lld exercises"
+                }
+              }
+            }
           }
         }
       }
@@ -3904,6 +4102,16 @@
         }
       }
     },
+    "Adding PDF…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pdf toevoegen…"
+          }
+        }
+      }
+    },
     "Adding file %lld of %lld…": {
       "localizations": {
         "en": {
@@ -4271,7 +4479,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alle pakketten"
+            "value": "Alles"
           }
         }
       }
@@ -4842,6 +5050,16 @@
         }
       }
     },
+    "An appointment cannot repeat like this here. It becomes one appointment, and the task with all its repeats is deleted.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een afspraak kan hier niet zo herhalen. Het wordt één afspraak, en de taak met alle herhalingen wordt verwijderd."
+          }
+        }
+      }
+    },
     "An exercise can have %lld sets.": {
       "localizations": {
         "nl": {
@@ -4922,6 +5140,16 @@
         }
       }
     },
+    "Annotated": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemarkeerd"
+          }
+        }
+      }
+    },
     "Annotated notes": {
       "localizations": {
         "nl": {
@@ -4938,6 +5166,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Een ander apparaat heeft deze sessie bijgewerkt."
+          }
+        }
+      }
+    },
+    "Another repeat counts for all later ones too.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een andere herhaling geldt ook voor alle latere."
           }
         }
       }
@@ -5418,16 +5656,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Audio-invoer"
-          }
-        }
-      }
-    },
-    "Audio must be 500 MB or smaller.": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Audio mag maximaal 500 MB zijn."
           }
         }
       }
@@ -6494,6 +6722,16 @@
         }
       }
     },
+    "Change a repeating task": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Herhalende taak wijzigen"
+          }
+        }
+      }
+    },
     "Change duration": {
       "localizations": {
         "nl": {
@@ -6560,6 +6798,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Link wijzigen"
+          }
+        }
+      }
+    },
+    "Change the reps": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Herhalingen wijzigen"
           }
         }
       }
@@ -6760,6 +7008,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Borst"
+          }
+        }
+      }
+    },
+    "Chinese": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chinees"
           }
         }
       }
@@ -7554,12 +7812,12 @@
         }
       }
     },
-    "Codes (%lld)": {
+    "Codes %lld": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codes (%lld)"
+            "value": "Codes %lld"
           }
         }
       }
@@ -7570,6 +7828,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Een code geeft een thema in het interview een naam. Maak er hier een of selecteer tekst in het transcript."
+          }
+        }
+      }
+    },
+    "Collapsed": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingeklapt"
           }
         }
       }
@@ -7670,6 +7938,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Volledige ronde"
+          }
+        }
+      }
+    },
+    "Complete task": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afvinken"
+          }
+        }
+      }
+    },
+    "Complete the set": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set afvinken"
           }
         }
       }
@@ -7930,16 +8218,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Later verdergaan"
-          }
-        }
-      }
-    },
-    "Continue recording": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verder opnemen"
           }
         }
       }
@@ -8269,7 +8547,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "De collegemedia kon niet worden gedownload."
+            "value": "De collegemedia konden niet worden gedownload."
           }
         }
       }
@@ -8960,6 +9238,16 @@
         }
       }
     },
+    "Delete all later ones": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle latere verwijderen"
+          }
+        }
+      }
+    },
     "Delete appointment": {
       "localizations": {
         "nl": {
@@ -9105,7 +9393,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wedstrijd en loopschema verwijderen"
+            "value": "Wedstrijd en hardloopschema verwijderen"
           }
         }
       }
@@ -9440,6 +9728,16 @@
         }
       }
     },
+    "Deleting…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwijderen…"
+          }
+        }
+      }
+    },
     "Deload": {
       "localizations": {
         "nl": {
@@ -9535,7 +9833,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wijzigingen verwijderen"
+            "value": "Wijzigingen weggooien"
           }
         }
       }
@@ -9615,7 +9913,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Training verwijderen"
+            "value": "Training weggooien"
           }
         }
       }
@@ -9880,6 +10178,16 @@
         }
       }
     },
+    "Done on another day": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Op een andere dag gedaan"
+          }
+        }
+      }
+    },
     "Done today": {
       "localizations": {
         "nl": {
@@ -10076,16 +10384,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vandaag herhalen"
-          }
-        }
-      }
-    },
-    "Dumbbell handle (kg)": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dumbbellgreep (kg)"
           }
         }
       }
@@ -10500,6 +10798,16 @@
         }
       }
     },
+    "End time": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eindtijd"
+          }
+        }
+      }
+    },
     "Ends": {
       "localizations": {
         "nl": {
@@ -10710,6 +11018,16 @@
         }
       }
     },
+    "Every %lld months on day %lld": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elke %lld maanden op dag %lld"
+          }
+        }
+      }
+    },
     "Every %lld weeks": {
       "localizations": {
         "nl": {
@@ -10802,6 +11120,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Elke maand"
+          }
+        }
+      }
+    },
+    "Every month on day %lld": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elke maand op dag %lld"
           }
         }
       }
@@ -11074,6 +11402,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bestaande diatekst en transcripten (.txt) worden aantekeningen"
+          }
+        }
+      }
+    },
+    "Expanded": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uitgeklapt"
           }
         }
       }
@@ -11504,6 +11842,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sessie afronden"
+          }
+        }
+      }
+    },
+    "Finish the focus timer": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Focustimer afronden"
           }
         }
       }
@@ -12096,6 +12444,16 @@
         }
       }
     },
+    "French": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frans"
+          }
+        }
+      }
+    },
     "Frequently asked questions": {
       "localizations": {
         "nl": {
@@ -12281,7 +12639,17 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Algemene transcriptie"
+            "value": "Audiotranscriptie"
+          }
+        }
+      }
+    },
+    "German": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duits"
           }
         }
       }
@@ -13431,7 +13799,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Afbeeldinglezer"
+            "value": "Afbeeldingslezer"
           }
         }
       }
@@ -13562,6 +13930,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wordt geïmporteerd als de batch start"
+          }
+        }
+      }
+    },
+    "Importing": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importeren"
           }
         }
       }
@@ -14589,7 +14967,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Laatst gelezen op %@"
+            "value": "Laatst gelezen: %@"
           }
         }
       }
@@ -14746,6 +15124,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Brede rugspier"
+          }
+        }
+      }
+    },
+    "Layout": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weergave"
           }
         }
       }
@@ -15135,7 +15523,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vastgezet"
+            "value": "Vergrendeld"
           }
         }
       }
@@ -15949,6 +16337,16 @@
         }
       }
     },
+    "Menus and window titles follow after you open the app again.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu’s en venstertitels volgen als je de app opnieuw opent."
+          }
+        }
+      }
+    },
     "Merge codes?": {
       "localizations": {
         "nl": {
@@ -16395,6 +16793,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verplaatst naar %@"
+          }
+        }
+      }
+    },
+    "Moved to %@. The repeat can move along.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verplaatst naar %@. De herhaling kan meeverschuiven."
           }
         }
       }
@@ -17091,6 +17499,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Geen actieve batches"
+          }
+        }
+      }
+    },
+    "No answers": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zonder antwoorden"
           }
         }
       }
@@ -19031,6 +19449,16 @@
         }
       }
     },
+    "Open the app for your result": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open de app voor je resultaat"
+          }
+        }
+      }
+    },
     "Open the app to go on. What you recorded is kept.": {
       "localizations": {
         "nl": {
@@ -19166,7 +19594,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opent de run om te wijzigen"
+            "value": "Opent om te wijzigen"
           }
         }
       }
@@ -19887,6 +20315,16 @@
         }
       }
     },
+    "Pause or resume the focus timer": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Focustimer pauzeren of hervatten"
+          }
+        }
+      }
+    },
     "Pause the clock": {
       "localizations": {
         "nl": {
@@ -20112,7 +20550,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Markering"
+            "value": "Vastzetten"
           }
         }
       }
@@ -21359,12 +21797,12 @@
         }
       }
     },
-    "Quotations (%lld)": {
+    "Quotations %lld": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Citaten (%lld)"
+            "value": "Citaten %lld"
           }
         }
       }
@@ -22522,9 +22960,39 @@
     "Replace %lld runs": {
       "localizations": {
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld lopen vervangen"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld run vervangen"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld runs vervangen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Replace %lld run"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Replace %lld runs"
+                }
+              }
+            }
           }
         }
       }
@@ -22604,7 +23072,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "De lopen die nog komen vervangen?"
+            "value": "De runs die nog komen vervangen?"
           }
         }
       }
@@ -22665,6 +23133,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eerst gaan de herhalingen omhoog. Haalt elke set het maximum, dan gaat het gewicht omhoog."
+          }
+        }
+      }
+    },
+    "Reps in reserve": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reps in reserve"
           }
         }
       }
@@ -22849,6 +23327,16 @@
         }
       }
     },
+    "Rest 30 seconds longer": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 seconden langer rusten"
+          }
+        }
+      }
+    },
     "Rest after a set": {
       "localizations": {
         "nl": {
@@ -22925,6 +23413,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leersessie opnieuw starten"
+          }
+        }
+      }
+    },
+    "Restart this study run?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze leersessie opnieuw starten?"
           }
         }
       }
@@ -23204,7 +23702,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Roze"
+            "value": "Oudroze"
           }
         }
       }
@@ -23460,7 +23958,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Actief sinds"
+            "value": "Actief gedurende"
           }
         }
       }
@@ -23560,7 +24058,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lopen die je hebt gedaan blijven staan. Wat je zelf in het schema hebt veranderd, gaat verloren."
+            "value": "Runs die je hebt gedaan, blijven staan. Wat je zelf in het schema hebt veranderd, gaat verloren."
           }
         }
       }
@@ -23831,6 +24329,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opgeslagen als ‘%@’"
+          }
+        }
+      }
+    },
+    "Saved in Voice notes. Move the note to this folder when it has its transcript.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opgeslagen bij Spraaknotities. Verplaats de notitie naar deze map als het transcript er is."
           }
         }
       }
@@ -24607,6 +25115,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ingesteld in Agenda"
+          }
+        }
+      }
+    },
+    "Set removed": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set verwijderd"
+          }
+        }
+      }
+    },
+    "Set the reps in reserve": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reps in reserve kiezen"
           }
         }
       }
@@ -25697,6 +26225,16 @@
         }
       }
     },
+    "Spanish": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spaans"
+          }
+        }
+      }
+    },
     "Speech recognition is not available right now. Check that dictation is on in Settings, or try again with a connection.": {
       "localizations": {
         "nl": {
@@ -26103,6 +26641,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Startgewicht"
+          }
+        }
+      }
+    },
+    "Start weight (kg)": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Startgewicht (kg)"
           }
         }
       }
@@ -27854,7 +28402,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Het AI-voorstel is klaar, met %lld codes en %lld citaten."
+            "value": "Het AI-voorstel is klaar. Codes: %1$lld, citaten: %2$lld."
           }
         }
       }
@@ -27919,6 +28467,16 @@
         }
       }
     },
+    "The answers and the time of this session go, and it starts with a new list. What you learned from the cards stays.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De antwoorden en de tijd van deze sessie verdwijnen, en er komt een nieuwe lijst. Wat je van de kaarten hebt geleerd, blijft."
+          }
+        }
+      }
+    },
     "The app asks OpenAI not to store the conversation.": {
       "localizations": {
         "nl": {
@@ -27969,6 +28527,36 @@
         }
       }
     },
+    "The app did not see this upload end. It may have been made and charged, and the website cannot tell. Start it again only if you need it.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De app heeft het einde van deze upload niet gezien. Misschien is het resultaat wel gemaakt en betaald; dat kan de website niet nagaan. Begin alleen opnieuw als je het nodig hebt."
+          }
+        }
+      }
+    },
+    "The app did not see this upload end. “%@” may be this recording.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De app heeft het einde van deze upload niet gezien. ‘%@’ is misschien deze opname."
+          }
+        }
+      }
+    },
+    "The app did not see whether this arrived, and the website has no transcript of it. Send it again?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De app heeft niet gezien of deze opname is aangekomen, en de website heeft er geen transcript van. Opnieuw versturen?"
+          }
+        }
+      }
+    },
     "The app plans your runs from the distance and pace you are used to, next to your strength training.": {
       "localizations": {
         "nl": {
@@ -27985,6 +28573,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "De app plant je runs tot %@, vanuit de afstand en het tempo dat je gewend bent en naast je krachttraining."
+          }
+        }
+      }
+    },
+    "The app stopped while you were recording “%@”. The recording is still here.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De app stopte tijdens de opname van ‘%@’. De opname is er nog."
           }
         }
       }
@@ -28467,6 +29065,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "De onderdelen verschijnen hier zodra de batch is voorbereid."
+          }
+        }
+      }
+    },
+    "The last upload was cut off. Start it again.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De vorige upload is afgebroken. Begin opnieuw."
           }
         }
       }
@@ -29191,6 +29799,36 @@
         }
       }
     },
+    "The upload is still going on…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De upload is nog bezig…"
+          }
+        }
+      }
+    },
+    "The video and the audio could not be taken out of the ZIP. It is in your downloads. Free up space and download it again.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De video en de audio konden niet uit de ZIP worden gehaald. De ZIP staat bij je downloads. Maak ruimte vrij en download hem opnieuw."
+          }
+        }
+      }
+    },
+    "The website can still be busy with your last upload. Try again in two minutes, so nothing is made twice.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De website kan nog bezig zijn met je vorige upload. Probeer het over twee minuten opnieuw, zodat niets dubbel wordt gemaakt."
+          }
+        }
+      }
+    },
     "The website could not be reached, so nothing was reset. Try again in a moment.": {
       "localizations": {
         "nl": {
@@ -29227,6 +29865,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "De website kent deze opdracht niet meer. Kijk in je bibliotheek voordat je het opnieuw probeert, want hij kan klaar zijn."
+          }
+        }
+      }
+    },
+    "The website keeps “%@” for half an hour after it is done.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De website bewaart ‘%@’ tot een half uur nadat het klaar is."
           }
         }
       }
@@ -29581,16 +30229,6 @@
         }
       }
     },
-    "This audio format is not supported. Use MP3, M4A, WAV, AAC, OGG, FLAC, WEBM or MP4.": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dit audioformaat wordt niet ondersteund. Gebruik MP3, M4A, WAV, AAC, OGG, FLAC, WEBM of MP4."
-          }
-        }
-      }
-    },
     "This batch could not finish": {
       "localizations": {
         "nl": {
@@ -29627,6 +30265,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dit kun je niet ongedaan maken."
+          }
+        }
+      }
+    },
+    "This changed on another device. Try again.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit is op een ander apparaat gewijzigd. Probeer het opnieuw."
           }
         }
       }
@@ -29921,6 +30569,16 @@
         }
       }
     },
+    "This link only opens with the administrator account.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze link opent alleen met het beheerdersaccount."
+          }
+        }
+      }
+    },
     "This model is not available for your %@ account. Choose another one in the settings.": {
       "localizations": {
         "nl": {
@@ -29971,12 +30629,32 @@
         }
       }
     },
+    "This one stays. All later ones are deleted.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze blijft staan. Alle latere worden verwijderd."
+          }
+        }
+      }
+    },
     "This opens the website in your browser. Sign in there, connect Google and come back.": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Dit opent de website in je browser. Log daar in, verbind Google en kom terug."
+          }
+        }
+      }
+    },
+    "This option is there already.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze optie staat er al."
           }
         }
       }
@@ -30133,7 +30811,7 @@
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Dit verwijdert je account, studiepakketten, opnamen, planningen en boeken op de website definitief. Dit kan niet ongedaan worden gemaakt. Opnamen, lopen en pdf’s die alleen op deze telefoon staan, verdwijnen als je de app verwijdert."
+                  "value": "Dit verwijdert je account, studiepakketten, opnamen, planningen en boeken op de website definitief. Dit kan niet ongedaan worden gemaakt. Opnamen, runs en pdf’s die alleen op deze telefoon staan, verdwijnen als je de app verwijdert."
                 }
               }
             }
@@ -30211,22 +30889,22 @@
         }
       }
     },
+    "This race is more than a year away. The plan covers the first year, without the race.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze wedstrijd is pas over meer dan een jaar. Het schema loopt over het eerste jaar, zonder de wedstrijd."
+          }
+        }
+      }
+    },
     "This recording cannot be played.": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Deze opname kan niet worden afgespeeld."
-          }
-        }
-      }
-    },
-    "This recording is empty.": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deze opname is leeg."
           }
         }
       }
@@ -30297,6 +30975,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deze taak bestaat niet meer."
+          }
+        }
+      }
+    },
+    "This text is needed.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze tekst mag niet leeg zijn."
           }
         }
       }
@@ -30886,7 +31574,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transcriptie"
+            "value": "Audiotranscriptie"
           }
         }
       }
@@ -31226,7 +31914,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Weblezer"
+            "value": "URL-lezer"
           }
         }
       }
@@ -31697,6 +32385,16 @@
         }
       }
     },
+    "Use it": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gebruiken"
+          }
+        }
+      }
+    },
     "Use text": {
       "localizations": {
         "nl": {
@@ -32089,6 +32787,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "W"
+          }
+        }
+      }
+    },
+    "Wait until the files before these are ready.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wacht tot de vorige bestanden klaar zijn."
+          }
+        }
+      }
+    },
+    "Wait until this recording is done.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wacht tot deze opname klaar is."
           }
         }
       }
@@ -33191,12 +33909,42 @@
         }
       }
     },
-    "You can leave this screen. The result stays here.": {
+    "You can leave this screen. Open the app within half an hour after it is done, because the website does not keep the result longer.": {
       "localizations": {
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Je kunt dit scherm verlaten. Het resultaat blijft hier."
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Je kunt dit scherm verlaten. Laat de app open staan, want de website bewaart het resultaat maar een half uur."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Je kunt dit scherm verlaten. Open de app binnen een half uur nadat het klaar is, want langer bewaart de website het resultaat niet."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "You can leave this screen. Leave the app open, because the website keeps the result for only half an hour."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "You can leave this screen. Open the app within half an hour after it is done, because the website does not keep the result longer."
+                }
+              }
+            }
           }
         }
       }
@@ -33842,7 +34590,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Je loopschema blijft zoals het is."
+            "value": "Je hardloopschema blijft zoals het is."
           }
         }
       }
@@ -33852,7 +34600,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Je loopschema werkt naar deze wedstrijd toe. De trainingen erin blijven staan, tenzij je die ook verwijdert."
+            "value": "Je hardloopschema werkt naar deze wedstrijd toe. De runs erin blijven staan, tenzij je die ook verwijdert."
           }
         }
       }
@@ -34050,9 +34798,21 @@
     "^[%lld quotation](inflect: true)": {
       "localizations": {
         "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld citaten"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld citaat"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld citaten"
+                }
+              }
+            }
           }
         }
       }
@@ -34729,6 +35489,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "‘%@’ van %@ wordt definitief verwijderd, met alles wat je erin hebt ingevoerd."
+          }
+        }
+      }
+    },
+    "“%@” still waits for its transcript in Voice notes and is removed there too. You cannot undo this.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%@’ wacht bij Spraaknotities nog op het transcript en wordt daar ook verwijderd. Dit kan niet ongedaan worden gemaakt."
           }
         }
       }

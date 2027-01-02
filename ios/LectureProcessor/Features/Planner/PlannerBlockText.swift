@@ -170,7 +170,8 @@ struct PlannerBlockLabel: View {
 
     private var start: String { item.start.map(PlannerText.time) ?? "" }
     private var end: String { item.end.map(PlannerText.time) ?? "" }
-    private var joined: String { item.start.map { PlannerText.times($0, item.end) } ?? "" }
+    /// Only the clock, as it was measured.
+    private var joined: String { item.start.map { start in item.end.map { $0 > start } == true ? "\(self.start)–\(end)" : self.start } ?? "" }
     private func times(_ value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
             if text.showsClock { Image(systemName: "clock").font(.system(size: style.icon * 0.74, weight: .medium)).frame(width: style.icon, alignment: .leading) }

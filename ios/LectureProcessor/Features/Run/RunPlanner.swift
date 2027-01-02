@@ -56,6 +56,7 @@ nonisolated enum RunPlanner {
 
     /// Something to know before starting: the race may be too far for the time that is left.
     static func remark(_ items: [RunPlanItem], race: RunRace?) -> String? {
+        if race != nil, !items.isEmpty, !items.contains(where: { $0.kind == .race }) { return loc("This race is more than a year away. The plan covers the first year, without the race.") }
         guard let race, race.km > 12, let longest = items.filter({ $0.kind != .race }).map(\.km).max(), longest < race.km * 0.6 else { return nil }
         return loc("Your longest run becomes \(RunFormat.km(longest, digits: 1)). That is short for \(RunFormat.km(race.km, digits: 1)), but building up faster raises the chance of an injury.")
     }
@@ -88,7 +89,8 @@ nonisolated enum RunPlanner {
         let raceDay = race.map { calendar.startOfDay(for: $0.date) }
         let raceWeek = raceDay.flatMap { day in calendar.dateInterval(of: .weekOfYear, for: day).map { calendar.dateComponents([.weekOfYear], from: monday, to: $0.start).weekOfYear ?? 0 } }
         guard (raceWeek ?? 0) >= 0 else { return [] }
-        let count = min(raceWeek.map { $0 + 1 } ?? requested, 40), distance = race?.km ?? 10
+        // At most a year: `TrainingCalendar` does not look much further ahead.
+        let count = min(raceWeek.map { $0 + 1 } ?? requested, 53), distance = race?.km ?? 10
         let paces = paces(runs, race: race, maxHeartRate: maxHeartRate, today: today)
 
         // What someone is used to: the four weeks before this one.
@@ -132,6 +134,14 @@ nonisolated enum RunPlanner {
             if isRaceWeek, let race, let raceDay { items.append(RunPlanItem(day: raceDay, kind: .race, km: race.km, detail: race.name, paceFrom: paces.race)) }
         }
         items = items.filter { $0.day >= first }
+        // The race week is light already. Early in the week the last days before the race are in the week before.
+        if let raceDay, items.contains(where: { $0.kind == .race }) {
+            func before(_ item: RunPlanItem) -> Int { item.kind == .race ? 0 : calendar.dateComponents([.day], from: item.day, to: raceDay).day ?? 0 }
+            items.removeAll { before($0) == 1 }
+            for index in items.indices where (2...3).contains(before(items[index])) && items[index].kind != .easy {
+                items[index] = RunPlanItem(day: items[index].day, kind: .easy, km: min(items[index].km, isFar ? 8 : 6), detail: loc("Short and relaxed"), paceFrom: paces.easy.lowerBound, paceTo: paces.easy.upperBound)
+            }
+        }
         for other in others.sorted(by: { $0.date < $1.date }) where other.id != race?.id {
             let day = calendar.startOfDay(for: other.date)
             guard let raceDay, day >= first, day < raceDay else { continue }

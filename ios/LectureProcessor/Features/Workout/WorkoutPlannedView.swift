@@ -28,7 +28,7 @@ struct WorkoutOccurrenceView: View {
             }
             .safeAreaInset(edge: .bottom) {
                 if item.status == .completed {
-                    if let session = store.history.first(where: { $0.occurrenceID == item.id }) {
+                    if let session = store.fullHistory.first(where: { $0.occurrenceID == item.id }) {
                         NavigationLink { WorkoutSessionView(session: session) } label: { Text("View results") }.buttonStyle(WorkoutMainButtonStyle(isQuiet: true)).workoutBottomBar()
                     }
                 } else { WorkoutStartBar(isActive: item.status == .active) { store.start(item) } }
@@ -84,7 +84,7 @@ struct WorkoutPlanList: View {
                         .multilineTextAlignment(.leading)
                         Spacer(minLength: 4)
                         Text(verbatim: Self.target(item, exercise)).font(.app(.subheadline).monospacedDigit()).foregroundStyle(Color.inkSoft).fixedSize()
-                        WorkoutChevron()
+                        RowChevron()
                     }
                     .padding(.horizontal, 16).padding(.vertical, 12).contentShape(.rect)
                 }
@@ -118,7 +118,7 @@ struct WorkoutOccurrenceRow: View {
             Spacer(minLength: 4)
             switch item.status {
             case .completed: Image(systemName: "checkmark.circle.fill").font(.app(.title3)).foregroundStyle(Tone.success.ink).accessibilityLabel("Done")
-            case .active, .planned, .skipped: WorkoutChevron()
+            case .active, .planned, .skipped: RowChevron()
             }
         }
         .contentShape(.rect)

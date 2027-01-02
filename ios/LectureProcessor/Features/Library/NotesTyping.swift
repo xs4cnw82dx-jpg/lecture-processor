@@ -29,6 +29,8 @@ struct NotesTextField: UIViewRepresentable {
         // Back from the preview, writing goes on where it stopped.
         view.start = typing.place ?? cursor.map { NSRange(text.index(text.startIndex, offsetBy: min($0, text.count))..., in: text).location }
         typing.view = view
+        // This field is new, also after the preview, and has nothing to undo yet.
+        if typing.canUndo { DispatchQueue.main.async { typing.canUndo = false } }
         return view
     }
 

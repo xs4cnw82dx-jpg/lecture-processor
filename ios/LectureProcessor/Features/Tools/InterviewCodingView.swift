@@ -75,8 +75,8 @@ struct InterviewCodingView: View {
         VStack(spacing: 0) {
             Picker("Part", selection: $pane) {
                 Text("Transcript").tag(Pane.transcript)
-                Text("Codes (\(model.codes.count))").tag(Pane.codes)
-                Text("Quotations (\(model.quotes.count))").tag(Pane.quotes)
+                Text("Codes \(model.codes.count)").tag(Pane.codes)
+                Text("Quotations \(model.quotes.count)").tag(Pane.quotes)
             }
             .pickerStyle(.segmented).labelsHidden()
             .padding(.horizontal, 16)
@@ -96,8 +96,8 @@ struct InterviewCodingView: View {
             Divider()
             VStack(spacing: 0) {
                 Picker("Part", selection: Binding(get: { pane == .transcript ? .codes : pane }, set: { pane = $0 })) {
-                    Text("Codes (\(model.codes.count))").tag(Pane.codes)
-                    Text("Quotations (\(model.quotes.count))").tag(Pane.quotes)
+                    Text("Codes \(model.codes.count)").tag(Pane.codes)
+                    Text("Quotations \(model.quotes.count)").tag(Pane.quotes)
                 }
                 .pickerStyle(.segmented).labelsHidden()
                 .padding(12)
@@ -188,12 +188,15 @@ struct InterviewCodingView: View {
                             Button("Delete", systemImage: "trash", role: .destructive) { deletingCode = item.code }
                         }
                 }
-            } footer: { Text(model.codes.isEmpty ? "Codes name a theme in the interview. Make one here, or select text in the transcript." : "All your interviews share this code book. The number counts quotations in this interview.") }
+                if Platform.isMac { explanation.asListNote() }
+            } footer: { if !Platform.isMac { explanation } }
             .listRowBackground(Color.row)
         }
         .listStyle(.insetGrouped)
         .contentMargins(.top, 8, for: .scrollContent)
         .appBackground()
+    }
+    private var explanation: some View { Text(model.codes.isEmpty ? "Codes name a theme in the interview. Make one here, or select text in the transcript." : "All your interviews share this code book. The number counts quotations in this interview.").fixedSize(horizontal: false, vertical: true)
         .reloads { await model.load() }
     }
 
@@ -345,10 +348,10 @@ private struct CodingFilterBar: View {
             .onChange(of: model.filterID) { _, id in if let id { withAnimation { proxy.scrollTo(id, anchor: .center) } } } }
             if showsSteps, model.filterID != nil {
                 HStack(spacing: 0) {
-                    Button("Previous passage", systemImage: "chevron.up") { model.step(-1) }.frame(width: 40, height: 44)
-                    Button("Next passage", systemImage: "chevron.down") { model.step(1) }.frame(width: 40, height: 44)
+                    Button("Previous passage", systemImage: "chevron.up") { model.step(-1) }
+                    Button("Next passage", systemImage: "chevron.down") { model.step(1) }
                 }
-                .labelStyle(.iconOnly)
+                .labelStyle(.iconOnly).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44))
                 .fontWeight(.semibold)
                 .disabled(model.shownQuotes.isEmpty)
                 .padding(.trailing, 10)
@@ -360,21 +363,7 @@ private struct CodingFilterBar: View {
 
     private func chip(_ title: Text, count: Int, color: String?, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                if let color { Circle().fill(CodingColor.named(color).dot).frame(width: 9, height: 9) }
-                title.lineLimit(1)
-                Text(verbatim: "\(count)").foregroundStyle(selected ? Color.brand : .muted).monospacedDigit()
-            }
-            .font(.app(.subheadline).weight(.medium))
-            .foregroundStyle(selected ? Color.brand : .ink)
-            .frame(maxWidth: 220)
-            .fixedSize()
-            .padding(.horizontal, 12)
-            .frame(minHeight: 36)
-            .background(selected ? Color.brandSoft : .surface, in: .capsule)
-            .overlay(Capsule().strokeBorder(selected ? Color.brand : .line))
-            .frame(minHeight: 44)
-            .contentShape(.rect)
+            CountChip(title: title, count: count, dot: color.map { CodingColor.named($0).dot }, selected: selected).frame(maxWidth: 250).fixedSize()
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])

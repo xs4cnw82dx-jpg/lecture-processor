@@ -123,7 +123,11 @@ struct AdminUserView: View {
             grants = answer.recent_grants.array
             error = nil
             onFound()
-        } catch { if !APIError.isCancellation(error) { self.error = .from(error) } }
+        } catch {
+            guard !APIError.isCancellation(error) else { return }
+            self.error = .from(error)
+            if user != nil { Toasts.shared.show(error) }
+        }
     }
 
     private func apply(_ answer: JSONValue) {
@@ -273,7 +277,7 @@ struct AdminGrantsView: View {
 
     var body: some View {
         LoadState(value: grants, error: error, retry: load) { grants in
-            let shown = grants.filter { search.isEmpty || "\($0.email.string) \($0.note.string)".localizedStandardContains(search) }
+            let shown = grants.filter { [$0.email.string, $0.note.string].haveWords(of: search) }
             List { ForEach(shown.indices, id: \.self) { AdminGrantRow(grant: shown[$0]) }.listRowBackground(Color.row) }
                 .appBackground()
                 .overlay {
@@ -293,6 +297,10 @@ struct AdminGrantsView: View {
         do {
             grants = try await APIClient.shared.json("GET", "/api/admin/credit-grants", query: ["limit": "100"]).grants.array
             error = nil
-        } catch { if !APIError.isCancellation(error) { self.error = .from(error) } }
+        } catch {
+            guard !APIError.isCancellation(error) else { return }
+            self.error = .from(error)
+            if grants != nil { Toasts.shared.show(error) }
+        }
     }
 }

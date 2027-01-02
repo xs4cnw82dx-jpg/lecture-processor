@@ -255,7 +255,7 @@ private struct JobResult: View {
             switch shown {
             case .flashcards: CreateFlashcardPreview(cards: payload.flashcards.array)
             case .questions: CreateQuizPreview(questions: payload.test_questions.array)
-            default: if !text(shown).isEmpty { MarkdownView(text(shown)).id(shown).card() }
+            default: if !text(shown).isEmpty { VStack(alignment: .leading, spacing: 14) { NotesTextPane(text: text(shown)) }.id(shown).card() }
             }
         }
         .toolbar {
@@ -273,7 +273,9 @@ private struct JobResult: View {
                 IconTile(icon: CreateJobInfo.icon(job.mode), tone: CreateJobInfo.tone(job.mode), size: 44)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: job.title.isEmpty ? CreateJobInfo.modeName(job.mode) : job.title).font(.app(.title3).bold()).foregroundStyle(Color.ink)
-                    Text(verbatim: summary).font(.app(.subheadline)).foregroundStyle(Color.muted)
+                    // What it is and what came out of it each have a line, so a line never ends with a separator.
+                    Text(verbatim: CreateJobInfo.modeName(job.mode)).font(.app(.subheadline)).foregroundStyle(Color.muted)
+                    if !summary.isEmpty { Text(verbatim: summary).font(.app(.subheadline)).foregroundStyle(Color.muted) }
                 }
             }
             if let packID {
@@ -295,7 +297,7 @@ private struct JobResult: View {
 
     private var summary: String {
         let cards = payload.flashcards.array.count, questions = payload.test_questions.array.count
-        return [CreateJobInfo.modeName(job.mode), cards > 0 ? loc("\(cards) flashcards") : nil, questions > 0 ? loc("\(questions) questions") : nil]
+        return [cards > 0 ? loc("\(cards) flashcards") : nil, questions > 0 ? loc("\(questions) questions") : nil]
             .compactMap { $0 }.joined(separator: " · ")
     }
 
@@ -329,15 +331,7 @@ private struct JobResult: View {
     }
 
     private func chip(_ part: Part, selected: Bool) -> some View {
-        Button { withAnimation(.snappy) { self.part = part } } label: {
-            label(part)
-                .font(.app(.subheadline).weight(.semibold))
-                .foregroundStyle(selected ? Color.white : .inkSoft)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 44)
-                .background(selected ? Color.brandFill : .surface, in: .capsule)
-                .overlay(Capsule().strokeBorder(selected ? .clear : Color.line))
-        }
+        Button { withAnimation(.snappy) { self.part = part } } label: { CountChip(title: label(part), selected: selected) }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }

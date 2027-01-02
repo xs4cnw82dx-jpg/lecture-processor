@@ -76,7 +76,8 @@ struct VoiceNoteView: View {
             }
             FlowLayout(spacing: 6) {
                 ForEach(note.tags, id: \.self) { Badge(verbatim: $0, tone: .brand) }
-                Button { editing = true } label: { Badge(note.tags.isEmpty ? "Add tags" : "Edit tags", icon: "tag") }.buttonStyle(.plain)
+                // The area is larger than the badge, without making the line of tags higher.
+                Button { editing = true } label: { Badge(note.tags.isEmpty ? "Add tags" : "Edit tags", icon: "tag").contentShape(.rect.inset(by: -10)) }.buttonStyle(.plain)
             }
         }
     }
@@ -95,7 +96,7 @@ struct VoiceNoteView: View {
                             Button("Remove all highlights", systemImage: "eraser", role: .destructive) { mark(note) { $0 = VoiceHighlights() } }.disabled(highlights.ranges.isEmpty)
                         }
                     }
-                } label: { Image(systemName: "ellipsis").font(.app(.title3)).frame(width: 44, height: 32, alignment: .trailing) }
+                } label: { Image(systemName: "ellipsis").font(.app(.title3)).frame(width: 44, height: 32, alignment: .trailing).contentShape(.rect.inset(by: -6)) }
                 .accessibilityLabel("Transcript options")
             }
             if note.transcript.isEmpty { Text("This note has no transcript.").foregroundStyle(Color.muted) } else {
@@ -195,7 +196,7 @@ struct VoiceNoteView: View {
             do {
                 try await store.deleteNote(packID)
                 Toasts.shared.show(loc("Voice note deleted"))
-                router.pop()
+                router.close(.voiceNote(packID))
             } catch { self.error = .from(error) }
         }
     }
@@ -281,7 +282,7 @@ private struct VoiceAudioCard: View {
                     Divider()
                 }
                 if current.isPlayable {
-                    AudioPlayerBar(id: "voice-\(current.id)", title: current.title) { try await current.address(packID: note.id) }.id(current.id)
+                    AudioPlayerBar(id: "voice-\(current.id)", title: current.title, length: current.seconds) { try await current.address(packID: note.id) }.id(current.id)
                 }
                 Text(current.file != nil ? "Stored on this device. Server copies are temporary, so save recordings you want to keep." : "Server copies are temporary. Save recordings you want to keep.")
                     .font(.app(.footnote)).foregroundStyle(Color.muted)
@@ -292,7 +293,7 @@ private struct VoiceAudioCard: View {
         }
     }
 
-    private var shareIcon: some View { Image(systemName: "square.and.arrow.up").frame(width: 44, height: 32, alignment: .trailing) }
+    private var shareIcon: some View { Image(systemName: "square.and.arrow.up").frame(width: 44, height: 32, alignment: .trailing).contentShape(.rect.inset(by: -6)) }
 
     private func row(_ session: VoiceSession, isCurrent: Bool) -> some View {
         HStack(spacing: 12) {
@@ -356,7 +357,7 @@ private struct VoiceNoteEditor: View {
                             ForEach(tags, id: \.self) { tag in
                                 Button { tags.removeAll { $0 == tag } } label: {
                                     HStack(spacing: 6) { Text(verbatim: tag); Image(systemName: "xmark").font(.app(.caption2).bold()) }
-                                        .font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.brand).padding(.horizontal, 12).frame(minHeight: 36).background(Color.brandSoft, in: .capsule)
+                                        .font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.brand).padding(.horizontal, 12).frame(minHeight: Metrics.chip).background(Color.brandSoft, in: .capsule).frame(minHeight: Metrics.chipArea).contentShape(.rect)
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel(Text("Remove tag \(tag)"))

@@ -10,6 +10,8 @@ struct TranscriberView: View {
     @State private var recording = false
     @State private var picking = false
     @State private var importing = false
+    @State private var interrupted: [URL] = []
+    @State private var seconds = 0.0
     @State private var confirmRemove = false
     @State private var error: APIError?
     @Environment(AppSession.self) private var session
@@ -18,15 +20,26 @@ struct TranscriberView: View {
     private var isOwnRecording: Bool { file != nil && file?.lastPathComponent == run.draft }
 
     private func take(_ result: Result<URL, Error>) {
+        // A file that is dropped on a result is the next recording. Nothing changes under a run that is busy.
+        guard !run.isBusy else { return Toasts.shared.show(loc("Wait until this recording is done."), error: true) }
         Task {
             importing = true
             defer { importing = false }
             do {
                 let folder = FileManager.default.temporaryDirectory.appending(path: "transcriber-\(UUID().uuidString)")
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                file = try await ToolsAudio.importFile(result.get(), into: folder)
+                let next = try await ToolsAudio.importFile(result.get(), into: folder)
+                if run.phase == .done { another() }
+                file = next
             } catch { if (error as? CocoaError)?.code != .userCancelled { self.error = .from(error) } }
         }
+    }
+
+    private func another() { run.clear(); file = nil; run.setDraft("") }
+
+    private func use(_ recording: URL) {
+        file = recording
+        run.setDraft(recording.lastPathComponent)
     }
 
     var body: some View {
@@ -34,7 +47,7 @@ struct TranscriberView: View {
             Text("Turn a recording into a clear transcript you can read, copy and keep.").foregroundStyle(Color.muted)
             if run.phase == .done {
                 ToolRunResult(run: run, title: "Transcript", exportTitle: "General Transcript", exportName: "general-transcript")
-                Button("Transcribe another recording", systemImage: "arrow.counterclockwise") { run.clear(); file = nil; run.setDraft("") }.buttonStyle(.secondary)
+                Button("Transcribe another recording", systemImage: "arrow.counterclockwise", action: another).buttonStyle(.secondary)
             } else {
                 Group {
                     audio.card()
@@ -57,10 +70,7 @@ struct TranscriberView: View {
         .navigationTitle("Transcriber")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $recording) {
-            RecorderSheet(name: loc("Transcriber")) { url in
-                file = url
-                run.setDraft(url.lastPathComponent)
-            }
+            RecorderSheet(name: loc("Transcriber"), onFinish: use)
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: ToolsAudio.types, onCompletion: take)
         .takesFiles(ToolsAudio.types) { take(.success($0[0])) }
@@ -76,6 +86,7 @@ struct TranscriberView: View {
         .sensoryFeedback(.success, trigger: run.phase) { $1 == .done }
         .onAppear {
             run.isVisible = true
+            interrupted = InterruptedRecording.files()
             let draft = AudioRecorder.folder.appending(path: run.draft)
             if file == nil, !run.draft.isEmpty, FileManager.default.fileExists(atPath: draft.path) { file = draft }
             // The file that was chosen stays when somebody looks at another page in between.
@@ -106,10 +117,12 @@ struct TranscriberView: View {
                         .labelStyle(.iconOnly).font(.app(.title3)).foregroundStyle(Color.muted).buttonStyle(AreaButtonStyle(width: 44, height: 44))
                 }
                 .foregroundStyle(Color.ink)
-                AudioPlayerBar(id: "transcriber-\(file.lastPathComponent)", title: file.lastPathComponent) { file }
+                AudioPlayerBar(id: "transcriber-\(file.lastPathComponent)", title: file.lastPathComponent, length: seconds) { file }
+                    .task(id: file) { seconds = await ToolsAudio.seconds(file) }
             } else if importing {
                 HStack(spacing: 12) { ProgressView(); Text("Preparing audio…").foregroundStyle(Color.muted) }.frame(maxWidth: .infinity, minHeight: 64)
             } else {
+                if !interrupted.isEmpty { InterruptedRecordingBanner(files: $interrupted, use: use) }
                 HStack(spacing: 10) {
                     Button { recording = true } label: { tile("Record", "mic.fill") }
                     Button { picking = true } label: { tile("Choose a file", "folder.fill") }

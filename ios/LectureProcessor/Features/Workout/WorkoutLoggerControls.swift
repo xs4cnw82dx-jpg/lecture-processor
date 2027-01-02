@@ -6,8 +6,15 @@ struct WorkoutSetControls: View {
     var entry: WorkoutEntry
     var index: Int
     private var store: WorkoutStore { .shared }
+    // Asked once, because nearly everything here shows them.
+    private let set: WorkoutSet
+    private let goal: WorkoutTip.Goal?
 
-    private var set: WorkoutSet { logger.filled(entry, index) }
+    init(logger: WorkoutLogger, entry: WorkoutEntry, index: Int) {
+        (self.logger, self.entry, self.index) = (logger, entry, index)
+        set = logger.filled(entry, index)
+        goal = set.kind == .normal && !entry.sets[index].completed ? logger.goal(entry, index) : nil
+    }
     private var ref: WorkoutSetRef { WorkoutSetRef(entry: entry.id, set: entry.sets[index].id) }
     private var isTimed: Bool { logger.stopwatch?.ref == ref }
 
@@ -62,9 +69,8 @@ struct WorkoutSetControls: View {
     }
 
     private var weight: some View {
-        WorkoutStepper(value: WorkoutFormat.number(set.kg, digits: 2), caption: weightCaption, name: "kg", decimal: true) { up in logger.stepKg(up: up, ref) } onType: { logger.setKg($0, ref) }
+        WorkoutStepper(value: WorkoutFormat.number(set.kg, digits: 2), caption: weightCaption, name: "kg", decimal: true) { up in logger.stepKg(up: up, ref) } onType: { logger.setKg($0, ref, isTyped: true) }
     }
-    private var goal: WorkoutTip.Goal? { self.set.kind == .normal && !entry.sets[index].completed ? logger.goal(entry, index) : nil }
     private var repsCaption: Text {
         // The range is for the sets after the warm-up.
         guard set.kind != .warmup else { return Text("reps") }
@@ -102,15 +108,16 @@ struct WorkoutSetButton: View {
     var entry: WorkoutEntry
     var index: Int
     var body: some View {
-        let ref = WorkoutSetRef(entry: entry.id, set: entry.sets[index].id)
-        if entry.sets[index].completed {
-            // Corrections are saved while typing, so this only goes back to the set that was in hand.
-            Button("Done", systemImage: "checkmark") { logger.deselect() }.buttonStyle(WorkoutMainButtonStyle(isQuiet: true))
-        } else if entry.tracking == .duration, logger.stopwatch?.ref != ref, logger.filled(entry, index).seconds == 0 {
-            Button("Start stopwatch", systemImage: "stopwatch") { logger.startStopwatch(ref) }.buttonStyle(WorkoutMainButtonStyle())
-        } else {
-            Button("Set done", systemImage: "checkmark") { logger.completeSelected() }.buttonStyle(WorkoutMainButtonStyle(isQuiet: WorkoutRestTimer.shared.isRunning))
+        Group {
+            if entry.sets[index].completed {
+                Button("Done", systemImage: "checkmark") { logger.press() }.buttonStyle(WorkoutMainButtonStyle(isQuiet: true))
+            } else if logger.needsTime(entry, index) {
+                Button("Start stopwatch", systemImage: "stopwatch") { logger.press() }.buttonStyle(WorkoutMainButtonStyle())
+            } else {
+                Button("Set done", systemImage: "checkmark") { logger.press() }.buttonStyle(WorkoutMainButtonStyle(isQuiet: WorkoutRestTimer.shared.isRunning))
+            }
         }
+        .key(.return, loc("Return"))
     }
 }
 
@@ -320,7 +327,10 @@ struct WorkoutRestAlertPrompt: View {
             Banner("Get a notification when your rest is over while the phone is locked.", icon: "bell.fill") {
                 HStack(spacing: 20) {
                     AsyncButton {
-                        guard await WorkoutRestTimer.allowNotifications() else { asked = true; return }
+                        guard await WorkoutRestTimer.allowNotifications() else {
+                            asked = true
+                            return Toasts.shared.show(loc("Notifications are turned off for this app. Turn them on in the Settings app of your iPhone."), error: true)
+                        }
                         var settings = store.settings
                         settings.restNotifications = true
                         try await store.saveProfile(["settings": settings.json])

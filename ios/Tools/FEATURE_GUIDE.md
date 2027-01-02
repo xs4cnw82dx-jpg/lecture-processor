@@ -4,7 +4,7 @@ The app is a native SwiftUI port of the Lecture Processor website. It uses the w
 
 `App/` has the entry point, tabs and routes. `Core/` is shared by all features. Each folder in `Features/` is one part of the app; its main screens are opened by `App/Route.swift`. All features share one module, so give top-level types a name that is specific to their feature.
 
-Every function has one place in the tabs. Before adding a second entrance, move the first one. `Features/Planner` holds tasks and calendar: `PlannerStore` is the only code that talks to EventKit, `PlannerReader` turns words into a `PlannerDraft`, `PlannerPauses` decides whether something new begins after a pause (speech recognition puts a full stop at every pause, so never split on punctuation alone), `SpokenAlerts` and `SpokenRepeats` take out what was said about notifications and repeating (they leave a sign from the private area of Unicode, so the words cannot end up in a title or count as a second moment), and `PlannerSheets` opens the add, edit and voice screens from anywhere. A period of days is one `SpokenMoment` without a time and with the start of its last day as `end`; `PlannerText.period` writes it.
+Every function has one place in the tabs. Before adding a second entrance, move the first one. `Features/Planner` holds tasks and calendar: `PlannerStore` is the only code that talks to EventKit, `PlannerReader` turns words into a `PlannerDraft`, `PlannerPauses` decides whether something new begins after a pause (speech recognition puts a full stop at every pause, so never split on punctuation alone), `SpokenAlerts` and `SpokenRepeats` take out what was said about notifications and repeating (they leave a sign from the private area of Unicode, so the words cannot end up in a title or count as a second moment), and `PlannerSheets` opens the add, edit and voice screens from anywhere. `PlannerSeries` decides what a change to something that repeats may touch and which question comes first; `PlannerStore` only carries it out. A period of days is one `SpokenMoment` without a time and with the start of its last day as `end`; `PlannerText.period` writes it.
 
 `Features/Assistant` works without an API key: `AssistantDesk` copies a job with `AssistantHandoff`, opens the Claude or ChatGPT app, and reads the pasted answer as a proposal. Start a job from any screen with `AssistantDesk.shared.start(_:router:)`, never with a button that needs a key.
 
@@ -55,11 +55,15 @@ Read the website's own code before writing Swift: the template in `templates/`, 
 
 ## What Core offers
 
-- `APIClient.shared`: `get`, `json`, `send`, `upload` (background upload with progress), `download`. Errors are `APIError` with the server's message, `status`, `code`, `isConflict`, `needsCredits`. `json` returns a `JSONValue`; typed `get` decodes from snake case (`study_pack_id` → `studyPackId`; note that `Decodable` with missing keys fails, so use optionals or a custom init).
+- `APIClient.shared`: `json` (returns a `JSONValue`), `send`, `upload` (background upload with progress), `download`. Errors are `APIError` with the server's message, `status`, `code`, `isConflict`, `needsCredits`. Structs that are saved on the device only get optional new properties: a missing key makes the whole file unreadable.
 - `AppSession` (environment): profile, credits, costs, preferences, `isAdmin`. `AuthStore` (environment): sign-in and `reauthenticate`.
 - `JobCenter` (environment): `track(id:mode:title:)` follows a processing job and notifies; observe `jobs` and `finishedCount`.
 - `Router` (environment): `open(.route)`, `show(tab, route)`, `pop()`. Use `NavigationLink(value: Route.x)` for links.
 - `Screen { }`, `.card()`, `SectionTitle`, `Badge`, `IconTile`, `StatTile`, `Banner`, `EmptyState`, `LoadState`, `FlowLayout`, `AsyncButton`, `.buttonStyle(.primary)` and `.secondary`, `CreditCostView`, `Toasts.shared.show`, `.errorAlert`.
+- `RowChevron` at the end of a row that opens something, `ChipLabel` and `CountChip` for chips, `.foldsOnClick()` on a `DisclosureGroup` on a page (macOS only reacts to the triangle), `WhenFree.run { }` for what a notification opens, so a page never changes under an open sheet.
+- `UploadFate` decides what became of an upload without an answer. Everything that costs credits goes through it: never send again by yourself what can have arrived. `AudioImport.take` is the one way to bring a picked recording into the app.
+- Progress belongs to the place of a card in its pack (`fc_3`), also on the website. Saving through `PackDraft` takes it along (`PackMove`, `PackProgress`); a PATCH of the cards that goes around it mixes it up. `StudyProgressStore` hears the streak of the website before it sends its own, and `StreakData.merge` joins days of two devices that touch: the one rule that differs from the website on purpose.
+- Notes of a pack are shown with `NotesTextPane` or `NotesParts`, never with `MarkdownView`, which joins lines that stand under each other.
 - `MarkdownView`, `Markdown.parse`, `RemoteImage` (authenticated pictures), `ImageViewer`.
 - `AudioPlayer.shared` with `AudioPlayerBar`, `RecorderSheet` and `AudioRecorder`. While `AudioRecorder.isBusy`, nothing may play or change the audio session, because that ends the recording.
 - `text.hasWords(of:)`, `[title, text].haveWords(of:)` and `text.marking(_:)` for every search field, so separate words work everywhere. `SpreadsheetText` for every CSV file: it follows the way numbers are written on the phone.
@@ -92,13 +96,16 @@ Read the website's own code before writing Swift: the template in `templates/`, 
 - The first screen waits for nothing that talks to the system or the network. A question to EventKit, notifications or a large file goes to a detached task, and the screen shows what was known last time (`plannerAccess`, `WorkoutDisk.readAhead`).
 - Make a `JSONValue` with `JSONValue(json:)`, never with `JSONDecoder`: for a large file that is about 25 times faster.
 - Nothing that grows with a pack runs for every letter in a view body. `PackDraft.isDirty` is kept, and `PackContent.changes(from:)` compares without making JSON. While somebody types a draft is written in the background; `keepNow()` writes it at once when the screen closes or the app leaves the front.
+- In the date reader a pattern is a `static let`. A `/…/` inside a function is read again for every word.
 - Pictures of PDF pages come from `PDFPictures`, which draws them off the main thread and keeps them. Call `forget` when a file is replaced.
 
 ## Language
 
-Add Dutch for every new text to `Resources/Localizable.xcstrings`. Use the website's words: leerkaarten, oefentoets, studiepakket, hulpmiddelen. English messages from the server are translated in `Resources/Server.xcstrings`.
+Add Dutch for every new text to `Resources/Localizable.xcstrings`. Use the website's words: leerkaarten, oefentoets, studiepakket, hulpmiddelen. English messages from the server are translated in `Resources/Server.xcstrings`, through `AppLanguage.server(_:)`; a number in a message is a `#` in the key.
 
 ## Checking your work
+
+The checks of a pull request do not touch the app. `check.sh` and `test.sh` for both devices are the gate.
 
 ```sh
 .venv/bin/python ios/Tools/preview_server.py --port 5199   # real Flask routes on in-memory data

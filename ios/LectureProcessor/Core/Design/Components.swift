@@ -273,6 +273,9 @@ extension View {
         #endif
     }
 
+    /// For a part that folds open on a page: a click anywhere on its row does it, as on a phone. Not in a form, where every line inside is a row.
+    func foldsOnClick() -> some View { disclosureGroupStyle(FoldStyle()) }
+
     /// A shortcut with the command key for a button on the page. Only on a Mac.
     func command(_ key: KeyEquivalent, _ modifiers: EventModifiers = .command) -> some View {
         #if os(iOS)
@@ -442,6 +445,34 @@ struct IconButton: View {
     var action: () -> Void
     init(_ title: LocalizedStringKey, _ icon: String, width: CGFloat = 44, height: CGFloat = 44, action: @escaping () -> Void) { self.title = title; self.icon = icon; self.width = width; self.height = height; self.action = action }
     var body: some View { Button(action: action) { Image(systemName: icon).frame(width: width, height: height).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel(title) }
+}
+
+extension View {
+    /// What stands under the rows of a list. A Mac cuts a footer of a `List` off after one line, so a text that can be longer is a last row there.
+    func asListNote() -> some View { font(.app(.footnote)).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true).listRowSeparator(.hidden) }
+}
+
+/// A part that folds open, with the same arrow as other rows. macOS itself only reacts to the small triangle.
+struct FoldStyle: DisclosureGroupStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { withAnimation(.smooth(duration: 0.2)) { configuration.isExpanded.toggle() } } label: {
+                HStack(spacing: 8) {
+                    configuration.label
+                    Spacer(minLength: 8)
+                    RowChevron().rotationEffect(.degrees(configuration.isExpanded ? 90 : 0))
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain).accessibilityValue(configuration.isExpanded ? "Expanded" : "Collapsed")
+            if configuration.isExpanded { configuration.content }
+        }
+    }
+}
+
+/// At the end of a row that opens something. VoiceOver already says that it is a button.
+struct RowChevron: View {
+    var body: some View { Image(systemName: "chevron.right").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted.opacity(0.6)).accessibilityHidden(true) }
 }
 
 struct SectionTitle<Trailing: View>: View {
@@ -637,7 +668,7 @@ final class Toasts {
         AccessibilityNotification.Announcement(message).post()
         hide?.cancel()
         hide = Task {
-            try? await Task.sleep(for: .seconds(action != nil ? 5 : error ? 4 : 2))
+            try? await Task.sleep(for: .seconds(action != nil ? 7 : error ? 4 : 2))
             if !Task.isCancelled { withAnimation(.snappy) { self.message = nil } }
         }
     }

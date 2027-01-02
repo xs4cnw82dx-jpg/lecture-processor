@@ -20,7 +20,9 @@ struct StudySettingsView: View {
                     mastery
                     order
                 }
-                Section {
+                // Learn and the planned mix always begin with the front.
+                let hasSides = [.flashcards, .write].contains(model.mode)
+                if model.planned == nil || hasSides || model.questionCount > 0 { Section {
                     if model.planned == nil {
                         Picker("Items per session", selection: $model.settings.limit) {
                             Text("All").tag(0)
@@ -28,10 +30,12 @@ struct StudySettingsView: View {
                         }
                     }
                     if model.canChooseDue, model.cardCount > 0 { Toggle("Only cards that are due", isOn: $model.onlyDue) }
-                    Toggle("Show the back first", isOn: $model.settings.swapSides)
-                    Toggle("Swap sides at random", isOn: $model.settings.randomSwap)
+                    if hasSides {
+                        Toggle("Show the back first", isOn: $model.settings.swapSides)
+                        Toggle("Swap sides at random", isOn: $model.settings.randomSwap)
+                    }
                     if model.questionCount > 0 { Toggle("Shuffle questions", isOn: $model.settings.shuffleQuestions) }
-                } header: { Text("Cards and questions") }
+                } header: { Text("Cards and questions") } }
                 Section {
                     Toggle("Case sensitive", isOn: $model.settings.caseSensitive)
                     Toggle("Ignore articles (a, the, de, het, een)", isOn: $model.settings.ignoreArticles)
@@ -136,9 +140,10 @@ struct StudySettingsView: View {
         }
     }
     private func examPace(_ overview: MasteryOverview) -> String? {
-        let ids = Set(model.packs.map(\.id))
-        guard let goal = PlanStore.shared.activeGoals.first(where: { !ids.isDisjoint(with: $0.packIDs) }),
-              let pace = ExamPace.dailyTarget(unmastered: overview.unmastered, examDate: goal.examDate, today: model.store.today) else { return nil }
+        let ids = Set(model.packs.map(\.id)), today = model.store.today
+        // The goal of an exam that has passed can have the same pack.
+        guard let goal = PlanStore.shared.activeGoals.first(where: { $0.examDate >= today && !ids.isDisjoint(with: $0.packIDs) }),
+              let pace = ExamPace.dailyTarget(unmastered: overview.unmastered, examDate: goal.examDate, today: today) else { return nil }
         return pace.daysLeft == 0 ? loc("\(goal.title) is today. \(StudyText.cards(pace.cards)) not mastered yet.") : loc("\(StudyText.days(pace.daysLeft)) until \(goal.title). Master \(StudyText.cards(pace.cards)) a day to be ready.")
     }
 }

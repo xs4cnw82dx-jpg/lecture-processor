@@ -69,13 +69,14 @@ struct FocusActivityWidget: Widget {
 private struct FocusClockText: View {
     var state: FocusActivityAttributes.ContentState
     var body: some View {
-        if let paused = state.paused { Text(verbatim: clock(paused)) } else if let end = state.end { Text(timerInterval: state.start...max(end, state.start.addingTimeInterval(1)), countsDown: true, showsHours: false) } else {
+        if let paused = state.paused { Text(verbatim: clock(paused, hours: state.end == nil)) } else if let end = state.end { Text(timerInterval: state.start...max(end, state.start.addingTimeInterval(1)), countsDown: true, showsHours: false) } else {
             Text(timerInterval: state.start...state.start.addingTimeInterval(86_400), countsDown: false)
         }
     }
-    private func clock(_ seconds: Double) -> String {
+    /// A countdown has no hours, also while it runs: "119:30".
+    private func clock(_ seconds: Double, hours: Bool) -> String {
         let total = max(0, Int(seconds))
-        return total >= 3600 ? String(format: "%d:%02d:%02d", total / 3600, total / 60 % 60, total % 60) : String(format: "%02d:%02d", total / 60, total % 60)
+        return hours && total >= 3600 ? String(format: "%d:%02d:%02d", total / 3600, total / 60 % 60, total % 60) : String(format: "%02d:%02d", total / 60, total % 60)
     }
 }
 

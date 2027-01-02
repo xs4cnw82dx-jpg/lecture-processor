@@ -253,7 +253,8 @@ nonisolated struct DuePack: Identifiable, Hashable, Sendable {
     var id: String
     var title: String
     var cards: [Card]
-    /// Part of an active study plan. The website's dashboard counts only these packs, its library counts all packs.
+    /// How many more are due that a session of today takes. They are not in `cards`.
+    var taken = 0
     var count: Int { cards.count }
 
     /// Puts what was studied on this device over the server's list, which is older. `packs` gives the title and the
@@ -347,9 +348,14 @@ nonisolated struct StreakData: Hashable, Sendable {
             return merged
         }
         merged.lastStudyDate = max(local.lastStudyDate, remote.lastStudyDate)
-        merged.currentStreak = local.lastStudyDate == remote.lastStudyDate ? max(local.currentStreak, remote.currentStreak)
-            : local.lastStudyDate > remote.lastStudyDate ? local.currentStreak : remote.currentStreak
+        merged.currentStreak = local.lastStudyDate > remote.lastStudyDate ? joined(remote, local) : joined(local, remote)
         return merged
+    }
+    /// Days of studying that touch or overlap are one streak. A device that was behind begins again at 1, while the days before that
+    /// were studied on another one. The website only keeps the newest of the two, so the app joins them before it sends its own.
+    private static func joined(_ older: StreakData, _ newer: StreakData) -> Int {
+        guard older.currentStreak > 0, let days = StudyDay.days(from: older.lastStudyDate, to: newer.lastStudyDate), days <= newer.currentStreak else { return newer.currentStreak }
+        return max(newer.currentStreak, older.currentStreak + days)
     }
 }
 

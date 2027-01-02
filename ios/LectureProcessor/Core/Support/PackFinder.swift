@@ -1,6 +1,6 @@
 import Foundation
 
-/// Finds the study pack that a finished job made, because the status route does not name it.
+/// Finds the study pack that a finished job made, for when the server has forgotten the job.
 enum PackFinder {
     struct Pack { var id: String; var title: String }
 

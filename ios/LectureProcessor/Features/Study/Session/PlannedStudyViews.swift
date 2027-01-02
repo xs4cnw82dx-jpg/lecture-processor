@@ -16,9 +16,9 @@ struct PlannedIntroView: View {
             }
             HStack(spacing: 10) {
                 let pending = planned.run.pending
-                IntroCount(value: pending.count { $0.kind == .card }, title: "Cards left", icon: "rectangle.on.rectangle.angled")
-                IntroCount(value: pending.count { $0.kind == .question }, title: "Questions left", icon: "checklist")
-                IntroCount(value: planned.run.activeSeconds / 60, title: "Minutes done", icon: "clock")
+                StatTile(title: "Cards left", value: "\(pending.count { $0.kind == .card })", icon: "rectangle.on.rectangle.angled")
+                StatTile(title: "Questions left", value: "\(pending.count { $0.kind == .question })", icon: "checklist")
+                StatTile(title: "Minutes done", value: "\(planned.run.activeSeconds / 60)", icon: "clock")
             }
             if planned.status == .onDevice {
                 Banner("You are offline. Your answers are saved on this device and sent later.", tone: .warning, icon: "wifi.slash")
@@ -27,8 +27,9 @@ struct PlannedIntroView: View {
             VStack(spacing: 10) {
                 ForEach([StudyMode.learn, .flashcards, .test, .write, .match, .notes]) { option in
                     if option != .notes || model.hasNotes {
-                        StudyModeRow(mode: option, name: option == .learn ? loc("Planned mix") : option.name, summary: option == .learn ? loc("Everything in the planned order") : option.summary,
-                                     isSelected: mode == option, isAvailable: model.isAvailable(option)) { mode = option }
+                        StudyChoiceRow(icon: option.icon, tone: option.tone, title: Text(verbatim: option == .learn ? loc("Planned mix") : option.name),
+                                       detail: Text(verbatim: option == .learn ? loc("Everything in the planned order") : option.summary),
+                                       isSelected: mode == option, isAvailable: model.isAvailable(option)) { mode = option }
                     }
                 }
             }
@@ -44,7 +45,7 @@ struct PlannedIntroView: View {
         }
         .safeAreaInset(edge: .bottom) {
             StudyBottomBar {
-                AsyncButton(planned.isStarted ? "Continue session" : "Start session") { try await model.startPlanned(mode, timer: timer) }.buttonStyle(.primary)
+                AsyncButton(planned.isStarted ? "Continue session" : "Start session") { try await model.startPlanned(mode, timer: timer) }.buttonStyle(.primary).key(.return, loc("Return"))
             }
             .background(Color.canvas)
         }
@@ -52,44 +53,6 @@ struct PlannedIntroView: View {
             mode = model.isAvailable(model.mode) ? model.mode : .learn
             timer = planned.run.timerMode
         }
-    }
-}
-
-private struct IntroCount: View {
-    var value: Int
-    var title: LocalizedStringKey
-    var icon: String
-    var body: some View { StatTile(title: title, value: "\(value)", icon: icon) }
-}
-
-/// A selectable study mode.
-struct StudyModeRow: View {
-    var mode: StudyMode
-    var name: String
-    var summary: String
-    var isSelected: Bool
-    var isAvailable: Bool
-    var select: () -> Void
-    var body: some View {
-        Button(action: select) {
-            HStack(spacing: 12) {
-                IconTile(icon: mode.icon, tone: mode.tone)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: name).font(.app(.headline)).foregroundStyle(Color.ink)
-                    Text(verbatim: summary).font(.app(.footnote)).foregroundStyle(Color.muted)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle").font(.app(.title3)).foregroundStyle(isSelected ? Color.brand : .line)
-            }
-            .padding(12)
-            .background(isSelected ? Color.brandSoft : .surface, in: .rect(cornerRadius: Metrics.radius))
-            .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(isSelected ? Color.brand : .line, lineWidth: isSelected ? 1.5 : 1))
-            .contentShape(.rect)
-            .opacity(isAvailable ? 1 : 0.45)
-        }
-        .buttonStyle(.plain)
-        .disabled(!isAvailable)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
@@ -113,7 +76,7 @@ struct PlannedBar: View {
                     Text("\(planned.run.answers.count) of \(planned.run.targetCount) answers").font(.app(.caption).weight(.medium)).foregroundStyle(Color.inkSoft)
                     status
                 }
-                if planned.run.canFinish { AsyncButton("Finish", action: onFinish).buttonStyle(.borderedProminent).tint(.brandFill) }
+                if planned.run.canFinish { AsyncButton("Finish", action: onFinish).buttonStyle(StudyIconButtonStyle(isMain: true)) }
             }
             if planned.status == .slotComplete {
                 Banner("Your planned time is over. Finish the session, or continue studying.", tone: .success, icon: "flag.checkered")
@@ -136,8 +99,10 @@ struct PlannedBar: View {
         Group {
             switch planned.status {
             case .saving: Text("Saving…")
-            case .onDevice: Label("Saved on this device", systemImage: "iphone")
-            default: Text("Saved")
+            case .onDevice: Label("Saved on this device", systemImage: StudyText.deviceIcon)
+            case .saved, .slotComplete, .finished: Text("Saved")
+            // The banner below tells what is wrong.
+            case .problem, .conflict, .unavailable: EmptyView()
             }
         }
         .font(.app(.caption))
@@ -155,6 +120,7 @@ struct BreakView: View {
             Text("Take a short break").font(.app(.title2).bold()).foregroundStyle(Color.ink)
             Text(verbatim: StudyText.clock(planned.run.phaseSeconds)).font(.app(.title).monospacedDigit().weight(.semibold)).foregroundStyle(Color.inkSoft)
             Text("Your cards return when the next focus period starts.").font(.app(.subheadline)).foregroundStyle(Color.muted).multilineTextAlignment(.center)
+            Button("Skip break") { planned.skipBreak() }.buttonStyle(.roomy).frame(minHeight: 32)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -169,7 +135,8 @@ struct PlannedMixView: View {
         if let item = model.plannedItem, let run = model.planned?.run {
             VStack(spacing: 0) {
                 if item.kind != .notes {
-                    StudyProgressHeader(position: run.answers.count + (item.isRetry ? 0 : 1), total: run.targetCount, label: Text(item.isRetry ? "Once more" : reason(item.reason)))
+                    // A question is counted as soon as it is answered, and stays until "Continue".
+                    StudyProgressHeader(position: run.answers.count + (item.isRetry || model.choice != nil ? 0 : 1), total: run.targetCount, label: Text(item.isRetry ? "Once more" : reason(item.reason)))
                 }
                 if item.kind == .notes { notes(item, run) } else if let card = model.plannedCard {
                     RatedCard(model: model, card: card, isSwapped: false).id(item)
@@ -180,7 +147,7 @@ struct PlannedMixView: View {
                     }
                 } else if let question = model.plannedQuestion {
                     QuestionPanel(question: question, chosen: model.choice) { model.answerPlannedQuestion($0) }.id(item)
-                    StudyBottomBar { Button("Continue") { withAnimation(.snappy) { model.continuePlannedQuestion() } }.buttonStyle(.primary).key(.return, "↩").disabled(model.choice == nil) }
+                    StudyBottomBar { Button("Continue") { withAnimation(.snappy) { model.continuePlannedQuestion() } }.buttonStyle(.primary).key(.return, loc("Return")).disabled(model.choice == nil) }
                 } else {
                     EmptyState("Nothing to show", message: "This part of the pack is empty.", icon: "questionmark.square.dashed") { Button("Continue") { model.passPlannedItem() }.buttonStyle(.primaryCompact) }
                 }

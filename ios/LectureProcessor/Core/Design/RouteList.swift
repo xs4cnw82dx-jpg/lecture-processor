@@ -23,7 +23,7 @@ struct RouteList<Content: View>: View {
             .onKeyPress(.return) { if let route = only { router.openFromList(route); return .handled } else { return .ignored } }
     }
     /// The one row that is chosen, when it is not open yet.
-    private var only: Route? { chosen.count == 1 && chosen.first != router.spot.detail.first ? chosen.first : nil }
+    private var only: Route? { chosen.count == 1 && router.place.hasList && chosen.first != router.spot.detail.first ? chosen.first : nil }
     #endif
 }
 

@@ -114,11 +114,25 @@ private extension PlatformImage {
         let again = PDFShelf(root: root)
         again.load("someone")
         let file = try #require(again.file("one"))
-        #expect(again.files.count == 2 && file.title == "Het hart 2" && file.pages == 3 && file.page == 1 && file.bookmarks == [1] && file.marks.map(\.text) == ["hart"])
+        #expect(again.files.count == 2 && file.title == "Het hart 2" && file.pages == 3 && file.page == 1 && file.bookmarks == [1] && file.marks.map(\.text) == ["hart"] && file.version == 1)
         again.removeAll(of: "p1")
         #expect(again.files(of: "p1").isEmpty && !FileManager.default.fileExists(atPath: again.url("one").path) && FileManager.default.fileExists(atPath: again.url("two").path))
         again.load("other")
         #expect(again.files.isEmpty)
+    }
+    /// Reading the text of a book takes a while, and reading goes on meanwhile.
+    @Test func marksMadeWhileANewVersionArrivesStay() async throws {
+        let (shelf, root) = shelf()
+        defer { try? FileManager.default.removeItem(at: root) }
+        shelf.load("someone")
+        try await shelf.add(try make(["Het hart", "De klep"]), packID: "p", id: "one")
+        let newer = try make(["Het hart", "De klep", "Nieuw"]), adding = Task { try await shelf.add(newer, packID: "p", title: "Hart", id: "one") }
+        await Task.yield()
+        shelf.update("one") { $0.marks = [PDFMark(page: 1, rects: [], text: "klep")]; $0.bookmarks = [1]; $0.page = 1 }
+        let file = try await adding.value
+        #expect(file == shelf.file("one") && file.pages == 3 && file.page == 1 && file.bookmarks == [1] && file.marks.map(\.text) == ["klep"])
+        // A list from before there were versions is still read.
+        #expect(try JSONDecoder().decode(PackPDF.self, from: Data(#"{"id":"a","packID":"p","title":"T","pages":2,"addedAt":1,"page":0,"bookmarks":[],"marks":[]}"#.utf8)).version == nil)
     }
     @Test func refusesWhatIsNoPDF() async throws {
         let (shelf, root) = shelf()

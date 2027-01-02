@@ -180,6 +180,8 @@ import Testing
         #expect(draft.isComplete)
         draft.texts[1] = "Green "
         #expect(!draft.isComplete)
+        // The second one of the two says why, and only when something changed closing asks first.
+        #expect(draft.texts.indices.filter { draft.problem($0) != nil } == [2] && draft.isChanged && !CardTranslationDraft(LibraryQuestion(Self.questions[0])).isChanged)
         var card = CardTranslationDraft(LibraryCard(Self.cards[0]))
         card.texts[1] = " "
         #expect(!card.isComplete)

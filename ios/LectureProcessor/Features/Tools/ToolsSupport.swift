@@ -18,42 +18,41 @@ nonisolated enum ToolsStorage {
         return try? JSONDecoder().decode(type, from: data)
     }
 
+    /// A list that cannot be read is copied next to it first, because the next save writes over it.
+    static func list<T: Decodable>(of type: T.Type, from url: URL) -> [T] {
+        if let list = read([T].self, from: url) { return list }
+        if FileManager.default.fileExists(atPath: url.path) { try? FileManager.default.copyItem(at: url, to: url.deletingPathExtension().appendingPathExtension("unreadable-\(Int(Date.now.timeIntervalSince1970)).json")) }
+        return []
+    }
+
     static func write(_ value: some Encodable, to url: URL) throws {
         try JSONEncoder().encode(value).write(to: url, options: .atomic)
     }
 }
 
-/// What the server accepts for recordings, and conversion of other formats the phone can read.
+/// Sends the newest value for an id, one request at a time, because the last one that arrives counts.
+final class NewestSaver<Value> {
+    private var waiting: [String: Value] = [:]
+    private var busy: Set<String> = []
+    func isBusy(_ id: String) -> Bool { busy.contains(id) }
+
+    /// Comes back at once when a request for this id is on its way. That one also sends what came later.
+    func save(_ value: Value, for id: String, send: (Value) async throws -> Void) async throws {
+        waiting[id] = value
+        guard busy.insert(id).inserted else { return }
+        defer { busy.remove(id); waiting[id] = nil }
+        while let next = waiting.removeValue(forKey: id) { try await send(next) }
+    }
+}
+
+/// Recordings for voice notes and the transcriber.
 enum ToolsAudio {
-    nonisolated static let extensions: Set<String> = ["mp3", "m4a", "wav", "aac", "ogg", "flac", "webm", "mp4"]
-    nonisolated static let maxBytes: Int64 = 500 * 1024 * 1024
     nonisolated static let types: [UTType] = UTType.recordings + [.quickTimeMovie]
 
-    /// Copies a picked file into a folder. Formats the server rejects become .m4a.
+    /// Copies a picked file into a folder, as something that the server takes.
     static func importFile(_ source: URL, into folder: URL) async throws -> URL {
-        let scoped = source.startAccessingSecurityScopedResource()
-        defer { if scoped { source.stopAccessingSecurityScopedResource() } }
         let name = source.deletingPathExtension().lastPathComponent.fileNameSafe
-        let ext = source.pathExtension.lowercased()
-        let supported = extensions.contains(ext)
-        let target = freeURL(folder, name, supported ? ext : "m4a")
-        if supported {
-            try await copy(source, to: target)
-        } else {
-            guard let export = AVAssetExportSession(asset: AVURLAsset(url: source), presetName: AVAssetExportPresetAppleM4A) else {
-                throw APIError(message: loc("This audio format is not supported. Use MP3, M4A, WAV, AAC, OGG, FLAC, WEBM or MP4."))
-            }
-            do { try await export.export(to: target, as: .m4a) } catch {
-                try? FileManager.default.removeItem(at: target)
-                throw APIError(message: loc("This audio format is not supported. Use MP3, M4A, WAV, AAC, OGG, FLAC, WEBM or MP4."))
-            }
-        }
-        let size = bytes(target)
-        guard size > 0, size <= maxBytes else {
-            try? FileManager.default.removeItem(at: target)
-            throw APIError(message: size == 0 ? loc("This recording is empty.") : loc("Audio must be 500 MB or smaller."))
-        }
-        return target
+        return try await AudioImport.take(source) { freeURL(folder, name, $0) }
     }
 
     nonisolated static func bytes(_ url: URL) -> Int64 {
@@ -65,11 +64,7 @@ enum ToolsAudio {
         return seconds.isFinite ? seconds : 0
     }
 
-    @concurrent nonisolated private static func copy(_ source: URL, to target: URL) async throws {
-        try FileManager.default.copyItem(at: source, to: target)
-    }
-
-    private static func freeURL(_ folder: URL, _ name: String, _ ext: String) -> URL {
+    nonisolated private static func freeURL(_ folder: URL, _ name: String, _ ext: String) -> URL {
         var url = folder.appending(path: "\(name).\(ext)"), number = 2
         while FileManager.default.fileExists(atPath: url.path) {
             url = folder.appending(path: "\(name) \(number).\(ext)")
@@ -79,8 +74,7 @@ enum ToolsAudio {
     }
 }
 
-/// Downloads large files straight to disk with progress. `APIClient.download` keeps the
-/// whole answer in memory, which is too much for lecture videos.
+/// Downloads lecture videos with progress. The system goes on with them while the app is in the background.
 @MainActor
 final class ToolsDownloader: NSObject, URLSessionDownloadDelegate {
     static let shared = ToolsDownloader()
@@ -195,6 +189,29 @@ extension View {
         padding(.horizontal, 12).padding(.vertical, 11)
             .background(Color.surfaceSoft, in: .rect(cornerRadius: Metrics.smallRadius))
             .overlay(RoundedRectangle(cornerRadius: Metrics.smallRadius).strokeBorder(Color.line))
+    }
+}
+
+/// A chip to choose what is shown, with how many there are and the colour that belongs to it. It looks as the chips on the page of a pack.
+struct CountChip: View {
+    var title: Text
+    var count: Int?
+    var dot: Color?
+    var selected: Bool
+    var body: some View {
+        HStack(spacing: 6) {
+            // A pale ring keeps the colour visible on the blue of a chosen chip.
+            if let dot { Circle().fill(dot).frame(width: 9, height: 9).overlay { if selected { Circle().strokeBorder(.white, lineWidth: 1.5).padding(-1.5) } } }
+            title.lineLimit(1)
+            if let count { Text(verbatim: "\(count)").monospacedDigit().opacity(0.7) }
+        }
+        .font(.app(.subheadline).weight(.semibold))
+        .foregroundStyle(selected ? .white : Color.inkSoft)
+        .padding(.horizontal, 14).frame(minHeight: Metrics.chip)
+        .background(selected ? Color.brandFill : .surface, in: .capsule)
+        .overlay(Capsule().strokeBorder(selected ? .clear : Color.line))
+        .frame(minHeight: Metrics.chipArea)
+        .contentShape(.rect)
     }
 }
 

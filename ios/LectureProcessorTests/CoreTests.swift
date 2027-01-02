@@ -139,6 +139,20 @@ struct RouterTests {
         #expect(router.tab == .today)
     }
 
+    /// A page does not change under a sheet somebody types in. It opens after that, and only the last one that was tapped.
+    @Test func aNotificationWaitsForAnOpenSheet() async throws {
+        var isCovered = true, opened: [String] = []
+        WhenFree.run(isCovered: { isCovered }) { opened.append("first") }
+        WhenFree.run(isCovered: { isCovered }) { opened.append("second") }
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(opened.isEmpty)
+        isCovered = false
+        for _ in 0..<60 where opened.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(opened == ["second"])
+        WhenFree.run(isCovered: { false }) { opened.append("at once") }
+        #expect(opened.last == "at once")
+    }
+
     @Test func checkoutSessionID() {
         #expect(CreditsView.sessionID(in: URL(string: "https://checkout.stripe.com/c/pay/cs_test_a1B2#fid")!) == "cs_test_a1B2")
         #expect(CreditsView.sessionID(in: URL(string: "https://checkout.stripe.com/other")!) == nil)

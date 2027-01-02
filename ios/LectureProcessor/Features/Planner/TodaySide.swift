@@ -54,7 +54,7 @@ struct TodaySide<Extras: View>: View {
                 Text("\(FocusText.duration(focus.today(at: now))) of focus today").font(.app(.subheadline)).foregroundStyle(Color.muted)
             }
             Spacer(minLength: 0)
-            if focus.run == nil { Button("Start") { focus.start(); router.openFocus() }.buttonStyle(.bordered) } else { Button("Show timer") { router.openFocus() }.buttonStyle(.bordered) }
+            if focus.run == nil { Button("Start") { focus.startNow(); router.openFocus() }.buttonStyle(.bordered) } else { Button("Show timer") { router.openFocus() }.buttonStyle(.bordered) }
         }
         .card(padding: 14)
     }

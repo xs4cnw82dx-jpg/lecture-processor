@@ -524,6 +524,7 @@ nonisolated struct WorkoutStartTest: Codable, Hashable, Identifiable {
 nonisolated struct WorkoutProfile: Codable, Hashable {
     var revision: Int
     var bodyweightKg: Double
+    /// Nothing calculates with it, here or on the website. It is only kept as it is.
     var handleKg: Double
     var optionalDay: Bool
     var trainingDays: [String: Int]

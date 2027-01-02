@@ -189,6 +189,17 @@ struct AssistantToolTests {
         #expect(AssistantJob.all(training: true).allSatisfy { !$0.handoff.isEmpty })
     }
 
+    /// Somebody else signs in: no conversation, no open proposal and no job that waits for an answer.
+    @Test func nothingStaysAfterSigningOut() async {
+        let desk = AssistantDesk.shared, model = AssistantModel.shared
+        await model.paste("{\"summary\": \"Klaar\", \"changes\": [{\"action\": \"create\", \"title\": \"Lezen\"}]}")
+        desk.set(AssistantWaiting(title: "Week", provider: "Claude", date: .now))
+        desk.job = AssistantJob.gym
+        #expect(!model.isEmpty && desk.current != nil)
+        desk.forget()
+        #expect(model.isEmpty && desk.current == nil && desk.job == nil)
+    }
+
     @Test func countsCosts() {
         let model = AssistantProvider.claude.model("claude-opus-5-6")
         #expect(abs(AssistantUsage(input: 1_000_000, cached: 1_000_000, written: 1_000_000, output: 100_000).dollars(model) - (4 + 0.2 + 5 + 2)) < 0.0001)

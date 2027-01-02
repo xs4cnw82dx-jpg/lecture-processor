@@ -65,7 +65,7 @@ struct WorkoutManageView: View {
             Spacer(minLength: 8)
             if let value { Text(verbatim: value).foregroundStyle(Color.muted).monospacedDigit() }
             // Rows that open a sheet look the same as rows that open a page.
-            if opens { WorkoutChevron() }
+            if opens { RowChevron() }
         }
         .contentShape(.rect)
     }

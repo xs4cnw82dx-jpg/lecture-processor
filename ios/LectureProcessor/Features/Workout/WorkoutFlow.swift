@@ -42,7 +42,9 @@ nonisolated enum WorkoutFlow {
         }
         // From the first completed set on, the weights of the other sets are fixed.
         let hasStarted = entry.sets.contains { $0.completed && $0.kind != .warmup }
-        if entry.usesWeight, set.kind != .warmup, !isDeload, !isEdited, !hasStarted, planned.contains(where: { abs($0 - set.kg) < 0.001 }), let kg = goal?.kg ?? (past ?? work.last)?.kg, kg > 0 || goal != nil { set.kg = kg }
+        // A deload week follows the plan. A plan of your own can have no weight at all, and then last time's says more than 0 kg.
+        let followsPlan = isDeload && (set.kg > 0 || entry.tracking != .weightReps)
+        if entry.usesWeight, set.kind != .warmup, !followsPlan, !isEdited, !hasStarted, planned.contains(where: { abs($0 - set.kg) < 0.001 }), let kg = goal?.kg ?? (past ?? work.last)?.kg, kg > 0 || goal != nil { set.kg = kg }
         // Another weight than the goal: the reps that fit with it.
         if let goal, !hasChosenReps, entry.tracking == .weightReps, set.kg > 0, goal.kg > 0, abs(set.kg - goal.kg) > 0.001 {
             set.reps = min(max(1, Int((30 * (goal.kg * (1 + Double(goal.reps) / 30) / set.kg - 1)).rounded())), max(goal.reps, 30))
@@ -56,15 +58,20 @@ nonisolated enum WorkoutFlow {
         for index in entry.sets.indices where !entry.sets[index].completed { entry.sets[index].kg = shown[index] }
     }
 
-    /// Later sets that still had the same weight follow along.
-    static func setWeight(_ kg: Double, at index: Int, in entry: inout WorkoutEntry) {
-        let old = entry.sets[index]
-        entry.sets[index].kg = kg
-        guard !old.completed else { return }
-        for later in entry.sets.indices where later > index && !entry.sets[later].completed && entry.sets[later].kind == old.kind && abs(entry.sets[later].kg - old.kg) < 0.001 {
-            entry.sets[later].kg = kg
-        }
+    /// The later sets that still have the same weight, and so follow along.
+    static func followers(of index: Int, in entry: WorkoutEntry) -> Set<String> {
+        let set = entry.sets[index]
+        return set.completed ? [] : Set(entry.sets[(index + 1)...].filter { !$0.completed && $0.kind == set.kind && abs($0.kg - set.kg) < 0.001 }.map(\.id))
     }
+    /// - Parameter followers: Known from before the first digit while somebody types. On its way to 10.5 a weight is also 10, and a set of 10 kg has nothing to do with that.
+    static func setWeight(_ kg: Double, at index: Int, in entry: inout WorkoutEntry, followers: Set<String>? = nil) {
+        let followers = followers ?? self.followers(of: index, in: entry)
+        entry.sets[index].kg = kg
+        for later in entry.sets.indices where followers.contains(entry.sets[later].id) && !entry.sets[later].completed { entry.sets[later].kg = kg }
+    }
+
+    /// The superset of each exercise, without those that only one exercise has left: one exercise is not a superset.
+    static func supersets(_ groups: [String]) -> [String] { groups.map { group in groups.count { $0 == group } > 1 ? group : "" } }
 
     // MARK: Finishing
 
@@ -123,19 +130,22 @@ nonisolated enum WorkoutFlow {
 
 /// One day of the week strip on the training screen.
 nonisolated struct WorkoutWeekDay: Identifiable, Hashable {
-    enum State { case free, planned, missed, skipped, active, done }
+    /// A planned workout that was done on another day is `.elsewhere` on its own day. That day had no training.
+    enum State { case free, planned, missed, skipped, active, done, elsewhere }
     var key: String
     var occurrence: WorkoutOccurrence?
     var session: WorkoutSession?
     var isToday: Bool
     var isPast: Bool
     var id: String { key }
+    /// A workout was done on this day, planned or not.
+    var hasTrained: Bool { session != nil }
 
     var state: State {
         switch occurrence?.status {
         case .active: .active
-        case .completed: .done
-        case _ where session != nil: .done
+        case _ where hasTrained: .done
+        case .completed: .elsewhere
         case .planned: isPast ? .missed : .planned
         case .skipped: .skipped
         case nil: .free

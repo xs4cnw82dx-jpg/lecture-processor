@@ -101,50 +101,6 @@ extension WorkoutStore {
 
 // MARK: Deleting
 
-/// A message with a way back, for a few seconds.
-@Observable
-final class WorkoutUndo {
-    static let shared = WorkoutUndo()
-    private(set) var message: String?
-    private var action: (() async throws -> Void)?
-    @ObservationIgnored private var hide: Task<Void, Never>?
-
-    func show(_ message: String, undo action: @escaping () async throws -> Void) {
-        withAnimation(.snappy) { self.message = message }
-        self.action = action
-        AccessibilityNotification.Announcement(message).post()
-        hide?.cancel()
-        hide = Task {
-            try? await Task.sleep(for: .seconds(7))
-            if !Task.isCancelled { close() }
-        }
-    }
-    func close() { withAnimation(.snappy) { message = nil }; action = nil }
-    func undo() {
-        guard let action else { return }
-        close()
-        Task { do { try await action() } catch { Toasts.shared.show(error) } }
-    }
-}
-
-private struct WorkoutUndoOverlay: ViewModifier {
-    private var undo: WorkoutUndo { .shared }
-    func body(content: Content) -> some View {
-        content.overlay(alignment: .bottom) {
-            if let message = undo.message {
-                HStack(spacing: 4) {
-                    Label(message, systemImage: "checkmark.circle.fill").font(.app(.subheadline).weight(.medium)).foregroundStyle(.white)
-                    Button { undo.undo() } label: { Text("Undo").font(.app(.subheadline).weight(.bold)).foregroundStyle(Color(light: 0xA9C4FF, dark: 0xA9C4FF)).padding(.horizontal, 14).frame(minHeight: 48).contentShape(.rect) }.buttonStyle(WorkoutPressStyle())
-                }
-                .padding(.leading, 18).padding(.trailing, 4)
-                .background(Color(light: 0x1F2C47, dark: 0x48484C), in: .capsule)
-                .padding(.bottom, 14)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-    }
-}
-
 private struct WorkoutDeleteRoutineAlert: ViewModifier {
     @Binding var routine: WorkoutRoutine?
     var onDeleted: () -> Void
@@ -154,7 +110,7 @@ private struct WorkoutDeleteRoutineAlert: ViewModifier {
                 Task {
                     do {
                         try await WorkoutStore.shared.delete(routine)
-                        WorkoutUndo.shared.show(loc("Routine deleted")) { try await WorkoutStore.shared.restore(routine) }
+                        Toasts.shared.show(loc("Routine deleted"), action: ("Undo", { Task { do { try await WorkoutStore.shared.restore(routine) } catch { Toasts.shared.show(error) } } }))
                         onDeleted()
                     } catch { Toasts.shared.show(error) }
                 }
@@ -182,8 +138,6 @@ private struct WorkoutDeleteSessionAlert: ViewModifier {
 }
 
 extension View {
-    /// Shows the message of `WorkoutUndo` on the screens where something can be deleted.
-    func workoutUndoBar() -> some View { modifier(WorkoutUndoOverlay()) }
     func workoutDeleteRoutine(_ routine: Binding<WorkoutRoutine?>, onDeleted: @escaping () -> Void = {}) -> some View { modifier(WorkoutDeleteRoutineAlert(routine: routine, onDeleted: onDeleted)) }
     func workoutDeleteSession(_ session: Binding<WorkoutSession?>, onDeleted: @escaping () -> Void = {}) -> some View { modifier(WorkoutDeleteSessionAlert(session: session, onDeleted: onDeleted)) }
 }

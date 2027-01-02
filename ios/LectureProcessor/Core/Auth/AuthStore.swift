@@ -13,10 +13,21 @@ final class AuthStore {
 
     static let shared = AuthStore()
 
+    /// Where the sign-in is kept: the Keychain, or something else in a test.
+    struct Keeper {
+        var look: () -> Keychain.Found = { Keychain.look("account") }
+        var write: (Data?) -> Void = { Keychain.write($0, for: "account") }
+    }
+
     private(set) var state: State = .signedOut
+    /// The iPhone was not unlocked since it started, so nobody knows yet whether somebody is signed in.
+    private(set) var isLocked = false
     private var idToken = ""
     private var expiresAt = Date.distantPast
     private var refreshTask: Task<String, Error>?
+    @ObservationIgnored private let keeper: Keeper
+    @ObservationIgnored private let client: APIClient
+    @ObservationIgnored private let network: URLSession
 
     var account: Account? {
         switch state {
@@ -26,10 +37,23 @@ final class AuthStore {
     }
     var isSignedIn: Bool { if case .signedIn = state { true } else { false } }
 
-    init() {
-        if let data = Keychain.read("account"), let account = try? JSONDecoder().decode(Account.self, from: data) { state = .signedIn(account) }
-        APIClient.shared.tokenProvider = { [unowned self] force in try await self.token(forceRefresh: force) }
+    init(keeper: Keeper = Keeper(), client: APIClient = .shared, network: URLSession = .shared) {
+        (self.keeper, self.client, self.network) = (keeper, client, network)
+        read()
+        client.tokenProvider = { [unowned self] force in try await self.token(forceRefresh: force) }
+        client.accountID = { [unowned self] in self.account?.uid }
+        guard isLocked else { return }
+        // iOS started the app for something in the background, before the first unlock.
+        for name in [Platform.willEnterForeground, Platform.didBecomeActive] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.readAgain() } }
+        }
     }
+    private func read() {
+        let found = keeper.look()
+        isLocked = found == .locked
+        if case .value(let data) = found, let account = try? JSONDecoder().decode(Account.self, from: data) { state = .signedIn(account) }
+    }
+    func readAgain() { if isLocked, state == .signedOut { read() } }
 
     // MARK: Tokens
 
@@ -47,7 +71,7 @@ final class AuthStore {
         do {
             let answer = try await call(AppConfig.secureTokenURL.appending(path: "v1/token"),
                                         ["grant_type": "refresh_token", "refresh_token": .string(account.refreshToken)])
-            guard self.account?.uid == account.uid else { throw CancellationError() }
+            guard self.account?.refreshToken == account.refreshToken else { return try newer(than: account) }
             idToken = answer.id_token.string
             expiresAt = Date.now.addingTimeInterval(max(60, answer.expires_in.double))
             if let next = answer.refresh_token.stringOrNil, next != account.refreshToken {
@@ -58,9 +82,15 @@ final class AuthStore {
             }
             return idToken
         } catch let error as APIError where ["TOKEN_EXPIRED", "USER_DISABLED", "USER_NOT_FOUND", "INVALID_REFRESH_TOKEN"].contains(error.code) {
+            guard self.account?.refreshToken == account.refreshToken else { return try newer(than: account) }
             signOut()
             throw APIError(status: 401, message: loc("Your session has ended. Please sign in again."))
         }
+    }
+    /// An answer about a sign-in that was replaced meanwhile. After confirming the password there is a newer token; for somebody else there is none.
+    private func newer(than account: Account) throws -> String {
+        guard self.account?.uid == account.uid, !idToken.isEmpty else { throw CancellationError() }
+        return idToken
     }
 
     // MARK: Signing in
@@ -70,7 +100,7 @@ final class AuthStore {
     }
 
     func signUp(email: String, password: String) async throws {
-        let check = try await APIClient.shared.json("POST", "/api/verify-email", body: ["email": .string(email)])
+        let check = try await client.json("POST", "/api/verify-email", body: ["email": .string(email)])
         guard check.allowed.bool else {
             throw APIError(message: check.message.stringOrNil ?? loc("Please use your university email or a major email provider."))
         }
@@ -129,9 +159,10 @@ final class AuthStore {
     private func finish(_ answer: JSONValue) async throws {
         let account = Account(uid: answer.localId.string, email: answer.email.string, refreshToken: answer.refreshToken.string)
         guard !account.uid.isEmpty, !account.refreshToken.isEmpty else { throw APIError(message: loc("Could not sign in. Please try again.")) }
-        idToken = answer.idToken.string
-        expiresAt = Date.now.addingTimeInterval(max(60, answer.expiresIn.double))
-        let users = try await identity("lookup", ["idToken": .string(idToken)])
+        let token = answer.idToken.string, end = Date.now.addingTimeInterval(max(60, answer.expiresIn.double))
+        let users = try await identity("lookup", ["idToken": .string(token)])
+        // Together with the account, so an older refresh cannot come in between.
+        (idToken, expiresAt) = (token, end)
         if users.users[0].emailVerified.bool {
             store(account)
             state = .signedIn(account)
@@ -140,7 +171,7 @@ final class AuthStore {
         }
     }
 
-    private func store(_ account: Account?) { Keychain.write(account.flatMap { try? JSONEncoder().encode($0) }, for: "account") }
+    private func store(_ account: Account?) { keeper.write(account.flatMap { try? JSONEncoder().encode($0) }) }
 
     // MARK: Firebase requests
 
@@ -155,7 +186,7 @@ final class AuthStore {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(body)
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await network.data(for: request)
             let payload = JSONValue(json: data) ?? .null
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Self.error(payload.error.message.string) }
             return payload

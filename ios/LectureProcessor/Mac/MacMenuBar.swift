@@ -56,9 +56,8 @@ struct MacMenuBar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            timer
-            Divider()
-            if auth.isSignedIn { day; Divider() }
+            // Without an account the time would not be kept.
+            if auth.isSignedIn { timer; Divider(); day; Divider() }
             buttons
         }
         .padding(14)
@@ -70,28 +69,31 @@ struct MacMenuBar: View {
     private var timer: some View {
         FocusClock { now in
             HStack(spacing: 12) {
+                Button { dismiss(); router.openFocus() } label: { clock(now).contentShape(.rect) }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Opens the focus timer")
                 if let run = focus.run {
-                    FocusRing(progress: run.mode == .pomodoro ? run.progress(at: now) : run.elapsed(at: now).truncatingRemainder(dividingBy: 60) / 60, tint: run.phase.isBreak ? Tone.success.ink : .brand, width: 5).frame(width: 40, height: 40)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(verbatim: FocusText.clock(run.display(at: now), hours: run.mode == .stopwatch)).font(.system(size: 22, weight: .medium).monospacedDigit())
-                        Text(verbatim: run.phase.isBreak ? FocusText.phase(run.phase) : FocusText.name(focus.label)).font(.app(.subheadline)).foregroundStyle(Color.muted).lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
                     Button(run.isPaused ? "Resume" : "Pause", systemImage: run.isPaused ? "play.fill" : "pause.fill") { run.isPaused ? focus.resume() : focus.pause() }
                     Button("Finish", systemImage: "stop.fill") { focus.stop() }
-                } else {
-                    Image(systemName: "timer").font(.system(size: 20)).foregroundStyle(Color.brand).frame(width: 40, height: 40).background(Color.brandSoft, in: .circle)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(verbatim: FocusText.phase(focus.nextPhase)).font(.app(.headline))
-                        Text("\(FocusText.duration(focus.today(at: now))) of focus today").font(.app(.subheadline)).foregroundStyle(Color.muted)
-                    }
-                    Spacer(minLength: 0)
-                    Button("Start") { focus.start() }.labelStyle(.titleOnly).buttonStyle(.borderedProminent).tint(.brandFill)
-                }
+                } else { Button("Start") { focus.startNow() }.labelStyle(.titleOnly).buttonStyle(.borderedProminent).tint(.brandFill) }
             }
             .labelStyle(.iconOnly)
-            .contentShape(.rect)
-            .onTapGesture { dismiss(); router.openFocus() }
+        }
+    }
+    private func clock(_ now: Date) -> some View {
+        HStack(spacing: 12) {
+            if let run = focus.run {
+                FocusRing(progress: run.mode == .pomodoro ? run.progress(at: now) : run.elapsed(at: now).truncatingRemainder(dividingBy: 60) / 60, tint: run.phase.isBreak ? Tone.success.ink : .brand, width: 5).frame(width: 40, height: 40)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: FocusText.clock(run.display(at: now), hours: run.mode == .stopwatch)).font(.system(size: 22, weight: .medium).monospacedDigit())
+                    Text(verbatim: run.phase.isBreak ? FocusText.phase(run.phase) : focus.title).font(.app(.subheadline)).foregroundStyle(Color.muted).lineLimit(1)
+                }
+            } else {
+                Image(systemName: "timer").font(.system(size: 20)).foregroundStyle(Color.brand).frame(width: 40, height: 40).background(Color.brandSoft, in: .circle)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: FocusText.phase(focus.nextPhase)).font(.app(.headline))
+                    Text("\(FocusText.duration(focus.today(at: now))) of focus today").font(.app(.subheadline)).foregroundStyle(Color.muted)
+                }
+            }
+            Spacer(minLength: 0)
         }
     }
 
@@ -117,15 +119,19 @@ struct MacMenuBar: View {
     private func row(_ item: PlannerItem, _ now: Date) -> some View {
         HStack(spacing: 9) {
             if item.kind == .task {
-                Button("Complete", systemImage: "circle") { PlannerActions.complete(item) }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(item.list.color)
+                Button("Complete \(item.title)", systemImage: "circle") { PlannerActions.complete(item) }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(item.list.color)
             } else { Capsule().fill(item.list.color).frame(width: 4, height: 22).padding(.horizontal, 5) }
-            Text(verbatim: item.title).lineLimit(1)
-            Spacer(minLength: 6)
-            if let start = item.start, item.hasTime { Text(verbatim: PlannerText.time(start)).monospacedDigit().foregroundStyle(item.isOverdue(at: now) ? Tone.danger.ink : Color.muted) }
+            Button { inWindow { PlannerSheets.shared.sheet = .edit(item) } } label: {
+                HStack(spacing: 6) {
+                    Text(verbatim: item.title).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if let start = item.start, item.hasTime { Text(verbatim: PlannerText.time(start)).monospacedDigit().foregroundStyle(item.isOverdue(at: now) ? Tone.danger.ink : Color.muted) }
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
         }
         .font(.app(.body))
-        .contentShape(.rect)
-        .onTapGesture { inWindow { PlannerSheets.shared.sheet = .edit(item) } }
     }
 
     private var buttons: some View {
@@ -135,15 +141,17 @@ struct MacMenuBar: View {
                 Button("By voice", systemImage: "waveform") { inWindow { PlannerSheets.shared.sheet = .voice } }
             }
             Spacer()
-            Button("Open") { inWindow {} }
+            Button("Open") { inWindow() }
         }
     }
 
-    private func inWindow(_ action: @escaping () -> Void) {
+    /// As `MacCommands.go`: an open sheet keeps its place, and comes to the front.
+    private func inWindow(_ action: (() -> Void)? = nil) {
         dismiss()
         openWindow(id: MacWindow.main)
         NSApplication.shared.activate()
-        action()
+        guard let action else { return }
+        if Platform.isCovered { NSSound.beep() } else { action() }
     }
 }
 #endif

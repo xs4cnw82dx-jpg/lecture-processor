@@ -7,7 +7,7 @@ nonisolated struct DraftCard: Identifiable, Codable, Hashable, Sendable {
     var front = ""
     var back = ""
     var imageIDs: [String] = []
-    /// Position in the saved pack. Learning progress is stored per position.
+    /// Position in the saved pack. Learning progress is stored per position, and `PackMove` takes it along.
     var origin: Int?
     var isComplete: Bool { !front.trimmed.isEmpty && !back.trimmed.isEmpty }
     var isBlank: Bool { front.trimmed.isEmpty && back.trimmed.isEmpty && imageIDs.isEmpty }
@@ -156,18 +156,23 @@ nonisolated struct PackContent: Codable, Hashable, Sendable {
         return questions.filter { !$0.isBlank && $0.problem == nil }.count { !seen.insert($0.question.trimmed.lowercased()).inserted }
     }
 
-    /// Finds the saved position of cards and questions again after the saved pack changed.
-    mutating func findOrigins(in saved: PackContent) {
-        var cardPositions = Dictionary(saved.cards.enumerated().map { ("\($1.front.trimmed)\n\($1.back.trimmed)", $0) }, uniquingKeysWith: { first, _ in first })
-        var fronts = Dictionary(saved.cards.enumerated().map { ($1.front.trimmed, $0) }, uniquingKeysWith: { first, _ in first })
-        for index in cards.indices {
-            let front = cards[index].front.trimmed
-            let origin = cardPositions.removeValue(forKey: "\(front)\n\(cards[index].back.trimmed)") ?? fronts[front]
-            if origin != nil { fronts[front] = nil }
-            cards[index].origin = origin
+    /// Finds the saved position of cards and questions again after the saved pack changed. `before` is the version their positions are from.
+    mutating func findOrigins(in saved: PackContent, before: PackContent? = nil) {
+        func places<Item>(_ mine: [Item], _ theirs: [Item], _ old: [Item], _ origin: (Item) -> Int?, _ texts: [(Item) -> String]) -> [Int?] {
+            // What a card was in the saved pack tells more than what it was changed into.
+            let known = mine.map { item in origin(item).flatMap { old.indices.contains($0) ? old[$0] : nil } ?? item }
+            var found = [Int?](repeating: nil, count: mine.count), used = Set<Int>()
+            for text in texts {
+                let free = Dictionary(theirs.enumerated().filter { !used.contains($0.offset) }.map { (text($0.element), $0.offset) }, uniquingKeysWith: { first, _ in first })
+                for index in mine.indices where found[index] == nil {
+                    if let place = free[text(known[index])], used.insert(place).inserted { found[index] = place }
+                }
+            }
+            return found
         }
-        var questionPositions = Dictionary(saved.questions.enumerated().map { ($1.question.trimmed, $0) }, uniquingKeysWith: { first, _ in first })
-        for index in questions.indices { questions[index].origin = questionPositions.removeValue(forKey: questions[index].question.trimmed) }
+        // The server rewrites a front such as "ATP", so both are compared as it keeps them.
+        for (index, place) in places(cards, saved.cards, before?.cards ?? [], \.origin, [{ Self.savedFront($0.front) + "\n" + $0.back.trimmed }, { Self.savedFront($0.front) }]).enumerated() { cards[index].origin = place }
+        for (index, place) in places(questions, saved.questions, before?.questions ?? [], \.origin, [{ $0.question.trimmed }]).enumerated() { questions[index].origin = place }
     }
 
     /// The website's page stops responding on an empty list item or heading that ends in one space.
@@ -290,18 +295,19 @@ final class PackDraft {
 
     /// Puts the edits on top of a newer saved version. Fields that only one side changed merge by themselves.
     private func rebase(onto server: PackContent, revision next: String) {
-        var merged = server, conflicts: [PackField] = []
+        var merged = server, conflicts: [PackField] = [], content = content
+        // Only of what comes from here: the lists of the server already have its places.
+        if server.value(.cards) != baseline.value(.cards) || server.value(.questions) != baseline.value(.questions) { content.findOrigins(in: server, before: baseline) }
         for field in PackField.allCases {
             let mine = content.value(field), base = baseline.value(field), theirs = server.value(field)
             guard mine != base, mine != theirs else { continue }
             merged.take(field, from: content)
             if theirs != base { conflicts.append(field) }
         }
-        if server.value(.cards) != baseline.value(.cards) || server.value(.questions) != baseline.value(.questions) { merged.findOrigins(in: server) }
         if conflicts.isEmpty {
             baseline = server
             revision = next
-            content = merged
+            self.content = merged
         } else { conflict = PackConflict(saved: server, mine: merged, fields: conflicts, revision: next) }
     }
 
@@ -400,19 +406,29 @@ final class PackDraft {
                 if fields == nil { discard() } else { sendsNotes = false; keepNow() }
                 return packID
             }
+            // The places of an earlier change that is not finished count first.
+            if PackProgress.isWaiting(packID, account: account), changed.contains(.cards) || changed.contains(.questions) {
+                guard await PackProgress.settle(packID, try await APIClient.shared.json("GET", LibraryAPI.pack(packID)), account: account) else { throw APIError.offline }
+            }
             var body: JSONValue = [:]
             for field in changed { body[field.rawValue] = field == .notes ? .string(PackContent.safeNotes(content.notes)) : content.value(field) }
             if changed.contains(where: \.isContent), !revision.isEmpty { body["base_content_revision"] = .string(revision) }
             let sent = content
+            PackProgress.willSend(packID, revision.isEmpty ? nil : PackMove(from: baseline, to: sent, changed: changed), account: account)
             do {
                 let answer = try await APIClient.shared.json("PATCH", LibraryAPI.pack(packID), body: body, timeout: 120)
                 revision = answer.content_revision.stringOrNil ?? revision
+                PackProgress.sent(packID, account: account)
             } catch let error as APIError where error.isConflict && error.code == "content_revision_conflict" {
+                PackProgress.sent(packID, arrived: false, account: account)
                 let latest = LibraryPackDetail(try await APIClient.shared.json("GET", LibraryAPI.pack(packID)))
                 saved = latest
                 rebase(onto: PackContent(latest), revision: latest.revision)
                 if conflict != nil { keepNow(); return nil }
                 continue
+            } catch {
+                PackProgress.sent(packID, account: account)
+                throw error
             }
             await finish(packID, sent: sent, changed: changed, account: account)
             return packID
@@ -438,11 +454,14 @@ final class PackDraft {
     private func finish(_ packID: String, sent: PackContent, changed: [PackField], account: String) async {
         let before = saved
         for field in changed { baseline.take(field, from: sent) }
+        baseline.takeOrigins(from: sent, changed)
+        content.takeOrigins(from: sent, changed)
         if content.notes == baseline.notes { sendsNotes = false }
         restoredAt = nil
         keepNow()
         guard let answer = try? await APIClient.shared.json("GET", LibraryAPI.pack(packID)) else { return }
         let after = LibraryPackDetail(answer), fresh = PackContent(after)
+        await PackProgress.settle(packID, answer, account: account)
         if let before, changed.contains(.notes) { await moveHighlights(from: before, to: after) }
         // What was typed during the request, and fields that were not part of it, stay.
         var next = fresh
@@ -451,7 +470,6 @@ final class PackDraft {
         // The server leaves out what has no text on both sides. In a draft it is still being written.
         if !kept.contains(.cards) { next.cards += content.cards.filter { !$0.isBlank && !$0.isComplete } }
         if !kept.contains(.questions) { next.questions += content.questions.filter { !$0.isBlank && $0.problem != nil } }
-        if kept.contains(.cards) || kept.contains(.questions) { next.findOrigins(in: fresh) }
         use(after)
         content = next
         keepNow()
@@ -465,7 +483,7 @@ final class PackDraft {
         if let pending, NotesHighlights.isCompatible(pending.baseKey, packID: new.id, notes: new.notes) { try? await LibraryOutbox.send(new.id); return }
         guard let marks = [pending, new.highlights].compactMap({ $0 }).filter({ NotesHighlights.isCompatible($0.baseKey, packID: old.id, notes: old.notes) }).max(by: { $0.updatedAt < $1.updatedAt }), !marks.ranges.isEmpty else { return }
         let before = await PackModel.parse(old.notes, audioSections: !old.audioSections.isEmpty), after = await PackModel.parse(new.notes, audioSections: !new.audioSections.isEmpty)
-        let moved = NotesHighlights.moved(NotesHighlights.normalized(marks.ranges), from: before.text, to: after.text)
+        let moved = NotesHighlights.moved(NotesHighlights.normalized(marks.ranges), from: before, to: after)
         LibraryOutbox.store(NotesHighlights(baseKey: NotesHighlights.baseKey(packID: new.id, notes: new.notes), ranges: moved, updatedAt: Date.now.timeIntervalSince1970), packID: new.id)
         try? await LibraryOutbox.send(new.id)
     }

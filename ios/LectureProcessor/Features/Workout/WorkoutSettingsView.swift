@@ -3,21 +3,19 @@ import SwiftUI
 struct WorkoutSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: WorkoutSettings
-    @State private var handle: Double
-    @State private var saved: [JSONValue]
+    @State private var saved: JSONValue
     @State private var rules = WorkoutStore.shared.rules
     @State private var confirmsClose = false
     @State private var notificationsRefused = false
     private var store: WorkoutStore { .shared }
 
     init() {
-        let profile = WorkoutStore.shared.data?.profile ?? WorkoutProfile(.null)
-        _draft = State(initialValue: profile.settings)
-        _handle = State(initialValue: profile.handleKg)
-        _saved = State(initialValue: [profile.settings.json, .number(profile.handleKg)])
+        let settings = WorkoutStore.shared.settings
+        _draft = State(initialValue: settings)
+        _saved = State(initialValue: settings.json)
     }
 
-    private var isChanged: Bool { saved != [draft.json, .number(handle)] || rules != store.rules }
+    private var isChanged: Bool { saved != draft.json || rules != store.rules }
 
     var body: some View {
         NavigationStack {
@@ -73,7 +71,6 @@ struct WorkoutSettingsView: View {
                         .onDelete { if draft.warmupSteps.count > $0.count { draft.warmupSteps.remove(atOffsets: $0) } }
                         if draft.warmupSteps.count < 6 { Button("Add step", systemImage: "plus") { draft.warmupSteps.append(WorkoutWarmupStep(percent: min((draft.warmupSteps.last?.percent ?? 30) + 10, 100), reps: 3)) } }
                     } header: { Text("Warm-up sets") } footer: { Text("Percentage of the first working weight, and reps. Weights are rounded down to your equipment.") }
-                    Section("Equipment") { WorkoutNumberRow(title: "Dumbbell handle (kg)", value: $handle, range: 0...10) }
                 }
                 .listRowBackground(Color.row)
             }
@@ -100,8 +97,8 @@ struct WorkoutSettingsView: View {
 
     private func save() async throws {
         store.rules = rules
-        if saved != [draft.json, .number(handle)] { try await store.saveProfile(["handle_weight_kg": .number(handle), "settings": draft.json]) }
-        saved = [draft.json, .number(handle)]
+        if saved != draft.json { try await store.saveProfile(["settings": draft.json]) }
+        saved = draft.json
         Toasts.shared.show(loc("Settings saved"))
         dismiss()
     }
@@ -147,7 +144,7 @@ struct WorkoutSharesView: View {
     }
 
     private func name(_ share: WorkoutShare) -> String {
-        let found = share.kind == "routine" ? store.data?.routines.first { $0.id == share.sourceID }?.name : store.history.first { $0.id == share.sourceID }?.title
+        let found = share.kind == "routine" ? store.data?.routines.first { $0.id == share.sourceID }?.name : store.fullHistory.first { $0.id == share.sourceID }?.title
         return found ?? (share.kind == "routine" ? loc("Routine") : loc("Workout"))
     }
 }

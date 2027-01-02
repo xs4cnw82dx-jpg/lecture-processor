@@ -28,7 +28,6 @@ struct WorkoutRoutinesView: View {
         .reloads { await store.refresh() }
         .sheet(item: $editing) { WorkoutRoutineEditor(routine: $0) }
         .workoutDeleteRoutine($deleting)
-        .workoutUndoBar()
     }
 
     private func row(_ routine: WorkoutRoutine) -> some View {
@@ -94,7 +93,7 @@ struct WorkoutRoutineTitle: View {
         .multilineTextAlignment(.leading)
     }
     private var detail: String {
-        let last = WorkoutStore.shared.history.first { $0.sourceID == routine.id }
+        let last = WorkoutStore.shared.fullHistory.first { $0.sourceID == routine.id }
         return [loc("\(routine.exercises.count) exercises"), last.map { loc("last time \(WorkoutFormat.date($0.dayDone))") } ?? loc("\(routine.setCount) sets")].joined(separator: " · ")
     }
 }
@@ -112,7 +111,7 @@ struct WorkoutRoutineView: View {
             Screen {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(routine.name).font(.app(.title2).bold()).foregroundStyle(Color.ink)
-                    Text("\(routine.exercises.count) exercises · \(routine.setCount) sets").font(.app(.subheadline)).foregroundStyle(Color.muted)
+                    Text([loc("\(routine.exercises.count) exercises"), loc("\(routine.setCount) sets")].joined(separator: " · ")).font(.app(.subheadline)).foregroundStyle(Color.muted)
                 }
                 WorkoutPlanList(items: routine.exercises)
             }
@@ -205,10 +204,10 @@ struct WorkoutRoutineEditor: View {
                     Section {
                         ForEach(draft.exercises) { item in
                             Button { editing = item } label: { row(item) }.buttonStyle(.plain)
-                                .macMenu { MoveButtons(index: index(item) ?? 0, count: draft.exercises.count) { draft.exercises.move(fromOffsets: $0, toOffset: $1) }; Button("Delete", systemImage: "trash", role: .destructive) { draft.exercises.removeAll { $0.id == item.id } } }
+                                .macMenu { MoveButtons(index: index(item) ?? 0, count: draft.exercises.count) { draft.exercises.move(fromOffsets: $0, toOffset: $1) }; Button("Delete", systemImage: "trash", role: .destructive) { remove { $0.id == item.id } } }
                         }
                         .onMove { draft.exercises.move(fromOffsets: $0, toOffset: $1) }
-                        .onDelete { draft.exercises.remove(atOffsets: $0) }
+                        .onDelete { places in let ids = Set(places.map { draft.exercises[$0].id }); remove { ids.contains($0.id) } }
                         Button("Add exercises", systemImage: "plus") { adds = true }.disabled(draft.exercises.count >= WorkoutLimits.exercises).frame(minHeight: 32)
                     } header: { HStack { Text("Exercises"); Spacer(); if draft.exercises.count > 1 { EditButton().font(.app(.subheadline)).textCase(nil) } } } footer: { Text("Tap an exercise to change its sets, reps, weight and rest.") }
                 }
@@ -252,11 +251,15 @@ struct WorkoutRoutineEditor: View {
                 if !item.supersetID.isEmpty { Badge("Superset", tone: .violet, icon: "link") }
             }
             Spacer()
-            Image(systemName: "chevron.right").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted)
+            RowChevron()
         }
         .contentShape(.rect)
     }
 
+    private func remove(_ isGone: (WorkoutPlanItem) -> Bool) {
+        draft.exercises.removeAll(where: isGone)
+        for (index, group) in WorkoutFlow.supersets(draft.exercises.map(\.supersetID)).enumerated() { draft.exercises[index].supersetID = group }
+    }
     private func index(_ item: WorkoutPlanItem) -> Int? { draft.exercises.firstIndex { $0.id == item.id } }
     private func nextName(_ item: WorkoutPlanItem) -> String? {
         guard let index = index(item), index + 1 < draft.exercises.count else { return nil }
@@ -308,7 +311,7 @@ struct WorkoutPlanItemEditor: View {
                     Section {
                         if exercise?.tracking != .bodyweight, exercise?.tracking != .duration {
                             let loads = WorkoutStore.shared.loads(for: exercise?.loadType ?? item.loadType, exerciseID: item.exerciseID)
-                            Stepper { value("Start weight", WorkoutFormat.kg(item.startKg)) } onIncrement: { item.startKg = WorkoutMath.step(item.startKg, up: true, loads: loads) } onDecrement: { item.startKg = WorkoutMath.step(item.startKg, up: false, loads: loads) }
+                            WorkoutNumberRow(title: "Start weight (kg)", value: $item.startKg, range: 0...500) { up in item.startKg = WorkoutMath.step(item.startKg, up: up, loads: loads) }
                         }
                         Picker("Rest", selection: $item.restSeconds) { ForEach(WorkoutRestOptions.including(item.restSeconds), id: \.self) { Text(WorkoutFormat.rest($0)).tag($0) } }
                         if let next { Toggle(isOn: $pairedWithNext) { Text("Superset with \(next)") } }
@@ -505,6 +508,8 @@ struct WorkoutExerciseEditor: View {
                 ToolbarItem(placement: .confirmationAction) {
                     AsyncConfirmButton("Save") {
                         draft.name = String(draft.name.prefix(100)); draft.muscle = String(draft.muscle.prefix(80)); draft.equipment = String(draft.equipment.prefix(120))
+                        // The revision may have been renewed after a conflict.
+                        if let current = store.data?.exercises.first(where: { $0.id == draft.id }) { draft.revision = current.revision }
                         try await store.save(draft)
                         dismiss()
                     }

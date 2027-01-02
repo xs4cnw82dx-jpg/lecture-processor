@@ -29,12 +29,15 @@ struct UpcomingView: View {
     @Environment(AppSession.self) private var session
     /// Today, which changes while this screen stays open.
     @State private var first = Calendar.current.startOfDay(for: .now)
-    private let calendar = Calendar.current
+    /// The earliest day in the list. A past day that was chosen stays in it, so it can be scrolled back to.
+    @State private var earliest: Date?
+    private var calendar: Calendar { .current }
 
     var body: some View {
         VStack(spacing: 0) {
             header
             if store.hasAnyAccess {
+                if layout != .agenda, store.taskAccess != .granted || store.eventAccess != .granted { PlannerAccessCard(isCompact: true).padding(.horizontal, 16).padding(.vertical, 8) }
                 switch layout {
                 case .agenda: agenda
                 case .day: PlannerTimeline(day: $day, count: 1).id(pages)
@@ -55,7 +58,7 @@ struct UpcomingView: View {
                 Button("Today") { go(first) }.keyboardShortcut("t", modifiers: [.command, .shift])
                 Button("Later days", systemImage: "chevron.right") { step(1) }.keyboardShortcut(isCovered ? nil : KeyboardShortcut(.rightArrow))
             }
-            ToolbarItem(placement: .principal) { Picker("View", selection: $layout) { ForEach(Layout.allCases) { Text($0.name).tag($0) } }.pickerStyle(.segmented) }
+            ToolbarItem(placement: .principal) { Picker("Layout", selection: $layout) { ForEach(Layout.allCases) { Text($0.name).tag($0) } }.pickerStyle(.segmented) }
             PlannerAddItems(day: day)
             ToolbarItem(placement: .assistant) { Button("Assistant", systemImage: "sparkles") { router.openAssistant(from: .upcoming) } }
             #else
@@ -64,7 +67,7 @@ struct UpcomingView: View {
                 if layout.showsToday(from: day) { Button("Assistant", systemImage: "sparkles") { router.openAssistant(from: .upcoming) }.tint(.brand) } else { Button("Today") { go(first) }.fontWeight(.semibold).tint(.ink) }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Menu { Picker("View", selection: Binding(get: { layout }, set: { value in withAnimation(.smooth(duration: 0.25)) { layout = value; showsMonth = false } })) { ForEach(Layout.allCases) { Label($0.name, systemImage: $0.icon).tag($0) } } } label: { Label("View", systemImage: layout.icon) }.tint(.ink)
+                Menu { Picker("Layout", selection: Binding(get: { layout }, set: { value in withAnimation(.smooth(duration: 0.25)) { layout = value; showsMonth = false } })) { ForEach(Layout.allCases) { Label($0.name, systemImage: $0.icon).tag($0) } } } label: { Label("Layout", systemImage: layout.icon) }.tint(.ink)
             }
             #endif
             ToolbarItem(placement: .topBarTrailing) { Menu("More", systemImage: "ellipsis") {
@@ -86,15 +89,18 @@ struct UpcomingView: View {
             day = Calendar.current.startOfDay(for: asked)
             top = day
         }
-        .task { show(day); await store.open(); await PlanStore.shared.open() }
-        .onChange(of: day) { _, value in show(value) }
+        .task { await store.open(); await PlanStore.shared.open() }
+        .onChange(of: day, initial: true) { _, value in
+            show(value)
+            if value < min(first, earliest ?? first) { earliest = value }
+        }
         .onReturn { followToday() }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in followToday() }
         .sensoryFeedback(.selection, trigger: day)
     }
 
     /// While something is added or changed, ⌘ with an arrow belongs to its text.
-    private var isCovered: Bool { PlannerSheets.shared.sheet != nil || showsSettings }
+    private var isCovered: Bool { PlannerSheets.shared.sheet != nil || showsSettings || router.isShowingAssistant || AssistantDesk.shared.job != nil || RunSheetCenter.shared.editing != nil || SpokenMomentStore.shared.prompt != nil }
 
     /// Pages are counted from today, so another day needs new ones.
     private var pages: String { "\(layout.rawValue) \(first.timeIntervalSinceReferenceDate)" }
@@ -103,7 +109,10 @@ struct UpcomingView: View {
         let today = calendar.startOfDay(for: .now), wasToday = day == first
         guard today != first else { return }
         first = today
-        if wasToday { top = nil; day = today }
+        if wasToday { (top, earliest, day) = (nil, nil, today); return }
+        // In another time zone midnight is another moment. The middle of the day is still on the same date.
+        func here(_ date: Date) -> Date { calendar.startOfDay(for: date.addingTimeInterval(43_200)) }
+        (day, top, earliest) = (here(day), top.map(here), earliest.map(here))
     }
     private func show(_ day: Date) { store.show(DateInterval(start: calendar.date(byAdding: .day, value: -21, to: day) ?? day, end: calendar.date(byAdding: .day, value: 45, to: day) ?? day)) }
     private func open(_ date: Date) { withAnimation(.smooth(duration: 0.25)) { day = calendar.startOfDay(for: date); layout = .day } }
@@ -113,7 +122,10 @@ struct UpcomingView: View {
         go(calendar.date(byAdding: .day, value: count * days, to: day) ?? day)
     }
     private func go(_ date: Date) {
-        withAnimation(.smooth(duration: 0.35)) { day = date; top = date }
+        withAnimation(.smooth(duration: 0.35)) {
+            if date == first { earliest = nil }
+            (day, top) = (date, date)
+        }
     }
 
     // MARK: Week and month
@@ -148,7 +160,7 @@ struct UpcomingView: View {
 
     /// Late tasks are on Today; here the past stays out of sight unless a past day is chosen.
     private var days: [Date] {
-        let start = min(first, top ?? first, day)
+        let start = min(first, earliest ?? first, top ?? first, day)
         // As far as four months after the chosen day, also when that is next summer.
         let count = (calendar.dateComponents([.day], from: start, to: max(day, top ?? day)).day ?? 0) + 120
         return (0..<count).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
@@ -156,9 +168,10 @@ struct UpcomingView: View {
 
     private var agenda: some View {
         ScrollView {
+            if store.taskAccess != .granted || store.eventAccess != .granted { PlannerAccessCard().padding(16) }
             if !store.undated.isEmpty, day <= first {
                 Button { PlannerSheets.shared.sheet = .undated } label: {
-                    HStack(spacing: 10) { Image(systemName: "tray").foregroundStyle(Color.brand); Text(store.undated.count == 1 ? "1 task without a date" : "\(store.undated.count) tasks without a date").foregroundStyle(Color.ink); Spacer(); Image(systemName: "chevron.right").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted) }
+                    HStack(spacing: 10) { Image(systemName: "tray").foregroundStyle(Color.brand); Text(store.undated.count == 1 ? "1 task without a date" : "\(store.undated.count) tasks without a date").foregroundStyle(Color.ink); Spacer(); RowChevron() }
                         .font(.app(.subheadline).weight(.medium)).padding(.horizontal, 18).frame(minHeight: 48).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -186,7 +199,7 @@ struct PlannerDaySection: View {
         let items = store.listed(on: day), key = Format.dayKey(day)
         let sessions = PlanStore.shared.sessions(on: key).filter { $0.status == .planned && !$0.packID.isEmpty }, training = isAdmin ? WorkoutStore.shared.occurrences.filter { $0.date == key && $0.status == .planned && !TrainingCalendar.shared.isListed("gym-" + $0.id) } : []
         // A run that is in the calendar already stands above.
-        let runs = isAdmin ? RunStore.shared.planned(on: day).filter { $0.itemID == nil && $0.runID == nil } : []
+        let runs = isAdmin ? RunStore.shared.planned(on: day).filter { $0.runID == nil && !store.isListed($0.itemID, on: day) } : []
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(verbatim: title).font(.app(.subheadline).weight(.semibold)).foregroundStyle(Calendar.current.isDateInToday(day) ? Color.brand : .inkSoft).accessibilityAddTraits(.isHeader)
@@ -199,7 +212,7 @@ struct PlannerDaySection: View {
                 if item.id != items.last?.id || !sessions.isEmpty || !training.isEmpty || !runs.isEmpty { Divider().padding(.leading, 54) }
             }
             ForEach(sessions) { item in
-                PlannerExtraRow(icon: "graduationcap.fill", tone: .brand, title: item.title, detail: "\(item.time) · \(StudyText.work(item))") { router.show(.study, .study(StudyRequest(packIDs: [item.packID], mode: .learn, sessionID: item.id))) }.padding(.leading, 8).padding(.trailing, 16).padding(.vertical, 8)
+                PlannerExtraRow(icon: "graduationcap.fill", tone: .brand, title: item.title, detail: "\(item.time) · \(StudyText.work(item))") { router.show(.study, .study(PlanStore.request(item))) }.padding(.leading, 8).padding(.trailing, 16).padding(.vertical, 8)
             }
             ForEach(training) { item in
                 PlannerExtraRow(icon: "figure.strengthtraining.traditional", tone: .success, title: item.focus.isEmpty ? item.name : item.focus, detail: [TrainingReminders.shared.gymTime(on: day) ?? "", loc("\(item.exercises.count) exercises")].filter { !$0.isEmpty }.joined(separator: " · ")) { router.show(.training) }.padding(.leading, 8).padding(.trailing, 16).padding(.vertical, 8)

@@ -129,6 +129,21 @@ struct RunToolTests {
         #expect(items.count == 1 && found.leftOut == 1)
     }
 
+    /// The day before the clock changes, or after: a run without a start time is at noon by the clock, which is how it is recognised.
+    @Test(arguments: ["2025-03-30", "2025-10-26", "2025-06-01"]) func aRunWithoutATimeIsAtNoon(_ day: String) throws {
+        var value = good
+        (value["date"], value["time"]) = (.string(day), .null)
+        guard case .run(let run) = try AssistantTools().runs(["runs": [value]])[0].action else { Issue.record("no run"); return }
+        #expect(Calendar.current.component(.hour, from: run.date) == 12 && Format.dayKey(run.date) == day)
+        let morning = RunLog(date: try #require(Calendar.current.date(bySettingHour: 8, minute: 30, second: 0, of: run.date)), km: 8.3, seconds: 2800)
+        #expect(run.isSame(as: morning))
+    }
+
+    @Test func aRaceSaysHowLongItTakes() {
+        func race(_ days: Int) -> RunRace { RunRace(name: "Marathon", date: Calendar.current.date(byAdding: .day, value: days, to: today)!, km: 42.2) }
+        #expect(race(0).countdown(from: today) == loc("\("Marathon") today") && race(1).countdown(from: today) == loc("\("Marathon") tomorrow") && race(12).countdown(from: today) == loc("\("Marathon") in \(12) days"))
+    }
+
     @Test func readsATypedTime() {
         #expect(RunForm.seconds("59:06") == 3546 && RunForm.seconds("1:02:30") == 3750 && RunForm.seconds("59") == 0 && RunForm.seconds("10:75") == 0)
     }
@@ -153,6 +168,25 @@ struct RunPlanTests {
         // Most runs are easy: one hard run a week at most.
         #expect(weeks.allSatisfy { $0.count { [.tempo, .interval].contains($0.kind) } <= 1 })
         #expect(Set(items.map(\.id)).count == items.count)
+    }
+
+    /// A race on a Monday or Tuesday: the days before it are in the week before, and need rest just as well.
+    @Test(arguments: ["2027-03-29", "2027-03-30", "2027-03-31", "2027-04-03", "2027-04-04"]) func theDaysBeforeARaceAreLight(_ key: String) throws {
+        let day = try #require(Format.day(key))
+        for km in [10, 21.1, 42.2] {
+            let items = RunPlanner.plan(race: RunRace(name: "Race", date: day, km: km), runs: history, wishes: .init(weekdays: [1, 2, 3, 4, 5, 6, 7], longDay: 7, weeklyKm: 40), maxHeartRate: 195, today: today)
+            func before(_ item: RunPlanItem) -> Int { calendar.dateComponents([.day], from: item.day, to: day).day! }
+            #expect(items.last?.kind == .race && items.last?.day == day && !items.contains { before($0) == 1 })
+            #expect(items.filter { (1...3).contains(before($0)) }.allSatisfy { $0.kind == .easy })
+        }
+    }
+
+    /// A marathon next autumn is in the plan, and one that is further away is not passed over in silence.
+    @Test func aPlanReachesARaceWithinAYear() {
+        func race(_ key: String) -> RunRace { RunRace(name: "Marathon", date: Format.day(key)!, km: 42.2) }
+        let near = RunPlanner.plan(race: race("2027-12-05"), runs: history, wishes: .init(), maxHeartRate: nil, today: today), far = RunPlanner.plan(race: race("2028-04-09"), runs: history, wishes: .init(), maxHeartRate: nil, today: today)
+        #expect(near.last?.kind == .race && RunPlanner.remark(near, race: race("2027-12-05")) == nil)
+        #expect(!far.contains { $0.kind == .race } && RunPlanner.remark(far, race: race("2028-04-09"))?.contains("21") == false)
     }
 
     @Test func hardRunsAvoidTheDayAfterLegs() {
@@ -219,6 +253,48 @@ struct RunPlanTests {
         // And then the evening run itself.
         store.save(RunLog(date: day(0).addingTimeInterval(18 * 3600 + 300), km: 7.6, seconds: 2650, kind: .easy))
         #expect(store.runs.count == 2 && store.runs.allSatisfy(\.isMeasured) && Set(store.runs.map(\.km)) == [8.1, 7.6])
+    }
+
+    /// A new plan with two runs on one day again. Each one that was there is used once, with its own time.
+    @Test func aNewPlanKeepsTwoRunsOnADayApart() {
+        let store = empty().store
+        store.setPlan([RunPlanItem(id: "morning", day: day(2), kind: .easy, km: 8, clock: 420), RunPlanItem(id: "evening", day: day(2), kind: .easy, km: 5, clock: 1080)], raceID: nil)
+        store.setPlan([RunPlanItem(day: day(2), kind: .easy, km: 5.5), RunPlanItem(day: day(2), kind: .easy, km: 9), RunPlanItem(day: day(2), kind: .easy, km: 3)], raceID: nil)
+        func clock(_ km: Double) -> Int? { store.planned.first { $0.km == km }?.clock }
+        #expect(store.planned.count == 3 && Set(store.planned.map(\.id)).count == 3 && Set(store.planned.map(\.id)).isSuperset(of: ["morning", "evening"]))
+        #expect(clock(9) == 420 && clock(5.5) == 1080 && clock(3) == nil)
+        // Taking one out leaves the other.
+        store.remove(store.planned[0])
+        #expect(store.planned.count == 2)
+    }
+
+    /// A file of before that was repaired: the second run gets an id of its own, once, and nothing else changes.
+    @Test func twoRunsWithOneIDComeApart() throws {
+        let (first, folder) = empty(), other = RunPlanItem(id: "b", day: day(3), kind: .long, km: 20, itemID: "event-b")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let twins = [RunPlanItem(id: "a", day: day(2), kind: .easy, km: 8, itemID: "event-a", clock: 420), RunPlanItem(id: "a", day: day(2), kind: .easy, km: 5, itemID: "event-a", clock: 1080)]
+        first.load("me")
+        first.setPlan([other], raceID: nil)
+        first.flush()
+        let file = folder.appending(path: "me.json")
+        var saved = try #require(JSONValue(json: Data(contentsOf: file)))
+        saved["plan"]["items"] = try #require(JSONValue(json: JSONEncoder().encode(twins + [other])))
+        try JSONEncoder().encode(saved).write(to: file)
+        func read() -> [RunPlanItem] { let store = RunStore(folder: folder); store.load("me"); store.flush(); return store.planned }
+        let items = read()
+        #expect(items.count == 3 && items[0].id == "a" && items[1].id != "a" && items[1].km == 5 && items[1].clock == 1080 && items[2].id == "b" && items[2].km == 20)
+        // Only the first has the appointment. On a Mac nothing is linked at all.
+        #expect(items[1].itemID == nil && (!TrainingCalendar.isHere || items[0].itemID == "event-a" && items[2].itemID == "event-b"))
+        #expect(read() == items)
+    }
+
+    @Test func aRunThatWasTakenOutCanComeBack() {
+        let store = empty().store, item = RunPlanItem(day: day(2), kind: .tempo, km: 10, clock: 600)
+        store.setPlan([item, RunPlanItem(day: day(4), kind: .easy, km: 6)], raceID: nil)
+        store.remove(item)
+        #expect(store.planned.map(\.km) == [6])
+        store.putBack(item)
+        #expect(store.planned.map(\.km) == [10, 6] && store.planned[0] == item)
     }
 
     /// Numbers of a plan say nothing about how fast somebody is.

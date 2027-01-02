@@ -15,12 +15,11 @@ nonisolated final class RegexCache: @unchecked Sendable {
     }
 }
 
-nonisolated private final class PartsCache: @unchecked Sendable {
-    static let shared = PartsCache()
+nonisolated final class ReadingCache<Value: Sendable>: @unchecked Sendable {
     private let lock = NSLock()
-    private var context = "", known: [String: PlannerReader.Parts] = [:]
+    private var context = "", known: [String: Value] = [:]
     /// Only the last words change while someone talks. The rest does not have to be read again.
-    func callAsFunction(_ text: String, in now: String, read: () -> PlannerReader.Parts) -> PlannerReader.Parts {
+    func callAsFunction(_ text: String, in now: String, read: () -> Value) -> Value {
         if let found = lock.withLock({ context == now ? known[text] : nil }) { return found }
         let value = read()
         lock.withLock {
@@ -35,13 +34,18 @@ nonisolated private final class PartsCache: @unchecked Sendable {
 /// begins after a pause therefore depends on what is said, not on the full stop: "from nine till eleven", "with Anna" and "tomorrow"
 /// belong to what came before.
 extension PlannerReader {
+    nonisolated private static let knownParts = ReadingCache<Parts>()
+    nonisolated static let drafts = ReadingCache<PlannerDraft>(), moments = ReadingCache<[SpokenMoment]>()
+    /// What was read counts for one minute, and for these lists.
+    nonisolated var context: String { "\(Int(reference.timeIntervalSince1970 / 60))|\(lists)|\(calendars)" }
+
     /// The sentences of a text, each about one thing, with the signs of `SpokenAlerts` still in them.
     nonisolated func sentences(_ text: String) -> [String] {
         var result: [String] = []
         // After a notification "and" begins the next thing.
-        let marked = SpokenRepeats.marked(SpokenAlerts.marked(Self.namedDays(text))).replacing(/([\u{100000}-\u{10FFFF}])\s*,?\s*(?:and|en)\s+(?=\p{L})/.ignoresCase()) { "\($0.1)… " }
+        let marked = SpokenRepeats.marked(SpokenAlerts.marked(Self.namedDays(text))).replacing(Self.nextAfterSign) { "\($0.1)… " }
             // "… and every Monday the rubbish", "gym every Monday and call mum tomorrow".
-            .replacing(/\s+(?:and|en)\s+(?=[\u{10F000}-\u{10F7FF}])/.ignoresCase(), with: "… ")
+            .replacing(Self.nextRepeat, with: "… ")
             .replacing(Self.nextAfterRepeat) { "\($0.1)… " }
         for clause in Self.clauses(healed(marked)) {
             var words = clause
@@ -51,6 +55,8 @@ extension PlannerReader {
         return result
     }
 
+    // Made once, as in `PlannerReader`.
+    nonisolated(unsafe) private static let nextAfterSign = /([\u{100000}-\u{10FFFF}])\s*,?\s*(?:and|en)\s+(?=\p{L})/.ignoresCase(), nextRepeat = /\s+(?:and|en)\s+(?=[\u{10F000}-\u{10F7FF}])/.ignoresCase()
     nonisolated(unsafe) private static let nextAfterRepeat = try! Regex<(Substring, Substring)>(#"([\u{10F000}-\u{10F7FF}][^.…]*?)\s+(?:and|en)\s+(?=(?:"# + (openers.sorted() + ["tomorrow", "today", "tonight", "next", "morgen", "overmorgen", "vandaag", "vanavond", "volgende", "ik", "i"]).joined(separator: "|") + #")\s)"#).ignoresCase()
 
     /// What goes to the server: whole sentences, without what was said about notifications.
@@ -155,10 +161,10 @@ extension PlannerReader {
         } ?? 0
     }
 
-    nonisolated struct Parts { var title = "", first = "", hasStart = false, hasTime = false, isReference = false, repeats = false }
+    nonisolated struct Parts: Sendable { var title = "", first = "", hasStart = false, hasTime = false, isReference = false, repeats = false }
     /// What is left as a title after the time, the place and the rest are taken out.
     nonisolated private func parts(_ text: String) -> Parts {
-        PartsCache.shared(text, in: "\(Int(reference.timeIntervalSince1970 / 60))|\(lists)|\(calendars)") { readParts(text) }
+        Self.knownParts(text, in: context) { readParts(text) }
     }
     nonisolated private func readParts(_ text: String) -> Parts {
         var rest = " " + text.replacingOccurrences(of: "’", with: "'") + " ", parts = Parts()
@@ -173,9 +179,11 @@ extension PlannerReader {
         _ = place(&rest)
         parts.title = rest.trimmingCharacters(in: CharacterSet(charactersIn: " ,.;:-–…"))
         // "I need to" and "vergeet niet" are not a title yet.
-        if parts.title.count < 2 || Self.isAddition(parts.title) || Self.words(parts.title).allSatisfy({ Self.unfinished.contains($0) || Self.starting.contains($0) }) { parts.title = "" }
+        if parts.title.count < 2 || Self.isAddition(parts.title) || !Self.saysWhat(parts.title) { parts.title = "" }
         return parts
     }
+    /// Whether a title is about something. "Ik heb", "we gaan" and "I need to" are only the beginning of a sentence.
+    nonisolated static func saysWhat(_ title: String) -> Bool { !words(title).allSatisfy { unfinished.contains($0) || starting.contains($0) } }
 
     /// Whether what is said after a pause goes on with what was said before it.
     nonisolated private func belongs(_ next: String, to last: String) -> Bool {
@@ -212,7 +220,7 @@ extension PlannerReader {
         "with", "at", "on", "in", "to", "for", "from", "till", "until", "between", "and", "or", "the", "a", "an", "my", "our", "your", "his", "her", "their", "about", "every", "next", "of", "by", "around", "called", "named", "i", "i'm", "is", "need", "have", "want", "should", "that", "because", "then", "also", "so", "please",
         "met", "om", "op", "naar", "van", "tot", "tussen", "en", "of", "de", "het", "een", "mijn", "je", "jouw", "zijn", "haar", "ons", "onze", "over", "elke", "iedere", "elk", "volgende", "komende", "deze", "voor", "bij", "aan", "ik", "moet", "moeten", "wil", "ga", "heb", "rond", "vanaf", "dat", "omdat", "dan", "ook", "nog", "dus", "even", "genaamd", "niet", "te",
     ]
-    nonisolated private static let starting: Set<String> = ["remind", "me", "remember", "don't", "forget", "herinner", "vergeet", "denk", "eraan", "we", "had", "must", "gotta", "going", "zou", "wou", "oh", "ja", "yes", "well", "ok", "okay", "oké", "and", "nou", "before", "by", "after", "na", "uiterlijk", "rond"]
+    nonisolated private static let starting: Set<String> = ["remind", "me", "remember", "don't", "forget", "herinner", "vergeet", "denk", "eraan", "we", "had", "must", "gotta", "going", "zou", "wou", "oh", "ja", "yes", "well", "ok", "okay", "oké", "and", "nou", "before", "by", "after", "na", "uiterlijk", "rond", "hebben", "gaan", "willen"]
     /// Nothing new begins with these words.
     nonisolated private static let connecting: Set<String> = ["that", "dat", "with", "about", "regarding", "because", "including", "together", "via", "called", "named", "which", "until", "till", "met", "over", "omdat", "zodat", "inclusief", "samen", "genaamd", "waarbij", "tot"]
     /// These can also begin something new, so what follows has to be short and without something to do.

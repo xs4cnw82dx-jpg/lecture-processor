@@ -7,6 +7,8 @@ struct PlanCalendarView: View {
     @State private var reminder = StudyReminders.minutes ?? 30
     @State private var feedReminder = 30
     @State private var isDenied = false
+    /// Turned off in the settings of the system after they were turned on here.
+    @State private var isBlocked = false
     /// The address of a new link. The server cannot show it again.
     @State private var newLink: URL?
     @State private var changing: PlanFeed?
@@ -29,11 +31,15 @@ struct PlanCalendarView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } } }
             .errorAlert($error)
+            .task { isBlocked = await StudyReminders.isBlocked() }
+            .onReturn { isBlocked = await StudyReminders.isBlocked() }
             .alert("Notifications are off", isPresented: $isDenied) {
                 Button("Open Settings") { if let url = Platform.settings { openURL(url) } }
                 Button("Cancel", role: .cancel) {}
             } message: { Text("Allow notifications for this app in Settings to get reminders.") }
         }
+        // This sheet stays open when a link was copied.
+        .overlay { ToastOverlay() }
     }
 
     private var reminders: some View {
@@ -42,6 +48,10 @@ struct PlanCalendarView: View {
             if remindsHere {
                 Picker("When", selection: $reminder) { ForEach(StudyReminders.choices, id: \.self) { Text(verbatim: StudyText.reminder($0)).tag($0) } }
                     .onChange(of: reminder) { Task { _ = await StudyReminders.turnOn(minutes: reminder) } }
+                if isBlocked {
+                    Label("Allow notifications for this app in Settings to get reminders.", systemImage: "bell.slash").font(.app(.footnote)).foregroundStyle(Tone.warning.ink)
+                    Button("Open Settings") { if let url = Platform.settings { openURL(url) } }
+                }
             }
         } header: { Text("Reminders on this device") } footer: { Text("Works for the sessions that were in your plan when you last opened the app.") }
     }
@@ -167,7 +177,7 @@ private struct PlanGoogleSection: View {
 
     @ViewBuilder private var content: some View {
         LabeledContent("Status", value: statusName)
-        if let message = state.message.stringOrNil { Text(verbatim: message).font(.app(.footnote)).foregroundStyle(Color.muted) }
+        if let message = state.message.stringOrNil.map(AppLanguage.server) { Text(verbatim: message).font(.app(.footnote)).foregroundStyle(Color.muted) }
         if let email = state.email.stringOrNil { LabeledContent("Account", value: email) }
         if state.last_synced_at.double > 0 { LabeledContent("Last synced", value: Format.dateTime(state.last_synced_at.double)) }
         if !isConnected || status == "reconnect_required" {

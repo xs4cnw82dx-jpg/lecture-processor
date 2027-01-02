@@ -42,11 +42,12 @@ nonisolated struct LibraryPack: Identifiable, Hashable, Sendable {
     var kind: LibraryMode { LibraryMode(mode) }
     var details: [String] { [course, subject, semester, block].filter { !$0.isEmpty } }
 
-    /// "12 cards · 5 questions", or the kind of pack when it has neither.
-    var summary: String {
+    /// "12 cards" and "5 questions", or the kind of pack when it has neither.
+    var counts: [String] {
         let counts = [cardCount > 0 ? LibraryCount.cards(cardCount) : "", questionCount > 0 ? LibraryCount.questions(questionCount) : ""].filter { !$0.isEmpty }
-        return counts.isEmpty ? kind.label : counts.joined(separator: " · ")
+        return counts.isEmpty ? [kind.label] : counts
     }
+    var summary: String { counts.joined(separator: " · ") }
 
     func matches(_ query: String) -> Bool {
         let words = query.trimmed
@@ -242,7 +243,7 @@ nonisolated struct LibraryPackDetail: Hashable, Sendable {
         // The website wraps sections only when both the flag and the map are present.
         audioSections = value.has_audio_sync.bool ? value.notes_audio_map.array.map { Section(index: $0.section_index.int, start: $0.start_ms.double / 1000, end: $0.end_ms.double / 1000) } : []
         hasAudio = value.has_audio_playback.bool
-        audioMessage = value.audio_unavailable_message.string
+        audioMessage = AppLanguage.server(value.audio_unavailable_message.string)
         hasSlidesSource = value.has_source_slides.bool
         hasTranscriptSource = value.has_source_transcript.bool
         interviewSummary = value.interview_summary.string

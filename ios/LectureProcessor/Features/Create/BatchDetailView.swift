@@ -85,7 +85,7 @@ struct BatchDetailView: View {
                 HStack {
                     Text(verbatim: batch.progressText).foregroundStyle(Color.ink)
                     Spacer()
-                    if !batch.isDone { Text(verbatim: batch.payload.stage_label.stringOrNil ?? loc("Waiting to start")).foregroundStyle(Color.muted) }
+                    if !batch.isDone { Text(verbatim: batch.payload.stage_label.stringOrNil.map(AppLanguage.server) ?? loc("Waiting to start")).foregroundStyle(Color.muted) }
                 }
                 .font(.app(.footnote).weight(.medium))
             }
@@ -114,7 +114,7 @@ struct BatchDetailView: View {
     }
 
     private func problem(_ batch: BatchSummary) -> String? {
-        (batch.payload.error_message.stringOrNil ?? batch.payload.status_message.stringOrNil).map(BatchSummary.readable)
+        (batch.payload.error_message.stringOrNil ?? batch.payload.status_message.stringOrNil).map { AppLanguage.server(BatchSummary.readable($0)) }
     }
 
     // MARK: Trying again
@@ -136,10 +136,14 @@ struct BatchDetailView: View {
             if !kept.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Button(kept.count == 1 ? "Try the failed item again" : "Try \(kept.count) failed items again") {
-                        if kept.count == 1 && mode.single != nil ? center.form(mode.single!).isEmpty : center.batch(mode).isEmpty { restore(kept) } else { confirmReplace = kept }
+                        let single = kept.count == 1 ? mode.single.map(center.form) : nil
+                        // The form is emptied when that upload ends.
+                        if (single.map { $0.upload } ?? center.batch(mode).upload) != nil { exporter.error = APIError(message: loc("Another upload of this kind is still busy. Try again when it is done.")) }
+                        else if single?.isEmpty ?? center.batch(mode).isEmpty { restore(kept) } else { confirmReplace = kept }
                     }
                     .buttonStyle(.secondary)
                     Text("The files were kept on this phone.").font(.app(.footnote)).foregroundStyle(Color.muted)
+                    if kept.count == 1, mode.single == nil { Text("A batch needs at least two items, so add another one.").font(.app(.footnote)).foregroundStyle(Color.muted) }
                 }
             } else {
                 Button("Start a new batch") { router.open(.batch(mode, instant: batch.instant)) }.buttonStyle(.secondary)
@@ -220,7 +224,7 @@ struct BatchDetailView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     LabeledContent("Submitted") { Text(verbatim: Format.dateTime(payload.created_at.double)) }
                     LabeledContent("Last update") { Text(verbatim: Format.dateTime(payload.updated_at.double)) }
-                    LabeledContent("Completion email") { Text(verbatim: payload.email_status_label.stringOrNil?.capitalized ?? loc("Not available")) }
+                    LabeledContent("Completion email") { Text(verbatim: payload.email_status_label.stringOrNil.map { AppLanguage.server($0.capitalized) } ?? loc("Not available")) }
                     LabeledContent("ZIP contents") { Text(payload.export_options.include_combined_docx.bool ? "Separate files and one combined Word document" : "Separate files") }
                 }
                 .padding(.vertical, 12)
@@ -239,6 +243,7 @@ struct BatchDetailView: View {
             }
             .padding(.vertical, 6)
         }
+        .foldsOnClick()
         .font(.app(.subheadline))
         .multilineTextAlignment(.trailing)
         .foregroundStyle(Color.ink)
@@ -295,7 +300,7 @@ private struct BatchResultRow: View {
                     BatchStatusBadge(status: status)
                     Text(verbatim: reason).font(.app(.footnote)).foregroundStyle(Color.inkSoft)
                     if row.credits_refunded_total.int > 0 { Text("\(row.credits_refunded_total.int) credits refunded").font(.app(.footnote)).foregroundStyle(Tone.success.ink) }
-                    Button(showsReason ? "Hide technical details" : "Technical details") { withAnimation(.snappy) { showsReason.toggle() } }.font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 36))
+                    Button(showsReason ? "Hide technical details" : "Technical details") { withAnimation(.snappy) { showsReason.toggle() } }.font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: Metrics.chipArea))
                     if showsReason {
                         Text(verbatim: [row.error.stringOrNil ?? loc("No more information is available."), stage].compactMap { $0 }.joined(separator: "\n"))
                             .font(.app(.caption).monospaced()).foregroundStyle(Color.muted).textSelection(.enabled)
@@ -303,7 +308,7 @@ private struct BatchResultRow: View {
                 default:
                     HStack(spacing: 8) {
                         if status == "processing" { ProgressView().controlSize(.small) }
-                        Text(verbatim: row.current_stage_label.stringOrNil ?? loc("Waiting to start")).font(.app(.footnote)).foregroundStyle(Color.muted)
+                        Text(verbatim: row.current_stage_label.stringOrNil.map(AppLanguage.server) ?? loc("Waiting to start")).font(.app(.footnote)).foregroundStyle(Color.muted)
                     }
                 }
                 if status == "complete", row.interview_features_refunded_count.int > 0 {
@@ -324,11 +329,11 @@ private struct BatchResultRow: View {
     }
 
     private var reason: String {
-        let text = BatchSummary.readable(row.error.string)
+        let text = AppLanguage.server(BatchSummary.readable(row.error.string))
         return text.isEmpty ? loc("This item did not finish.") : text
     }
     private var stage: String? {
-        (row.failed_stage.stringOrNil ?? row.current_stage_label.stringOrNil).map { loc("Stage: \($0.replacingOccurrences(of: "_", with: " "))") }
+        (row.failed_stage.stringOrNil ?? row.current_stage_label.stringOrNil).map { loc("Stage: \(AppLanguage.server($0).replacingOccurrences(of: "_", with: " "))") }
     }
 
     private var downloads: some View {

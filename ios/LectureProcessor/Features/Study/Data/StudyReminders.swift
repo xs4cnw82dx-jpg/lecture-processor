@@ -24,6 +24,8 @@ enum StudyReminders {
         update(PlanStore.shared.sessions, timeZone: PlanStore.shared.timeZone)
         return true
     }
+    /// Only looks; it never asks.
+    static func isBlocked() async -> Bool { await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied }
     static func turnOff() {
         UserDefaults.standard.removeObject(forKey: key)
         cancelAll()

@@ -197,7 +197,7 @@ struct AudioPlayerBar: View {
         VStack(spacing: 6) {
             HStack(spacing: 18) {
                 Button("Back 15 seconds", systemImage: "gobackward.15") { player.skip(-15) }.disabled(!isCurrent)
-                Button(isCurrent && player.isPlaying ? "Pause" : "Play", systemImage: isCurrent && player.isPlaying ? "pause.circle.fill" : "play.circle.fill", action: toggle)
+                Button(action: toggle) { Label(isCurrent && player.isPlaying ? "Pause" : "Play", systemImage: isCurrent && player.isPlaying ? "pause.circle.fill" : "play.circle.fill").playSign() }
                     .font(.system(size: 40))
                     .opacity(preparing || (isCurrent && player.isLoading) ? 0.3 : 1)
                     .overlay { if preparing || (isCurrent && player.isLoading) { ProgressView() } }
@@ -244,4 +244,9 @@ struct AudioPlayerBar: View {
             preparing = false
         }
     }
+}
+
+extension View {
+    /// The round sign to play or pause, in the colours of a main button. It stands inside the label, because the style of a button has colours of its own.
+    func playSign() -> some View { symbolRenderingMode(.palette).foregroundStyle(.white, Color.brandFill) }
 }

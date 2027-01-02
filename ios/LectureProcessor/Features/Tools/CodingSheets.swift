@@ -249,7 +249,8 @@ struct CodingCodeSheet: View {
                 ForEach(model.tree.filter { $0.code.id != code.id }, id: \.code.id) { item in
                     Button { mergeTarget = item.code } label: { CodingCodeRow(code: item.code, depth: item.depth, count: model.counts[item.code.id, default: 0]) }
                 }
-            } footer: { Text("Quotations and subcodes of “\(code.name)” move to the code you choose.") }
+                if Platform.isMac { Text("Quotations and subcodes of “\(code.name)” move to the code you choose.").asListNote() }
+            } footer: { if !Platform.isMac { Text("Quotations and subcodes of “\(code.name)” move to the code you choose.") } }
             .listRowBackground(Color.row)
         }
         .appBackground()
@@ -308,8 +309,9 @@ struct CodingDraftSheet: View {
                         if exists(code) { Badge("In code book") }
                     }
                 }
-            } header: { Text("Codes (\(run.codes.count))") } footer: { Text("Nothing is applied until you accept the draft. You can change every code and quotation afterwards.") }
-            Section("Quotations (\(run.quotes.count))") {
+                if Platform.isMac { Text("Nothing is applied until you accept the draft. You can change every code and quotation afterwards.").asListNote() }
+            } header: { Text("Codes \(run.codes.count)") } footer: { if !Platform.isMac { Text("Nothing is applied until you accept the draft. You can change every code and quotation afterwards.") } }
+            Section("Quotations \(run.quotes.count)") {
                 ForEach(run.quotes) { quote in
                     VStack(alignment: .leading, spacing: 8) {
                         Text(verbatim: [quote.speaker, quote.timestamp].filter { !$0.isEmpty }.joined(separator: " · ")).font(.app(.footnote).weight(.medium)).foregroundStyle(Color.muted)

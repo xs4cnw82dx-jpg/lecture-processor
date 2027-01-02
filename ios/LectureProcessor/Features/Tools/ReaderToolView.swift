@@ -137,7 +137,7 @@ private struct ReaderQuestionField: View {
                 Spacer()
                 Menu {
                     ForEach(ReaderTemplate.options(model.source)) { template in Button(template.name) { model.apply(template) } }
-                } label: { Label("Templates", systemImage: "text.badge.plus").font(.app(.subheadline).weight(.medium)).frame(minHeight: 32) }
+                } label: { Label("Templates", systemImage: "text.badge.plus").font(.app(.subheadline).weight(.medium)).frame(minHeight: Metrics.chipArea).contentShape(.rect) }
             }
             TextField(placeholder, text: $model.question, axis: .vertical).lineLimit(3...10).toolsField()
             HStack(alignment: .top) {
@@ -192,9 +192,9 @@ private struct ReaderImagesField: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(Text(verbatim: image.name))
                     .overlay(alignment: .topTrailing) {
-                        Button("Remove image", systemImage: "xmark.circle.fill") { model.images.removeAll { $0.id == image.id } }
-                            .labelStyle(.iconOnly).font(.app(.title3)).symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.6))
-                            .frame(width: 44, height: 44).offset(x: 8, y: -8)
+                        // The sign is inside the label, or a tap next to it would open the image.
+                        Button { model.images.removeAll { $0.id == image.id } } label: { Label("Remove image", systemImage: "xmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.6)) }
+                            .labelStyle(.iconOnly).font(.app(.title3)).buttonStyle(AreaButtonStyle(width: 44, height: 44)).offset(x: 8, y: -8)
                     }
                     .contextMenu {
                         if model.images.first?.id != image.id { Button("Move to the front", systemImage: "arrow.up.to.line") { model.moveToFront(image) } }

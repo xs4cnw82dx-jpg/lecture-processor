@@ -264,7 +264,7 @@ struct AdminPurchasesView: View {
                     let item = purchases[index]
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(verbatim: item.bundle_name.string).font(.app(.body).weight(.medium)).foregroundStyle(Color.ink)
+                            Text(verbatim: AppLanguage.server(item.bundle_name.string)).font(.app(.body).weight(.medium)).foregroundStyle(Color.ink)
                             Text(verbatim: [Format.dateTime(item.created_at.double), item.credit_scheme.int == 2 ? loc("\(item.credits.int) credits") : ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.app(.footnote)).foregroundStyle(Color.muted)
                         }
                         Spacer()

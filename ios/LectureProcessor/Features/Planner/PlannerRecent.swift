@@ -44,17 +44,20 @@ struct PlannerRecentView: View {
     @State private var log = PlannerLog.shared
     @State private var editing: PlannerItem?
     @State private var removing: PlannerLog.Batch?
+    /// One that cannot come back after deleting.
+    @State private var asked: PlannerItem?
+    /// Every item that still exists. Some are far away or finished, and asking the system for those takes too long for every redraw.
+    @State private var items: [String: PlannerItem] = [:]
+    @State private var isRead = false
     @Environment(\.dismiss) private var dismiss
     private var store: PlannerStore { .shared }
 
     var body: some View {
-        // Read here, so that a change in Reminders or Calendar shows at once.
-        let _ = (store.tasks, store.events)
-        let batches = PlannerLog.batches(log.entries)
+        let batches = isRead ? PlannerLog.batches(log.entries) : []
         NavigationStack {
             List {
                 ForEach(batches) { batch in
-                    let found = batch.entries.map { (entry: $0, item: store.current($0.itemID)) }
+                    let found = batch.entries.map { (entry: $0, item: items[$0.itemID]) }
                     Section {
                         ForEach(found, id: \.entry.id) { entry, item in row(entry, item).listRowBackground(Color.row) }
                     } header: {
@@ -67,7 +70,7 @@ struct PlannerRecentView: View {
                 }
             }
             .appBackground()
-            .overlay { if batches.isEmpty { EmptyState("Nothing added yet", message: "What you add by voice, by typing or with the assistant stays here for two weeks.", icon: "clock.arrow.circlepath") } }
+            .overlay { if isRead, batches.isEmpty { EmptyState("Nothing added yet", message: "What you add by voice, by typing or with the assistant stays here for two weeks.", icon: "clock.arrow.circlepath") } }
             .navigationTitle("Recently added")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton { dismiss() } } }
@@ -75,11 +78,26 @@ struct PlannerRecentView: View {
             .alert("Delete these items?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { batch in
                 Button("Delete", role: .destructive) { remove(batch) }
                 Button("Cancel", role: .cancel) {}
-            } message: { batch in Text("\(batch.entries.count) items are deleted from Reminders and Calendar.") }
+            } message: { batch in
+                let found = batch.entries.compactMap { items[$0.itemID] }
+                Text(found.contains(where: \.isRepeating) ? "\(found.count) items are deleted from Reminders and Calendar, with all their repeats." : "\(found.count) items are deleted from Reminders and Calendar.")
+            }
+            .alert(asked?.kind == .task ? "Delete this task?" : "Delete this appointment?", isPresented: Binding(get: { asked != nil }, set: { if !$0 { asked = nil } }), presenting: asked) { item in
+                if item.kind == .event { Button("Only this one", role: .destructive) { PlannerActions.delete(item) } }
+                Button(item.kind == .event ? "This and all later ones" : "Delete", role: .destructive) { PlannerActions.delete(item, wholeSeries: true) }
+                Button("Cancel", role: .cancel) {}
+            } message: { item in if item.kind == .task { Text("The task and all its repeats are deleted.") } else { Text(verbatim: PlannerText.when(item.start, item.end, hasTime: item.hasTime)) } }
         }
         .overlay { ToastOverlay() }
         .task { await store.load(); store.clearLog() }
         .onChange(of: store.events) { store.clearLog() }
+        // A change in Reminders or Calendar shows at once.
+        .onChange(of: [store.tasks, store.events], initial: true) { read() }
+        .onChange(of: log.entries) { read() }
+    }
+    private func read() {
+        items = Dictionary(log.entries.compactMap { entry in store.current(entry.itemID).map { (entry.itemID, $0) } }, uniquingKeysWith: { $1 })
+        isRead = true
     }
 
     private func row(_ entry: PlannerLogEntry, _ item: PlannerItem?) -> some View {
@@ -102,7 +120,10 @@ struct PlannerRecentView: View {
             .multilineTextAlignment(.leading).contentShape(.rect)
         }
         .buttonStyle(.plain).disabled(item == nil)
-        .rowActions { if let item { Button(item.kind == .task ? "Make appointment" : "Make task", systemImage: item.kind == .task ? "calendar" : "circle") { change(entry, item) }.tint(.brandFill) } } trailing: { Button("Delete", systemImage: "trash", role: .destructive) { withAnimation { if let item { PlannerActions.delete(item, wholeSeries: true) } else { log.remove([entry.id]) } } }.tint(.deleteFill) }
+        // What repeats and needs a question is changed in the editor.
+        .rowActions { if let item, PlannerSeries.question(PlannerDraft(item).switched()) == .none { Button(item.kind == .task ? "Make appointment" : "Make task", systemImage: item.kind == .task ? "calendar" : "circle") { change(entry, item) }.tint(.brandFill) } } trailing: {
+            Button("Delete", systemImage: "trash", role: item.map(PlannerSeries.canUndoDelete) == false ? nil : .destructive) { withAnimation { if let item { if PlannerSeries.canUndoDelete(item) { PlannerActions.delete(item) } else { asked = item } } else { log.remove([entry.id]) } } }.tint(.deleteFill)
+        }
     }
 
     private func name(_ origin: PlannerLogEntry.Origin) -> String {
@@ -118,9 +139,7 @@ struct PlannerRecentView: View {
     /// It moves to the other app, so it also gets another identifier.
     private func change(_ entry: PlannerLogEntry, _ item: PlannerItem) {
         do {
-            var draft = PlannerDraft(item).switched()
-            draft.original = item
-            let id = try store.save(draft)
+            let id = try store.save(PlannerDraft(item).switched())
             var next = entry
             next.itemID = PlannerStore.itemID(id)
             log.remove([entry.id])
@@ -128,9 +147,16 @@ struct PlannerRecentView: View {
         } catch { Toasts.shared.show(error) }
     }
     private func remove(_ batch: PlannerLog.Batch) {
-        for entry in batch.entries { if let item = store.current(entry.itemID) { try? store.delete(item, wholeSeries: true) } }
-        log.remove(Set(batch.entries.map(\.id)))
-        Toasts.shared.show(loc("Deleted"))
+        var gone: Set<UUID> = []
+        do {
+            for entry in batch.entries {
+                if let item = store.current(entry.itemID) { try store.delete(item, wholeSeries: true) }
+                gone.insert(entry.id)
+            }
+            Toasts.shared.show(loc("Deleted"))
+        } catch { Toasts.shared.show(error) }
+        // What could not be deleted stays in the list.
+        log.remove(gone)
     }
 }
 
@@ -154,9 +180,7 @@ struct PlannerUndatedView: View {
                                 }
                                 .buttonStyle(.plain)
                                 Menu("Choose a day", systemImage: "calendar.badge.plus") {
-                                    Button("Today") { PlannerActions.move([item], to: .now) }
-                                    Button("Tomorrow") { PlannerActions.move([item], to: Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now) }
-                                    Button("Next week") { PlannerActions.move([item], to: Calendar.current.date(byAdding: .day, value: 7, to: .now) ?? .now) }
+                                    ForEach(PlannerDay.shortcuts(), id: \.name) { day in Button(day.name, systemImage: day.icon) { PlannerActions.move([item], to: day.date) } }
                                     Button("Other day…") { editing = item }
                                 }
                                 .labelStyle(.iconOnly).foregroundStyle(Color.brand).menuStyle(.button).buttonStyle(AreaButtonStyle(width: 44, height: 44))

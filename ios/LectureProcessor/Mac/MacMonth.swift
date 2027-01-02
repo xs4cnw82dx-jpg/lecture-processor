@@ -9,7 +9,8 @@ struct MacMonth: View {
     var choose: (Date) -> Void
     @State private var month: Date
     @State private var hovered: Date?
-    private static let calendar: Calendar = { var calendar = Calendar.current; calendar.firstWeekday = 2; return calendar }()
+    /// Made each time, because the app can stay open in another time zone.
+    private static var calendar: Calendar { var calendar = Calendar.current; calendar.firstWeekday = 2; return calendar }
     private var calendar: Calendar { Self.calendar }
     private var store: PlannerStore { .shared }
 

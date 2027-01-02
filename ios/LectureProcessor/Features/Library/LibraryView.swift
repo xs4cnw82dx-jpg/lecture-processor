@@ -327,8 +327,10 @@ struct LibraryView: View {
         }
     }
 
-    private var more: some View {
-        ProgressView().frame(maxWidth: .infinity, minHeight: 44).id(store.packs.count).task { await store.loadMore() }.selectionDisabled()
+    @ViewBuilder private var more: some View {
+        if let error = store.pageError {
+            Banner(verbatim: error.message, tone: .warning, icon: "wifi.slash") { AsyncButton("Try again") { await store.loadAll() }.buttonStyle(.roomy) }.listRowInsets(EdgeInsets()).selectionDisabled()
+        } else { ProgressView().frame(maxWidth: .infinity, minHeight: 44).id(store.packs.count).task { await store.loadMore() }.selectionDisabled() }
     }
 
     private func rows(_ packs: [LibraryPack], showsFolder: Bool? = nil) -> some View {
@@ -461,7 +463,8 @@ struct LibraryView: View {
             } else { ProgressView().controlSize(.large).accessibilityLabel("Loading") }
         } else if packs.isEmpty, nestedPacks.isEmpty, folders.isEmpty, !searching || pdfHits.isEmpty {
             // The pack can still be on a page that is not loaded yet.
-            if store.canLoadMore, store.error == nil { ProgressView().controlSize(.large).accessibilityLabel("Loading") }
+            if store.canLoadMore, let error = store.pageError { LoadState(value: Bool?.none, error: error, retry: { await store.loadAll() }) { _ in EmptyView() } }
+            else if store.canLoadMore, store.error == nil { ProgressView().controlSize(.large).accessibilityLabel("Loading") }
             else if searching { ContentUnavailableView.search(text: query) } else if isRoot, scope == .all, store.packs.isEmpty {
                 EmptyState("No study packs yet", message: "Make one from a lecture recording and slides, or write it yourself.", icon: "books.vertical") {
                     VStack(spacing: 10) {
@@ -557,7 +560,7 @@ private struct HeaderIcon: View {
     var title: LocalizedStringKey
     var icon: String
     init(_ title: LocalizedStringKey, icon: String) { self.title = title; self.icon = icon }
-    var body: some View { Label(title, systemImage: icon).labelStyle(.iconOnly).frame(width: 48, height: 40, alignment: .trailing).padding(.trailing, 8).contentShape(.rect) }
+    var body: some View { Label(title, systemImage: icon).labelStyle(.iconOnly).frame(width: 48, height: 44, alignment: .trailing).padding(.trailing, 8).contentShape(.rect).padding(.vertical, -2) }
 }
 
 /// The folders around the open one. Every name opens its folder.
@@ -580,13 +583,63 @@ private struct LibraryPathRow: View {
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
     }
     private func step(_ name: Text, action: @escaping () -> Void) -> some View {
-        Button(action: action) { name.font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.brand).lineLimit(1).frame(minWidth: 24, minHeight: 40).contentShape(.rect) }.buttonStyle(.plain)
+        Button(action: action) { name.font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.brand).lineLimit(1).frame(minWidth: 24, minHeight: 44).contentShape(.rect) }.buttonStyle(.plain)
     }
 }
 
 private struct DueCount: View {
     var count: Int
-    var body: some View { Text("\(count) due").font(.app(.subheadline).weight(.semibold).monospacedDigit()).foregroundStyle(Tone.violet.ink) }
+    var body: some View { Text("\(count) due").font(.app(.subheadline).weight(.semibold).monospacedDigit()).foregroundStyle(Tone.violet.ink).lineLimit(1) }
+}
+
+/// Facts under the title of a row. A fact that does not fit moves to the next line as a whole, and a point only stands between two on the same line.
+private struct Facts<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        FactLines {
+            ForEach(subviews: content) { fact in
+                Text(verbatim: "·").foregroundStyle(Color.muted).accessibilityHidden(true)
+                fact
+            }
+        }
+        .clipped()
+        // The points that are not shown stand far to the left, and the line under a row would begin there.
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+    }
+}
+/// Gets a point and a fact by turns.
+private struct FactLines: Layout {
+    private static let gap: CGFloat = 6
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { arrange(subviews, proposal.width ?? .infinity).size }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, place) in zip(subviews, arrange(subviews, bounds.width).places) {
+            // A point that is not needed stands outside the row, where nothing is drawn.
+            view.place(at: place.map { CGPoint(x: bounds.minX + $0.x, y: bounds.minY + $0.y) } ?? CGPoint(x: bounds.minX - 1000, y: bounds.minY), proposal: ProposedViewSize(width: bounds.width, height: nil))
+        }
+    }
+    private func arrange(_ subviews: Subviews, _ width: CGFloat) -> (places: [CGPoint?], size: CGSize) {
+        var places: [CGPoint?] = [], line: [(index: Int, size: ViewDimensions)] = [], x: CGFloat = 0, y: CGFloat = 0, widest: CGFloat = 0
+        /// Puts what stands on this line on one baseline.
+        func endLine() {
+            let base = line.map { $0.size[VerticalAlignment.firstTextBaseline] }.max() ?? 0
+            for item in line { places[item.index]?.y = y + base - item.size[VerticalAlignment.firstTextBaseline] }
+            y += line.map { base - $0.size[VerticalAlignment.firstTextBaseline] + $0.size.height }.max() ?? 0
+            (line, x) = ([], 0)
+        }
+        for index in stride(from: 0, to: subviews.count - 1, by: 2) {
+            let point = subviews[index].dimensions(in: .unspecified), fact = subviews[index + 1].dimensions(in: ProposedViewSize(width: width.isFinite ? width : nil, height: nil))
+            let isNext = !line.isEmpty && x + point.width + 2 * Self.gap + fact.width <= width
+            if !line.isEmpty, !isNext { endLine(); y += 2 }
+            places.append(isNext ? CGPoint(x: x + Self.gap, y: 0) : nil)
+            if isNext { line.append((index, point)); x += point.width + 2 * Self.gap }
+            places.append(CGPoint(x: x, y: 0))
+            line.append((index + 1, fact))
+            x += fact.width
+            widest = max(widest, x)
+        }
+        endLine()
+        return (places, CGSize(width: min(widest, width), height: y))
+    }
 }
 
 private struct FolderRow: View {
@@ -606,10 +659,14 @@ private struct FolderRow: View {
                     if pinned { Image(systemName: "pin.fill").font(.app(.caption)).foregroundStyle(Color.muted).accessibilityLabel("Pinned") }
                 }
                 let detail = showsPath && !parents.isEmpty ? parents.map(\.name).joined(separator: " › ") : folder.details(outside: parents).joined(separator: " · ")
-                if !detail.isEmpty { Text(verbatim: detail).font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(1) }
+                if !detail.isEmpty || due > 0 {
+                    Facts {
+                        if !detail.isEmpty { Text(verbatim: detail).font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(1) }
+                        if due > 0 { DueCount(count: due) }
+                    }
+                }
             }
             Spacer(minLength: 0)
-            if due > 0 { DueCount(count: due) }
             if folder.pendingBatches > 0 { Image(systemName: "moon.stars.fill").font(.app(.footnote)).foregroundStyle(Color.brand).accessibilityLabel("Batch running") }
             Text(verbatim: "\(count)").font(.app(.subheadline).monospacedDigit()).foregroundStyle(Color.muted).accessibilityLabel(LibraryCount.packs(count))
         }
@@ -628,11 +685,15 @@ private struct PackRow: View {
             IconTile(icon: pack.kind.icon, tone: pack.kind.tone, size: 36)
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: pack.displayTitle).font(.app(.body).weight(.semibold)).foregroundStyle(Color.ink).lineLimit(3)
-                HStack(spacing: 6) {
-                    if pack.pinned { Image(systemName: "pin.fill").accessibilityLabel("Pinned") }
-                    if planned { Image(systemName: "calendar").foregroundStyle(Tone.success.ink).accessibilityLabel("In study plan") }
-                    Text(verbatim: pack.summary)
-                    if due > 0 { Text(verbatim: "·").foregroundStyle(Color.muted).accessibilityHidden(true); DueCount(count: due) }
+                Facts {
+                    let counts = pack.counts
+                    HStack(spacing: 6) {
+                        if pack.pinned { Image(systemName: "pin.fill").accessibilityLabel("Pinned") }
+                        if planned { Image(systemName: "calendar").foregroundStyle(Tone.success.ink).accessibilityLabel("In study plan") }
+                        Text(verbatim: counts[0])
+                    }
+                    if counts.count > 1 { Text(verbatim: counts[1]) }
+                    if due > 0 { DueCount(count: due) }
                 }
                 .font(.app(.subheadline)).foregroundStyle(Color.inkSoft)
                 if !meta.isEmpty { Text(verbatim: meta).font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(1) }

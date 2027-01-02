@@ -27,7 +27,9 @@ struct PackView: View {
     @State private var confirmsDelete = false
     @State private var confirmsClear = false
     @State private var confirmsReset = false
-    @State private var isResetting = false
+    /// What the page is busy with, and then nothing else can be chosen.
+    @State private var busy: LocalizedStringKey?
+    @State private var isAddingPDF = false
     @State private var failure: APIError?
     @State private var picksPDF = false
     @FocusState private var searching: Bool
@@ -76,7 +78,7 @@ struct PackView: View {
         .hidesTabBar()
         .reloads { await model.load() }
         .task(id: packID) {
-            if model.packID != packID { model = PackModel(packID: packID); pane = nil; marker = nil; picker.clear(); search = NotesSearch() }
+            if model.packID != packID { model = PackModel(packID: packID); pane = nil; marker = nil; picker.clear(); search = NotesSearch(); busy = nil }
             await model.load()
             await store.start()
             applyDebugState()
@@ -88,7 +90,7 @@ struct PackView: View {
         }
         .sheet(item: $translating) { CardTranslationEditor(draft: $0) }
         .sheet(item: $conflict) { found in PackConflictSheet(conflict: found, packID: packID) { fields in Task { await model.resolve(found, keepingMine: fields); conflict = model.notesDraft?.conflict } } }
-        .sheet(item: $editorStart, onDismiss: reload) { start in NavigationStack { PackEditorView(packID: packID, start: start) } }
+        .sheet(item: $editorStart, onDismiss: reload) { start in NavigationStack { PackEditorView(packID: packID, start: start, pack: model.recent) } }
         .alert("Delete “\(model.pack?.summary.displayTitle ?? "")”?", isPresented: $confirmsDelete) {
             Button("Delete pack", role: .destructive, action: delete)
             Button("Cancel", role: .cancel) {}
@@ -97,8 +99,8 @@ struct PackView: View {
             Button("Reset pack", role: .destructive, action: reset)
             Button("Cancel", role: .cancel) {}
         } message: { Text(isInPlan ? "All cards and questions become new again, and the pack leaves your study plan. The pack itself and your streak stay. This cannot be undone." : "All cards and questions become new again. The pack itself and your streak stay. This cannot be undone.") }
-        .overlay { if isResetting { ProgressView("Resetting…").padding(24).background(.regularMaterial, in: .rect(cornerRadius: 18)) } }
-        .disabled(isResetting)
+        .overlay { if let busy { ProgressView(busy).padding(24).background(.regularMaterial, in: .rect(cornerRadius: 18)) } }
+        .disabled(busy != nil)
         .alert("Remove all highlights?", isPresented: $confirmsClear) {
             Button("Remove all highlights", role: .destructive) { model.clearHighlights() }
             Button("Cancel", role: .cancel) {}
@@ -208,12 +210,14 @@ struct PackView: View {
         case .notes:
             notesNotice
             PackPDFList(packID: pack.id)
+            // Reading the text of a book takes a while.
+            if isAddingPDF { HStack(spacing: 12) { ProgressView(); Text("Adding PDF…").font(.app(.subheadline)).foregroundStyle(Color.muted) }.frame(maxWidth: .infinity, alignment: .leading).card() }
             if model.document.isEmpty, hasPDF {
                 Button { write(pack, from: 0) } label: { Label("Write notes of your own", systemImage: "square.and.pencil") }.buttonStyle(.secondary)
             } else if model.document.isEmpty {
                 EmptyState("No notes yet", message: "What you write here stays with this pack.", icon: "text.book.closed") {
                     Button("Write notes") { write(pack, from: 0) }.buttonStyle(.primaryCompact)
-                    Button("Add PDF") { picksPDF = true }.controlSize(.large)
+                    Button("Add PDF") { picksPDF = true }.controlSize(.large).disabled(isAddingPDF)
                 }
             } else {
                 if let notice = model.highlightNotice { Banner(verbatim: notice, tone: .warning, icon: "highlighter") }
@@ -318,7 +322,7 @@ struct PackView: View {
                 Menu("More", systemImage: "ellipsis") {
                     Section {
                         Button("Edit pack", systemImage: "square.and.pencil") { editorStart = .details }
-                        Button("Add PDF", systemImage: "doc.badge.plus") { picksPDF = true }
+                        Button("Add PDF", systemImage: "doc.badge.plus") { picksPDF = true }.disabled(isAddingPDF)
                         Button("Share", systemImage: "person.crop.circle.badge.plus") { sheet = .share }
                         Button("Export", systemImage: "square.and.arrow.up") { sheet = .export }
                     }
@@ -425,7 +429,7 @@ struct PackView: View {
                 Menu {
                     Button("Redo", systemImage: "arrow.uturn.forward") { model.redo() }.disabled(model.redoStack.isEmpty)
                     Button("Remove all highlights", systemImage: "eraser", role: .destructive) { confirmsClear = true }.disabled(model.highlights.isEmpty)
-                } label: { Image(systemName: "ellipsis").font(.app(.title3)).frame(width: 40, height: 44).contentShape(.rect) }
+                } label: { Image(systemName: "ellipsis").font(.app(.title3)).frame(width: 44, height: 44).contentShape(.rect) }
                 .accessibilityLabel("More")
                 Button { withAnimation(.snappy) { marker = nil } } label: { Text("Done").font(.app(.headline)).padding(.leading, 4).frame(minHeight: 44).contentShape(.rect) }
             }
@@ -527,12 +531,16 @@ struct PackView: View {
 
     private var hasPDF: Bool { !PDFShelf.shared.files(of: packID).isEmpty }
     private func addPDF(_ result: Result<[URL], any Error>) {
+        guard !isAddingPDF else { return }
         Task {
+            defer { isAddingPDF = false }
             do {
                 PDFShelf.shared.activate()
                 var added = 0, problems: [String] = []
                 // One that cannot be opened does not stop the others.
-                for url in try result.get() {
+                let urls = try result.get()
+                (isAddingPDF, pane) = (true, .notes)
+                for url in urls {
                     do {
                         let picked = try PickedFile(importing: url)
                         defer { try? FileManager.default.removeItem(at: picked.url.deletingLastPathComponent()) }
@@ -540,10 +548,7 @@ struct PackView: View {
                         added += 1
                     } catch { problems.append("\(url.lastPathComponent): \(APIError.from(error).message)") }
                 }
-                if added > 0 {
-                    pane = .notes
-                    Toasts.shared.show(loc("PDF added. It is kept on this device."))
-                }
+                if added > 0 { Toasts.shared.show(loc("PDF added. It is kept on this device.")) }
                 if !problems.isEmpty { failure = APIError(message: problems.joined(separator: "\n\n")) }
             } catch { if !APIError.isCancellation(error) { failure = .from(error) } }
         }
@@ -553,9 +558,9 @@ struct PackView: View {
     private var isInPlan: Bool { store.plannedIDs.contains(packID) || PlanStore.shared.suggestedIDs.contains(packID) }
     /// First out of the plan: when that does not work, nothing is wiped.
     private func reset() {
-        isResetting = true
+        busy = "Resetting…"
         Task {
-            defer { isResetting = false }
+            defer { busy = nil }
             do {
                 try await PlanStore.shared.remove(packID: packID)
                 try await StudyProgressStore.shared.reset(packID)
@@ -566,11 +571,15 @@ struct PackView: View {
         }
     }
     private func delete() {
+        let id = packID
+        busy = "Deleting…"
         Task {
+            defer { busy = nil }
             do {
-                try await store.delete([packID])
+                try await store.delete([id])
                 Toasts.shared.show(loc("Study pack deleted."))
-                router.pop()
+                // Only this page: somebody can have opened another one meanwhile.
+                router.close(.pack(id))
             } catch { failure = .from(error) }
         }
     }

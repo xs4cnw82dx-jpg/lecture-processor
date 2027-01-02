@@ -262,8 +262,8 @@ struct FocusRecordEditor: View {
                         TextField("Note", text: $record.note, axis: .vertical).lineLimit(1...4)
                     }
                     Section {
-                        DatePicker("Start", selection: $record.start, in: ...Date.now)
-                        DatePicker("End", selection: $record.end, in: record.start...max(record.start, .now))
+                        DatePicker("Starts", selection: $record.start, in: ...Date.now)
+                        DatePicker("Ends", selection: $record.end, in: record.start...max(record.start, .now))
                         Stepper(value: $minutes, in: 1...room) { LabeledContent("Focus time") { Text(verbatim: FocusText.duration(Double(minutes) * 60)).monospacedDigit() } }
                     } footer: { Text("Lower the focus time if you took a break in between.") }
                     if !isNew { Section { DeleteButton("Delete focus time") { confirmsDelete = true } } }

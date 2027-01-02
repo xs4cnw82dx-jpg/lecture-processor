@@ -111,7 +111,7 @@ final class LectureDownloads {
             let job = Job(id: id, url: address, kind: kind)
             self.job = job
             try? ToolsStorage.write(job, to: jobURL)
-            phase = .preparing(answer.step_description.stringOrNil ?? loc("Preparing download…"))
+            phase = .preparing(answer.step_description.stringOrNil.map(AppLanguage.server) ?? loc("Preparing download…"))
         }
         guard let job else { return }
         let path = "/api/tools/lecture-download/\(job.id.pathEscaped)"
@@ -129,7 +129,7 @@ final class LectureDownloads {
             switch answer.status.string {
             case "error":
                 forget()
-                throw APIError(message: answer.error.stringOrNil ?? loc("Could not download lecture media."))
+                throw APIError(message: answer.error.stringOrNil.map(AppLanguage.server) ?? loc("Could not download lecture media."))
             case "complete":
                 let token = answer.download_token.string
                 guard !token.isEmpty else { throw APIError(message: loc("Could not download lecture media.")) }
@@ -138,10 +138,11 @@ final class LectureDownloads {
                 let target = free(answer.file_name.stringOrNil ?? "lecture.mp4")
                 try await ToolsDownloader.shared.download(path + "/file", headers: ["X-Lecture-Download-Token": token], to: target) { self.phase = .downloading($0) }
                 forget()
+                defer { reload() }
                 if target.pathExtension == "zip" { try await unpack(target) }
-                return reload()
+                return
             case "queued", "starting", "processing":
-                phase = .preparing(answer.step_description.stringOrNil ?? loc("Preparing download…"))
+                phase = .preparing(answer.step_description.stringOrNil.map(AppLanguage.server) ?? loc("Preparing download…"))
             default: throw APIError(message: loc("Could not download lecture media."))
             }
             try await Task.sleep(for: .seconds(1.5))
@@ -152,9 +153,15 @@ final class LectureDownloads {
     private func unpack(_ archive: URL) async throws {
         phase = .unpacking
         let stem = archive.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "lecture-media", with: "lecture")
-        guard let entries = try? await StoredArchive.extract(archive, into: folder, name: { [stem] in
-            $0.hasSuffix(".mp3") ? "\(stem.replacingOccurrences(of: "lecture", with: "lecture-audio")).mp3" : "\(stem.replacingOccurrences(of: "lecture", with: "lecture-video")).mp4"
-        }), !entries.isEmpty else { return }
+        do {
+            let entries = try await StoredArchive.extract(archive, into: folder) { [stem] in
+                $0.hasSuffix(".mp3") ? "\(stem.replacingOccurrences(of: "lecture", with: "lecture-audio")).mp3" : "\(stem.replacingOccurrences(of: "lecture", with: "lecture-video")).mp4"
+            }
+            guard !entries.isEmpty else { return }
+        } catch {
+            if APIError.isCancellation(error) { throw error }
+            throw APIError(message: loc("The video and the audio could not be taken out of the ZIP. It is in your downloads. Free up space and download it again."))
+        }
         try? FileManager.default.removeItem(at: archive)
     }
 
@@ -190,6 +197,7 @@ nonisolated enum StoredArchive {
     }
 
     /// Copies the entries to a folder and gives their new addresses. `name` turns an entry name into a file name.
+    /// When it fails nothing is left behind, because half a video looks like a whole one.
     @concurrent
     static func extract(_ archive: URL, into folder: URL, name: @Sendable (String) -> String) async throws -> [URL] {
         let input = try FileHandle(forReadingFrom: archive)
@@ -207,7 +215,8 @@ nonisolated enum StoredArchive {
         guard directoryStart != 0xFFFF_FFFF else { throw CocoaError(.fileReadTooLarge) }
         try input.seek(toOffset: directoryStart)
         let directory = [UInt8](try input.read(upToCount: directorySize) ?? Data())
-        var offset = 0, result: [URL] = []
+        var offset = 0, result: [URL] = [], isDone = false
+        defer { if !isDone { result.forEach { try? FileManager.default.removeItem(at: $0) } } }
         for _ in 0..<count {
             guard offset + 46 <= directory.count, number(directory, offset, 4) == 0x0201_4B50, number(directory, offset + 10, 2) == 0 else { throw CocoaError(.fileReadCorruptFile) }
             let length = number(directory, offset + 20, 4), nameLength = Int(number(directory, offset + 28, 2))
@@ -221,16 +230,17 @@ nonisolated enum StoredArchive {
             try input.seek(toOffset: start + 30 + number(header, 26, 2) + number(header, 28, 2))
             let target = free(folder, name(entry))
             FileManager.default.createFile(atPath: target.path, contents: nil)
+            result.append(target)
             let output = try FileHandle(forWritingTo: target)
+            defer { try? output.close() }
             var left = length
             while left > 0 {
                 guard let chunk = try input.read(upToCount: Int(min(left, 1 << 20))), !chunk.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
                 try output.write(contentsOf: chunk)
                 left -= UInt64(chunk.count)
             }
-            try output.close()
-            result.append(target)
         }
+        isDone = true
         return result
     }
 }

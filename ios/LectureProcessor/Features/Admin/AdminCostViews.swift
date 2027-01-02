@@ -10,7 +10,7 @@ struct AdminCostFilters: Equatable {
     var uid = ""
     var usdToEur = 0.93
     static let periods: [(String, LocalizedStringKey)] = [("daily", "Today"), ("weekly", "This week"), ("monthly", "This month"), ("quarterly", "This quarter")]
-    static let modes = ["", "lecture-notes", "slides-only", "interview", "audio-transcription", "tools"]
+    static let modes = ["", "lecture-notes", "slides-only", "interview", "audio-transcription", "text-combine", "voice-note", "tools"]
     static let statuses = ["", "complete", "error", "partial"]
 
     var count: Int { [mode, status, email.trimmed, uid.trimmed].count { !$0.isEmpty } }
@@ -354,7 +354,7 @@ struct AdminPricingView: View {
 
     var body: some View {
         LoadState(value: pricing, error: error, retry: load) { pricing in
-            let models = pricing.models.object.sorted { $0.key < $1.key }.filter { search.isEmpty || "\($0.key) \($0.value.label.string)".localizedStandardContains(search) }
+            let models = pricing.models.object.sorted { $0.key < $1.key }.filter { [$0.key, $0.value.label.string].haveWords(of: search) }
             List {
                 Group {
                     Section {
@@ -413,7 +413,7 @@ struct AdminPromptsView: View {
 
     var body: some View {
         LoadState(value: prompts, error: error, retry: load) { prompts in
-            let shown = prompts.filter { search.isEmpty || "\($0.name.string) \($0.template.string)".localizedStandardContains(search) }
+            let shown = prompts.filter { [$0.name.string, $0.template.string].haveWords(of: search) }
             List {
                 Group {
                     ForEach(shown, id: \.self) { prompt in

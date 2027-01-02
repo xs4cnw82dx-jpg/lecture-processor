@@ -16,6 +16,7 @@ struct WorkoutWeeksSection: View {
     /// Only the sets of one muscle group.
     @State private var group: String?
     @State private var position = ScrollPosition()
+    @State private var width = 0.0
     private static let column = 34.0
 
     private var current: Date { WorkoutMath.monday(.now) }
@@ -50,7 +51,8 @@ struct WorkoutWeeksSection: View {
                     }
                     .accessibilityElement(children: .combine)
                     if shown.count > 9 {
-                        ScrollView(.horizontal) { chart(shown, week).frame(width: Double(shown.count) * Self.column) }.scrollIndicators(.hidden).scrollPosition($position)
+                        ScrollView(.horizontal) { chart(shown, week).frame(width: max(width, Double(shown.count) * Self.column)) }.scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize, axes: .horizontal).scrollPosition($position)
+                            .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
                             .onAppear { position = ScrollPosition(x: max(0, Double(shown.firstIndex { $0.monday >= current } ?? 0) * Self.column - 190)) }
                     } else { chart(shown, week) }
                     if measure == .sets { muscles(week) }

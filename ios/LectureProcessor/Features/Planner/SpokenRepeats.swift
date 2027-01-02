@@ -52,16 +52,36 @@ nonisolated enum SpokenRepeats {
     private static let unclear = regex(#"(?<![\p{L}\d])"# + lead + gap + every + "(?:" + gap + #"(?!time|keer)\p{L}{1,8})?(?=\s*(?:[.;…]|$))"#)
     private static func regex(_ pattern: String) -> NSRegularExpression? { try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) }
 
+    /// "Elke eerste maandag van de maand", "the last Friday of every month": a rule that this app does not have.
+    static func odd(in text: String) -> [NSRange] { oddRule?.matches(in: text, range: NSRange(text.startIndex..., in: text)).map(\.range) ?? [] }
+    private static let order = #"(?:first|second|third|fourth|last|eerste|tweede|derde|vierde|laatste)"#
+    private static let oddRule = regex(#"(?<!\p{L})(?:"# + every + gap + order + gap + day + #"(?:ochtend|middag|avond)?(?: morning| afternoon| evening)? (?:of|in|van) (?:the|a|each|every|de|een|elke|iedere) (?:month|maand)|(?:the|de) "# + order + gap + day + #"(?:ochtend|middag|avond)? (?:of|van) (?:each|every|elke|iedere) (?:month|maand))(?!\p{L})"#)
+    /// "Elke maandag- en woensdagochtend", and the short names of days: "elke ma en wo".
+    private static let twoParts = regex("(" + every + gap + day + ")-( (?:en|of) " + day + #")(ochtend|middag|avond)(?!\p{L})"#)
+    private static let shortNames = "(?:" + SpokenDateReader.shortDays.keys.sorted { $0.count > $1.count }.joined(separator: "|") + ")"
+    private static let shortList = regex(#"(?<!\p{L})"# + every + gap + shortNames + #"(?:(?:\s*[,&+]\s*|\s+(?:en|and)\s+)"# + shortNames + #")*(?!\p{L})"#), shortName = regex(#"(?<!\p{L})"# + shortNames + #"(?!\p{L})"#)
+    private static func written(_ text: String) -> String {
+        var result = twoParts?.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "$1$2 's $3s") ?? text
+        for list in (shortList?.matches(in: result, range: NSRange(result.startIndex..., in: result)) ?? []).reversed() {
+            for name in (shortName?.matches(in: result, range: list.range) ?? []).reversed() {
+                if let range = Range(name.range, in: result), let number = SpokenDateReader.shortDays[result[range].lowercased()] { result.replaceSubrange(range, with: names[(number + 5) % 7][1]) }
+            }
+        }
+        return result
+    }
+
     nonisolated(unsafe) private static let partAfterDay = /\b((?:every|each)(?: single)?(?:(?:,| and|, and)? (?:mon|tues|wednes|thurs|fri|satur|sun)day)+) (morning|afternoon|evening|night)\b/.ignoresCase()
+    nonisolated(unsafe) private static let fromMonday = /^(?:from |van )?(?:monday|maandag)/.ignoresCase()
     /// The text with a sign in the place of everything that was said about repeating.
     static func marked(_ text: String) -> String {
         // "Every Monday morning at 5": the part of the day stays.
-        var result = text.replacing(partAfterDay) { "\($0.1) in the \($0.2)" }
+        var result = written(text).replacing(partAfterDay) { "\($0.1) in the \($0.2)" }
         for (kind, regex) in known {
+            let odd = odd(in: result)
             for match in regex.matches(in: result, range: NSRange(result.startIndex..., in: result)).reversed() {
-                guard let range = Range(match.range, in: result), let core = Range(match.range(at: 1), in: result), let found = read(kind, result[core].lowercased()) else { continue }
+                guard let range = Range(match.range, in: result), let core = Range(match.range(at: 1), in: result), !odd.contains(where: { NSIntersectionRange($0, match.range).length > 0 }), let found = read(kind, result[core].lowercased()) else { continue }
                 // "Vakantie van maandag tot vrijdag" goes on for days. With "every", with a time or as something to do it happens on each of them.
-                if kind == .weekdays, result[core].firstMatch(of: /^(?:from |van )?(?:monday|maandag)/.ignoresCase()) != nil, !namesTime(clause(around: core, in: result)), !isToDo(clause(around: core, in: result, cutsAtAnd: true)) { continue }
+                if kind == .weekdays, result[core].firstMatch(of: fromMonday) != nil, !namesTime(clause(around: core, in: result)), !isToDo(clause(around: core, in: result, cutsAtAnd: true)) { continue }
                 // "Cursus van maandag tot vrijdag 9-12": without "van" the numbers would be a date.
                 let rest = NSRange(range.upperBound..., in: result), hasHours = kind == .weekdays && hours?.firstMatch(in: result, options: [], range: rest).map { result[range.upperBound..<(Range($0.range, in: result)?.lowerBound ?? range.upperBound)].allSatisfy(\.isWhitespace) } == true
                 result.replaceSubrange(range, with: " " + sign(found) + (hasHours ? " van " : " "))
@@ -138,7 +158,10 @@ nonisolated enum SpokenRepeats {
     /// Takes the signs out of a text. When it was said twice, days that were named count.
     static func take(_ text: inout String) -> Found? {
         let found = text.unicodeScalars.filter { signs.contains($0.value) }.map(\.value)
-        guard let first = found.first(where: { $0 < weekdays }) else { return nil }
+        let codes = found.filter { $0 < weekdays }
+        guard var first = codes.first else { return nil }
+        // "Elke maandag, om de week": both are about weeks, and the one that skips some says more.
+        if let wide = codes.max(by: { ($0 - rules) % 100 < ($1 - rules) % 100 }), (wide - rules) / 100 == (first - rules) / 100 { first = wide }
         text = String(String.UnicodeScalarView(text.unicodeScalars.filter { !signs.contains($0.value) })).replacing(/\ {2,}/, with: " ")
         let code = Int(first - rules), rule = PlannerRepeat(frequency: PlannerRepeat.Frequency.allCases[min(code / 100, PlannerRepeat.Frequency.allCases.count - 1)], interval: max(1, code % 100))
         let mask = found.filter { (weekdays..<monthDays).contains($0) }.reduce(0) { $0 | Int($1 - weekdays) }
