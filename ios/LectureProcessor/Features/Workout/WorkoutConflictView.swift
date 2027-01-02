@@ -9,7 +9,9 @@ struct WorkoutSyncBanner: View {
 
     var body: some View {
         Group {
-            if let log = store.conflicted {
+            if store.cannotSave {
+                Banner("This device could not save the workout. Free up some storage.", tone: .danger, icon: "exclamationmark.circle.fill")
+            } else if let log = store.conflicted {
                 Banner("“\(log.session.title)” needs your decision before it can be saved.", tone: .warning, icon: "exclamationmark.triangle.fill") {
                     Button("Choose a version") { deciding = log }
                 }
@@ -34,7 +36,7 @@ struct WorkoutConflictView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var confirmsDelete = false
     @State private var confirmsDiscard = false
-
+    @State private var error: APIError?
 
     var body: some View {
         NavigationStack {
@@ -71,18 +73,19 @@ struct WorkoutConflictView: View {
                 Button("Delete", role: .destructive) { Task { await store.useTheirs(log); dismiss() } }
                 Button("Cancel", role: .cancel) {}
             } message: { Text("The sets you logged here are removed.") }
+            .errorAlert($error)
         }
     }
 
     private func close(finish: Bool) {
-        Task { do { try await store.closeOther(log, finish: finish); dismiss() } catch { Toasts.shared.show(error) } }
+        Task { do { try await store.closeOther(log, finish: finish); dismiss() } catch { self.error = .from(error) } }
     }
 
     private func version(_ title: LocalizedStringKey, _ session: WorkoutSession) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.app(.caption).weight(.semibold)).foregroundStyle(Color.muted)
             Text(session.title).font(.app(.headline)).foregroundStyle(Color.ink)
-            Text("\(WorkoutMath.completedSets(session)) sets · \(WorkoutFormat.kg(WorkoutMath.volume(session), digits: 0)) · \(WorkoutFormat.hours(session.elapsedSeconds))")
+            Text(verbatim: [loc("\(WorkoutMath.completedSets(session)) sets"), WorkoutFormat.kg(WorkoutMath.volume(session), digits: 0), WorkoutFormat.hours(session.elapsedSeconds)].joined(separator: " · "))
                 .font(.app(.subheadline)).foregroundStyle(Color.muted)
         }
         .card()

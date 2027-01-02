@@ -85,6 +85,14 @@ nonisolated struct RunRace: Codable, Hashable, Identifiable {
     /// The time to aim for. Nil: just finish.
     var goalSeconds: Int?
     var notes = ""
+    /// "over 12 dagen", "morgen" or "vandaag".
+    func countdown(from today: Date = .now) -> String {
+        switch daysLeft(from: today) {
+        case 0: loc("\(name) today")
+        case 1: loc("\(name) tomorrow")
+        case let days: loc("\(name) in \(days) days")
+        }
+    }
     func daysLeft(from today: Date = .now) -> Int { Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: today), to: Calendar.current.startOfDay(for: date)).day ?? 0 }
 }
 

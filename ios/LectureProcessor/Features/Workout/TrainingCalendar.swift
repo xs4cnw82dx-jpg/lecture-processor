@@ -66,8 +66,11 @@ final class TrainingCalendar {
         guard Self.isHere else { return PlannerStore.shared.events.contains { $0.training == key } }
         return isOn && links[key].map { !$0.isLeftOut } ?? false
     }
-    /// It stands between the appointments in this app already. Without access to the calendar those are not there.
-    func isListed(_ key: String) -> Bool { PlannerStore.shared.eventAccess == .granted && isInCalendar(key) }
+    /// It stands between the appointments in this app already. Without access to the calendar, or when that calendar is hidden, those are not there.
+    func isListed(_ key: String) -> Bool {
+        guard PlannerStore.shared.eventAccess == .granted, isInCalendar(key) else { return false }
+        return links[key].map { !PlannerStore.shared.hiddenCalendars.contains($0.written.calendar) } ?? true
+    }
     /// When it starts according to the calendar, because another time can be chosen there.
     func clock(_ key: String) -> Int? {
         guard Self.isHere else {
@@ -227,9 +230,14 @@ final class TrainingCalendar {
         }
         let gymAlert = alert(reminders.forGym, reminders.gymLead), runAlert = alert(reminders.forRuns, reminders.lead)
         let gymCalendar = calendar(for: .gym), runCalendar = calendar(for: .runs)
+        // Written out, because another word for "sets" on the screens would rewrite the notes of every appointment.
+        func target(_ item: WorkoutPlanItem) -> String {
+            let exercise = workouts.data?.exercise(item.exerciseID)
+            return exercise?.tracking == .duration ? "\(item.sets) sets" : WorkoutPlanList.target(item, exercise)
+        }
         let gym = occurrences.filter { $0.status == .planned && $0.date >= today }.map { item in
             Entry(key: "gym-" + item.id, day: item.date, clock: Format.day(item.date).map { reminders.gym(on: $0) }, minutes: Self.minutes(item.exercises), title: item.name,
-                  notes: item.exercises.map { "\(workouts.name(of: $0)) \(WorkoutPlanList.target($0, workouts.data?.exercise($0.exerciseID)))" }.joined(separator: "\n"), alert: gymAlert, calendar: gymCalendar)
+                  notes: item.exercises.map { "\(workouts.name(of: $0)) \(target($0))" }.joined(separator: "\n"), alert: gymAlert, calendar: gymCalendar)
         }
         let running = runs.coming.map { item in
             Entry(key: "run-" + item.id, day: Format.dayKey(item.day), clock: runs.clock(of: item), minutes: item.minutes, title: item.title, notes: [item.detail, item.hint].filter { !$0.isEmpty }.joined(separator: "\n"), alert: runAlert, calendar: runCalendar)

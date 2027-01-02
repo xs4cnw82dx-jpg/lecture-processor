@@ -23,6 +23,8 @@ nonisolated struct PackPDF: Codable, Hashable, Identifiable, Sendable {
     var openedAt: Double?
     var bookmarks: [Int] = []
     var marks: [PDFMark] = []
+    /// Counts up when a newer file takes the place of this one. Lists from before this have none.
+    var version: Int?
 }
 
 /// A page where a search found something.
@@ -150,7 +152,7 @@ final class PDFShelf {
 
     // MARK: Adding and removing
 
-    /// Puts a copy of a PDF with a pack.
+    /// Puts a copy of a PDF with a pack. A newer version with the same id keeps the marks, the bookmarks and the place.
     @discardableResult
     func add(_ source: URL, packID: String, title: String? = nil, id: String = UUID().uuidString) async throws -> PackPDF {
         guard !uid.isEmpty else { throw APIError(message: loc("Please sign in again.")) }
@@ -169,7 +171,13 @@ final class PDFShelf {
         await PDFPictures.shared.forget(target)
         try? ToolsStorage.write(pages, to: text(id))
         texts[id] = pages
-        let file = PackPDF(id: id, packID: packID, title: title ?? source.deletingPathExtension().lastPathComponent, pages: pages.count)
+        var file = PackPDF(id: id, packID: packID, title: title ?? source.deletingPathExtension().lastPathComponent, pages: pages.count)
+        // Asked now and not before the copying: somebody can have read and marked meanwhile.
+        if let old = self.file(id) {
+            (file.addedAt, file.page, file.top, file.openedAt, file.version) = (old.addedAt, max(0, min(old.page, file.pages - 1)), old.top, old.openedAt, (old.version ?? 0) + 1)
+            (file.bookmarks, file.marks) = (old.bookmarks.filter { $0 < file.pages }, old.marks.filter { $0.page < file.pages })
+            try? FileManager.default.removeItem(at: margins(id))
+        }
         saved.files.removeAll { $0.id == id }
         saved.files.append(file)
         save()
@@ -236,13 +244,11 @@ final class PDFShelf {
         guard !rows.isEmpty, rows.allSatisfy({ !$0.id.string.isEmpty && !$0.pack_id.string.isEmpty && FileManager.default.fileExists(atPath: place($0).path) }) else { return 0 }
         var count = 0
         for (index, row) in rows.enumerated() {
-            // A better version keeps the marks and the place.
-            let old = file(row.id.string)
             guard account == uid else { return count }
-            guard var new = try? await add(place(row), packID: row.pack_id.string, title: row.title.string, id: row.id.string) else { continue }
-            if old != nil { try? FileManager.default.removeItem(at: margins(row.id.string)) }
-            if let old { (new.addedAt, new.page, new.top, new.openedAt) = (old.addedAt, min(old.page, new.pages - 1), old.top, old.openedAt); (new.bookmarks, new.marks) = (old.bookmarks.filter { $0 < new.pages }, old.marks.filter { $0.page < new.pages }) } else { new.addedAt += Double(index) / 1000 }
-            update(new.id) { $0 = new }
+            let isNew = file(row.id.string) == nil
+            guard let added = try? await add(place(row), packID: row.pack_id.string, title: row.title.string, id: row.id.string) else { continue }
+            // In the order of the list.
+            if isNew { update(added.id) { $0.addedAt += Double(index) / 1000 } }
             count += 1
         }
         try? FileManager.default.removeItem(at: source)

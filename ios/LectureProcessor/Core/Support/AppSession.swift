@@ -20,8 +20,6 @@ final class AppSession {
     private(set) var loadError: APIError?
     private(set) var email = ""
     private(set) var isAdmin = false
-    private(set) var hasCreatedStudyPack = false
-    private(set) var totalProcessed = 0
     /// Balance under the unified scheme, or the sum of the older categories.
     private(set) var credits = 0
     private(set) var creditsByCategory: [CreditCategory: Int] = [:]
@@ -31,7 +29,6 @@ final class AppSession {
     private(set) var outputLanguage = "english"
     private(set) var outputLanguageCustom = ""
     private(set) var onboardingCompleted = true
-    private(set) var favoriteTools: [String] = []
     private(set) var language = AppLanguage.saved
     private(set) var theme = UserDefaults.standard.string(forKey: "theme") ?? "system"
 
@@ -42,8 +39,16 @@ final class AppSession {
 
     /// Reads the last profile. Called before the first screen, because the tabs depend on it.
     func restore() {
-        guard !loaded, let data = UserDefaults.standard.data(forKey: Self.cacheKey), let saved = JSONValue(json: data), saved.uid.string == AuthStore.shared.account?.uid else { return }
-        apply(saved)
+        guard !loaded, let saved = Self.profile(UserDefaults.standard.data(forKey: Self.cacheKey), of: AuthStore.shared.account?.uid) else { return }
+        take(saved)
+    }
+    /// What was kept, when it belongs to who is signed in.
+    static func profile(_ data: Data?, of uid: String?) -> JSONValue? {
+        guard let uid, !uid.isEmpty, let saved = data.flatMap({ JSONValue(json: $0) }), saved.uid.string == uid else { return nil }
+        return saved
+    }
+    func take(_ user: JSONValue) {
+        apply(user)
         loaded = true
     }
 
@@ -52,10 +57,9 @@ final class AppSession {
         do {
             let user = try await APIClient.shared.json("GET", "/api/auth/user")
             guard user.uid.string == AuthStore.shared.account?.uid else { return }
-            apply(user)
+            take(user)
             UserDefaults.standard.set(try? JSONEncoder().encode(user), forKey: Self.cacheKey)
             loadError = nil
-            loaded = true
         } catch {
             let error = APIError.from(error)
             if error.code != "cancelled" { loadError = error }
@@ -71,7 +75,6 @@ final class AppSession {
         credits = 0
         creditsByCategory = [:]
         unlimited = []
-        favoriteTools = []
     }
 
     /// Saves preferences on the account. Keys are those of PUT /api/user-preferences.
@@ -96,8 +99,6 @@ final class AppSession {
     private func apply(_ user: JSONValue) {
         email = user.email.string
         isAdmin = user.is_admin.bool
-        hasCreatedStudyPack = user.has_created_study_pack.bool
-        totalProcessed = user.total_processed.int
         unlimited = Set([CreditCategory.lecture, .slides, .interview].filter { user.unlimited_credits[$0.rawValue].bool })
         usesUnifiedCredits = user.credits_version.int == 2
         if usesUnifiedCredits {
@@ -123,7 +124,6 @@ final class AppSession {
         outputLanguage = value.output_language.stringOrNil ?? "english"
         outputLanguageCustom = value.output_language_custom.string
         onboardingCompleted = value.onboarding_completed.bool
-        favoriteTools = value.favorite_tools.strings
         if let next = AppLanguage(rawValue: value.interface_language.string), next != language {
             next.activate()
             language = next
@@ -151,8 +151,7 @@ final class AppSession {
 
 /// Languages the server can write notes in. `other` takes a free text name.
 nonisolated enum OutputLanguage {
-    static let options: [(key: String, name: String)] = [
-        ("dutch", "Nederlands"), ("english", "English"), ("spanish", "Español"), ("french", "Français"),
-        ("german", "Deutsch"), ("chinese", "中文"), ("other", "Other"),
-    ]
+    static var options: [(key: String, name: String)] {
+        [("dutch", loc("Dutch")), ("english", loc("English")), ("spanish", loc("Spanish")), ("french", loc("French")), ("german", loc("German")), ("chinese", loc("Chinese")), ("other", loc("Other"))]
+    }
 }

@@ -74,8 +74,36 @@ struct StudyRulesTests {
         streak.recordAnswer(on: "2026-12-30", device: "ios_b")
         #expect(streak == StreakData(item.result))
     }
-    @Test(arguments: fixtures.streakMerges.array) func streaksMergeAsOnTheWebsite(_ item: JSONValue) {
+    /// Without the two of which the days touch: there the app knows better on purpose, see the next test.
+    @Test(arguments: fixtures.streakMerges.array.filter { Set([$0.local.last_study_date.string, $0.remote.last_study_date.string]) != ["2026-12-28", "2026-12-29"] })
+    func streaksMergeAsOnTheWebsite(_ item: JSONValue) {
         #expect(StreakData.merge(StreakData(item.local), StreakData(item.remote)) == StreakData(item.result))
+    }
+    /// The website keeps the streak with the newest day. A phone that was behind would then begin again at 1, although every day was studied
+    /// on one device or the other. So the app joins days that touch or overlap before it sends its streak.
+    @Test func daysOfTwoDevicesAreOneStreak() {
+        func streak(_ day: String, _ count: Int, reset: Double = 0) -> StreakData { StreakData(["last_study_date": .string(day), "current_streak": JSONValue(count), "reset_at": .number(reset)]) }
+        func joined(_ older: StreakData, _ newer: StreakData) -> [Int] { [StreakData.merge(older, newer).currentStreak, StreakData.merge(newer, older).currentStreak] }
+        #expect(joined(streak("2026-12-31", 40), streak("2027-01-01", 1)) == [41, 41])
+        #expect(joined(streak("2026-12-30", 40), streak("2027-01-01", 2)) == [42, 42])
+        #expect(joined(streak("2026-12-28", 4), streak("2026-12-29", 2)) == [5, 5])
+        // Inside each other, partly over each other, and up to the same day.
+        #expect(joined(streak("2026-12-30", 3), streak("2027-01-04", 50)) == [50, 50])
+        #expect(joined(streak("2026-12-30", 40), streak("2027-01-04", 8)) == [45, 45])
+        #expect(joined(streak("2026-12-31", 40), streak("2026-12-31", 2)) == [40, 40])
+        // A day without studying in between ends a streak, and one from before a reset does not come back.
+        #expect(joined(streak("2026-12-30", 40), streak("2027-01-01", 1)) == [1, 1])
+        #expect(joined(streak("2026-12-31", 40), streak("2027-01-01", 1, reset: 5)) == [1, 1])
+    }
+    @Test func aStreakThatWasBehindGoesOnUnderneathHeldAnswers() {
+        var ledger = StudyLedger()
+        ledger.streak = StreakData(["last_study_date": "2026-12-29", "current_streak": 38])
+        _ = ledger.review("p", "fc_0", .good, today: "2027-01-01", device: "ios_b")
+        #expect(ledger.streak.currentStreak == 1)
+        _ = ledger.merge(cards: [:], streak: StreakData(["last_study_date": "2026-12-31", "current_streak": 40]))
+        #expect(ledger.streak.currentStreak == 41 && ledger.finalStreak.currentStreak == 40)
+        _ = ledger.release(all: true)
+        #expect(ledger.finalStreak.currentStreak == 41)
     }
     @Test func streakEndsAfterAMissedDay() {
         let streak = StreakData(["last_study_date": "2026-12-27", "current_streak": 8])
@@ -167,6 +195,8 @@ struct StudyTodayTests {
     @Test func reviewsThatDoNotFitStayBesideTheSession() {
         let result = work([due("a", 0...13)], [session("s", "a", "09:00", cards: 10)], states: studied(0...13, on: "2026-12-20", next: today))
         #expect(result.items[0].work == StudyWork(reviews: 10) && result.reviewCount == 4 && result.left.cards == 14)
+        // Reviewing the pack asks all 14, so the row tells how many of them are in the session.
+        #expect(result.reviews[0].taken == 10)
     }
     @Test func studyingElsewhereCountsForTheSession() {
         // Reviewed through "Due today": the session asks for what is left of its number.
@@ -208,6 +238,18 @@ struct StudyTodayTests {
         // And when it is completed.
         let done = [session("s", "a", "09:00", cards: 4, ["status": "completed", "completion": ["source": "tracked"]]), sessions[1]]
         #expect(work([], done, credits: credits, states: studied(0...9)).items.map(\.work.cards) == [0, 26])
+    }
+    /// Two sessions of one pack on a day. The first is in progress on another device, so this one has its cards and not its list.
+    @Test(arguments: [20, 26]) func cardsOfASessionOnAnotherDeviceStayWithIt(_ done: Int) {
+        let result = work([], [session("s", "a", "17:00", cards: 26, ["active_run_id": "r"]), session("next", "a", "18:00", cards: 26)], states: studied(0...(done - 1)))
+        #expect(result.items.map(\.work.cards) == [26 - done, 26])
+        // The app completes what is waiting on the website.
+        #expect(result.items.map(\.isWaiting) == [false, false])
+    }
+    @Test func aFinishedSessionWithoutNumbersKeepsItsCards() {
+        let own = session("own", "a", "09:00", ["origin": "manual", "status": "completed", "completion": ["source": "tracked", "activity_id": "r"]])
+        let result = work([], [own, session("next", "a", "17:00", cards: 26)], states: studied(0...29))
+        #expect(result.items.map(\.isWaiting) == [false, false] && result.items[1].work.cards == 26)
     }
     @Test func skippedAndRemovedSessionsAreNoWork() {
         let result = work([due("a", 0...5)], [session("s", "a", "09:00", cards: 10, ["status": "skipped"]), session("c", "a", "10:00", cards: 10, ["status": "cancelled"])], states: studied(0...5, on: "2026-12-28", next: today))
@@ -450,6 +492,27 @@ struct PlannedRunTests {
         check(run.advance(300, readingNotes: false), true)
         check(run.advance(5, readingNotes: false), false)
         #expect(run.activeSeconds == 1515)
+    }
+    /// Somebody puts the phone away for a break, or a Mac goes to sleep.
+    @Test func aBreakGoesOnWhileTheAppIsAway() {
+        var run = run(["duration_seconds": 3600, "timer_mode": "pomodoro", "slot_seconds": 1600, "active_seconds": 1500])
+        check(run.advanceAway(120), false)
+        #expect(run.slotSeconds == 1720 && run.isOnBreak)
+        // No longer than the break, and none of it is study time.
+        check(run.advanceAway(7200), false)
+        #expect(run.slotSeconds == 1800 && run.activeSeconds == 1500 && !run.isOnBreak)
+        // Away from the cards nothing goes on.
+        check(run.advanceAway(600), false)
+        #expect(run.slotSeconds == 1800)
+        // A break at the end of the planned time ends it.
+        var last = self.run(["duration_seconds": 1800, "timer_mode": "pomodoro", "slot_seconds": 1600, "active_seconds": 1500])
+        check(last.advanceAway(7200), true)
+    }
+    @Test func timeWithoutAnyoneDoesNotCount() {
+        #expect(StudyActivity.counted(40, in: .flashcards) == 40)
+        #expect(StudyActivity.counted(8 * 3600, in: .flashcards) == 300)
+        // Somebody can read for a long time without touching anything.
+        #expect(StudyActivity.counted(1500, in: .notes) == 1500)
     }
     @Test func runSurvivesTheDisk() throws {
         var run = run()

@@ -12,6 +12,8 @@ actor PDFPictures {
         var box: CGRect?
         var marks: [PDFMark] = []
         var size = CGSize(width: 260, height: 360)
+        /// Another number when the file was replaced, so a picture on screen is drawn again.
+        var version = 0
     }
     private final class Key: NSObject {
         let page: Page

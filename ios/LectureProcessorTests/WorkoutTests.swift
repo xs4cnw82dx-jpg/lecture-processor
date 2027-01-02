@@ -72,6 +72,20 @@ struct WorkoutFlowTests {
         #expect(WorkoutFlow.filled(row, 0, planned: [20]).kg == 18)
     }
 
+    /// A plan of your own halves the sets in a deload week, but it has no weight when none was ever filled in.
+    @Test func aDeloadWithoutAWeightTakesLastTime() {
+        let row = entry("Row", kg: 0, previous: [past(22, 12), past(20, 11)])
+        #expect(WorkoutFlow.filled(row, 0, planned: [0], isDeload: true).kg == 22 && WorkoutFlow.filled(row, 1, planned: [0], isDeload: true).kg == 20)
+        // Chosen by hand, and a pull-up without extra weight: 0 is meant.
+        #expect(WorkoutFlow.filled(row, 0, planned: [0], isDeload: true, isEdited: true).kg == 0)
+        #expect(WorkoutFlow.filled(entry("Pull-up", kg: 0, tracking: "weighted_bodyweight", previous: [past(10, 8)]), 0, planned: [0], isDeload: true).kg == 0)
+    }
+
+    @Test func oneExerciseIsNoSuperset() {
+        #expect(WorkoutFlow.supersets(["a", "a", "", "b"]) == ["a", "a", "", ""])
+        #expect(WorkoutFlow.supersets(["a", "b", "a", "b", "a"]) == ["a", "b", "a", "b", "a"] && WorkoutFlow.supersets([]).isEmpty)
+    }
+
     @Test func laterSetsFollowAWeight() {
         var row = entry("Row", sets: 4)
         row.sets[2].kg = 16
@@ -144,6 +158,19 @@ struct WorkoutWeekTests {
         #expect(days.map(\.key).first == "2026-12-28" && days.map(\.key).last == "2027-01-03")
         #expect(days.map(\.state) == [.missed, .done, .planned, .free, .skipped, .free, .free])
         #expect(days.filter(\.isToday).map(\.key) == ["2026-12-30"])
+    }
+
+    /// The workout of Wednesday was done on Tuesday. Wednesday had no training, so nothing says that today is done.
+    @Test func aWorkoutIsDoneOnOneDay() throws {
+        let wednesday = try #require(Format.day("2026-12-30"))
+        var session = WorkoutSession(id: "x")
+        session.date = "2026-12-29"
+        let days = WorkoutWeekDay.week(of: wednesday, occurrences: [planned("B", "2026-12-30", "completed")], history: [session])
+        #expect(days.filter(\.hasTrained).map(\.key) == ["2026-12-29"] && days.first { $0.isToday }?.state == .elsewhere)
+        // Something else was done on Wednesday as well.
+        var other = session
+        other.date = "2026-12-30"
+        #expect(WorkoutWeekDay.week(of: wednesday, occurrences: [planned("B", "2026-12-30", "completed")], history: [session, other]).first { $0.isToday }?.state == .done)
     }
 
     @Test func nextIsTodayOrLater() throws {
@@ -505,6 +532,82 @@ struct WorkoutWeekTests {
         logger.complete(ref)
         #expect(store.active?.session.exercises[0].sets.map(\.kg) == [20, 20])
         #expect(store.active?.session.exercises[0].sets[0].reps == 13)
+    }
+
+    /// On its way to 10.5 the weight is 10 for a moment, and the third set has 10 of its own.
+    @Test func typingAWeightOnlyChangesTheSetsThatFollow() async throws {
+        let (store, _, _) = await start([["exercise_id": "b", "sets": 3, "rep_min": 8, "rep_max": 12, "start_kg": 12, "rest_seconds": 90]])
+        let logger = WorkoutLogger(store: store), entry = try #require(logger.entry(logger.focus)), refs = entry.sets.map { WorkoutSetRef(entry: entry.id, set: $0.id) }
+        func weights() -> [Double]? { store.active?.session.exercises[0].sets.map(\.kg) }
+        logger.setKg(10, refs[2])
+        logger.select(refs[0])
+        for kg in [1, 10, 10.5] { logger.setKg(kg, refs[0], isTyped: true) }
+        #expect(weights() == [10.5, 10.5, 10])
+        // The next time it starts again with what is the same then.
+        logger.select(refs[1])
+        for kg in [1.0, 10] { logger.setKg(kg, refs[1], isTyped: true) }
+        #expect(weights() == [10.5, 10, 10])
+        logger.select(refs[0])
+        logger.select(refs[1])
+        logger.setKg(12, refs[1], isTyped: true)
+        #expect(weights() == [10.5, 12, 12])
+    }
+
+    /// Return on a Mac can reach the field and the button, and a key that is held repeats itself.
+    @Test func oneKeyPressIsOneSet() async throws {
+        let (store, _, _) = await start(Self.plan)
+        let logger = WorkoutLogger(store: store), now = Date.now.addingTimeInterval(3_600)
+        for step in 0..<30 {
+            logger.press(at: now.addingTimeInterval(Double(step) * 0.08))
+            WorkoutLogger.lastCompletion = .distantPast
+        }
+        #expect(logger.completions == 1 && store.active != nil)
+        logger.press(at: now.addingTimeInterval(4))
+        #expect(logger.completions == 2)
+        WorkoutRestTimer.shared.stop()
+    }
+
+    /// A plank begins with the stopwatch, and the echo of the same key press does not end it again.
+    @Test func aPressStartsTheStopwatchOnce() async throws {
+        let (store, _, _) = await start([])
+        let logger = WorkoutLogger(store: store)
+        logger.add([WorkoutExercise(["id": "plank", "name": "Plank", "tracking_type": "duration"])])
+        let now = Date.now.addingTimeInterval(7_200)
+        logger.press(at: now)
+        logger.press(at: now.addingTimeInterval(0.01))
+        #expect(logger.stopwatch != nil && logger.completions == 0)
+        logger.cancelStopwatch()
+    }
+
+    @Test func aRemovedSetCanComeBack() async throws {
+        let (store, _, _) = await start(Self.plan)
+        let logger = WorkoutLogger(store: store), first = try #require(logger.selected)
+        logger.complete(first)
+        let done = try #require(store.active?.session.exercises[0].sets[0])
+        logger.removeSet(first)
+        #expect(store.active?.session.exercises[0].sets.count == 1)
+        try #require(Toasts.shared.action).perform()
+        #expect(store.active?.session.exercises[0].sets.count == 2 && store.active?.session.exercises[0].sets[0] == done)
+        // Once is enough.
+        Toasts.shared.action?.perform()
+        #expect(store.active?.session.exercises[0].sets.count == 2)
+        WorkoutRestTimer.shared.stop()
+    }
+
+    /// An exercise that is not in the plan starts with its goal too, and a weight that was chosen stays.
+    @Test func anAddedExerciseStartsWithItsGoal() async throws {
+        let (store, _, _) = await start([Self.plan[1]], goals: true)
+        let logger = WorkoutLogger(store: store)
+        // Last time 22 kg with 11 and 9 reps. From here on every set is at the top then, so the next weight is the goal.
+        store.rules.repMin = 5
+        store.rules.repMax = 9
+        logger.add([WorkoutExercise(["id": "a", "name": "A", "tracking_type": "weight_reps"])])
+        let id = try #require(store.active?.session.exercises.last?.id)
+        #expect(logger.goal(try #require(logger.entry(id)), 0)?.kg == 24)
+        #expect(logger.filled(try #require(logger.entry(id))).map(\.kg) == [24, 24, 24])
+        logger.show(id)
+        logger.setKg(22, try #require(logger.selected))
+        #expect(logger.filled(try #require(logger.entry(id)), 0).kg == 22)
     }
 
     @Test func nothingIsLostWithoutAConnection() async throws {

@@ -93,12 +93,11 @@ struct WorkoutHome: View {
         }
         .reloads { await store.refresh() }
         .sheet(isPresented: $showsPlan) { WorkoutNewPlanView() }
-        .workoutUndoBar()
     }
 
     @ViewBuilder private func now(_ days: [WorkoutWeekDay]) -> some View {
         if let log = store.active { WorkoutOpenCard(log: log) } else if let next = store.nextWorkout {
-            WorkoutNextCard(item: next, isDoneToday: days.contains { $0.isToday && $0.state == .done })
+            WorkoutNextCard(item: next, isDoneToday: days.contains { $0.isToday && $0.hasTrained })
         } else { startCard }
     }
 
@@ -119,7 +118,7 @@ struct WorkoutHome: View {
                         Text("Your own weeks and days, or a plan that is ready").font(.app(.footnote)).foregroundStyle(Color.muted)
                     }
                     Spacer(minLength: 0)
-                    WorkoutChevron()
+                    RowChevron()
                 }
                 .frame(minHeight: 44).contentShape(.rect)
             }
@@ -153,7 +152,7 @@ struct WorkoutHome: View {
                         Text("All routines").font(.app(.body).weight(.medium)).foregroundStyle(Color.ink)
                         Spacer()
                         Text(verbatim: "\(store.routines.count)").foregroundStyle(Color.muted)
-                        WorkoutChevron()
+                        RowChevron()
                     }
                     .padding(.horizontal, 16).frame(minHeight: 52).contentShape(.rect)
                 }
@@ -166,7 +165,7 @@ struct WorkoutHome: View {
     private var entries: some View {
         VStack(spacing: 0) {
             NavigationLink(value: Route.training(.progress)) {
-                entry("Progress", "chart.line.uptrend.xyaxis", store.history.isEmpty ? Text("Weekly sets and records") : Text("\(data.statistics.completedWorkouts) workouts · \(WorkoutFormat.hours(data.statistics.seconds))"))
+                entry("Progress", "chart.line.uptrend.xyaxis", store.history.isEmpty ? Text("Weekly sets and records") : Text(verbatim: [loc("\(data.statistics.completedWorkouts) workouts"), WorkoutFormat.hours(data.statistics.seconds)].joined(separator: " · ")))
             }
             Divider().padding(.leading, 58)
             NavigationLink(value: Route.training(.history)) {
@@ -185,14 +184,10 @@ struct WorkoutHome: View {
                 detail.font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(1)
             }
             Spacer(minLength: 0)
-            WorkoutChevron()
+            RowChevron()
         }
         .padding(.horizontal, 16).frame(minHeight: Platform.isMac ? 54 : 64).contentShape(.rect).lightsUp()
     }
-}
-
-struct WorkoutChevron: View {
-    var body: some View { Image(systemName: "chevron.right").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted.opacity(0.6)).accessibilityHidden(true) }
 }
 
 /// The workout that is open now.
@@ -234,12 +229,13 @@ struct WorkoutOpenCard: View {
 struct WorkoutNextCard: View {
     var item: WorkoutOccurrence
     var isDoneToday: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
     private var store: WorkoutStore { .shared }
 
     private var isToday: Bool { item.date == Format.dayKey(.now) }
     private var facts: String {
         var parts = [loc("\(item.exercises.reduce(0) { $0 + $1.sets }) sets")]
-        if let last = store.history.first(where: { $0.sourceID == item.sourceID && $0.elapsedSeconds > 0 }) { parts.append(loc("last time \(WorkoutFormat.hours(last.elapsedSeconds))")) }
+        if let last = store.fullHistory.first(where: { $0.sourceID == item.sourceID && $0.elapsedSeconds > 0 }) { parts.append(loc("last time \(WorkoutFormat.hours(last.elapsedSeconds))")) }
         return parts.joined(separator: " · ")
     }
 
@@ -259,15 +255,15 @@ struct WorkoutNextCard: View {
                             Text(facts).font(.app(.subheadline)).foregroundStyle(Color.muted)
                         }
                         Spacer(minLength: 0)
-                        WorkoutChevron().padding(.top, 4)
+                        RowChevron().padding(.top, 4)
                     }
                     VStack(spacing: 7) {
                         ForEach(item.exercises) { exercise in
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text(store.name(of: exercise)).foregroundStyle(Color.inkSoft).lineLimit(1)
+                                Text(store.name(of: exercise)).foregroundStyle(Color.inkSoft).lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                                 if item.phase != "Semi-deload", store.tip(for: exercise)?.step == .addWeight { Image(systemName: "arrow.up").font(.app(.caption).weight(.bold)).foregroundStyle(Tone.success.ink).accessibilityLabel("More weight") }
                                 Spacer(minLength: 0)
-                                Text(verbatim: WorkoutPlanList.target(exercise, store.data?.exercise(exercise.exerciseID))).foregroundStyle(Color.muted).monospacedDigit()
+                                Text(verbatim: WorkoutPlanList.target(exercise, store.data?.exercise(exercise.exerciseID))).foregroundStyle(Color.muted).monospacedDigit().fixedSize()
                             }
                             .font(.app(.subheadline))
                         }
@@ -293,7 +289,7 @@ struct WorkoutWeekCard: View {
 
     private var summary: Text {
         let planned = days.compactMap(\.occurrence).filter { !$0.optional && $0.status != .skipped }
-        if planned.isEmpty { return Text("Workouts this week: \(days.count { $0.state == .done })") }
+        if planned.isEmpty { return Text("Workouts this week: \(days.count(where: \.hasTrained))") }
         return Text("\(planned.count { $0.status == .completed }) of \(planned.count) workouts done")
     }
 
@@ -308,7 +304,7 @@ struct WorkoutWeekCard: View {
                     Spacer(minLength: 8)
                     if let cycle {
                         NavigationLink(value: Route.training(.plan)) {
-                            HStack(spacing: 6) { Text(verbatim: cycle.progress()).font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink); WorkoutChevron() }.frame(minHeight: 44).contentShape(.rect)
+                            HStack(spacing: 6) { Text(verbatim: cycle.progress()).font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.ink); RowChevron() }.frame(minHeight: 44).contentShape(.rect)
                         }
                         .buttonStyle(.plain)
                         .accessibilityHint("Shows the whole plan")
@@ -322,7 +318,7 @@ struct WorkoutWeekCard: View {
     }
 
     @ViewBuilder private func cell(_ day: WorkoutWeekDay) -> some View {
-        if let item = day.occurrence, day.state != .done || day.session == nil { NavigationLink(value: Route.training(.occurrence(item.id))) { face(day) }.buttonStyle(.plain) }
+        if let item = day.occurrence, day.state != .done { NavigationLink(value: Route.training(.occurrence(item.id))) { face(day) }.buttonStyle(.plain) }
         else if let session = day.session { NavigationLink(value: Route.training(.session(session))) { face(day) }.buttonStyle(.plain) }
         else { face(day) }
     }
@@ -337,9 +333,9 @@ struct WorkoutWeekCard: View {
                 case .planned: Circle().fill(Color.brandSoft)
                 case .active: Circle().fill(Color.brandFill)
                 case .missed: Circle().strokeBorder(Color.muted.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
-                case .free, .skipped: Color.clear
+                case .free, .skipped, .elsewhere: Color.clear
                 }
-                if state == .done { Image(systemName: "checkmark").font(.app(.subheadline).weight(.bold)).foregroundStyle(Tone.success.ink) } else {
+                if state == .done || state == .elsewhere { Image(systemName: "checkmark").font(.app(.subheadline).weight(.bold)).foregroundStyle(state == .done ? Tone.success.ink : Color.muted) } else {
                     Text(WorkoutFormat.date(day.key, .dateTime.day())).font(.app(.body).weight(state == .free || state == .skipped ? .regular : .semibold).monospacedDigit()).strikethrough(state == .skipped)
                         .foregroundStyle(state == .active ? .white : state == .planned ? Color.brand : state == .free ? Color.inkSoft : Color.muted)
                 }
@@ -366,6 +362,7 @@ struct WorkoutWeekCard: View {
     private func label(_ day: WorkoutWeekDay) -> String {
         let state = switch day.state {
         case .done: loc("Done")
+        case .elsewhere: loc("Done on another day")
         case .planned: loc("Planned")
         case .active: loc("In progress")
         case .missed: loc("Missed")

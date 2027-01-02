@@ -118,6 +118,8 @@ final class HomeModel {
         // What was done today in the packs of today's sessions, also on other devices.
         let studied = Set(plan.sessions(on: plan.today).map(\.packID)).filter { !$0.isEmpty }
         await withTaskGroup(of: Void.self) { group in for id in studied { group.addTask { await self.store.refresh(id) } } }
+        // The streak of other devices comes with the progress of a pack.
+        if studied.isEmpty { await store.refreshStreak() }
         guard current == number, uid == account else { return }
         await plan.settle()
         // What is due or planned is studied next.

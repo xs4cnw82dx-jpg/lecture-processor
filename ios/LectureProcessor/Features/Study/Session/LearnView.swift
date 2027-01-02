@@ -60,6 +60,7 @@ struct LearnView: View {
                     Button("Not yet") { withAnimation(.snappy) { model.continueLearning(knewIt: false) } }.buttonStyle(.secondary(.danger)).key("1", "1")
                     Button("I knew it") { withAnimation(.snappy) { model.continueLearning(knewIt: true) } }.buttonStyle(.secondary(.success)).key("2", "2")
                 }
+                .background { TurnBackKey(model: model) }
             } else {
                 Button("Show answer") { withAnimation(.smooth(duration: 0.4)) { model.flip() } }.buttonStyle(.primary).key(.space, loc("Space"))
             }

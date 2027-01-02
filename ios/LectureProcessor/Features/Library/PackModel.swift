@@ -35,6 +35,10 @@ final class PackModel {
     private(set) var notesDraft: PackDraft?
 
     private var raw: JSONValue = .null
+    /// When the pack on screen came from the server.
+    private var loadedAt = Date.distantPast
+    /// The pack as the server sent it a moment ago, for the editor. Nil when it can be older than what the server has.
+    var recent: LibraryPackDetail? { notesDraft == nil && savedAt == nil && -loadedAt.timeIntervalSinceNow < 60 ? LibraryPackDetail(raw) : nil }
     private var parsedKey = ""
     private var sending: Task<Void, Never>?
 
@@ -52,12 +56,17 @@ final class PackModel {
             savedAt = copy.savedAt
             await apply(copy.value)
         }
+        loadedAt = .distantPast
         do {
-            let answer = try await APIClient.shared.json("GET", LibraryAPI.pack(packID))
+            let asked = Date.now
+            var answer = try await APIClient.shared.json("GET", LibraryAPI.pack(packID))
             guard LibraryAccount.current == account else { return }
+            LibraryOutbox.update(&answer, packID: packID, askedAt: asked)
             savedAt = nil
             await apply(answer)
+            await PackProgress.settle(packID, answer, askedAt: asked, account: account)
             error = nil
+            loadedAt = .now
             await LibraryCache.save(answer, "pack-\(packID)", account: account)
             // Studying this pack can then start at once.
             SessionPackLoader.keep(answer, in: StudyProgressStore.shared.cache)
@@ -140,7 +149,7 @@ final class PackModel {
         notesDraft = draft.sendsNotes ? draft : nil
         await show()
         if draft.sendsNotes, !marks.isEmpty, let pack {
-            let moved = NotesHighlights.moved(marks, from: before.text, to: document.text)
+            let moved = NotesHighlights.moved(marks, from: before, to: document)
             LibraryOutbox.store(NotesHighlights(baseKey: NotesHighlights.baseKey(packID: packID, notes: pack.notes), ranges: moved, updatedAt: Date.now.timeIntervalSince1970), packID: packID)
             highlights = moved
         }
@@ -238,12 +247,12 @@ final class PackModel {
     func sendHighlights() async {
         // They belong to the new notes, so those go first.
         guard notesDraft == nil else { return }
-        guard let payload = LibraryOutbox.pending(packID) else { return }
+        guard LibraryOutbox.pending(packID) != nil else { return }
         do {
             // Not cancelled together with the screen: leaving it right after a change must still save.
             try await Task { try await LibraryOutbox.send(packID) }.value
             highlightNotice = nil
-            raw["notes_highlights"] = payload.ranges.isEmpty ? .null : payload.json
+            LibraryOutbox.update(&raw, packID: packID)
             if let account = LibraryAccount.current { await LibraryCache.save(raw, "pack-\(packID)", account: account) }
         } catch {
             let error = APIError.from(error)
@@ -315,16 +324,16 @@ final class PackModel {
             groups.append((loc("Notes"), [
                 Export(title: loc("Notes, Word"), detail: loc("Word document"), icon: "doc.richtext", path: "export-notes", query: ["format": "docx"], fileName: "\(name).docx"),
                 Export(title: loc("Notes, text"), detail: loc("Markdown file"), icon: "doc.plaintext", path: "export-notes", query: ["format": "md"], fileName: "\(name).md"),
-                Export(title: loc("Annotated notes"), detail: loc("PDF with your highlights"), icon: "highlighter", path: "export-annotated-pdf", fileName: "\(name) - Annotated.pdf", isAnnotated: true),
+                Export(title: loc("Annotated notes"), detail: loc("PDF with your highlights"), icon: "highlighter", path: "export-annotated-pdf", fileName: "\(name) - \(loc("Annotated")).pdf", isAnnotated: true),
             ]))
         }
         groups.append((loc("Complete pack"), [
             Export(title: loc("PDF with answers"), detail: loc("Notes, flashcards and questions"), icon: "doc.text.fill", path: "export-pdf", query: ["include_answers": "1"], fileName: "\(name).pdf"),
-            Export(title: loc("PDF without answers"), detail: loc("To print and practise"), icon: "doc.text", path: "export-pdf", query: ["include_answers": "0"], fileName: "\(name) - No answers.pdf"),
+            Export(title: loc("PDF without answers"), detail: loc("To print and practise"), icon: "doc.text", path: "export-pdf", query: ["include_answers": "0"], fileName: "\(name) - \(loc("No answers")).pdf"),
         ]))
         var lists: [Export] = []
-        if !pack.cards.isEmpty { lists.append(Export(title: loc("Flashcards"), detail: loc("CSV with questions and answers"), icon: "tablecells", path: "export-flashcards-csv", query: ["type": "flashcards"], fileName: "\(name) - Flashcards.csv")) }
-        if !pack.questions.isEmpty { lists.append(Export(title: loc("Practice test"), detail: loc("CSV with options and explanations"), icon: "tablecells", path: "export-flashcards-csv", query: ["type": "test"], fileName: "\(name) - Practice test.csv")) }
+        if !pack.cards.isEmpty { lists.append(Export(title: loc("Flashcards"), detail: loc("CSV with questions and answers"), icon: "tablecells", path: "export-flashcards-csv", query: ["type": "flashcards"], fileName: "\(name) - \(loc("Flashcards")).csv")) }
+        if !pack.questions.isEmpty { lists.append(Export(title: loc("Practice test"), detail: loc("CSV with options and explanations"), icon: "tablecells", path: "export-flashcards-csv", query: ["type": "test"], fileName: "\(name) - \(loc("Practice test")).csv")) }
         if !lists.isEmpty { groups.append((loc("Spreadsheet"), lists)) }
         var sources: [Export] = []
         if pack.hasSlidesSource { sources += [source(.slides, "docx", loc("Slide extract")), source(.slides, "md", loc("Slide extract"))] }

@@ -23,8 +23,30 @@ nonisolated struct QuickAddReading {
         if !fixed.contains(.place) { next.place = found.place }
         if !fixed.contains(.priority) { next.priority = found.priority }
         if !fixed.contains(.list) { next.listName = found.listName }
-        if !fixed.contains(.kind) { next.kind = found.kind == .event ? .event : PlannerReader.kind(next) }
+        if !fixed.contains(.kind) { next.kind = found.kind == .event ? .event : PlannerReader.kind(next) } else { next.keepsOneDay() }
         return next
+    }
+
+    /// A line with more than one thing in it: "maandag les en vrijdag tentamen". Empty for one thing, and as soon as something was chosen by hand.
+    /// Without a day or time it stays one line: then nothing of it gets lost.
+    func several(_ text: String, reader: PlannerReader) -> [PlannerDraft] {
+        guard fixed.isEmpty else { return [] }
+        var found = reader.drafts(in: text)
+        guard found.count > 1, found.contains(where: { $0.start != nil }) else { return [] }
+        // On another day of the list or timeline "gym om 7 uur en tandarts om 10 uur" is about that day.
+        if let day = base.start, !Calendar.current.isDate(day, inSameDayAs: reader.reference), !PlannerReader.namesDay(text) {
+            var there = reader
+            there.reference = Calendar.current.startOfDay(for: day)
+            let all = there.drafts(in: text)
+            if all.count == found.count, all.allSatisfy({ $0.start.map { Calendar.current.isDate($0, inSameDayAs: day) } ?? true }) { found = all }
+        }
+        return found.map { draft in
+            guard draft.start == nil else { return draft }
+            var draft = draft
+            (draft.start, draft.end, draft.hasTime) = (base.start, base.end, base.hasTime)
+            draft.kind = PlannerReader.kind(draft)
+            return draft
+        }
     }
 }
 
@@ -40,6 +62,10 @@ struct QuickAddView: View {
     @State private var added = 0
     /// Where the last one went. A toast would lie behind this sheet.
     @State private var confirmation = ""
+    /// What the line says, when that is more than one thing.
+    @State private var several: [PlannerDraft] = []
+    /// Several that were just added together, with the line they came from. The app made them of one line, so they can go back together.
+    @State private var last: (ids: [String], text: String)?
     @State private var height: CGFloat = 196
     @FocusState private var isFocused: Bool
     @Environment(\.dismiss) private var dismiss
@@ -52,11 +78,8 @@ struct QuickAddView: View {
         _reading = State(initialValue: QuickAddReading(base: draft))
     }
 
-    private var list: PlannerList? {
-        let all = draft.kind == .task ? store.lists : store.calendars
-        return all.first { $0.id == draft.listID } ?? draft.listName.flatMap { name in all.first { $0.name.caseInsensitiveCompare(name) == .orderedSame } } ?? (draft.kind == .task ? store.defaultList : store.defaultCalendar)
-    }
-    private var isChanged: Bool { !draft.title.isEmpty && draft.title.caseInsensitiveCompare(text.trimmed) != .orderedSame }
+    private var list: PlannerList? { store.target(of: draft) }
+    private var isChanged: Bool { several.isEmpty && !draft.title.isEmpty && draft.title.caseInsensitiveCompare(text.trimmed) != .orderedSame }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -67,15 +90,38 @@ struct QuickAddView: View {
                     .returnSends { add(); isFocused = true }
                     .onChange(of: text) { _, value in
                         // Return adds, also in a field with several lines.
-                        if value.contains("\n") { text = value.replacingOccurrences(of: "\n", with: " "); add(); return }
+                        if value.contains("\n") {
+                            let line = value.replacingOccurrences(of: "\n", with: " ")
+                            text = line
+                            // The keyboard can correct the last word together with Return.
+                            read(line)
+                            add()
+                            return
+                        }
                         if !value.isEmpty { confirmation = "" }
                         read(value)
                     }
-                if !confirmation.isEmpty { Label { Text(verbatim: confirmation).lineLimit(1) } icon: { Image(systemName: "checkmark.circle.fill") }.font(.app(.subheadline)).foregroundStyle(Tone.success.ink).transition(.opacity) }
+                if !confirmation.isEmpty {
+                    HStack(spacing: 12) {
+                        Label { Text(verbatim: confirmation).lineLimit(1) } icon: { Image(systemName: "checkmark.circle.fill") }.foregroundStyle(Tone.success.ink)
+                        if last != nil { Button("Undo", action: takeBack).fontWeight(.semibold).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: Platform.isMac ? 28 : 44)) }
+                    }
+                    .font(.app(.subheadline)).transition(.opacity)
+                }
+                ForEach(several) { item in
+                    HStack(spacing: 8) {
+                        Image(systemName: item.kind == .task ? "circle" : "calendar").foregroundStyle(Color.muted).frame(width: 20)
+                        Text(verbatim: item.title).foregroundStyle(Color.ink).lineLimit(1)
+                        Spacer(minLength: 4)
+                        if let start = item.start { Text(verbatim: PlannerText.when(start, item.end, hasTime: item.hasTime)).foregroundStyle(PlannerText.color(start, hasTime: item.hasTime)).lineLimit(1).layoutPriority(1) }
+                    }
+                    .font(.app(.subheadline)).accessibilityElement(children: .combine).transition(.opacity)
+                }
                 if isChanged { Label { Text(verbatim: draft.title).lineLimit(1) } icon: { Image(systemName: draft.kind == .task ? "circle" : "calendar") }.font(.app(.subheadline)).foregroundStyle(Color.muted).transition(.opacity) }
             }
             .padding(.top, 22)
-            ScrollView(.horizontal, showsIndicators: false) {
+            // Each of several things has its own day, so there is nothing to choose for all of them.
+            if several.isEmpty { ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     chip(draft.start == nil ? loc("Date") : PlannerText.when(draft.start, draft.end, hasTime: draft.hasTime), draft.repeats == nil ? "calendar" : "repeat", color: draft.start.map { PlannerText.color($0, hasTime: draft.hasTime) }, clear: draft.start == nil ? nil : { clearDate() }) { panel = .date }
                     // What was said about notifications has left the title, so it has to be visible here.
@@ -95,10 +141,10 @@ struct QuickAddView: View {
                 }
                 .padding(.horizontal, 18)
             }
-            .padding(.horizontal, -18)
+            .padding(.horizontal, -18) }
             Divider().padding(.horizontal, -18)
             HStack(spacing: 12) {
-                Menu {
+                if !several.isEmpty { Text("\(several.count) items").font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.inkSoft).frame(minHeight: 44) } else { Menu {
                     Picker("List", selection: Binding(get: { list?.id ?? "" }, set: { draft.listID = $0; draft.listName = nil; reading.fixed.insert(.list) })) { ForEach((draft.kind == .task ? store.lists : store.calendars).filter(\.isWritable)) { Text(verbatim: $0.name).tag($0.id) } }
                 } label: {
                     HStack(spacing: 8) {
@@ -107,7 +153,7 @@ struct QuickAddView: View {
                         Image(systemName: "chevron.down").font(.app(.caption).weight(.semibold))
                     }
                     .font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.inkSoft).frame(minHeight: 44).contentShape(.rect)
-                }
+                } }
                 Spacer()
                 // A phone has a swipe for this.
                 if Platform.isMac { Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.bordered) }
@@ -143,24 +189,30 @@ struct QuickAddView: View {
     private func chip(_ text: String, _ icon: String, color: Color?, clear: (() -> Void)?, action: @escaping () -> Void) -> some View {
         HStack(spacing: 0) {
             Button(action: action) { chipText(text, icon, color).padding(.leading, 12).padding(.trailing, clear == nil ? 12 : 4) }
-            if let clear { IconButton("Remove", "xmark", width: 32, height: 38, action: clear).font(.app(.caption2).weight(.bold)).foregroundStyle(Color.muted) }
+            if let clear { IconButton("Remove", "xmark", width: Platform.isMac ? 32 : 44, height: Self.chipHeight, action: clear).font(.app(.caption2).weight(.bold)).foregroundStyle(Color.muted) }
         }
         .buttonStyle(.plain)
-        .overlay(Capsule().strokeBorder(Color.line))
+        .overlay { chipLine }
     }
+    /// The line is lower than what reacts to a finger.
+    private static let chipHeight: CGFloat = Platform.isMac ? 38 : 44
+    private var chipLine: some View { Capsule().strokeBorder(Color.line).frame(height: 38) }
     private func chipText(_ text: String, _ icon: String, _ color: Color?) -> some View {
-        HStack(spacing: 6) { Image(systemName: icon).imageScale(.small); Text(verbatim: text).lineLimit(1) }.font(.app(.subheadline).weight(.medium)).foregroundStyle(color ?? .muted).frame(maxWidth: 220).fixedSize(horizontal: true, vertical: false).frame(height: 38).contentShape(.rect)
+        HStack(spacing: 6) { Image(systemName: icon).imageScale(.small); Text(verbatim: text).lineLimit(1) }.font(.app(.subheadline).weight(.medium)).foregroundStyle(color ?? .muted).frame(maxWidth: 220).fixedSize(horizontal: true, vertical: false).frame(height: Self.chipHeight).contentShape(.rect)
     }
-    private func chipLabel(_ text: String, _ icon: String, color: Color?) -> some View { chipText(text, icon, color).padding(.horizontal, 12).overlay(Capsule().strokeBorder(Color.line)) }
+    private func chipLabel(_ text: String, _ icon: String, color: Color?) -> some View { chipText(text, icon, color).padding(.horizontal, 12).overlay { chipLine } }
 
     private func setKind(_ kind: PlannerItem.Kind) {
         reading.fixed.insert(.kind)
-        draft.kind = kind
-        draft.listID = nil
-        if kind == .event, draft.start == nil { draft.move(to: Calendar.current.dateInterval(of: .hour, for: .now)?.end, hasTime: true); reading.fixed.insert(.date) }
+        // An appointment gets a day when it has none.
+        if kind == .event, draft.start == nil { reading.fixed.insert(.date) }
+        draft = draft.chosen(kind)
     }
 
-    private func read(_ value: String) { draft = reading.draft(value, from: draft, reader: store.reader) }
+    private func read(_ value: String) {
+        draft = reading.draft(value, from: draft, reader: store.reader)
+        several = reading.several(value, reader: store.reader)
+    }
 
     /// Takes the date away. One that was typed stays away; without the day of the list, a date that is typed after this still counts.
     private func clearDate() {
@@ -173,17 +225,46 @@ struct QuickAddView: View {
         guard !draft.title.trimmed.isEmpty else { return }
         // On a Mac this opens before anybody was asked for access.
         guard !store.needsAccess else { Task { await store.requestAccess(); if !store.needsAccess { add() } }; return }
+        guard several.isEmpty else { return addAll() }
         do {
             try store.save(draft, from: .typed)
-            added += 1
+            last = nil
             let message = draft.start == nil ? loc("Added") : loc("Added for \(PlannerText.inSentence(PlannerText.when(draft.start, draft.hasTime ? nil : draft.end, hasTime: draft.hasTime)))")
             Toasts.shared.show(message)
-            // Stay open: the next one is often right behind it.
-            text = ""
-            withAnimation(.snappy) { confirmation = message }
-            draft = start
-            draft.id = UUID()
-            reading = QuickAddReading(base: start)
+            clear(message)
         } catch { self.error = .from(error) }
+    }
+    /// All of them or none.
+    private func addAll() {
+        var ids: [String] = []
+        let batch = UUID()
+        do {
+            for item in several where !item.title.trimmed.isEmpty { ids.append(try store.save(item, from: .typed, batch: batch)) }
+            let message = loc("\(ids.count) items added")
+            last = (ids, text)
+            Toasts.shared.show(message, action: ("Undo", { PlannerActions.takeBack(ids) }))
+            clear(message)
+        } catch {
+            PlannerActions.takeBack(ids)
+            self.error = .from(error)
+        }
+    }
+    private func takeBack() {
+        guard let last else { return }
+        PlannerActions.takeBack(last.ids)
+        Toasts.shared.hideNow()
+        withAnimation(.snappy) { (confirmation, self.last) = ("", nil) }
+        // The line comes back, to change it or to choose something by hand.
+        if text.isEmpty { text = last.text }
+    }
+    /// Stay open: the next one is often right behind it.
+    private func clear(_ message: String) {
+        added += 1
+        text = ""
+        several = []
+        withAnimation(.snappy) { confirmation = message }
+        draft = start
+        draft.id = UUID()
+        reading = QuickAddReading(base: start)
     }
 }

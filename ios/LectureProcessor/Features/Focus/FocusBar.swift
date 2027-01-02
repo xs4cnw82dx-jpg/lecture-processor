@@ -12,7 +12,7 @@ struct FocusBar: View {
                     Button { router.openFocus() } label: {
                         HStack(spacing: 10) {
                             FocusRing(progress: run.mode == .pomodoro ? run.progress(at: now) : run.elapsed(at: now).truncatingRemainder(dividingBy: 60) / 60, tint: run.phase.isBreak ? Tone.success.ink : .brand, width: 4).frame(width: 24, height: 24)
-                            Text(verbatim: run.phase.isBreak ? FocusText.phase(run.phase) : FocusText.name(store.label)).font(.app(.subheadline).weight(.medium)).lineLimit(1)
+                            Text(verbatim: run.phase.isBreak ? FocusText.phase(run.phase) : store.title).font(.app(.subheadline).weight(.medium)).lineLimit(1)
                             Spacer(minLength: 4)
                             Text(verbatim: FocusText.clock(run.display(at: now), hours: run.mode == .stopwatch)).font(.app(.headline).monospacedDigit()).lineLimit(1).fixedSize()
                         }
@@ -23,7 +23,7 @@ struct FocusBar: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityHint("Opens the focus timer")
                     Button(run.isPaused ? "Resume" : "Pause", systemImage: run.isPaused ? "play.fill" : "pause.fill") { run.isPaused ? store.resume() : store.pause() }
-                        .labelStyle(.iconOnly).foregroundStyle(Color.ink).buttonStyle(AreaButtonStyle(width: 36, height: 36))
+                        .labelStyle(.iconOnly).foregroundStyle(Color.ink).buttonStyle(AreaButtonStyle(width: Platform.isMac ? 36 : 44, height: Platform.isMac ? 36 : 44))
                 }
                 .padding(.horizontal, 14)
             }

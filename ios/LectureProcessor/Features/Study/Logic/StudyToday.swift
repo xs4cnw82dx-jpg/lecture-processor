@@ -68,7 +68,7 @@ nonisolated struct StudyToday: Hashable, Sendable {
         // Answers of finished sessions and of sessions in progress belong to those sessions.
         for session in sessions {
             if session.status == .completed { left[session.packID]?.spend(session, credits[session.id]) }
-            else if session.hasRun { left[session.packID]?.spend(runs[session.id], credits[session.id]) }
+            else if session.hasRun { left[session.packID]?.spend(session, runs[session.id], credits[session.id]) }
         }
         for session in sessions {
             guard session.status == .planned else { items.append(Item(session: session, isDone: true)); continue }
@@ -78,8 +78,9 @@ nonisolated struct StudyToday: Hashable, Sendable {
         }
         for index in due.indices {
             guard let rest = left[due[index].id] else { continue }
-            let kept = Set(rest.due)
+            let kept = Set(rest.due), all = due[index].count
             due[index].cards.removeAll { !kept.contains($0.id) }
+            due[index].taken = all - due[index].count
         }
         reviews = due.filter { !$0.cards.isEmpty }
     }
@@ -94,6 +95,8 @@ nonisolated struct StudyToday: Hashable, Sendable {
         /// Studied today and not due again.
         var doneCards: Set<String> = []
         var doneQuestions: Set<String> = []
+        /// What was studied today in sessions in progress of which the list is on another device.
+        var elsewhere: [String: Credit] = [:]
 
         init(_ pack: Pack, due: [String], on today: String) {
             self.pack = pack
@@ -110,15 +113,24 @@ nonisolated struct StudyToday: Hashable, Sendable {
         mutating func spend(_ session: PlanSession, _ credit: Credit?) {
             // Time that was logged by hand says nothing about cards, unless the app logged it for covered work.
             let own = !session.isLogged || StudyToday.isCovered(session)
-            remove((own ? session.cards : 0) + (credit?.cards ?? 0), (own ? session.questions : 0) + (credit?.questions ?? 0))
+            // What fills the open time of a session that was studied in the app belongs to it as well.
+            let open = session.isLogged ? 0 : openMinutes(session)
+            remove((own ? session.cards + open : 0) + (credit?.cards ?? 0), (own ? session.questions : 0) + (credit?.questions ?? 0))
         }
-        mutating func spend(_ run: PlannedRun?, _ credit: Credit?) {
+        mutating func spend(_ session: PlanSession, _ run: PlannedRun?, _ credit: Credit?) {
             if let run {
                 doneCards.subtract(run.answers.keys)
                 doneQuestions.subtract(run.answers.keys)
             }
             remove(credit?.cards ?? 0, credit?.questions ?? 0)
+            guard run == nil else { return }
+            // Most likely studied in that session. Another session of this pack may not be completed with it.
+            let own = Credit(cards: min(doneCards.count, session.cards + openMinutes(session)), questions: min(doneQuestions.count, session.questions))
+            remove(own.cards, own.questions)
+            elsewhere[session.id] = own
         }
+        /// Planned time without a number of cards. A card is planned as a minute.
+        private func openMinutes(_ session: PlanSession) -> Int { session.cards + session.questions + session.notesMinutes > 0 ? session.revisionMinutes : session.duration }
         private mutating func remove(_ cards: Int, _ questions: Int) {
             doneCards = Set(doneCards.sorted().dropFirst(cards))
             doneQuestions = Set(doneQuestions.sorted().dropFirst(questions))
@@ -127,7 +139,6 @@ nonisolated struct StudyToday: Hashable, Sendable {
         mutating func take(_ session: PlanSession, run: PlannedRun?, credit known: Credit?) -> Item {
             var item = Item(session: session)
             if session.hasRun { return takeRun(session, run) }
-            let isExplicit = session.cards + session.questions + session.notesMinutes > 0
             // Opened again on purpose: what was done before does not count for it.
             let counts = session.raw.completion_generation.int == 0
             let cards = min(session.cards + (known?.cards ?? 0), pack.cards == 0 ? .max : pack.cards), questions = min(session.questions + (known?.questions ?? 0), pack.questions == 0 ? .max : pack.questions)
@@ -137,8 +148,8 @@ nonisolated struct StudyToday: Hashable, Sendable {
             fill(&item.work, cards: item.cardsLeft)
             item.work.questions = item.questionsLeft
             item.work.notesMinutes = session.notesMinutes
-            var open = isExplicit ? session.revisionMinutes : session.duration
-            // A card is planned as a minute. Only revision that the plan made itself ends with cards from elsewhere.
+            var open = openMinutes(session)
+            // Only revision that the plan made itself ends with cards from elsewhere.
             if session.isAutomatic, counts, open > 0 {
                 let more = min(doneCards.count, open)
                 remove(more, 0)
@@ -155,10 +166,11 @@ nonisolated struct StudyToday: Hashable, Sendable {
         private mutating func takeRun(_ session: PlanSession, _ run: PlannedRun?) -> Item {
             var item = Item(session: session)
             guard let run else {
-                fill(&item.work, cards: session.cards)
-                item.work.questions = session.questions
+                let done = elsewhere[session.id] ?? Credit()
+                fill(&item.work, cards: max(0, session.cards - done.cards))
+                item.work.questions = session.questions - done.questions
                 item.work.notesMinutes = session.notesMinutes
-                item.work.openMinutes = session.cards + session.questions + session.notesMinutes > 0 ? session.revisionMinutes : session.duration
+                item.work.openMinutes = openMinutes(session) - max(0, done.cards - session.cards)
                 return item
             }
             // Right answers that the server does not have yet are no longer due.

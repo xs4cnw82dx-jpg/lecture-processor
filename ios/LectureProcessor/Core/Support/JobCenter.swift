@@ -75,10 +75,12 @@ final class JobCenter {
 
     /// Picks up jobs that were started earlier or on the website.
     func resume() async {
+        ToolRun.wake()
         guard let answer = try? await APIClient.shared.json("GET", "/api/runtime-jobs/active") else { return }
         for value in answer.jobs.array {
             let id = value.job_id.string
-            guard !id.isEmpty else { continue }
+            // What is added to another voice note is not a note of its own, so nobody waits for this one.
+            guard !id.isEmpty, !VoiceNoteStore.shared.recordings.contains(where: { $0.jobID == id && $0.target != nil }) else { continue }
             if let index = jobs.firstIndex(where: { $0.id == id }) { jobs[index].update(value) } else {
                 var job = RuntimeJob(id: id, mode: value.mode.string, title: value.study_pack_title.string)
                 job.update(value)
@@ -160,6 +162,12 @@ final class JobCenter {
         }
     }
 
+    /// What the notification opens. Without a pack that is the job itself, with the reason and a way to try again.
+    static func link(of job: RuntimeJob) -> [String: String] {
+        if job.packID.isEmpty { return ["job": job.id] }
+        return job.mode == "voice-note" ? ["voice": job.packID, "pack": job.packID] : ["pack": job.packID]
+    }
+
     private func finish(_ job: RuntimeJob) {
         polls[job.id] = nil
         finishedCount += 1
@@ -167,8 +175,7 @@ final class JobCenter {
         content.title = job.isComplete ? loc("Processing complete") : loc("Processing failed")
         content.body = job.isComplete ? loc("“\(job.title)” is ready.") : (job.error.isEmpty ? loc("“\(job.title)” did not finish.") : job.error)
         content.sound = .default
-        // Without a pack the notification opens the job itself, with the reason and a way to try again.
-        content.userInfo = job.packID.isEmpty ? ["job": job.id] : ["pack": job.packID]
+        content.userInfo = Self.link(of: job)
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: job.id, content: content, trigger: nil))
         Task { await AppSession.shared.refresh() }
     }

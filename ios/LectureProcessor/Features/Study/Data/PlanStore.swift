@@ -23,12 +23,16 @@ final class PlanStore {
     private(set) var removed: PlanSession?
     /// First day of the week in the schedule.
     private(set) var weekStart = StudyDay.startOfWeek(StudyDay.today(in: ""))
+    /// The day on which that week was chosen. The next day the schedule begins with the current week again.
+    @ObservationIgnored private var weekChosenOn = StudyDay.today(in: "")
 
     @ObservationIgnored private var uid = ""
     @ObservationIgnored private var raw = JSONValue.null
     @ObservationIgnored private var loadNumber = 0
     @ObservationIgnored private var range = ("", "")
     @ObservationIgnored private var resetKey = ""
+    /// Sessions that were changed somewhere else when they were saved here. The next try goes on from the version that was loaded then.
+    @ObservationIgnored private var refused: Set<String> = []
     @ObservationIgnored private var loading: Task<Void, Never>?
     /// False while only the packs of the plan are known.
     @ObservationIgnored private(set) var hasAllPacks = false
@@ -53,7 +57,11 @@ final class PlanStore {
     /// Sessions that passed, or progress that changed the remaining work.
     var missed: [PlanSession] { let today = today; return sessions.filter { $0.status == .planned && $0.date < today && $0.isAutomatic } }
     var missedCount: Int { missed.count }
-    var needsCatchUp: Bool { missedCount > 0 || progress.goals.contains(where: \.needsRebalance) }
+    /// The goal of the missed sessions, or else one whose remaining work changed. Nil when it cannot be planned any more.
+    var catchUpGoal: PlanGoal? { Self.catchUpGoal(missed, restartable, changed: Set(progress.goals.filter(\.needsRebalance).map(\.id))) }
+    static func catchUpGoal(_ missed: [PlanSession], _ goals: [PlanGoal], changed: Set<String>) -> PlanGoal? {
+        missed.lazy.compactMap { session in goals.first { $0.id == session.goalID } }.first ?? goals.first { changed.contains($0.id) }
+    }
 
     /// One line about the plan: what needs attention, and the exam it works towards.
     var outline: String? {
@@ -64,9 +72,11 @@ final class PlanStore {
         let parts = [missed > 0 ? loc("\(StudyText.sessions(missed)) missed") : nil, goal ?? next].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
-    static func start(_ session: PlanSession, _ router: Router) {
-        router.open(.study(StudyRequest(packIDs: [session.packID], mode: StudyRequest.Mode(rawValue: session.suggestedMode.rawValue) ?? .learn, sessionID: session.id)))
+    /// A session starts in the same mode from every screen.
+    static func request(_ session: PlanSession) -> StudyRequest {
+        StudyRequest(packIDs: [session.packID], mode: StudyRequest.Mode(rawValue: session.suggestedMode.rawValue) ?? .learn, sessionID: session.id)
     }
+    static func start(_ session: PlanSession, _ router: Router) { router.open(.study(request(session))) }
 
     func sessions(on day: String) -> [PlanSession] { visibleSessions.filter { $0.date == day } }
     func pack(_ id: String) -> PlanPack? { packs.first { $0.id == id } }
@@ -88,6 +98,7 @@ final class PlanStore {
     /// For a screen that opens, and for coming back to the app. What changes here loads by itself.
     func open() async {
         activate()
+        if weekChosenOn != today { choose(StudyDay.startOfWeek(today)) }
         guard !isLoaded || !hasAllPacks || error != nil || Date.now.timeIntervalSince(loadedAt) > 90 || !Calendar.current.isDateInToday(loadedAt) else { return }
         await update()
     }
@@ -163,7 +174,8 @@ final class PlanStore {
         (isLoaded, hasAllPacks) = (false, false)
         loading = nil
         resetKey = ""
-        weekStart = StudyDay.startOfWeek(StudyDay.today(in: ""))
+        refused = []
+        choose(StudyDay.startOfWeek(StudyDay.today(in: "")))
         if !uid.isEmpty, let copy = store.cache.read("plan", as: JSONValue.self) { apply(copy, isCopy: true) }
     }
 
@@ -199,8 +211,9 @@ final class PlanStore {
         StudyReminders.update(sessions, timeZone: timeZone)
     }
 
+    private func choose(_ start: String) { (weekStart, weekChosenOn) = (start, today) }
     func showWeek(_ start: String) async {
-        weekStart = start
+        choose(start)
         if start < range.0 || StudyDay.adding(6, to: start) > range.1 { await load() }
     }
 
@@ -215,11 +228,18 @@ final class PlanStore {
 
     private func put(_ id: String, _ body: JSONValue) async throws -> PlanSession {
         do {
-            return PlanSession(try await APIClient.shared.json("PUT", "/api/study-plan/items/\(id.pathEscaped)", body: body).session)
+            let session = PlanSession(try await APIClient.shared.json("PUT", "/api/study-plan/items/\(id.pathEscaped)", body: body).session)
+            refused.remove(id)
+            return session
         } catch {
-            if APIError.from(error).isConflict { await load() }
+            if APIError.from(error).isConflict { refused.insert(id); await load() }
             throw error
         }
+    }
+    /// The version that a change is made on. The sheet of a session keeps the one it was opened with, and the website refuses that one
+    /// when the session was changed somewhere else. After that message, saving again is what somebody wants.
+    private func revision(of session: PlanSession) -> JSONValue {
+        JSONValue((refused.contains(session.id) ? sessions.first { $0.id == session.id } : nil)?.revision ?? session.revision)
     }
 
     struct Draft {
@@ -236,13 +256,13 @@ final class PlanStore {
             "date": .string(draft.date), "time": .string(draft.time), "duration": JSONValue(draft.duration), "locked": .bool(draft.isLocked),
             "status": .string(existing?.status.rawValue ?? "planned"), "origin": .string(existing?.raw.origin.string ?? "manual"), "goal_id": .string(existing?.goalID ?? ""),
         ]
-        if let existing { body["revision"] = JSONValue(existing.revision) }
+        if let existing { body["revision"] = revision(of: existing) }
         let id = existing?.id ?? "manual_\(Int(Date.now.timeIntervalSince1970 * 1000))_\(UUID().uuidString.lowercased().prefix(8))"
         replace(try await put(id, body))
         await load()
     }
     func setStatus(_ status: PlanSession.Status, of session: PlanSession) async throws {
-        let updated = try await put(session.id, ["revision": JSONValue(session.revision), "status": .string(status.rawValue)])
+        let updated = try await put(session.id, ["revision": revision(of: session), "status": .string(status.rawValue)])
         replace(updated)
         removed = status == .cancelled ? updated : nil
         // An answer that is on its way was made before this, and would bring the session back.
@@ -256,16 +276,17 @@ final class PlanStore {
 
     /// Studied away from the app: the session is complete, card progress stays the same.
     func log(minutes: Int, for session: PlanSession, key: String) async throws {
-        try await complete(session, ["action": "complete", "source": "offline", "minutes": JSONValue(minutes), "revision": JSONValue(session.revision), "idempotency_key": .string(key)])
+        try await complete(session, ["action": "complete", "source": "offline", "minutes": JSONValue(minutes), "revision": revision(of: session), "idempotency_key": .string(key)])
     }
     func reopen(_ session: PlanSession) async throws {
-        try await complete(session, ["action": "reopen", "revision": JSONValue(session.revision)])
+        try await complete(session, ["action": "reopen", "revision": revision(of: session)])
     }
     private func complete(_ session: PlanSession, _ body: JSONValue) async throws {
         do {
             replace(PlanSession(try await APIClient.shared.json("POST", "/api/study-plan/items/\(session.id.pathEscaped)/completion", body: body).session))
+            refused.remove(session.id)
         } catch {
-            if APIError.from(error).isConflict { await load() }
+            if APIError.from(error).isConflict { refused.insert(session.id); await load() }
             throw error
         }
         await load()
@@ -283,11 +304,20 @@ final class PlanStore {
         await load()
         if let goalID { await closeMissed(of: goalID, as: .skipped) }
     }
+    /// One that was started is skipped and never removed, so it can be planned again with the answers it has.
     private func closeMissed(of goalID: String, as status: PlanSession.Status) async {
-        for session in missed where session.goalID == goalID && !session.hasRun {
-            guard let updated = try? await put(session.id, ["revision": JSONValue(session.revision), "status": .string(status.rawValue)]) else { continue }
+        let sessions = missed.filter { $0.goalID == goalID }
+        // Answers of a session can only be sent while it is planned.
+        if sessions.contains(where: \.hasRun) { await StudyProgressStore.shared.sync() }
+        for session in sessions {
+            guard let updated = try? await put(session.id, ["revision": JSONValue(session.revision), "status": .string((session.hasRun ? .skipped : status).rawValue)]) else { continue }
             replace(updated)
         }
+    }
+    /// For missed sessions of a goal that cannot be planned any more.
+    func skipMissed() async throws {
+        await StudyProgressStore.shared.sync()
+        for session in missed { try await setStatus(.skipped, of: session) }
     }
     func delete(_ goal: PlanGoal) async throws {
         do {

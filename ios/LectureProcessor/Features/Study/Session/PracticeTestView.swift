@@ -6,7 +6,7 @@ struct PracticeTestView: View {
         if let question = model.question(model.test.current) {
             let chosen = model.test.answers[question.id]
             VStack(spacing: 0) {
-                StudyProgressHeader(position: model.test.index + 1, total: model.test.order.count, label: Text("Score: \(model.testScore)"))
+                StudyProgressHeader(position: model.test.index + 1, total: model.test.order.count, label: Text("Score: \(model.rightSoFar)"))
                 QuestionPanel(question: question, chosen: chosen) { model.answer($0) }
                     .id(question.id)
                 StudyBottomBar {
@@ -49,7 +49,7 @@ struct ChoicePanel: View {
         ScrollViewReader { scroll in
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    Text(verbatim: prompt).font(prompt.count > 160 ? .app(.headline) : .app(.title3).weight(.semibold)).foregroundStyle(Color.ink).lineSpacing(3)
+                    Text(Markdown.card(prompt)).font(prompt.count > 160 ? .app(.headline) : .app(.title3).weight(.semibold)).foregroundStyle(Color.ink).lineSpacing(3)
                         .accessibilityAddTraits(.isHeader)
                     VStack(spacing: 10) {
                         ForEach(Array(options.enumerated()), id: \.offset) { index, option in row(option, index) }
@@ -71,7 +71,7 @@ struct ChoicePanel: View {
         return Button { if chosen == nil { withAnimation(.snappy) { choose(option) } } } label: {
             HStack(spacing: 12) {
                 Group {
-                    if let tone { Image(systemName: isAnswer ? "checkmark" : "xmark").foregroundStyle(tone.ink) } else { Text(verbatim: ["A", "B", "C", "D", "E", "F"][min(index, 5)]).foregroundStyle(Color.muted) }
+                    if let tone { Image(systemName: isAnswer ? "checkmark" : "xmark").foregroundStyle(tone.ink) } else { Text(verbatim: Platform.isMac ? "\(index + 1)" : ["A", "B", "C", "D", "E", "F"][min(index, 5)]).foregroundStyle(Color.muted) }
                 }
                 .font(.app(.subheadline).weight(.bold))
                 .frame(width: 32, height: 32)
@@ -85,7 +85,7 @@ struct ChoicePanel: View {
             .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(tone?.ink.opacity(0.5) ?? Color.line))
             .contentShape(.rect)
         }
-        // Not `.disabled`: that fades the right answer just when it should stand out.
+        // On a Mac the number is also the key. Not `.disabled`: that fades the right answer just when it should stand out.
         .buttonStyle(.plain)
         .key(KeyEquivalent(Character("\(min(index + 1, 9))")), "\(index + 1)")
         .allowsHitTesting(chosen == nil)

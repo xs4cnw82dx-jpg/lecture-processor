@@ -56,6 +56,12 @@ private extension View {
     func toolbarControls(_ isInSheet: Bool) -> some View { buttonStyle(.automatic).menuStyle(.automatic).menuIndicator(.hidden) }
 }
 
+extension View {
+    /// The chosen part of a picker is filled with the tint and has white letters. In the dark the brand colour for texts is too light for that.
+    func pickerStyle(_ style: SegmentedPickerStyle) -> some View { styled(style).tint(.brandFill) }
+    private func styled<Style: PickerStyle>(_ style: Style) -> some View { pickerStyle(style) }
+}
+
 extension ListStyle where Self == InsetListStyle {
     static var insetGrouped: InsetListStyle { .inset }
 }
@@ -116,6 +122,7 @@ struct PhoneDrawer {
 }
 extension View {
     func searchable(text: Binding<String>, placement: PhoneDrawer, prompt: LocalizedStringKey) -> some View { modifier(MacSearch(text: text, prompt: prompt)) }
+    func searchable(text: Binding<String>, prompt: LocalizedStringKey) -> some View { modifier(MacSearch(text: text, prompt: prompt)) }
 }
 private struct MacSearch: ViewModifier {
     @Binding var text: String

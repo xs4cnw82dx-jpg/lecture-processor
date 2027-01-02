@@ -94,10 +94,14 @@ private struct NotesTable: View {
     var rows: [[[NotesDocument.Run]]]
     var marks: NotesMarks
     var paint: (Range<Int>, NotesHighlightColor?) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        // Measured once more when the text gets another size.
+        let _ = typeSize
+        let column = TableColumn.width(rows.joined().map { $0.map(\.text).joined() })
         ViewThatFits(in: .horizontal) {
-            if (rows.first?.count ?? 0) <= 3 { grid(minimum: 60, maximum: .infinity) }
+            grid(minimum: column, maximum: .infinity).frame(idealWidth: column * CGFloat(rows.first?.count ?? 0), maxWidth: .infinity).fixedSize(horizontal: false, vertical: true)
             ScrollView(.horizontal) { grid(minimum: 110, maximum: 220) }
         }
         .overlay(RoundedRectangle(cornerRadius: Metrics.smallRadius).strokeBorder(Color.line))

@@ -1,3 +1,4 @@
+import AVFoundation
 import QuickLook
 import SwiftUI
 import UniformTypeIdentifiers
@@ -8,6 +9,65 @@ extension UTType {
     /// What the server accepts as slides (50 MB) and as recordings (500 MB).
     nonisolated static let slides: [UTType] = [.pdf, .pptx]
     nonisolated static let recordings: [UTType] = [.audio, .mpeg4Movie, UTType(filenameExtension: "webm") ?? .movie, UTType(filenameExtension: "ogg") ?? .audio, UTType(filenameExtension: "flac") ?? .audio]
+}
+
+extension FileManager {
+    /// Copies a file that somebody picked. One that is only in iCloud is downloaded first.
+    nonisolated func fetch(_ source: URL, to target: URL) throws {
+        var failure: Error?, coordination: NSError?
+        NSFileCoordinator().coordinate(readingItemAt: source, options: .withoutChanges, error: &coordination) { url in
+            do { try copyItem(at: url, to: target) } catch { failure = error }
+        }
+        if let error = failure ?? coordination { throw error }
+    }
+}
+
+/// Brings a picked recording into the app. Only the sound of a video is kept, and what the server refuses becomes .m4a.
+nonisolated enum AudioImport {
+    /// The extensions that the server accepts.
+    static let accepted: Set<String> = ["mp3", "m4a", "wav", "aac", "ogg", "flac", "webm", "mp4"]
+    /// Videos, of which only the sound is needed, and Apple formats that the server refuses.
+    static let convertible: Set<String> = ["mp4", "mov", "m4v", "qt", "qta", "caf", "aif", "aiff", "aifc", "m4b", "3gp", "3g2", "amr"]
+    static let maxBytes: Int64 = 500 << 20
+
+    /// - Parameter place: Where the file goes, by its extension.
+    @concurrent
+    static func take(_ source: URL, to place: @Sendable (String) -> URL) async throws -> URL {
+        let scoped = source.startAccessingSecurityScopedResource()
+        defer { if scoped { source.stopAccessingSecurityScopedResource() } }
+        let suffix = source.pathExtension.lowercased(), isAccepted = accepted.contains(suffix)
+        if convertible.contains(suffix) || !isAccepted {
+            let target = place("m4a")
+            if await sound(of: source, to: target) { return try check(target, source) }
+            if !isAccepted { throw APIError(message: loc("The sound of this file cannot be read. Export it as M4A or MP3 and try again.")) }
+        }
+        // Before copying, because a video can be larger than what is free.
+        if size(source) > maxBytes { throw tooLarge(source) }
+        let target = place(suffix)
+        do { try FileManager.default.fetch(source, to: target) } catch {
+            try? FileManager.default.removeItem(at: target)
+            throw error
+        }
+        return try check(target, source)
+    }
+
+    private static func sound(of source: URL, to target: URL) async -> Bool {
+        guard let export = AVAssetExportSession(asset: AVURLAsset(url: source), presetName: AVAssetExportPresetAppleM4A) else { return false }
+        do { try await export.export(to: target, as: .m4a); return true } catch {
+            try? FileManager.default.removeItem(at: target)
+            return false
+        }
+    }
+    private static func check(_ file: URL, _ source: URL) throws -> URL {
+        let size = size(file)
+        guard size > 0, size <= maxBytes else {
+            try? FileManager.default.removeItem(at: file)
+            throw size == 0 ? APIError(message: loc("This file is empty.")) : tooLarge(source)
+        }
+        return file
+    }
+    private static func tooLarge(_ source: URL) -> APIError { APIError(message: loc("“\(source.lastPathComponent)” is larger than \(Format.bytes(maxBytes)).")) }
+    private static func size(_ url: URL) -> Int64 { Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
 }
 
 /// Picked files, exports and forms for uploads are made in the temporary folder, and a lecture can be hundreds of megabytes.
@@ -23,7 +83,7 @@ nonisolated enum TemporaryFiles {
 }
 
 /// A file the user picked, copied into the app so it stays readable.
-struct PickedFile: Identifiable, Hashable {
+nonisolated struct PickedFile: Identifiable, Hashable {
     let id = UUID()
     var url: URL
     var name: String { url.lastPathComponent }
@@ -38,7 +98,7 @@ struct PickedFile: Identifiable, Hashable {
         let folder = FileManager.default.temporaryDirectory.appending(path: "picked-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         url = folder.appending(path: source.lastPathComponent)
-        try FileManager.default.copyItem(at: source, to: url)
+        try FileManager.default.fetch(source, to: url)
     }
 }
 
@@ -51,6 +111,7 @@ struct FilePickerRow: View {
     var maxBytes: Int64
     @Binding var file: PickedFile?
     @State private var picking = false
+    @State private var adding = false
     @State private var error: APIError?
 
     var body: some View {
@@ -63,14 +124,15 @@ struct FilePickerRow: View {
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                if file == nil { Image(systemName: "plus.circle.fill").font(.app(.title3)).foregroundStyle(Color.brand) }
+                if adding { ProgressView() } else if file == nil { Image(systemName: "plus.circle.fill").font(.app(.title3)).foregroundStyle(Color.brand) }
             }
             .foregroundStyle(Color.ink)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .disabled(adding)
         .overlay(alignment: .trailing) {
-            if file != nil {
+            if file != nil, !adding {
                 Button("Remove file", systemImage: "xmark.circle.fill") { file = nil }.labelStyle(.iconOnly).font(.app(.title3)).foregroundStyle(Color.muted).buttonStyle(AreaButtonStyle(width: 44, height: 44))
             }
         }
@@ -80,11 +142,18 @@ struct FilePickerRow: View {
     }
 
     private func take(_ result: Result<URL, Error>) {
-        do {
-            let picked = try PickedFile(importing: result.get())
-            guard picked.size <= maxBytes else { throw APIError(message: loc("This file is larger than \(Format.bytes(maxBytes)).")) }
-            file = picked
-        } catch { if (error as? CocoaError)?.code != .userCancelled { self.error = .from(error) } }
+        adding = true
+        Task {
+            do { file = try await Self.copy(result.get(), under: maxBytes) } catch { if (error as? CocoaError)?.code != .userCancelled { self.error = .from(error) } }
+            adding = false
+        }
+    }
+    /// Off the main thread, because a file in iCloud is fetched first.
+    @concurrent private static func copy(_ url: URL, under limit: Int64) async throws -> PickedFile {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard ((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) <= limit else { throw APIError(message: loc("This file is larger than \(Format.bytes(limit)).")) }
+        return try PickedFile(importing: url)
     }
 }
 

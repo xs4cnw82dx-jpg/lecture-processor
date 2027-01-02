@@ -17,7 +17,7 @@ nonisolated struct CSVImport: Sendable {
         let rows = parsed.rows
         guard let first = rows.first else { errors = [loc("The file appears to be empty.")]; return }
         guard rows.count <= LibraryLimits.importRows + 1 else { errors = [loc("CSV has too many rows. Please keep imports to 5,000 data rows or fewer.")]; return }
-        let headers = first.map { $0.replacingOccurrences(of: "\u{FEFF}", with: "").trimmed.lowercased().replacing(/[\s\-]+/, with: "_") }
+        let headers = first.map { $0.trimmed.lowercased().replacing(/[\s\-]+/, with: "_") }
         func column(_ name: String) -> Int? { headers.firstIndex(of: name) }
         let test = ["question", "option_a", "option_b", "option_c", "option_d", "answer"].compactMap(column)
         if test.count == 6 { kind = .questions } else if (column("front") != nil && column("back") != nil) || (column("question") != nil && column("answer") != nil) { kind = .cards }
@@ -48,10 +48,16 @@ nonisolated struct CSVImport: Sendable {
         }
     }
 
-    static func template(_ kind: Kind) -> (name: String, text: String) {
+    static func template(_ kind: Kind) -> (name: String, rows: SpreadsheetText) {
         kind == .cards
-            ? ("flashcards-template.csv", "front,back\nCell membrane,Selective barrier surrounding the cell\nMitochondria,Organelle that produces ATP")
-            : ("practice-test-template.csv", "question,option_a,option_b,option_c,option_d,answer,explanation\nWhich organelle produces ATP?,Nucleus,Mitochondria,Golgi apparatus,Ribosome,B,Mitochondria are the powerhouse of the cell.")
+            ? ("flashcards-template", SpreadsheetText(header: ["front", "back"], rows: [["Cell membrane", "Selective barrier surrounding the cell"], ["Mitochondria", "Organelle that produces ATP"]]))
+            : ("practice-test-template", SpreadsheetText(header: ["question", "option_a", "option_b", "option_c", "option_d", "answer", "explanation"],
+                                                         rows: [["Which organelle produces ATP?", "Nucleus", "Mitochondria", "Golgi apparatus", "Ribosome", "B", "Mitochondria are the powerhouse of the cell."]]))
+    }
+    /// What the rows look like, for in an empty field.
+    static func example(_ kind: Kind) -> String {
+        let rows = template(kind).rows
+        return ([rows.header] + rows.rows).map { $0.joined(separator: ",") }.joined(separator: "\n")
     }
 
     /// Spreadsheet programs on Windows often save CSV in an older encoding than UTF-8.
@@ -66,7 +72,8 @@ nonisolated struct CSVImport: Sendable {
 
     /// Splits text into rows without empty lines. The delimiter is the one that gives the most regular columns.
     static func rows(_ text: String) -> (rows: [[String]], errors: [String]) {
-        let source = Array(text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n").unicodeScalars)
+        // Excel, Numbers and this app put a mark in front of the text. Left there, a quoted first column does not begin with its quote.
+        let source = Array(text.replacingOccurrences(of: "\u{FEFF}", with: "").replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n").unicodeScalars)
         var best: (rows: [[String]], errors: [String])?, bestScore = Double.infinity, bestFields = 0.0
         for delimiter in [",", "\t", "|", ";"] as [Unicode.Scalar] {
             let sample = split(source, delimiter, limit: 10).rows
@@ -192,7 +199,8 @@ struct CSVImportSheet: View {
         }
         ForEach(sources) { source in
             Section {
-                ForEach(source.data.cards.prefix(3)) { preview($0.front, $0.back) }
+                // As the server writes them, which can be different from the file.
+                ForEach(source.data.cards.prefix(3)) { preview(PackContent.savedFront($0.front), $0.back) }
                 ForEach(source.data.questions.prefix(3)) { preview($0.question, $0.options[$0.correct]) }
             } header: {
                 HStack {
@@ -215,7 +223,7 @@ struct CSVImportSheet: View {
     private var pasteSheet: some View {
         NavigationStack {
             TextEditor(text: $pasted).font(.app(.callout).monospaced()).scrollContentBackground(.hidden).padding(12).background(Color.canvas).autocorrectionDisabled().textInputAutocapitalization(.never)
-                .overlay(alignment: .topLeading) { if pasted.isEmpty { Text(verbatim: CSVImport.template(kind).text).font(.app(.callout).monospaced()).foregroundStyle(Color.muted).padding(.horizontal, 17).padding(.top, 20).allowsHitTesting(false) } }
+                .overlay(alignment: .topLeading) { if pasted.isEmpty { Text(verbatim: CSVImport.example(kind)).font(.app(.callout).monospaced()).foregroundStyle(Color.muted).padding(.horizontal, 17).padding(.top, 20).allowsHitTesting(false) } }
                 .navigationTitle("Paste CSV text")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -253,8 +261,8 @@ struct CSVImportSheet: View {
     }
 
     private func shareTemplate() {
-        let template = CSVImport.template(kind), url = FileManager.default.temporaryDirectory.appending(path: template.name)
-        do { try Data(template.text.utf8).write(to: url); shared = SharedFile(url: url) } catch { failure = .from(error) }
+        let template = CSVImport.template(kind)
+        do { shared = SharedFile(url: try template.rows.file(named: template.name)) } catch { failure = .from(error) }
     }
 
     private func apply() {
@@ -270,7 +278,7 @@ struct CSVImportSheet: View {
             var next = old
             if sources.contains(where: { $0.data.kind == .cards }) { next.cards = cards }
             if sources.contains(where: { $0.data.kind == .questions }) { next.questions = questions }
-            // Rows that were already in the pack keep their learning progress.
+            // Rows that were already in the pack keep their learning progress, also in another order.
             if replaces { next.findOrigins(in: draft.baseline) }
             draft.content = next
             Toasts.shared.show(total == 1 ? loc("Imported 1 row.") : loc("Imported \(total) rows."))

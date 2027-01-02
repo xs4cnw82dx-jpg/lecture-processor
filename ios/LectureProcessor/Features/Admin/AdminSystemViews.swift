@@ -14,7 +14,7 @@ struct AdminBatchesView: View {
                 Group {
                     Section {
                         Picker("Type", selection: $mode) {
-                            ForEach(["", "lecture-notes", "slides-only", "interview", "audio-transcription"], id: \.self) { Text(verbatim: $0.isEmpty ? loc("All types") : AdminFormat.mode($0)).tag($0) }
+                            ForEach(["", "lecture-notes", "slides-only", "interview", "audio-transcription", "text-combine"], id: \.self) { Text(verbatim: $0.isEmpty ? loc("All types") : AdminFormat.mode($0)).tag($0) }
                         }
                         Picker("Status", selection: $status) {
                             ForEach(["", "queued", "processing", "complete", "partial", "error"], id: \.self) { Text(verbatim: $0.isEmpty ? loc("All statuses") : AdminFormat.status($0)).tag($0) }

@@ -21,7 +21,9 @@ final class SpeechListener {
     @ObservationIgnored private var task: SFSpeechRecognitionTask?
     @ObservationIgnored private var feed: SpeechFeed?
     @ObservationIgnored private var silence: Task<Void, Never>?
-    @ObservationIgnored private var interruption: NSObjectProtocol?
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    /// How often the microphone changed in a row without a word in between.
+    @ObservationIgnored private var changes = 0
     @ObservationIgnored private var number = 0
     /// The microphone of the engine was used. Merely asking for it makes macOS wait for an answer about access, with the app standing still.
     @ObservationIgnored private var hasTap = false
@@ -39,9 +41,9 @@ final class SpeechListener {
         #if DEBUG
         if let sample = UserDefaults.standard.string(forKey: "LPSpeech"), AppConfig.usesPreviewServer { return await speak(sample) }
         #endif
-        guard await AVAudioApplication.requestRecordPermission() else { return fail(loc("Allow microphone access in Settings to add things by voice.")) }
+        guard await AVAudioApplication.requestRecordPermission() else { return fail(loc("Allow microphone access in Settings to add things by voice."), code: "access") }
         let isAllowed = await withCheckedContinuation { continuation in SFSpeechRecognizer.requestAuthorization { @Sendable status in continuation.resume(returning: status == .authorized) } }
-        guard isAllowed else { return fail(loc("Allow speech recognition in Settings to add things by voice.")) }
+        guard isAllowed else { return fail(loc("Allow speech recognition in Settings to add things by voice."), code: "access") }
         guard state == .starting else { return }
         #if DEBUG
         if let path = UserDefaults.standard.string(forKey: "LPSpeechFile"), AppConfig.usesPreviewServer { return await play(URL(filePath: path)) }
@@ -61,18 +63,36 @@ final class SpeechListener {
             input.installTap(onBus: 0, bufferSize: 1024, format: format, block: feed.block)
             engine.prepare()
             try engine.start()
-        } catch { return fail(loc("The microphone is not available right now.")) }
+        } catch { return fail((error as? APIError).map(\.message).flatMap { $0.isEmpty ? nil : $0 } ?? loc("The microphone is not available right now.")) }
         state = .listening
         failures = 0
         AudioRecorder.claim(true)
         ScreenAwake.set("speech", true)
         if isNew {
-            interruption = SoundSession.onInterruption { [weak self] _ in self?.pause() }
+            stopObserving()
+            SoundSession.onInterruption { [weak self] _ in self?.pause() }.map { observers.append($0) }
+            observers.append(NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.changedMicrophone() } })
         }
+    }
+    /// With AirPods in or out, or another microphone on a Mac, the engine stops by itself and hears nothing more. What was said stays.
+    private func changedMicrophone() {
+        Task { [weak self] in
+            // The new one needs a moment.
+            try? await Task.sleep(for: .milliseconds(300))
+            guard let self, state == .listening, !engine.isRunning else { return }
+            changes += 1
+            guard changes < 5 else { return fail(loc("The microphone is not available right now.")) }
+            pause()
+            await start()
+        }
+    }
+    private func stopObserving() {
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
     }
 
     private func listen() throws {
-        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: isDutch ? "nl-NL" : "en-US")), recognizer.isAvailable else { throw APIError(message: "") }
+        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: isDutch ? "nl-NL" : "en-US")), recognizer.isAvailable else { throw APIError(message: Self.noRecognition) }
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         request.addsPunctuation = true
@@ -104,12 +124,13 @@ final class SpeechListener {
         #endif
         if isOver { isSettled = true }
         if let said { words.take(said, ends: ends, from: source); waitForSilence() }
+        if said?.isEmpty == false { changes = 0 }
         // The recogniser stops by itself after a while. Go on with a new one.
         guard isOver, state == .listening else { return }
         words.commit()
         failures = said?.isEmpty == false ? 0 : failures + 1
         // A silence ends it after about a minute. Stopping at once again and again means that it cannot work now.
-        if failures > 4 { return fail(loc("Speech recognition is not available right now. Check that dictation is on in Settings, or try again with a connection.")) }
+        if failures > 4 { return fail(Self.noRecognition) }
         let wait = failures
         Task { [weak self] in
             if wait > 1 { try? await Task.sleep(for: .milliseconds(300 * wait)) }
@@ -117,6 +138,7 @@ final class SpeechListener {
             try? listen()
         }
     }
+    private static var noRecognition: String { loc("Speech recognition is not available right now. Check that dictation is on in Settings, or try again with a connection.") }
     private func waitForSilence() {
         silence?.cancel()
         silence = Task { [weak self] in
@@ -150,8 +172,7 @@ final class SpeechListener {
         words.commit()
         state = .idle
         silence?.cancel()
-        interruption.map(NotificationCenter.default.removeObserver)
-        interruption = nil
+        stopObserving()
         SoundSession.end()
     }
     private func halt() {
@@ -167,10 +188,11 @@ final class SpeechListener {
         AudioRecorder.claim(false)
         ScreenAwake.set("speech", false)
     }
-    private func fail(_ message: String) {
+    private func fail(_ message: String, code: String = "") {
         halt()
+        stopObserving()
         state = .idle
-        error = APIError(message: message)
+        error = APIError(code: code, message: message)
     }
 
     func setDutch(_ value: Bool) async {

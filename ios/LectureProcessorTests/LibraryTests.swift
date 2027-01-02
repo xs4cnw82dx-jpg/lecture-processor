@@ -32,8 +32,26 @@ struct LibraryNotesTests {
 
     @Test func highlightsFollowEditedNotes() {
         let marks = [H(start: 0, end: 5, color: .green), H(start: 17, end: 22, color: .blue)]
-        #expect(NotesHighlights.moved(marks, from: "Alpha beta gamma delta", to: "Alpha beta x delta") == [H(start: 0, end: 5, color: .green), H(start: 13, end: 18, color: .blue)])
-        #expect(NotesHighlights.moved([H(start: 6, end: 10, color: .pink)], from: "Alpha beta gamma", to: "Alpha gamma").isEmpty)
+        #expect(NotesHighlights.moved(marks, from: NotesDocument("Alpha beta gamma delta"), to: NotesDocument("Alpha beta x delta")) == [H(start: 0, end: 5, color: .green), H(start: 13, end: 18, color: .blue)])
+        #expect(NotesHighlights.moved([H(start: 6, end: 10, color: .pink)], from: NotesDocument("Alpha beta gamma"), to: NotesDocument("Alpha gamma")).isEmpty)
+    }
+    /// The highlighted words after an edit, with the letter before them to tell them apart.
+    private func follow(_ old: String, _ new: String, _ word: String, _ nth: Int) -> [String] {
+        let before = NotesDocument(old), after = NotesDocument(new), text = after.text as NSString
+        var range = before.text.startIndex..<before.text.startIndex
+        for _ in 0...nth { range = before.text.range(of: word, range: range.upperBound..<before.text.endIndex)! }
+        let place = NSRange(range, in: before.text)
+        return NotesHighlights.moved([H(start: place.location, end: NSMaxRange(place), color: .yellow)], from: before, to: after).map { text.substring(with: NSRange(location: max(0, $0.start - 2), length: $0.end - max(0, $0.start - 2))) }
+    }
+    /// A word that is there more often cannot be looked up, so the paragraphs around it have to tell which one it was.
+    @Test func highlightsSurviveEditsInSeveralPlaces() {
+        let old = "# Pain\nIntro wth a typo.\n\nA load.\n\n- B load\n- C load\n\nEnd of it."
+        let new = old.replacingOccurrences(of: "wth", with: "with").replacingOccurrences(of: "End of it.", with: "The end.\n\nOne more load.")
+        #expect(follow(old, new, "load", 0) == ["A load"] && follow(old, new, "load", 1) == ["B load"] && follow(old, new, "load", 2) == ["C load"])
+        // A paragraph that was moved, words typed inside a highlight, and one that went.
+        #expect(follow("A load.\n\nB load.\n\nC load.", "C load.\n\nA load.\n\nB load.", "load", 2) == ["C load"])
+        #expect(follow("They fire on load.", "They often fire on load.", "They fire on load", 0) == ["They often fire on load"])
+        #expect(follow("A load.\n\nOld load here.", "A load.\n\nBrand new.", "load", 1).isEmpty)
     }
 
     @Test func displayAndWebsitePositionsRoundTrip() {
@@ -252,6 +270,12 @@ struct LibraryImportTests {
         let file = CSVImport("question,option_a,option_b,option_c,option_d,answer\nWhat?,1,2,3,4,A\nwhat?,5,6,7,8,B\nWho?,1,2,3,4,C", expecting: .questions)
         #expect(file.questions.map(\.question) == ["What?", "Who?"] && file.errors.count == 1 && file.errors.first?.contains("3") == true)
     }
+    /// Excel in Dutch expects semicolons, so the template has them there. What comes back is read either way.
+    @Test(arguments: ["nl_NL", "en_US"]) func theTemplateCanBeReadAgain(_ region: String) {
+        let locale = Locale(identifier: region), cards = CSVImport(CSVImport.template(.cards).rows.text(locale: locale), expecting: .questions), questions = CSVImport(CSVImport.template(.questions).rows.text(locale: locale), expecting: .cards)
+        #expect(cards.kind == .cards && cards.cards.count == 2 && cards.cards[0].front == "Cell membrane" && cards.errors.isEmpty)
+        #expect(questions.kind == .questions && questions.questions.map(\.correct) == [1] && questions.errors.isEmpty)
+    }
     @Test func rejectsFilesWithoutUsableColumns() {
         #expect(CSVImport("", expecting: .cards).errors.count == 1)
         #expect(CSVImport("front\nx", expecting: .cards).errors.count == 1)
@@ -311,6 +335,14 @@ struct LibraryServerTests {
         #expect(try await draft.save() == id)
         var saved = try await pack(id)
         #expect(saved.cards[0].back == "Changed on the phone" && saved.notes == "Changed on the website" && saved.summary.title == "Website title")
+        // Cards that only changed on the website have its places, and those that only changed here get them.
+        draft.content.questions.swapAt(0, 1)
+        _ = try await api.json("PATCH", LibraryAPI.pack(id), body: ["flashcards": .array(PackContent(saved).cards.dropFirst().map(\.json))])
+        #expect(try await draft.save() == id)
+        #expect(draft.content.cards.map(\.origin) == [0, 1, 2, 3] && draft.content.questions.map(\.question) == ["Q1", "Q0", "Q2"])
+        _ = try await api.json("PATCH", LibraryAPI.pack(id), body: ["flashcards": .array(PackContent(saved).cards.map(\.json))])
+        draft.content.questions.swapAt(0, 1)
+        #expect(try await draft.save() == id)
 
         draft.content.notes = "Phone notes"
         _ = try await api.json("PATCH", LibraryAPI.pack(id), body: ["notes_markdown": "Newer website notes"])
@@ -329,20 +361,116 @@ struct LibraryServerTests {
         try await LibraryStore.shared.delete([id])
     }
 
-    /// Like the website, the editor never touches learning progress. Only study sessions write it.
-    @Test func editingLeavesProgressAlone() async throws {
+    /// How often each card and question was seen, as the website has it.
+    private func seen(_ id: String) async throws -> [String: Int] {
+        await StudyProgressStore.shared.sync()
+        return try await api.json("GET", "/api/study-progress/packs/\(id)").card_states[id].object.mapValues(\.seen.int).filter { $0.value > 0 }
+    }
+    private func study(_ id: String, _ seen: [String: Int]) async throws {
+        _ = try await api.json("PUT", "/api/study-progress", body: ["card_states": .object([id: .object(seen.mapValues { ["seen": JSONValue($0), "correct": JSONValue($0), "wrong": 0, "level": "familiar", "interval_days": 3, "last_review_date": "2026-12-20", "next_review_date": "2026-12-23"] })])])
+    }
+
+    /// The alert says that the other cards keep their progress.
+    @Test func progressFollowsItsCard() async throws {
         try await signIn()
-        let id = try await make()
-        func state(_ seen: Int) -> JSONValue { ["seen": JSONValue(seen), "correct": JSONValue(seen), "wrong": 0, "level": "familiar", "interval_days": 3, "last_review_date": "2026-12-20", "next_review_date": "2026-12-23"] }
-        _ = try await api.json("PUT", "/api/study-progress", body: ["card_states": .object([id: .object(["fc_0": state(1), "fc_1": state(2), "q_2": state(7)])])])
-        let before = try await api.json("GET", "/api/study-progress/packs/\(id)").card_states[id]
+        let id = try await make(), progress = StudyProgressStore.shared
+        try await study(id, ["fc_0": 1, "fc_1": 2, "fc_2": 3, "fc_4": 5, "q_0": 6, "q_2": 7])
+        await progress.refresh(id)
+        let streak = progress.streak, answers = progress.answeredToday, goal = progress.dailyGoal
         let draft = PackDraft(packID: id)
         await draft.load(folderID: "")
         draft.content.cards.remove(at: 1)
         draft.content.cards.move(fromOffsets: [2], toOffset: 0)
+        draft.content.questions.remove(at: 1)
+        // The server rewrites this front and leaves out the double.
+        draft.content.cards.append(DraftCard(front: "ATP", back: "Energy"))
+        draft.content.cards.append(DraftCard(front: "Card 0?", back: "Answer 0"))
         #expect(try await draft.save() == id)
-        #expect(try await pack(id).cards.map(\.front) == ["Card 3?", "Card 0?", "Card 2?", "Card 4?"])
-        #expect(try await api.json("GET", "/api/study-progress/packs/\(id)").card_states[id] == before)
+        #expect(try await pack(id).cards.map(\.front) == ["Card 3?", "Card 0?", "Card 2?", "Card 4?", "What is ATP?"])
+        #expect(try await seen(id) == ["fc_1": 1, "fc_2": 3, "fc_3": 5, "q_0": 6, "q_1": 7])
+        #expect(progress.streak.lastStudyDate == streak.lastStudyDate && progress.currentStreak == streak.streak(on: progress.today) && progress.answeredToday == answers && progress.dailyGoal == goal)
+        // A browser that still has the old places does not bring them back.
+        try await study(id, ["fc_0": 1, "fc_1": 2])
+        #expect(try await seen(id) == ["fc_1": 1, "fc_2": 3, "fc_3": 5, "q_0": 6, "q_1": 7])
+
+        // A file with the same cards in another order takes the place of all cards.
+        var sheet = draft.content
+        sheet.cards = [DraftCard(front: "Card 4?", back: "Answer 4"), DraftCard(front: "New?", back: "Yes"), DraftCard(front: "Card 2?", back: "Another answer")]
+        sheet.findOrigins(in: draft.baseline)
+        draft.content = sheet
+        #expect(try await draft.save() == id)
+        #expect(try await seen(id) == ["fc_0": 5, "fc_2": 3, "q_0": 6, "q_1": 7])
+        // Changing a text or adding a card at the end moves nothing.
+        draft.content.cards[0].back = "Shorter"
+        draft.content.cards.append(DraftCard(front: "Last?", back: "Yes"))
+        await progress.refresh(id)
+        let states = progress.states[id]
+        #expect(try await draft.save() == id)
+        #expect(progress.states[id] == states)
+        #expect(try await seen(id) == ["fc_0": 5, "fc_2": 3, "q_0": 6, "q_1": 7])
+        try await LibraryStore.shared.delete([id])
+    }
+
+    /// The pack was saved, but the connection or the app stopped before the progress was in its place.
+    @Test func progressThatCouldNotMoveMovesLater() async throws {
+        try await signIn()
+        let id = try await make(), account = try #require(LibraryAccount.current)
+        try await study(id, ["fc_0": 1, "fc_1": 2, "fc_2": 3])
+        let saved = try await pack(id), before = PackContent(saved)
+        var after = before
+        after.cards.removeFirst()
+        PackProgress.willSend(id, PackMove(from: before, to: after, changed: [.cards]), account: account)
+        // An answer that is read while the pack is on its way decides nothing.
+        await PackProgress.settle(id, try await api.json("GET", LibraryAPI.pack(id)), account: account)
+        #expect(PackProgress.isWaiting(id, account: account))
+        _ = try await api.json("PATCH", LibraryAPI.pack(id), body: ["flashcards": after.value(.cards), "base_content_revision": .string(saved.revision)])
+        PackProgress.sent(id, account: account)
+        let answer = try await api.json("GET", LibraryAPI.pack(id)), provider = api.tokenProvider
+        api.tokenProvider = { _ in throw APIError.offline }
+        #expect(await !PackProgress.settle(id, answer, account: account))
+        #expect(PackProgress.isWaiting(id, account: account))
+        api.tokenProvider = provider
+        #expect(try await seen(id) == ["fc_0": 1, "fc_1": 2, "fc_2": 3])
+        await PackProgress.settleAll(account: account)
+        #expect(!PackProgress.isWaiting(id, account: account))
+        #expect(try await seen(id) == ["fc_0": 2, "fc_1": 3])
+        // Not once more.
+        await PackProgress.settleAll(account: account)
+        #expect(try await seen(id) == ["fc_0": 2, "fc_1": 3])
+        // A change that never arrived moves nothing.
+        PackProgress.willSend(id, PackMove(from: after, to: before, changed: [.cards]), account: account)
+        PackProgress.sent(id, account: account)
+        await PackProgress.settleAll(account: account)
+        #expect(!PackProgress.isWaiting(id, account: account))
+        #expect(try await seen(id) == ["fc_0": 2, "fc_1": 3])
+        try await LibraryStore.shared.delete([id])
+    }
+
+    /// The pack was asked for before the highlight, and its answer came after it.
+    @Test func anOlderAnswerKeepsANewerHighlight() async throws {
+        try await signIn()
+        let id = try await make()
+        let model = PackModel(packID: id)
+        await model.load()
+        let asked = Date.now, old = try await api.json("GET", LibraryAPI.pack(id))
+        model.paint(0..<5, .green)
+        await model.sendHighlights()
+        var answer = old
+        LibraryOutbox.update(&answer, packID: id, askedAt: asked)
+        #expect(LibraryPackDetail(answer).highlights?.ranges.count == 1)
+        // What is asked for afterwards knows better.
+        answer = old
+        LibraryOutbox.update(&answer, packID: id, askedAt: .now)
+        #expect(LibraryPackDetail(answer).highlights == nil)
+        try await LibraryStore.shared.delete([id])
+    }
+
+    /// The server leaves the last card out of a full pack without an error.
+    @Test func aCardFromAPDFIsNotLostInAFullPack() async throws {
+        try await signIn()
+        let id = try await make(cards: LibraryLimits.items)
+        await #expect(throws: APIError.self) { try await PDFCardSheet.add(front: "One more?", back: "No", to: id) }
+        #expect(try await pack(id).cards.count == LibraryLimits.items)
         try await LibraryStore.shared.delete([id])
     }
 
@@ -707,8 +835,10 @@ struct LibraryServerTests {
         try await plan.apply(try await plan.preview(goal: first.goal, preferences: first.preferences), key: "k" + key)
         let made = try #require(plan.activeGoals.first)
         try await session(key, pack, day: -1, cards: 5, goal: made.id)
+        // Opened once, so the website made a list for it. Such a session stayed missed after the new schedule.
+        _ = try await api.json("POST", "/api/study-plan/items/\(key)/run", body: [:])
         await plan.load()
-        #expect(plan.missedCount == 1)
+        #expect(plan.missedCount == 1 && plan.catchUpGoal?.id == made.id)
         var again = first.goal
         again["goal_id"] = .string(made.id)
         again["revision"] = JSONValue(made.revision)
@@ -721,6 +851,148 @@ struct LibraryServerTests {
         try await plan.delete(try #require(plan.activeGoals.first))
         #expect(plan.missedCount == 0 && plan.isEmpty && plan.outline == nil)
         try await plan.clear()
+        try await LibraryStore.shared.delete([pack])
+    }
+
+    /// The missed sessions decide which goal gets a new schedule, and not the first exam.
+    @Test func catchingUpOpensTheGoalThatNeedsIt() {
+        let goals = ["first", "second"].map { PlanGoal(["goal_id": .string($0), "status": "active"]) }, missed = PlanSession(["id": "s", "goal_id": "second"]), other = PlanSession(["id": "o", "goal_id": "passed"])
+        #expect(PlanStore.catchUpGoal([other, missed], goals, changed: ["first"])?.id == "second")
+        #expect(PlanStore.catchUpGoal([], goals, changed: ["second"])?.id == "second")
+        // The goal of an exam that has passed cannot be planned again.
+        #expect(PlanStore.catchUpGoal([other], goals, changed: []) == nil)
+    }
+
+    /// The sheet keeps the session it was opened with, also after the message that it was changed somewhere else.
+    @Test func aChangedSessionCanBeSavedOnTheSecondTry() async throws {
+        try await signIn()
+        let pack = try await make(cards: 5), key = "t\(Int.random(in: 100_000...999_999))"
+        try await plan.clear()
+        try await session(key, pack, day: 1, cards: 5, origin: "manual")
+        await plan.load()
+        let old = try #require(plan.sessions.first { $0.id == key })
+        _ = try await api.json("PUT", "/api/study-plan/items/\(key)", body: ["revision": JSONValue(old.revision), "time": "11:00"])
+        let draft = PlanStore.Draft(title: "Mine", packID: pack, date: old.date, time: "12:00", duration: 30, isLocked: true)
+        await #expect(throws: APIError.self) { try await plan.save(draft, replacing: old) }
+        try await plan.save(draft, replacing: old)
+        #expect(plan.sessions.first { $0.id == key }.map { [$0.title, $0.time] } == ["Mine", "12:00"])
+        try await plan.clear()
+        try await LibraryStore.shared.delete([pack])
+    }
+
+    // MARK: Planned sessions
+
+    private func openPlanned(_ mode: StudyRequest.Mode, _ pack: String, _ key: String) async throws -> StudySessionModel {
+        let model = StudySessionModel(StudyRequest(packIDs: [pack], mode: mode, sessionID: key))
+        await model.load()
+        try await model.startPlanned(StudyMode(mode), timer: .countdown)
+        guard case .studying = model.phase else { throw APIError(message: "The planned session did not open") }
+        return model
+    }
+
+    /// What goes wrong comes back in a second round. The result used to be that of the second round alone.
+    @Test func aPlannedTestCountsAllItsRounds() async throws {
+        try await signIn()
+        let pack = try await make(cards: 0), key = "t\(Int.random(in: 100_000...999_999))"
+        try await plan.clear()
+        try await session(key, pack, cards: 0)
+        await plan.load()
+        let model = try await openPlanned(.test, pack, key), planned = try #require(model.planned)
+        #expect(model.test.order.count == 3)
+        for answer in ["a", "b", "b"] { model.answer(answer); model.nextQuestion() }
+        #expect(model.test.order.count == 1 && model.rightSoFar == 2)
+        model.answer("b")
+        model.nextQuestion()
+        guard case .summary = model.phase else { Issue.record("The session did not end"); return }
+        #expect((model.summary.answered, model.summary.correct) == (4, 3) && model.summary.missed.isEmpty)
+        // The app finishes by itself now. The button for it waits for that and gives no error.
+        try await model.finishPlanned()
+        #expect(planned.isFinished && plan.sessions.first { $0.id == key }?.status == .completed)
+        model.leave()
+        try await plan.clear()
+        try await LibraryStore.shared.delete([pack])
+    }
+
+    /// In the planned mix the question stays on screen after the answer, which has been counted by then.
+    @Test func aQuestionInThePlannedMixCountsWhenItIsAnswered() async throws {
+        try await signIn()
+        let pack = try await make(cards: 0), key = "t\(Int.random(in: 100_000...999_999))"
+        try await plan.clear()
+        try await session(key, pack, cards: 0)
+        await plan.load()
+        let model = try await openPlanned(.learn, pack, key), planned = try #require(model.planned), first = try #require(model.plannedItem)
+        model.answerPlannedQuestion("b")
+        #expect(planned.run.answers[first.id]?.correct == true && model.plannedItem == first && model.choice == "b")
+        // A second tap does nothing.
+        model.answerPlannedQuestion("a")
+        #expect(planned.run.answers.count == 1)
+        model.continuePlannedQuestion()
+        #expect(model.choice == nil && model.plannedItem != first && planned.run.answers.count == 1)
+        model.leave()
+        try await plan.clear()
+        try await LibraryStore.shared.delete([pack])
+    }
+
+    /// Offline in the evening and sent the next day: the website counts the answers then, so this device has to know about today.
+    @Test func aPlannedSessionWithoutAConnectionIsADayOfStudying() async throws {
+        try await signIn()
+        let progress = StudyProgressStore.shared, pack = try await make(cards: 4), key = "t\(Int.random(in: 100_000...999_999))"
+        try await plan.clear()
+        try await session(key, pack, cards: 4)
+        await plan.load()
+        let model = try await openPlanned(.flashcards, pack, key)
+        await progress.resetStreak()
+        #expect(progress.currentStreak == 0)
+        let provider = api.tokenProvider
+        api.tokenProvider = { _ in throw APIError.offline }
+        model.rate(.good)
+        #expect(progress.streak.lastStudyDate == progress.today && progress.currentStreak == 1)
+        api.tokenProvider = provider
+        model.leave()
+        await progress.sync()
+        try await plan.clear()
+        try await LibraryStore.shared.delete([pack])
+    }
+
+    /// Yesterday was studied on another device, and this one did not hear of it before its first answer of today.
+    @Test func aDeviceThatWasBehindKeepsTheStreak() async throws {
+        try await signIn()
+        let progress = StudyProgressStore.shared, pack = try await make(cards: 2)
+        await progress.resetStreak()
+        #expect(await progress.sync())
+        let yesterday = StudyDay.adding(-1, to: progress.today)
+        _ = try await api.json("PUT", "/api/study-progress", body: ["streak_data": ["last_study_date": .string(yesterday), "current_streak": 40, "reset_at": .number(progress.streak.resetAt)]])
+        // As after starting the app again: nothing was heard today.
+        AuthStore.shared.signOut()
+        progress.activate()
+        try await signIn()
+        progress.activate()
+        progress.review(pack, "fc_0", .good)
+        progress.releaseHeld()
+        #expect(await progress.sync())
+        #expect(progress.currentStreak == 41)
+        #expect(try await api.json("GET", "/api/study-progress/summary").current_streak.int == 41)
+        await progress.resetStreak()
+        try await LibraryStore.shared.delete([pack])
+    }
+
+    /// For the editor, when cards get another place.
+    @Test func progressCanBeWrittenAtAnotherPlace() async throws {
+        try await signIn()
+        let progress = StudyProgressStore.shared, pack = try await make(cards: 2)
+        progress.review(pack, "fc_0", .easy)
+        progress.releaseHeld()
+        await progress.sync()
+        let now = Date.now
+        var moved = try #require(progress.state(pack, "fc_0"))
+        moved.resetAt = CardState(resetAt: now).resetAt
+        // This one could still be taken back, at its old place.
+        progress.review(pack, "fc_0", .easy)
+        progress.replace(pack, with: ["fc_0": CardState(resetAt: now), "fc_1": moved])
+        #expect(!progress.canUndo)
+        await progress.sync()
+        let server = CardState.map(try await api.json("GET", "/api/study-progress/packs/" + pack).card_states[pack])
+        for states in [server, progress.states[pack] ?? [:]] { #expect(states["fc_0"]?.isEngaged == false && states["fc_1"]?.counters.seen == 1 && states["fc_1"]?.lastAction == .easy) }
         try await LibraryStore.shared.delete([pack])
     }
 
@@ -858,7 +1130,14 @@ struct LibraryServerTests {
         for _ in 0..<104 { ids.append(try await make("", cards: 0)) }
         await store.refresh()
         #expect(store.canLoadMore && store.packs.count <= 100)
-        await store.loadMore()
+        // Without a connection the list says so, and goes on when it is there again.
+        let provider = api.tokenProvider
+        api.tokenProvider = { _ in throw APIError.offline }
+        await store.loadAll()
+        #expect(store.pageError?.isOffline == true && store.canLoadMore)
+        api.tokenProvider = provider
+        await store.loadAll()
+        #expect(store.pageError == nil)
         #expect(!store.canLoadMore && store.packs.count >= 104 && Set(store.packs.map(\.id)).isSuperset(of: ids))
         // A refresh keeps the pages that were loaded.
         await store.refresh()

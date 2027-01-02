@@ -32,6 +32,8 @@ nonisolated struct PlannerRepeat: Codable, Hashable, Sendable {
     var interval = 1
     /// More than one weekday for a weekly rule, 1 is Monday. Empty follows the day of the start.
     var days: [Int] = []
+    /// The day of a monthly rule. Nil follows the day of the start. It is set when a task was put off for once.
+    var monthDay: Int?
 
     /// "Mon, Wed".
     private var dayNames: String {
@@ -45,7 +47,7 @@ nonisolated struct PlannerRepeat: Codable, Hashable, Sendable {
         case .daily: interval == 1 ? loc("Every day") : loc("Every \(interval) days")
         case .weekdays: loc("Every weekday")
         case .weekly: interval == 1 ? loc("Every week") : loc("Every \(interval) weeks")
-        case .monthly: interval == 1 ? loc("Every month") : loc("Every \(interval) months")
+        case .monthly: monthDay.map { interval == 1 ? loc("Every month on day \($0)") : loc("Every \(interval) months on day \($0)") } ?? (interval == 1 ? loc("Every month") : loc("Every \(interval) months"))
         case .yearly: interval == 1 ? loc("Every year") : loc("Every \(interval) years")
         }
     }
@@ -129,7 +131,6 @@ nonisolated struct PlannerItem: Identifiable, Hashable, Sendable {
     var alerts: [PlannerAlert] = []
 
     var isRepeating: Bool { repeats != nil || hasOtherRepeat }
-    var isAllDay: Bool { start != nil && !hasTime }
 
     func isOverdue(at now: Date, calendar: Calendar = .current) -> Bool {
         guard kind == .task, !isDone, let start else { return false }
@@ -174,6 +175,8 @@ nonisolated struct PlannerDraft: Identifiable, Hashable, Sendable {
     var source = ""
     /// The item that is being changed.
     var original: PlannerItem?
+    /// Which planned workout or run it is, so that it stays one when it is made again.
+    var training: String?
 
     init(kind: PlannerItem.Kind = .task, title: String = "", start: Date? = nil, hasTime: Bool = false) {
         self.kind = kind
@@ -194,6 +197,7 @@ nonisolated struct PlannerDraft: Identifiable, Hashable, Sendable {
         repeats = item.repeats
         alerts = item.alerts
         original = item
+        training = item.training
     }
 
     /// A task becomes an appointment and the other way around. What was named as list or calendar no longer fits.
@@ -202,9 +206,24 @@ nonisolated struct PlannerDraft: Identifiable, Hashable, Sendable {
         draft.kind = kind == .task ? .event : .task
         (draft.listID, draft.listName) = (nil, nil)
         // What was chosen or said stays. The usual one differs between the two.
-        if original != nil { draft.alerts = nil }
-        if draft.kind == .event, draft.start == nil { draft.start = Calendar.current.startOfDay(for: now) }
+        if let original {
+            // Back to what it was: then it also stays in its own list.
+            if original.kind == draft.kind { (draft.listID, draft.alerts) = (original.list.id, original.alerts) } else { draft.alerts = nil }
+        }
+        if draft.kind == .event {
+            if draft.start == nil { draft.start = Calendar.current.startOfDay(for: now) }
+            // The first day of an appointment is one of its days.
+            draft.repeats?.monthDay = nil
+            if draft.repeats?.days.count == 1 { draft.repeats?.days = [] }
+        }
         draft.keepsOneDay()
+        return draft
+    }
+    /// The other kind, chosen by hand. An appointment without a day begins at the next full hour.
+    func chosen(_ kind: PlannerItem.Kind, now: Date = .now) -> PlannerDraft {
+        guard kind != self.kind else { return self }
+        var draft = switched(now: now)
+        if kind == .event, start == nil { draft.move(to: Calendar.current.dateInterval(of: .hour, for: now)?.end ?? now, hasTime: true) }
         return draft
     }
     /// Only an appointment can take several whole days. A task is due on the last one, and what repeats would run into itself.
@@ -250,10 +269,16 @@ nonisolated enum PlannerText {
         return isThisYear ? date.formatted(.dateTime.day().month(.abbreviated).locale(AppLanguage.current)) : date.formatted(.dateTime.day().month(.abbreviated).year().locale(AppLanguage.current))
     }
     static func time(_ date: Date) -> String { date.formatted(.dateTime.hour(.twoDigits(amPM: .abbreviated)).minute(.twoDigits).locale(AppLanguage.current)) }
-    static func times(_ start: Date, _ end: Date?) -> String { end.map { $0 > start ? "\(time(start))–\(time($0))" : time(start) } ?? time(start) }
+    static func times(_ start: Date, _ end: Date?) -> String { days(start, end) ?? end.map { $0 > start ? "\(time(start))–\(time($0))" : time(start) } ?? time(start) }
+    /// "fri 18:00 – sun 12:00", for a festival: with only the clock nobody sees on which day it ends.
+    private static func days(_ start: Date, _ end: Date?, withDate: Bool = false) -> String? {
+        guard let end, end.timeIntervalSince(start) >= 86_400 else { return nil }
+        let day = Date.FormatStyle.dateTime.weekday(.abbreviated).locale(AppLanguage.current), style = withDate || nights(start, end) > 6 ? day.day().month(.abbreviated) : day
+        return "\(start.formatted(style)) \(time(start)) – \(end.formatted(style)) \(time(end))"
+    }
     static func when(_ start: Date?, _ end: Date?, hasTime: Bool, now: Date = .now) -> String {
         guard let start else { return loc("No date") }
-        if !hasTime, let days = period(start, end, now: now) { return days }
+        if let days = hasTime ? days(start, end, withDate: true) : period(start, end, now: now) { return days }
         return hasTime ? "\(day(start, now: now)) \(times(start, end))" : day(start, now: now)
     }
     /// Nights between the first and the last day, 0 for one day.

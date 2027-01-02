@@ -50,6 +50,8 @@ final class FocusStore {
     var label: FocusLabel { label(saved.labelID) }
     var subject: String { saved.link?.title ?? saved.subject ?? "" }
     var link: FocusLink? { saved.link }
+    /// What the time goes to: the appointment or task, or else the label.
+    var title: String { subject.isEmpty ? FocusText.name(label) : subject }
     /// Uses the timer for one task. Its name is kept with the time.
     func focus(on subject: String) {
         if let link = saved.link { saved.ignored = link.itemID }
@@ -57,14 +59,18 @@ final class FocusStore {
         saved.subject = subject.isEmpty ? nil : subject
         save()
     }
-    func follow(_ link: FocusLink) { (saved.link, saved.subject, saved.ignored) = (link, nil, nil); save() }
+    func follow(_ link: FocusLink) {
+        (saved.link, saved.subject, saved.ignored) = (link, nil, nil)
+        saved.link?.isChosen = true
+        save()
+    }
     /// The usual length instead of the time of the appointment.
     func dropLinkTime() { guard saved.link?.end != nil, saved.link?.usesUsualLength != true else { return }; saved.link?.usesUsualLength = true; save() }
     /// Takes over what the calendar says now. What was chosen by hand stays, and a running timer is left alone.
     func followCalendar(_ items: [PlannerItem], now: Date = .now) {
         guard saved.run == nil else { return }
-        if let link = saved.link, link.end ?? .distantFuture <= now || !saved.settings.followsCalendar { saved.link = nil; save() }
-        guard saved.settings.followsCalendar, saved.subject == nil, let found = FocusLink.current(items, now: now), found.itemID != saved.ignored, found.itemID != saved.link?.itemID else { return }
+        if let link = saved.link, link.end ?? .distantFuture <= now || !saved.settings.followsCalendar && link.isChosen != true { saved.link = nil; save() }
+        guard saved.settings.followsCalendar, saved.subject == nil, saved.link?.isChosen != true, let found = FocusLink.current(items, now: now), found.itemID != saved.ignored, found.itemID != saved.link?.itemID else { return }
         saved.link = found
         save()
     }
@@ -108,6 +114,11 @@ final class FocusStore {
 
     // MARK: Timer
 
+    /// What every Start button does, also in the menu bar: it takes the appointment of this moment, and then starts.
+    func startNow(_ items: [PlannerItem] = PlannerStore.shared.items(on: .now), at date: Date = .now) {
+        followCalendar(items, now: date)
+        start(at: date)
+    }
     func start(at date: Date = .now) {
         guard saved.run == nil else { return }
         begin(nextPhase, at: date)

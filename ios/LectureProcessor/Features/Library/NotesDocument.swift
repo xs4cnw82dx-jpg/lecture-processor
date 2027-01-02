@@ -582,25 +582,63 @@ nonisolated struct NotesHighlights: Hashable, Codable, Sendable {
     }
 
     /// Moves highlights to an edited version of the notes. The website drops them when the notes change.
-    static func moved(_ ranges: [NotesHighlight], from old: String, to new: String) -> [NotesHighlight] {
-        let before = Array(old.utf16), after = Array(new.utf16)
-        let limit = min(before.count, after.count)
-        var prefix = 0, suffix = 0
-        while prefix < limit, before[prefix] == after[prefix] { prefix += 1 }
-        while suffix < limit - prefix, before[before.count - 1 - suffix] == after[after.count - 1 - suffix] { suffix += 1 }
-        let delta = after.count - before.count
-        let source = old as NSString, target = new as NSString
-        return normalized(ranges.compactMap { range in
-            guard range.end <= before.count else { return nil }
-            if range.end <= prefix { return range }
-            if range.start >= before.count - suffix { return NotesHighlight(start: range.start + delta, end: range.end + delta, color: range.color) }
-            // Inside the edited part, only text that occurs once can be found with certainty.
+    /// Paragraphs that did not change keep theirs, however many others did.
+    static func moved(_ ranges: [NotesHighlight], from old: NotesDocument, to new: NotesDocument) -> [NotesHighlight] {
+        guard !ranges.isEmpty else { return [] }
+        let before = Array(old.text.utf16), after = Array(new.text.utf16)
+        // Where every letter went, or -1.
+        var places = [Int](repeating: -1, count: before.count)
+        func keep(_ range: Range<Int>, at start: Int) { for index in range where places[index] < 0 { places[index] = start + index - range.lowerBound } }
+        /// The same beginning and end of a piece that changed.
+        func compare(_ left: Range<Int>, _ right: Range<Int>) {
+            let limit = min(left.count, right.count)
+            var prefix = 0, suffix = 0
+            while prefix < limit, before[left.lowerBound + prefix] == after[right.lowerBound + prefix] { prefix += 1 }
+            while suffix < limit - prefix, before[left.upperBound - 1 - suffix] == after[right.upperBound - 1 - suffix] { suffix += 1 }
+            keep(left.lowerBound..<(left.lowerBound + prefix), at: right.lowerBound)
+            keep((left.upperBound - suffix)..<left.upperBound, at: right.upperBound - suffix)
+        }
+
+        let mine = old.blocks.map(\.webRange).filter { !$0.isEmpty }, theirs = new.blocks.map(\.webRange).filter { !$0.isEmpty }
+        var numbers: [ArraySlice<UInt16>: Int] = [:]
+        func number(_ text: ArraySlice<UInt16>) -> Int { if let known = numbers[text] { return known }; numbers[text] = numbers.count; return numbers.count - 1 }
+        let left = mine.map { number(before[$0]) }, right = theirs.map { number(after[$0]) }
+        // What is only on one side cannot be a pair. Without it, comparing completely new notes stays quick.
+        let shared = Set(left).intersection(right), leftShared = left.indices.filter { shared.contains(left[$0]) }, rightShared = right.indices.filter { shared.contains(right[$0]) }
+        var gone = left.indices.filter { !shared.contains(left[$0]) }, come = right.indices.filter { !shared.contains(right[$0]) }
+        for change in rightShared.map({ right[$0] }).difference(from: leftShared.map { left[$0] }) {
+            switch change { case .remove(let index, _, _): gone.append(leftShared[index]); case .insert(let index, _, _): come.append(rightShared[index]) }
+        }
+        // A paragraph that stands somewhere else now.
+        for index in gone where shared.contains(left[index]) { if let place = come.first(where: { right[$0] == left[index] }), gone.count(where: { left[$0] == left[index] }) == 1 { keep(mine[index], at: theirs[place].lowerBound) } }
+        let (isGone, isNew) = (Set(gone), Set(come))
+        var (i, j) = (0, 0)
+        while i < left.count || j < right.count {
+            let (from, to) = (i, j)
+            while i < left.count, isGone.contains(i) { i += 1 }
+            while j < right.count, isNew.contains(j) { j += 1 }
+            if i - from == j - to { for step in 0..<(i - from) { compare(mine[from + step], theirs[to + step]) } }
+            else if i > from, j > to { compare(mine[from].lowerBound..<mine[i - 1].upperBound, theirs[to].lowerBound..<theirs[j - 1].upperBound) }
+            guard i < left.count, j < right.count else { break }
+            keep(mine[i], at: theirs[j].lowerBound)
+            (i, j) = (i + 1, j + 1)
+        }
+
+        let source = old.text as NSString, target = new.text as NSString
+        return normalized(ranges.flatMap { range -> [NotesHighlight] in
+            guard range.start >= 0, range.end <= before.count, range.end > range.start else { return [] }
+            var pieces: [NotesHighlight] = [], found = 0
+            for place in places[range.start..<range.end] where place >= 0 {
+                found += 1
+                // Words that were typed inside a highlight belong to it.
+                if let last = pieces.last, place >= last.end, place - last.end < 200 { pieces[pieces.count - 1].end = place + 1 } else { pieces.append(NotesHighlight(start: place, end: place + 1, color: range.color)) }
+            }
+            if places[range.start] >= 0, places[range.end - 1] >= 0 { return pieces }
+            // Cut and pasted into another sentence: only text that occurs once, before and after, can be found with certainty.
             let words = source.substring(with: NSRange(location: range.start, length: range.end - range.start))
-            let area = NSRange(location: 0, length: target.length), hit = target.range(of: words, options: .literal, range: area)
-            guard hit.location != NSNotFound else { return nil }
-            let next = hit.location + 1
-            guard target.range(of: words, options: .literal, range: NSRange(location: next, length: target.length - next)).location == NSNotFound else { return nil }
-            return NotesHighlight(start: hit.location, end: hit.location + hit.length, color: range.color)
+            func place(in text: NSString) -> Int? { let hit = text.range(of: words, options: .literal); return hit.location != NSNotFound && text.range(of: words, options: [.literal, .backwards]).location == hit.location ? hit.location : nil }
+            if place(in: source) != nil, let start = place(in: target) { return [NotesHighlight(start: start, end: start + range.end - range.start, color: range.color)] }
+            return found * 2 >= range.end - range.start ? pieces : []
         })
     }
 }

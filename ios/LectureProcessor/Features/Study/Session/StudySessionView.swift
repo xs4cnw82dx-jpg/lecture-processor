@@ -69,7 +69,7 @@ struct StudySessionView: View {
                 }
             }
             .disabled(!(model.planned?.acceptsAnswers ?? true))
-            .overlay { if let planned = model.planned, planned.run.isOnBreak, !planned.isFinished { BreakView(planned: planned) } }
+            .overlay { if let planned = model.planned, planned.isResting, !planned.isFinished { BreakView(planned: planned) } }
         }
     }
 
@@ -162,10 +162,12 @@ extension StudySessionView {
 #endif
 
 /// Position in the session, above the work itself.
-struct StudyProgressHeader: View {
+struct StudyProgressHeader<Label: View>: View {
     var position: Int
     var total: Int
-    var label: Text?
+    var label: Label
+    /// As wide as what stands below it.
+    var width: CGFloat = Platform.isMac ? Metrics.readableWidth : .infinity
     var body: some View {
         VStack(spacing: 6) {
             HStack {
@@ -179,7 +181,7 @@ struct StudyProgressHeader: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .frame(maxWidth: Platform.isMac ? Metrics.readableWidth : .infinity).frame(maxWidth: .infinity)
+        .frame(maxWidth: width).frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
     }
 }
@@ -201,12 +203,13 @@ struct StudyNotesView: View {
     var model: StudySessionModel
     var body: some View {
         Screen {
-            MarkdownView(model.packs.first?.notes ?? "")
+            // The same reader as on the page of the pack.
+            NotesTextPane(text: model.packs.first?.notes ?? "")
         }
         .staysOnWhileReading()
         .safeAreaInset(edge: .bottom) {
             if model.planned == nil {
-                StudyBottomBar { Button("Finish reading") { model.conclude() }.buttonStyle(.primary) }.background(Color.canvas)
+                StudyBottomBar { Button("Finish reading") { model.conclude() }.buttonStyle(.primary).key(.return, loc("Return")) }.background(Color.canvas)
             }
         }
     }

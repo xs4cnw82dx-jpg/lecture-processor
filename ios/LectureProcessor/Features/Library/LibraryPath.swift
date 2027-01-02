@@ -24,9 +24,8 @@ extension Router {
         #endif
     }
     func goUp(to route: Route) { paths[tab] = LibraryPath.up(to: route, in: paths[tab] ?? []) }
-    /// Leaves a screen that no longer exists, with everything that was opened from it.
+    /// Leaves a screen that no longer exists, with everything that was opened from it. Also in a tab that is not in sight any more.
     func close(_ route: Route) {
-        guard let path = paths[tab], let index = path.firstIndex(of: route) else { return }
-        paths[tab] = Array(path[..<index])
+        for (tab, path) in paths { if let index = path.firstIndex(of: route) { paths[tab] = Array(path[..<index]) } }
     }
 }

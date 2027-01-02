@@ -184,32 +184,43 @@ struct CardTranslationDraft: Identifiable {
     let id = UUID()
     var source: [String]
     var texts: [String]
+    private let first: [String]
     /// The place of the right option.
     var answer: Int?
 
-    @MainActor init(_ card: LibraryCard) { (source, texts) = (card.source, CardTranslations.shared.shown(card, in: .dutch).source) }
+    @MainActor init(_ card: LibraryCard) { (source, texts) = (card.source, CardTranslations.shared.shown(card, in: .dutch).source); first = texts }
     @MainActor init(_ question: LibraryQuestion) {
         (source, texts, answer) = (question.source, CardTranslations.shared.shown(question, in: .dutch).source, question.options.firstIndex(of: question.answer))
+        first = texts
     }
     var isQuestion: Bool { source.count > 2 }
-    /// Everything but the explanation is needed, and two options may not be the same.
-    var isComplete: Bool {
-        let needed = (isQuestion ? texts.dropLast() : texts[...]).map(\.trimmed), options = needed.dropFirst().map { $0.lowercased() }
-        return needed.allSatisfy { !$0.isEmpty } && (!isQuestion || Set(options).count == options.count)
+    var isChanged: Bool { texts != first }
+    /// Why a text cannot stay like this. Everything but the explanation is needed, and two options may not be the same.
+    func problem(_ index: Int) -> String? {
+        let text = texts[index].trimmed.lowercased(), isLast = index == texts.count - 1
+        if text.isEmpty { return isQuestion && isLast ? nil : loc("This text is needed.") }
+        return isQuestion && !isLast && index > 1 && texts[1..<index].contains { $0.trimmed.lowercased() == text } ? loc("This option is there already.") : nil
     }
+    var isComplete: Bool { texts.indices.allSatisfy { problem($0) == nil } }
 }
 
 /// Changes the Dutch text of one card or question, with the English under each part. The English stays as it is.
 struct CardTranslationEditor: View {
     @State var draft: CardTranslationDraft
     @State private var error: APIError?
+    @State private var confirmsDiscard = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             Form {
                 ForEach(draft.texts.indices, id: \.self) { index in
-                    Section { TextField("Text", text: $draft.texts[index], axis: .vertical).lineLimit(1...14) } header: { Text(label(index)) } footer: { Text(Markdown.card(draft.source[index])) }
+                    Section { TextField("Text", text: $draft.texts[index], axis: .vertical).lineLimit(1...14) } header: { Text(label(index)) } footer: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            if let problem = draft.problem(index) { Text(verbatim: problem).foregroundStyle(Tone.danger.ink) }
+                            Text(Markdown.card(draft.source[index]))
+                        }
+                    }
                 }
                 .listRowBackground(Color.row)
             }
@@ -217,11 +228,13 @@ struct CardTranslationEditor: View {
             .navigationTitle("Dutch text")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { CloseButton { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { CloseButton { if draft.isChanged { confirmsDiscard = true } else { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) { ConfirmButton(action: save).disabled(!draft.isComplete) }
             }
             .errorAlert($error)
+            .alert("Discard your changes?", isPresented: $confirmsDiscard) { Button("Discard changes", role: .destructive) { dismiss() }; Button("Cancel", role: .cancel) {} }
         }
+        .interactiveDismissDisabled(draft.isChanged)
     }
     private func label(_ index: Int) -> LocalizedStringKey {
         guard draft.isQuestion else { return index == 0 ? "Front" : "Back" }

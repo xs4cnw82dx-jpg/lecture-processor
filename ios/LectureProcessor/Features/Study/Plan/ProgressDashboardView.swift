@@ -7,6 +7,7 @@ struct ProgressDashboardView: View {
     @State private var asksReset = false
     var body: some View {
         Screen(spacing: 20, maxWidth: Platform.isMac ? Metrics.wideWidth : Metrics.readableWidth) {
+            PlanErrorBanner(store: store)
             LoadState(value: store.isLoaded ? store : nil, error: store.error, retry: { await store.load() }) { store in
                 VStack(alignment: .leading, spacing: 20) { PlanProgressSection(store: store) }
             }
@@ -22,6 +23,7 @@ struct ProgressDashboardView: View {
         } message: { Text("Your streak goes back to 0, also on the website. Your answers, cards and study time stay. This cannot be undone.") }
         .reloads { await store.load() }
         .task { await store.open() }
+        .onReturn { await store.open(); await StudyProgressStore.shared.refreshStreak() }
     }
 }
 
@@ -70,18 +72,16 @@ struct PlanProgressSection: View {
                 if progress.loggedMinutes > 0 { Text("\(StudyText.minutes(progress.trackedMinutes)) in the app · \(StudyText.minutes(progress.loggedMinutes)) logged by you").font(.app(.footnote)).foregroundStyle(Color.muted) }
             }
             .card()
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+            // Six tiles: two next to each other on a phone and three in a window.
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: Platform.isMac ? 200 : 150), spacing: 10)], spacing: 10) {
                 StatTile(title: "Cards reviewed", value: "\(progress.cards)", icon: "rectangle.on.rectangle.angled")
                 StatTile(title: "Questions answered", value: "\(progress.questions)", icon: "checklist", tone: .violet)
                 StatTile(title: "Accuracy", value: progress.cards + progress.questions > 0 ? "\(progress.accuracy)%" : "–", icon: "scope", tone: .success)
                 StatTile(title: "Mastered", value: "\(progress.mastery)%", icon: "star.fill", tone: .warning)
                 StatTile(title: "Streak", value: StudyText.days(study.streakDays(server: progress.streak)), icon: "flame.fill", tone: .warning)
                 // The same cards as the number: those of the packs in the plan.
-                Button { router.open(.study(home.dueReview)) } label: {
-                    StatTile(title: "To review", value: StudyText.cards(home.due == nil ? progress.dueCards : home.dueCount), icon: "tray.full.fill", tone: .violet)
-                }
-                .buttonStyle(.plain)
-                .allowsHitTesting(home.dueCount > 0)
+                let due = StatTile(title: "To review", value: StudyText.cards(home.due == nil ? progress.dueCards : home.dueCount), icon: "tray.full.fill", tone: .violet)
+                if home.dueCount > 0 { Button { router.open(.study(home.dueReview)) } label: { due }.buttonStyle(.plain) } else { due }
             }
         }
     }

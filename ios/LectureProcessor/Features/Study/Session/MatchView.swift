@@ -9,19 +9,12 @@ struct MatchView: View {
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.verticalSizeClass) private var height
 
+    private static let width: CGFloat = 900
     private var columns: Int { height == .compact ? 4 : width == .regular ? 3 : 2 }
 
     var body: some View {
         VStack(spacing: 0) {
-            StudyProgressHeader(position: model.match.matchedPairs, total: model.match.cells.count / 2, label: nil)
-                .overlay(alignment: .topTrailing) {
-                    TimelineView(.periodic(from: .now, by: 0.1)) { _ in
-                        Text(verbatim: String(format: "%.1f s", model.matchTime)).font(.app(.footnote).weight(.semibold).monospacedDigit()).foregroundStyle(Color.ink)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .accessibilityHidden(true)
-                }
+            StudyProgressHeader(position: model.match.matchedPairs, total: model.match.cells.count / 2, label: clock, width: Self.width)
             GeometryReader { area in
                 let rows = CGFloat((model.match.cells.count + columns - 1) / columns)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: columns), spacing: 10) {
@@ -31,10 +24,17 @@ struct MatchView: View {
                 }
             }
             .padding(16)
-            .frame(maxWidth: 900)
+            .frame(maxWidth: Self.width)
         }
         .sensoryFeedback(.success, trigger: hits)
         .sensoryFeedback(.error, trigger: misses)
+    }
+
+    private var clock: some View {
+        TimelineView(.periodic(from: .now, by: 0.1)) { _ in
+            Text(verbatim: StudyText.seconds(model.matchTime, digits: 1)).font(.app(.footnote).weight(.semibold).monospacedDigit()).foregroundStyle(Color.ink)
+        }
+        .accessibilityHidden(true)
     }
 
     private func tile(_ cell: MatchBoard.Cell) -> some View {

@@ -7,7 +7,7 @@ import SwiftUI
 
 /// What the sidebar opens. The screens are those of the phone; only the way to them differs.
 enum MacPlace: Hashable {
-    case today, upcoming, study, library, plan, progress, create, training, runs, runPlan, voiceNotes, reader, transcriber, downloader, credits, help, admin
+    case today, upcoming, study, library, plan, progress, create, training, runs, runPlan, voiceNotes, reader, transcriber, downloader, credits, exportData, help, admin
     case folder(String)
 
     var tab: AppTab {
@@ -34,6 +34,7 @@ enum MacPlace: Hashable {
         case .transcriber: .transcriber
         case .downloader: .lectureDownloader
         case .credits: .credits
+        case .exportData: .exportData
         case .help: .help
         case .admin: .admin
         case .folder(let id): .folder(id)
@@ -59,6 +60,7 @@ enum MacPlace: Hashable {
         case .transcriber: "Transcriber"
         case .downloader: "Lecture downloader"
         case .credits: "Credits"
+        case .exportData: "Export data"
         case .help: "Help"
         case .admin: "Admin"
         case .folder: "Folder"
@@ -81,6 +83,7 @@ enum MacPlace: Hashable {
         case .transcriber: "text.bubble"
         case .downloader: "arrow.down.circle"
         case .credits: "circle.hexagongrid"
+        case .exportData: "square.and.arrow.up"
         case .help: "questionmark.circle"
         case .admin: "chart.bar.xaxis"
         case .folder: "folder"
@@ -103,6 +106,7 @@ extension Route {
         case .transcriber: .transcriber
         case .lectureDownloader: .downloader
         case .credits: .credits
+        case .exportData: .exportData
         case .help: .help
         case .admin: .admin
         default: nil
@@ -147,7 +151,19 @@ struct MacSpot: Equatable {
 
     /// Something lies on top of the first page. What is open next to a list does not count.
     var isDeep: Bool { place.hasList ? !lists.isEmpty || !over.isEmpty : !open.isEmpty }
-    var canGoBack: Bool { place.hasList ? detail.count > 1 || isFromElsewhere && !detail.isEmpty || detail.isEmpty && !lists.isEmpty : !open.isEmpty }
+    /// - Parameter isNarrow: The page stands in the place of its list, so going back shows the list again.
+    func canGoBack(isNarrow: Bool = false) -> Bool { place.hasList ? !over.isEmpty || (isNarrow || isFromElsewhere) && !detail.isEmpty || detail.isEmpty && !lists.isEmpty : !open.isEmpty }
+}
+
+/// How a list and what is open from it share the window.
+@Observable
+final class MacRoom {
+    static let shared = MacRoom()
+    /// There is only room for one of the two.
+    var isNarrow = false
+    nonisolated static func isNarrow(_ room: Double) -> Bool { room < 700 }
+    /// The width of the list. Both it and the page next to it stay readable.
+    nonisolated static func list(_ width: Double, in room: Double) -> Double { min(max(width, 260), max(260, min(520, room - 420))) }
 }
 
 extension Router {
@@ -165,20 +181,18 @@ extension Router {
 
     func show(_ place: MacPlace) { show(place.tab, place.route) }
 
-    /// The screens on top of the place itself.
-    var stack: Binding<[Route]> {
-        let spot = spot
-        return Binding { self.spot.place == spot.place ? self.spot.open : spot.open } set: { new in
-            // The stack that leaves the window empties its path. By then the path belongs to the next one.
+    /// The screens on top of the place itself. `spot` is what the window showed when it made this stack: a stack that leaves still reports
+    /// that it is empty, and by then the path belongs to another place.
+    func stack(of spot: MacSpot) -> Binding<[Route]> {
+        Binding { self.spot.place == spot.place ? self.spot.open : spot.open } set: { new in
             let now = self.spot
             guard now.place == spot.place, now.open != new else { return }
             self.paths[now.place.tab] = now.base + new
         }
     }
     /// The pages that lie over the list and what stands next to it.
-    var detailStack: Binding<[Route]> {
-        let spot = spot
-        return Binding { self.spot.place == spot.place ? self.spot.over : spot.over } set: { new in
+    func detailStack(of spot: MacSpot) -> Binding<[Route]> {
+        Binding { self.spot.place == spot.place ? self.spot.over : spot.over } set: { new in
             let now = self.spot
             guard now.place == spot.place, now.over != new else { return }
             self.paths[now.place.tab] = now.base + now.lists + (now.beside.map { [$0] } ?? []) + new
@@ -192,7 +206,7 @@ extension Router {
         still.disablesAnimations = true
         withTransaction(still) { paths[now.place.tab] = route == now.place.route ? [route] : route.isList ? (now.place.tab == .study ? [.library] : base) + (route == .library ? [] : [route]) : base + now.lists + [route] }
     }
-    var canGoBack: Bool { spot.canGoBack }
+    var canGoBack: Bool { spot.canGoBack(isNarrow: MacRoom.shared.isNarrow) }
     func goBack() { if canGoBack { _ = paths[tab]?.popLast() } }
 }
 
@@ -213,7 +227,7 @@ struct MacMain: View {
         } detail: {
             Group {
                 if spot.place.hasList { MacSplit(spot: spot) } else {
-                    SwiftUI.NavigationStack(path: router.stack) {
+                    SwiftUI.NavigationStack(path: router.stack(of: spot)) {
                         MacPlaceView(place: spot.place).page().navigationDestination(for: Route.self) { RouteView(route: $0).id($0).page() }
                     }
                 }
@@ -252,11 +266,13 @@ private struct MacPlaceView: View {
 private struct MacSplit: View {
     var spot: MacSpot
     @AppStorage("macListWidth") private var width = 320.0
-    @State private var dragged: Double?
+    /// The width when the drag began, and how far it went.
+    @State private var drag: (start: Double, by: Double)?
     @State private var room: CGFloat = 1000
     @Environment(Router.self) private var router
 
-    private var isNarrow: Bool { room < 700 }
+    private var isNarrow: Bool { MacRoom.isNarrow(room) }
+    private var shown: Double { MacRoom.list(drag.map { $0.start + $0.by } ?? width, in: room) }
     private var showsList: Bool { !isNarrow || spot.detail.isEmpty }
 
     var body: some View {
@@ -264,23 +280,23 @@ private struct MacSplit: View {
             if showsList, let list = spot.list {
                 RouteView(route: list).id(list).page()
                     .environment(\.isListColumn, true)
-                    .frame(width: isNarrow ? nil : min(max(dragged ?? width, 260), max(260, room - 420)))
+                    .frame(width: isNarrow ? nil : shown)
                     .frame(maxWidth: isNarrow ? .infinity : nil)
                 if !isNarrow { handle }
             }
             if !isNarrow || !spot.detail.isEmpty {
-                SwiftUI.NavigationStack(path: router.detailStack) {
+                SwiftUI.NavigationStack(path: router.detailStack(of: spot)) {
                     Group { if let route = spot.beside { RouteView(route: route).id(route).page() } else { MacNothingOpen(place: spot.place) } }
                         .navigationDestination(for: Route.self) { RouteView(route: $0).id($0).page() }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0; MacRoom.shared.isNarrow = MacRoom.isNarrow($0) }
         .toolbar(removing: .title)
         .toolbar {
             if spot.over.isEmpty, spot.beside != nil, spot.isFromElsewhere || isNarrow {
-                ToolbarItem(placement: .navigation) { Button("Go back", systemImage: "chevron.left") { _ = router.paths[router.tab]?.popLast() }.help("Go back") }
+                ToolbarItem(placement: .navigation) { Button("Go back", systemImage: "chevron.left") { router.goBack() }.help("Go back") }
             }
             // Without a title, the buttons of the page would stand on the left.
             if #available(macOS 26, *) { ToolbarSpacer(.flexible) } else { SwiftUI.ToolbarItem(placement: .principal) { Spacer() } }
@@ -292,7 +308,7 @@ private struct MacSplit: View {
             .overlay {
                 Color.clear.frame(width: 9).contentShape(.rect)
                     .pointerStyle(.columnResize)
-                    .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global).onChanged { dragged = width + $0.translation.width }.onEnded { _ in width = min(max(dragged ?? width, 260), 520); dragged = nil })
+                    .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global).onChanged { drag = (drag?.start ?? shown, $0.translation.width) }.onEnded { _ in width = shown; drag = nil })
             }
             .zIndex(1)
     }

@@ -4,6 +4,10 @@ struct SettingsView: View {
     @Environment(AppSession.self) private var session
     @Environment(AuthStore.self) private var auth
     @State private var customLanguage = ""
+    /// Another language was chosen, and is only saved with its name.
+    @State private var namesLanguage = false
+    private var hasOwnLanguage: Bool { namesLanguage || session.outputLanguage == "other" }
+    @FocusState private var isNaming: Bool
     @State private var showDelete = false
     @State private var confirmSignOut = false
 
@@ -20,12 +24,13 @@ struct SettingsView: View {
                 Picker("App language", selection: Binding(get: { session.language }, set: { value in run { try await session.setLanguage(value) } })) {
                     ForEach(AppLanguage.allCases) { Text(verbatim: $0.name).tag($0) }
                 }
-                Picker("Study material language", selection: Binding(get: { session.outputLanguage }, set: setOutputLanguage)) {
+                if Platform.isMac, AppLanguage.atStart != session.language { Text("Menus and window titles follow after you open the app again.").font(.app(.footnote)).foregroundStyle(Color.muted) }
+                Picker("Study material language", selection: Binding(get: { hasOwnLanguage ? "other" : session.outputLanguage }, set: setOutputLanguage)) {
                     ForEach(OutputLanguage.options, id: \.key) { Text($0.key == "other" ? loc("Other") : $0.name).tag($0.key) }
                 }
-                if session.outputLanguage == "other" || !customLanguage.isEmpty {
+                if hasOwnLanguage {
                     HStack {
-                        TextField("Language name", text: $customLanguage).onSubmit(saveCustomLanguage)
+                        TextField("Language name", text: $customLanguage).focused($isNaming).onSubmit(saveCustomLanguage).onAppear { isNaming = namesLanguage }
                         if customLanguage.trimmed != session.outputLanguageCustom { Button("Save", action: saveCustomLanguage).disabled(customLanguage.trimmed.isEmpty) }
                     }
                 }
@@ -63,8 +68,8 @@ struct SettingsView: View {
 
     private func setOutputLanguage(_ key: String) {
         // The server needs a name together with "other".
-        if key == "other" { if customLanguage.isEmpty { customLanguage = " " } else { saveCustomLanguage() }; return }
-        customLanguage = ""
+        if key == "other" { namesLanguage = true; return }
+        (namesLanguage, customLanguage) = (false, "")
         run { try await session.save(["output_language": .string(key)]) }
     }
 
@@ -94,8 +99,7 @@ struct ExportDataView: View {
         ("lecture_notes_pdf_marked", "Lecture notes (PDF with marked answers)"), ("lecture_notes_pdf_unmarked", "Lecture notes (PDF without marked answers)"),
         ("account_json", "All account data (JSON)"),
     ]
-    /// PDF stays off: the server cannot make PDF files in this export yet (append_notes_markdown_to_story gets no runtime).
-    /// The JSON is on, because it is the only one that has the notes of every pack.
+    /// PDF is off, because it takes long to make. The JSON is on, because it is the only one that has the notes of every pack.
     @State private var selected: Set<String> = ["flashcards_csv", "practice_tests_csv", "lecture_notes_docx", "account_json"]
     @State private var password = ""
     @State private var needsPassword = false
@@ -177,6 +181,8 @@ struct DeleteAccountView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } } }
         }
+        // This sheet lies over the one that shows messages.
+        .overlay { ToastOverlay() }
     }
 
     private func delete() async throws {

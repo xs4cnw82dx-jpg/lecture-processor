@@ -189,7 +189,7 @@ final class PDFReaderModel: NSObject {
 
     /// A page for the overview of all pages.
     func picture(_ index: Int) -> PDFPictures.Page {
-        PDFPictures.Page(url: shelf.url(fileID), index: index, box: isTrimmed && trimmed.indices.contains(index) ? trimmed[index] : nil, marks: shelf.file(fileID)?.marks.filter { $0.page == index } ?? [])
+        PDFPictures.Page(url: shelf.url(fileID), index: index, box: isTrimmed && trimmed.indices.contains(index) ? trimmed[index] : nil, marks: shelf.file(fileID)?.marks.filter { $0.page == index } ?? [], version: shelf.file(fileID)?.version ?? 0)
     }
 
     // MARK: Places

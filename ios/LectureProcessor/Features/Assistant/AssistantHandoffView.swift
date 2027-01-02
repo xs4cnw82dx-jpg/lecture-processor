@@ -41,6 +41,13 @@ final class AssistantDesk {
         if AssistantHandoff.expectsAnswer(job.handoff) { set(AssistantWaiting(title: job.title, provider: provider.name, date: .now)) }
         await Platform.open(provider.app)
     }
+    /// After signing out nothing of the account stays here. The short names of items do: they belong to Reminders and Calendar, and an
+    /// older answer that is pasted later must never mean something else with "t1".
+    func forget() {
+        job = nil
+        set(nil)
+        AssistantModel.shared.reset()
+    }
     func set(_ value: AssistantWaiting?) { waiting = value; UserDefaults.standard.set(value.flatMap { try? JSONEncoder().encode($0) }, forKey: Self.key) }
 }
 

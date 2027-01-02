@@ -62,6 +62,7 @@ extension AssistantTools {
             if let title = value.title.stringOrNil { draft.title = title }
             if let kind = value.kind.stringOrNil { draft.kind = kind == "appointment" ? .event : .task }
             try fill(&draft, from: value)
+            guard PlannerSeries.question(draft) != .losesRule else { throw APIError(message: "\"\(item.title)\" repeats in a way that only Reminders knows, so it has to stay a task.") }
             return .init(action: .update(draft))
         default: throw APIError(message: "action must be create, update, complete or delete.")
         }

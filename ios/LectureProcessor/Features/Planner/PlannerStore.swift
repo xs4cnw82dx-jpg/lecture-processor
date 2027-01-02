@@ -55,6 +55,8 @@ final class PlannerStore {
         NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { _ in MainActor.assumeIsolated { PlannerStore.shared.reload(after: 0.3) } }
         NotificationCenter.default.addObserver(forName: Platform.didBecomeActive, object: nil, queue: .main) { _ in MainActor.assumeIsolated { PlannerStore.shared.returned() } }
         NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { _ in MainActor.assumeIsolated { PlannerStore.shared.reload() } }
+        // Days are kept by their midnight, and that is another moment in another country.
+        NotificationCenter.default.addObserver(forName: .NSSystemTimeZoneDidChange, object: nil, queue: .main) { _ in MainActor.assumeIsolated { PlannerStore.shared.arrange(); PlannerStore.shared.reload() } }
         // Asking the system takes longer than all the rest of the start. What it said last time is almost always still right, and `load` asks again.
         if let known = UserDefaults.standard.stringArray(forKey: "plannerAccess"), known.count == 2 { (taskAccess, eventAccess) = (Access(rawValue: known[0]) ?? .unknown, Access(rawValue: known[1]) ?? .unknown) }
         else { take(Self.access()) }
@@ -236,6 +238,12 @@ final class PlannerStore {
         }
     }
 
+    /// Whether an appointment that belongs to something else, such as a planned run, stands in the lists. Only a hidden calendar keeps it away.
+    func isListed(_ itemID: String?, on day: Date) -> Bool {
+        guard let itemID, eventAccess == .granted else { return false }
+        return hiddenCalendars.isEmpty || !isLoaded || items(on: day).contains { Self.itemID($0.id) == itemID }
+    }
+
     /// Sorts everything into days once, because lists and calendars ask for many days at a time.
     private func arrange() {
         let calendar = Calendar.current
@@ -313,10 +321,8 @@ final class PlannerStore {
     func save(_ draft: PlannerDraft, wholeSeries: Bool = false) throws -> String {
         // A task that became an appointment, or the other way around, moves to the other app.
         if let original = draft.original, original.kind != draft.kind {
-            var copy = draft
-            copy.original = nil
-            let id = try save(copy)
-            try delete(original, wholeSeries: true)
+            let id = try save(PlannerSeries.copy(draft, wholeSeries: wholeSeries))
+            try delete(original, wholeSeries: wholeSeries)
             return id
         }
         let id = try draft.kind == .task ? saveTask(draft) : saveEvent(draft, wholeSeries: wholeSeries)
@@ -343,7 +349,9 @@ final class PlannerStore {
             reminder.alarms?.filter { $0.structuredLocation == nil }.forEach(reminder.removeAlarm)
             for date in Self.alarmDates(draft) { reminder.addAlarm(EKAlarm(absoluteDate: date)) }
         }
-        if draft.original.map({ $0.repeats != draft.repeats }) ?? true, !(draft.original?.hasOtherRepeat == true && draft.repeats == nil) { reminder.recurrenceRules = draft.repeats.map { [Self.rule($0)] } }
+        // "Every week" follows the day that was chosen, also when the rule in Reminders names the old one.
+        let isOtherDay = draft.original?.start.map { old in draft.start.map { !Calendar.current.isDate($0, inSameDayAs: old) } ?? false } ?? false
+        if PlannerSeries.writesRule(draft, wholeSeries: true) || isOtherDay && draft.repeats != nil { reminder.recurrenceRules = draft.repeats.map { [Self.rule($0)] } }
         if draft.start == nil { reminder.recurrenceRules = nil }
         try store.save(reminder, commit: true)
         return reminder.calendarItemIdentifier
@@ -374,9 +382,10 @@ final class PlannerStore {
             event.alarms?.forEach(event.removeAlarm)
             for date in Self.alarmDates(draft) { event.addAlarm(EKAlarm(relativeOffset: date.timeIntervalSince(start))) }
         }
-        let changesRepeat = draft.original.map { $0.repeats != draft.repeats } ?? true
-        if changesRepeat, !(draft.original?.hasOtherRepeat == true && draft.repeats == nil) { event.recurrenceRules = draft.repeats.map { [Self.rule($0)] } }
-        try store.save(event, span: wholeSeries || changesRepeat ? .futureEvents : .thisEvent, commit: true)
+        if event.url == nil, let training = draft.training { event.url = URL(string: Self.trainingAddress + training) }
+        let writesRule = PlannerSeries.writesRule(draft, wholeSeries: wholeSeries)
+        if writesRule { event.recurrenceRules = draft.repeats.map { [Self.rule($0)] } }
+        try store.save(event, span: wholeSeries || writesRule ? .futureEvents : .thisEvent, commit: true)
         return "\(event.calendarItemIdentifier)|\(Int(start.timeIntervalSince1970))"
     }
 
@@ -406,10 +415,12 @@ final class PlannerStore {
         reload(after: 0.4)
     }
 
-    func move(_ item: PlannerItem, to day: Date) throws {
-        var draft = PlannerDraft(item)
-        draft.setDay(day)
+    /// Puts something off for once. False when what repeats can move along.
+    @discardableResult
+    func move(_ item: PlannerItem, to day: Date) throws -> Bool {
+        let (draft, keepsRepeat) = PlannerSeries.moved(item, to: day)
         try save(draft)
+        return keepsRepeat
     }
 
     func delete(_ item: PlannerItem, wholeSeries: Bool = false) throws {
@@ -426,16 +437,6 @@ final class PlannerStore {
             arrange()
         }
         reload(after: 0.4)
-    }
-
-    func addList(named name: String) throws -> PlannerList {
-        guard let source = store.defaultCalendarForNewReminders()?.source ?? store.sources.first(where: { $0.sourceType == .local }) else { throw APIError(message: loc("There is no list in Reminders yet. Open Reminders and make one first.")) }
-        let calendar = EKCalendar(for: .reminder, eventStore: store)
-        calendar.title = name.trimmed
-        calendar.source = source
-        try store.saveCalendar(calendar, commit: true)
-        reload()
-        return Self.list(calendar)
     }
 
     // MARK: Training
@@ -513,7 +514,7 @@ final class PlannerStore {
     nonisolated private static func item(_ reminder: EKReminder) -> PlannerItem {
         let parts = reminder.dueDateComponents, hasTime = parts?.hour != nil
         let start = parts.flatMap { parts in var parts = parts; parts.calendar = nil; return Calendar.current.date(from: parts) }
-        let (repeats, isOther) = recurrence(reminder)
+        let (repeats, isOther) = recurrence(reminder, start: start)
         return PlannerItem(id: reminder.calendarItemIdentifier, sourceID: reminder.calendarItemIdentifier, kind: .task, title: reminder.title ?? "", notes: reminder.notes ?? "", start: start, hasTime: hasTime,
                            isDone: reminder.isCompleted, doneAt: reminder.completionDate, priority: PlannerPriority(reminder: reminder.priority), list: list(reminder.calendar), place: reminder.location ?? "", repeats: repeats, hasOtherRepeat: isOther, alerts: start.map { alerts(reminder, from: $0, hasTime: hasTime) } ?? [])
     }
@@ -533,17 +534,21 @@ final class PlannerStore {
         })
     }
 
-    nonisolated private static func recurrence(_ item: EKCalendarItem) -> (PlannerRepeat?, Bool) {
+    /// With the start of a task, a rule for another day than that stays visible: it was put off for once.
+    nonisolated private static func recurrence(_ item: EKCalendarItem, start: Date? = nil) -> (PlannerRepeat?, Bool) {
         guard let rules = item.recurrenceRules, let rule = rules.first else { return (nil, false) }
         let days = Set((rule.daysOfTheWeek ?? []).map(\.dayOfTheWeek))
-        let isPlain = rules.count == 1 && rule.recurrenceEnd == nil && (rule.daysOfTheMonth ?? []).count <= 1 && (rule.setPositions ?? []).isEmpty && (rule.weeksOfTheYear ?? []).isEmpty && (rule.daysOfTheYear ?? []).isEmpty
+        let isPlain = rules.count == 1 && rule.recurrenceEnd == nil && (rule.daysOfTheMonth ?? []).count <= 1 && (rule.daysOfTheMonth ?? []).allSatisfy { $0.intValue > 0 } && (rule.setPositions ?? []).isEmpty && (rule.weeksOfTheYear ?? []).isEmpty && (rule.daysOfTheYear ?? []).isEmpty
         guard isPlain else { return (nil, true) }
         switch rule.frequency {
         case .daily: return (.init(frequency: .daily, interval: rule.interval), false)
         case .weekly:
             if days == [.monday, .tuesday, .wednesday, .thursday, .friday], rule.interval == 1 { return (.init(frequency: .weekdays), false) }
-            return (.init(frequency: .weekly, interval: rule.interval, days: days.count > 1 ? days.map { ($0.rawValue + 5) % 7 + 1 }.sorted() : []), false)
-        case .monthly: return days.isEmpty ? (.init(frequency: .monthly, interval: rule.interval), false) : (nil, true)
+            let numbers = days.map { ($0.rawValue + 5) % 7 + 1 }.sorted()
+            return (.init(frequency: .weekly, interval: rule.interval, days: days.count > 1 || days.count == 1 && start.map { numbers != [PlannerSeries.weekday($0)] } == true ? numbers : []), false)
+        case .monthly:
+            let day = rule.daysOfTheMonth?.first?.intValue
+            return days.isEmpty ? (.init(frequency: .monthly, interval: rule.interval, monthDay: start.flatMap { day == Calendar.current.component(.day, from: $0) ? nil : day }), false) : (nil, true)
         case .yearly: return days.isEmpty ? (.init(frequency: .yearly, interval: rule.interval), false) : (nil, true)
         @unknown default: return (nil, true)
         }
@@ -555,6 +560,9 @@ final class PlannerStore {
         }
         if value.frequency == .weekly, !value.days.isEmpty {
             return EKRecurrenceRule(recurrenceWith: .weekly, interval: value.interval, daysOfTheWeek: value.days.compactMap { EKWeekday(rawValue: $0 % 7 + 1) }.map { EKRecurrenceDayOfWeek($0) }, daysOfTheMonth: nil, monthsOfTheYear: nil, weeksOfTheYear: nil, daysOfTheYear: nil, setPositions: nil, end: nil)
+        }
+        if value.frequency == .monthly, let day = value.monthDay {
+            return EKRecurrenceRule(recurrenceWith: .monthly, interval: value.interval, daysOfTheWeek: nil, daysOfTheMonth: [NSNumber(value: day)], monthsOfTheYear: nil, weeksOfTheYear: nil, daysOfTheYear: nil, setPositions: nil, end: nil)
         }
         let frequency: EKRecurrenceFrequency = switch value.frequency { case .daily: .daily; case .monthly: .monthly; case .yearly: .yearly; default: .weekly }
         return EKRecurrenceRule(recurrenceWith: frequency, interval: value.interval, end: nil)

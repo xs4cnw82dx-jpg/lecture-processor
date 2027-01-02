@@ -103,15 +103,14 @@ struct SegmentRow: View {
     var canPlay: Bool
     var play: () -> Void
     var body: some View {
-        Button(action: play) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(verbatim: Format.duration(segment.start)).font(.app(.footnote).weight(.semibold).monospacedDigit()).foregroundStyle(canPlay ? Color.brand : .muted)
-                Text(verbatim: segment.text).foregroundStyle(Color.ink).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .contentShape(.rect)
+        // Without the recording there is nothing to tap. A button that is off would make the text grey.
+        if canPlay { Button(action: play) { row.contentShape(.rect) }.buttonStyle(.plain) } else { row.textSelection(.enabled).accessibilityElement(children: .combine) }
+    }
+    private var row: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(verbatim: Format.duration(segment.start)).font(.app(.footnote).weight(.semibold).monospacedDigit()).foregroundStyle(canPlay ? Color.brand : .muted)
+            Text(verbatim: segment.text).foregroundStyle(Color.ink).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .buttonStyle(.plain)
-        .disabled(!canPlay)
     }
 }
 
@@ -180,15 +179,17 @@ struct StudyPanel: View {
     private var showsDue: Bool { isPlanned && (stats?.due ?? 0) > 0 }
 
     private func tile(_ mode: StudyRequest.Mode) -> some View {
-        let available = Self.isAvailable(mode, pack)
+        let available = Self.isAvailable(mode, pack), isLine = typeSize.isAccessibilitySize
+        // With very large text the tiles stand under each other, and then one line each is enough.
+        let layout = isLine ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 6))
         // A faded tile tells what is missing when it is tapped.
         return Button { if available { open(mode) } else { missing = mode } } label: {
-            VStack(spacing: 6) {
+            layout {
                 Image(systemName: Self.icon(mode)).font(.system(size: 18, weight: .semibold)).frame(height: 22)
                 Text(mode == .test ? "Test" : mode == .flashcards ? "Cards" : Self.label(mode)).font(.app(.caption).weight(.medium)).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 2)
             }
             .foregroundStyle(Color.brand)
-            .frame(maxWidth: .infinity, minHeight: 58)
+            .frame(maxWidth: .infinity, minHeight: isLine ? 48 : 58)
             .background(Color.brandSoft, in: .rect(cornerRadius: 12))
             .opacity(available ? 1 : 0.4)
             .contentShape(.rect)
@@ -231,7 +232,7 @@ struct InterviewCodingCard: View {
                         status.font(.app(.subheadline)).foregroundStyle(Color.muted)
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted)
+                    RowChevron()
                 }
                 if let codes = state?.codes.array.prefix(6), !codes.isEmpty {
                     FlowLayout(spacing: 6) { ForEach(Array(codes.enumerated()), id: \.offset) { _, code in Badge(verbatim: code.name.string, tone: .violet) } }

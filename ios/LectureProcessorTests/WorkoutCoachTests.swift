@@ -180,6 +180,16 @@ struct WorkoutCoachTests {
         #expect(WorkoutCoach.goal(next, for: 1, in: entry, bodyweight: 80) == .init(kg: 10, reps: 10))
     }
 
+    /// Less help and a light week are no loss of strength, and body weight is part of a pull-up.
+    @Test func theChangeSinceTheFirstTimeIsAboutStrength() {
+        func change(_ history: [WorkoutSession]) -> Double { WorkoutCoach.change(WorkoutCoach.results(history, exerciseID: "press")) }
+        let assisted = change([workout(15, 20, [10, 10], tracking: "assisted_bodyweight"), workout(1, 10, [10, 10], tracking: "assisted_bodyweight")])
+        #expect((15...18).contains(assisted))
+        #expect((4...8).contains(change([workout(15, 5, [8, 8], tracking: "weighted_bodyweight"), workout(1, 10, [8, 8], tracking: "weighted_bodyweight")])))
+        #expect((8...9).contains(change([workout(15, 60, [10, 10]), workout(8, 65, [10, 10]), workout(1, 45, [10, 10], phase: "Semi-deload")])))
+        #expect(change([workout(1, 60, [10, 10])]) == 0)
+    }
+
     @Test func strengthTrendNeedsTime() {
         let rising = [28, 21, 14, 7, 1].enumerated().map { workout($1, 12, [8 + $0, 8 + $0, 8 + $0]) }
         let trend = WorkoutCoach.trend(WorkoutCoach.results(rising, exerciseID: "press"), today: today)

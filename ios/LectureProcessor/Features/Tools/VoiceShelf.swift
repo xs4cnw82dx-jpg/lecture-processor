@@ -103,6 +103,9 @@ final class VoiceShelf {
         return url
     }
     func audio(_ note: ListenNote) -> URL { folder(named: "audio").appending(path: note.file) }
+    /// The audio is not in the backup, so on another phone only the list came along.
+    func hasAudio(_ note: ListenNote) -> Bool { FileManager.default.fileExists(atPath: audio(note).path) }
+    static var missingAudio: APIError { APIError(message: loc("The audio of this note is not on this phone. Put the file with spoken notes on it again.")) }
     func text(_ note: ListenNote) -> ListenText { ToolsStorage.read(ListenText.self, from: folder(named: "text").appending(path: note.id.fileNameSafe + ".json")) ?? ListenText() }
 
     /// What is said in each note. Read once, at the first search.
@@ -227,8 +230,7 @@ final class VoiceShelf {
     /// Goes on where it stopped, or begins at a sentence.
     func play(_ note: ListenNote, from sentence: Double? = nil) {
         let player = AudioPlayer.shared
-        // The audio is not in the backup, so on another phone only the list came along.
-        guard FileManager.default.fileExists(atPath: audio(note).path) else { return Toasts.shared.show(loc("The audio of this note is not on this phone. Put the file with spoken notes on it again."), error: true) }
+        guard hasAudio(note) else { return Toasts.shared.show(Self.missingAudio) }
         if player.sourceID != Self.playerPrefix + note.id {
             player.stop()
             player.load(audio(note), id: Self.playerPrefix + note.id, title: note.title)
@@ -280,7 +282,6 @@ final class VoiceShelf {
         let list = notes(in: place(of: note.id))
         return list.firstIndex { $0.id == note.id }.flatMap { list.indices.contains($0 + step) ? list[$0 + step] : nil }
     }
-    /// The first note of a folder that was not heard yet, or else the first one.
     /// Pauses this note when it plays, and plays it otherwise.
     func toggle(_ note: ListenNote) { if isPlaying(note) { AudioPlayer.shared.pause() } else { play(note) } }
     func isPlaying(_ note: ListenNote) -> Bool { AudioPlayer.shared.isPlaying && AudioPlayer.shared.sourceID == Self.playerPrefix + note.id }
@@ -289,6 +290,7 @@ final class VoiceShelf {
         let loaded = AudioPlayer.shared.sourceID
         return notes(in: folderID).first { Self.playerPrefix + $0.id == loaded && (!$0.isDone || isPlaying($0)) } ?? first(in: folderID)
     }
+    /// The first note of a folder that was not heard yet, or else the first one.
     func first(in folderID: String) -> ListenNote? { let list = notes(in: folderID); return list.first { !$0.isDone } ?? list.first }
 
     // MARK: From the Mac

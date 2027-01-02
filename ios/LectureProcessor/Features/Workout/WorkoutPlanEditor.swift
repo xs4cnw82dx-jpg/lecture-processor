@@ -16,6 +16,7 @@ struct WorkoutPlanEditor: View {
     @State private var confirmsClose = false
     @State private var error: APIError?
     @Environment(\.dismiss) private var dismiss
+    @ScaledMetric(relativeTo: .subheadline) private var dayWidth = 40.0
     private var store: WorkoutStore { .shared }
 
     /// Where a chosen routine goes: a new workout on a day, or another routine for one that is there.
@@ -119,7 +120,7 @@ struct WorkoutPlanEditor: View {
     private func day(_ weekday: Int) -> some View {
         let items = plan.days(on: weekday)
         return HStack(alignment: .top, spacing: 10) {
-            Text(verbatim: WorkoutMath.weekday(weekday, short: true)).font(.app(.subheadline).weight(.semibold)).foregroundStyle(items.isEmpty ? Color.muted : Color.ink).frame(width: 40, height: 48, alignment: .leading)
+            Text(verbatim: WorkoutMath.weekday(weekday, short: true)).font(.app(.subheadline).weight(.semibold)).foregroundStyle(items.isEmpty ? Color.muted : Color.ink).frame(width: dayWidth, height: 48, alignment: .leading)
                 .accessibilityLabel(WorkoutMath.weekday(weekday))
             VStack(spacing: 6) {
                 if items.isEmpty { Text("Rest").font(.app(.subheadline)).foregroundStyle(Color.muted).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading) }

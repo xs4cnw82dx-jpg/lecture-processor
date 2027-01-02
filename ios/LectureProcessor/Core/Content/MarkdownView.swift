@@ -75,13 +75,26 @@ struct MarkdownBlockView: View {
     }
 }
 
+/// The narrowest column of a table in which no word is cut in two.
+enum TableColumn {
+    static func width(_ cells: some Sequence<String>) -> CGFloat {
+        let words = cells.flatMap { $0.split(whereSeparator: \.isWhitespace) }.sorted { $0.count > $1.count }.prefix(3)
+        let font = PlatformFont.app(.callout).adding(bold: true)
+        return max(60, 22 + (words.map { ceil((String($0) as NSString).size(withAttributes: [.font: font]).width) }.max() ?? 0))
+    }
+}
+
 /// Fills the width when the columns fit and scrolls sideways when they do not.
 private struct MarkdownTable: View {
     var header: [String]
     var rows: [[String]]
+    @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
+        // Measured once more when the text gets another size.
+        let _ = typeSize
+        let column = TableColumn.width((rows + [header]).joined().map(Markdown.plain))
         ViewThatFits(in: .horizontal) {
-            if header.count <= 3 { grid(minimum: 60, maximum: .infinity) }
+            grid(minimum: column, maximum: .infinity).frame(idealWidth: column * CGFloat(header.count), maxWidth: .infinity).fixedSize(horizontal: false, vertical: true)
             ScrollView(.horizontal) { grid(minimum: 110, maximum: 220) }
         }
         .overlay(RoundedRectangle(cornerRadius: Metrics.smallRadius).strokeBorder(Color.line))
@@ -99,7 +112,7 @@ private struct MarkdownTable: View {
     private func row(_ cells: [String], _ minimum: CGFloat, _ maximum: CGFloat, bold: Bool) -> some View {
         GridRow {
             ForEach(Array(cells.enumerated()), id: \.offset) { _, cell in
-                Text(Markdown.inline(cell)).font(.app(.subheadline).weight(bold ? .semibold : .regular)).padding(10)
+                Text(Markdown.inline(cell)).font(.app(.subheadline).weight(bold ? .semibold : .regular)).fixedSize(horizontal: false, vertical: true).padding(10)
                     .frame(minWidth: minimum, maxWidth: maximum, maxHeight: .infinity, alignment: .topLeading)
                     .background(bold ? Color.surfaceSoft : .clear)
             }

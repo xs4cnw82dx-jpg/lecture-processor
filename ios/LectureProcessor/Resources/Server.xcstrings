@@ -392,7 +392,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "De export kon niet worden gemaakt. Probeer het zonder PDF."
+            "value": "De export kon niet worden gemaakt"
           }
         }
       }
@@ -2285,6 +2285,3196 @@
           "stringUnit": {
             "state": "translated",
             "value": "citaten"
+          }
+        }
+      }
+    },
+    "Too many verification requests. Please wait.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te veel verzoeken. Wacht even."
+          }
+        }
+      }
+    },
+    "Upload too large. Maximum total upload size is 560MB (up to 50MB PDF and 500MB audio).": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De upload is te groot. Samen maximaal 560 MB (50 MB aan dia’s en 500 MB audio)."
+          }
+        }
+      }
+    },
+    "Too many checkout attempts. Please wait before starting another checkout.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te veel pogingen om af te rekenen. Wacht even en probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "Too many account deletion attempts. Please wait before trying again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te veel pogingen om je account te verwijderen. Wacht even en probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "Too many account export requests. Please wait before trying again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te veel exports achter elkaar. Wacht even en probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "Unauthorized": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log opnieuw in."
+          }
+        }
+      }
+    },
+    "Forbidden": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je account heeft hier geen toegang toe."
+          }
+        }
+      }
+    },
+    "Not found": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit is niet meer beschikbaar."
+          }
+        }
+      }
+    },
+    "Email not verified": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je e-mailadres is nog niet bevestigd."
+          }
+        }
+      }
+    },
+    "Email not allowed": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit e-mailadres kun je hier niet gebruiken."
+          }
+        }
+      }
+    },
+    "Please use your university email.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gebruik het e-mailadres van je universiteit."
+          }
+        }
+      }
+    },
+    "Please sign in again before exporting or deleting account data.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log opnieuw in voordat je accountgegevens exporteert of verwijdert."
+          }
+        }
+      }
+    },
+    "Please use your university email or a major email provider (Gmail, Outlook, iCloud, Yahoo).": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gebruik het e-mailadres van je universiteit of een bekende e-maildienst (Gmail, Outlook, iCloud, Yahoo)."
+          }
+        }
+      }
+    },
+    "Account status could not be verified. Please try again shortly.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De status van je account kon niet worden gecontroleerd. Probeer het zo opnieuw."
+          }
+        }
+      }
+    },
+    "Account is unavailable. New work and credit changes are blocked.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit account is niet beschikbaar. Nieuw werk en wijzigingen in credits zijn geblokkeerd."
+          }
+        }
+      }
+    },
+    "Account is unavailable. New work is blocked.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit account is niet beschikbaar. Nieuw werk is geblokkeerd."
+          }
+        }
+      }
+    },
+    "Account is unavailable.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit account is niet beschikbaar."
+          }
+        }
+      }
+    },
+    "Account deletion is in progress. Preferences can no longer be changed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je account wordt verwijderd. Voorkeuren kunnen niet meer worden gewijzigd."
+          }
+        }
+      }
+    },
+    "Custom language is required when output language is Other.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vul de naam van de taal in."
+          }
+        }
+      }
+    },
+    "Choose a supported language or appearance.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies een taal of weergave die wordt ondersteund."
+          }
+        }
+      }
+    },
+    "Could not save preferences": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De voorkeuren konden niet worden opgeslagen"
+          }
+        }
+      }
+    },
+    "40 credits for your study tools": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "40 credits voor je studiehulpmiddelen"
+          }
+        }
+      }
+    },
+    "80 credits for your study tools": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "80 credits voor je studiehulpmiddelen"
+          }
+        }
+      }
+    },
+    "200 credits for a semester of study": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "200 credits voor een semester studeren"
+          }
+        }
+      }
+    },
+    "Payments are temporarily unavailable. Please try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Betalen kan nu even niet. Probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "Payment is still pending.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De betaling is nog niet verwerkt."
+          }
+        }
+      }
+    },
+    "This account has been deleted. The payment will be refunded.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit account is verwijderd. De betaling wordt teruggestort."
+          }
+        }
+      }
+    },
+    "Account status could not be verified. Credits were not granted.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De status van je account kon niet worden gecontroleerd. Er zijn geen credits toegekend."
+          }
+        }
+      }
+    },
+    "Credit fulfillment is temporarily paused. Please try again later.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Credits toekennen is tijdelijk gepauzeerd. Probeer het later opnieuw."
+          }
+        }
+      }
+    },
+    "Missing checkout metadata.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er ontbreken gegevens van de betaling."
+          }
+        }
+      }
+    },
+    "Missing session id on Stripe checkout session.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er ontbreken gegevens van de betaling."
+          }
+        }
+      }
+    },
+    "Missing session_id": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er ontbreken gegevens van de betaling."
+          }
+        }
+      }
+    },
+    "Unknown credit bundle.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze creditbundel bestaat niet meer."
+          }
+        }
+      }
+    },
+    "Invalid bundle selected": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze creditbundel bestaat niet meer."
+          }
+        }
+      }
+    },
+    "Checkout is not complete yet.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De betaling is nog niet afgerond."
+          }
+        }
+      }
+    },
+    "Checkout session did not match the selected credit bundle.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De betaling hoort niet bij de gekozen creditbundel."
+          }
+        }
+      }
+    },
+    "Checkout is temporarily unavailable. Please try again later.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afrekenen kan nu niet. Probeer het later opnieuw."
+          }
+        }
+      }
+    },
+    "Could not create checkout session. Please try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De betaalpagina kon niet worden gemaakt. Probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "Could not verify checkout session.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De betaling kon niet worden gecontroleerd."
+          }
+        }
+      }
+    },
+    "Could not confirm checkout session.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De betaling kon niet worden bevestigd."
+          }
+        }
+      }
+    },
+    "Could not export account data": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De accountgegevens konden niet worden geëxporteerd"
+          }
+        }
+      }
+    },
+    "Select at least one export option.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies minstens één onderdeel om te exporteren."
+          }
+        }
+      }
+    },
+    "Could not start export right now. Please try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De export kon nu niet worden gestart. Probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "The export queue is busy. Please try again shortly.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er zijn veel exports tegelijk. Probeer het zo opnieuw."
+          }
+        }
+      }
+    },
+    "Export not found": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze export bestaat niet meer"
+          }
+        }
+      }
+    },
+    "Export is not ready yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De export is nog niet klaar"
+          }
+        }
+      }
+    },
+    "Export file has expired. Please create it again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het exportbestand is verlopen. Maak het opnieuw."
+          }
+        }
+      }
+    },
+    "Invalid confirmation text. Type DELETE MY ACCOUNT exactly.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De tekst klopt niet. Typ precies DELETE MY ACCOUNT."
+          }
+        }
+      }
+    },
+    "Confirmation email does not match your account email.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit is niet het e-mailadres van je account."
+          }
+        }
+      }
+    },
+    "A picture upload is still finishing. Please try deleting your account again in a few minutes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er wordt nog een afbeelding geüpload. Probeer je account over een paar minuten opnieuw te verwijderen."
+          }
+        }
+      }
+    },
+    "Could not completely delete account data": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niet alle accountgegevens konden worden verwijderd"
+          }
+        }
+      }
+    },
+    "Google Calendar encryption is not configured.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De koppeling met Google Agenda is op de website nog niet ingesteld."
+          }
+        }
+      }
+    },
+    "Google connection is not configured yet. You can still subscribe with a link.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De koppeling met Google is nog niet ingesteld. Abonneren via een link kan wel."
+          }
+        }
+      }
+    },
+    "Choose a valid reminder.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies een geldige herinnering."
+          }
+        }
+      }
+    },
+    "Please wait for the current calendar operation to finish.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wacht tot de vorige wijziging in de agenda klaar is."
+          }
+        }
+      }
+    },
+    "Connect Google Calendar first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koppel eerst Google Agenda."
+          }
+        }
+      }
+    },
+    "Disconnecting Google Calendar…": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google Agenda ontkoppelen…"
+          }
+        }
+      }
+    },
+    "Check Google Calendar for an empty study calendar before trying again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kijk eerst in Google Agenda of er een lege studieagenda staat."
+          }
+        }
+      }
+    },
+    "Reconnect your Google account first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koppel eerst je Google-account opnieuw."
+          }
+        }
+      }
+    },
+    "Waiting to sync…": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wachten op synchronisatie…"
+          }
+        }
+      }
+    },
+    "Calendar connection changed. Refresh and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De koppeling met de agenda is gewijzigd. Vernieuw en probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "Calendar connection changed. Please connect again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De koppeling met de agenda is gewijzigd. Koppel opnieuw."
+          }
+        }
+      }
+    },
+    "Google identity could not be verified.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je Google-account kon niet worden gecontroleerd."
+          }
+        }
+      }
+    },
+    "Allow access to the study calendar to connect.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geef toegang tot de studieagenda om te koppelen."
+          }
+        }
+      }
+    },
+    "Reconnect the same Google account, or disconnect it before changing accounts.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koppel hetzelfde Google-account opnieuw, of ontkoppel het voordat je een ander account kiest."
+          }
+        }
+      }
+    },
+    "Google did not grant background access. Please connect again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google gaf geen blijvende toegang. Koppel opnieuw."
+          }
+        }
+      }
+    },
+    "Adding your study sessions…": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je studiesessies toevoegen…"
+          }
+        }
+      }
+    },
+    "Google access needs to be reconnected.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koppel Google opnieuw."
+          }
+        }
+      }
+    },
+    "Google is temporarily unavailable.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google is tijdelijk niet bereikbaar."
+          }
+        }
+      }
+    },
+    "Reconnect Google Calendar to restore secure access.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koppel Google Agenda opnieuw om weer toegang te geven."
+          }
+        }
+      }
+    },
+    "Reconnect Google Calendar.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koppel Google Agenda opnieuw."
+          }
+        }
+      }
+    },
+    "Google returned an incomplete response. Please reconnect.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google gaf een onvolledig antwoord. Koppel opnieuw."
+          }
+        }
+      }
+    },
+    "The Google calendar or event is no longer available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De agenda of afspraak bestaat niet meer in Google."
+          }
+        }
+      }
+    },
+    "This event already exists.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze afspraak bestaat al."
+          }
+        }
+      }
+    },
+    "Google is busy. Your changes are saved and will retry.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google heeft het druk. Je wijzigingen zijn opgeslagen en worden opnieuw geprobeerd."
+          }
+        }
+      }
+    },
+    "Google could not update your study calendar.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google kon je studieagenda niet bijwerken."
+          }
+        }
+      }
+    },
+    "Calendar setup could not be confirmed. Check Google Calendar for an empty study calendar before trying again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het is niet zeker of de agenda is gemaakt. Kijk eerst in Google Agenda of er een lege studieagenda staat."
+          }
+        }
+      }
+    },
+    "Your study calendar was removed in Google. Recreate it to resume syncing.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je studieagenda is in Google verwijderd. Maak hem opnieuw om weer te synchroniseren."
+          }
+        }
+      }
+    },
+    "Updating your study calendar…": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je studieagenda bijwerken…"
+          }
+        }
+      }
+    },
+    "Your study calendar is up to date.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je studieagenda is bijgewerkt."
+          }
+        }
+      }
+    },
+    "Could not remove the synced events yet. Retry, or disconnect without removing them and remove them in Google Calendar yourself.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De gesynchroniseerde afspraken konden nog niet worden verwijderd. Probeer het opnieuw, of ontkoppel zonder ze te verwijderen en verwijder ze zelf in Google Agenda."
+          }
+        }
+      }
+    },
+    "AI coding could not be completed. Please try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De AI-codering kon niet worden afgerond. Probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "AI coding is currently unavailable. Please try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI-codering werkt nu niet. Probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "AI coding returned no usable codes or quotations.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De AI-codering leverde geen bruikbare codes of citaten op."
+          }
+        }
+      }
+    },
+    "AI coding run not found": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit AI-voorstel bestaat niet meer"
+          }
+        }
+      }
+    },
+    "Interview coding is only available for interview packs": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coderen kan alleen bij interviews"
+          }
+        }
+      }
+    },
+    "Code not found": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze code bestaat niet meer"
+          }
+        }
+      }
+    },
+    "Code name is required": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geef de code een naam"
+          }
+        }
+      }
+    },
+    "A code cannot be moved inside itself or one of its subcodes": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een code kan niet in zichzelf of in een van zijn subcodes staan"
+          }
+        }
+      }
+    },
+    "A different target_code_id is required": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies een andere code"
+          }
+        }
+      }
+    },
+    "Quotation not found": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit citaat bestaat niet meer"
+          }
+        }
+      }
+    },
+    "Quotation already exists": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit citaat bestaat al"
+          }
+        }
+      }
+    },
+    "Quotation must include a valid text range and at least one code": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selecteer tekst en kies minstens één code"
+          }
+        }
+      }
+    },
+    "No transcript is available for coding": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er is geen transcript om te coderen"
+          }
+        }
+      }
+    },
+    "Could not check AI coding status. Please try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De stand van de AI-codering kon niet worden opgehaald. Probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "Could not finish applying the draft. Please try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het voorstel kon niet helemaal worden toegepast. Probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "Please wait for an active processing job to finish before starting another.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wacht tot een lopende taak klaar is voordat je een nieuwe start."
+          }
+        }
+      }
+    },
+    "The coding result is too large to save. Please use a shorter interview.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het resultaat is te groot om op te slaan. Gebruik een korter interview."
+          }
+        }
+      }
+    },
+    "This coding draft is too large to apply. Please use a shorter interview.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit voorstel is te groot om toe te passen. Gebruik een korter interview."
+          }
+        }
+      }
+    },
+    "This coding draft cannot be resumed. Please contact support.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit voorstel kan niet worden hervat. Neem contact op via het helpcentrum."
+          }
+        }
+      }
+    },
+    "Only draft AI coding runs can be accepted": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit voorstel is al toegepast of afgewezen"
+          }
+        }
+      }
+    },
+    "Only draft AI coding runs can be rejected": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit voorstel is al toegepast of afgewezen"
+          }
+        }
+      }
+    },
+    "The AI coding run is no longer being accepted": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit voorstel wordt niet meer toegepast"
+          }
+        }
+      }
+    },
+    "PDF export is currently unavailable on this server": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exporteren als PDF kan nu niet"
+          }
+        }
+      }
+    },
+    "PDF export is currently unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exporteren als PDF kan nu niet"
+          }
+        }
+      }
+    },
+    "A folder cannot be moved inside itself": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een map kan niet in zichzelf worden gezet"
+          }
+        }
+      }
+    },
+    "A folder cannot be moved inside one of its subfolders": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een map kan niet in een van zijn eigen submappen worden gezet"
+          }
+        }
+      }
+    },
+    "Add this picture again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voeg deze afbeelding opnieuw toe."
+          }
+        }
+      }
+    },
+    "Annotated notes export is too large": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze aantekeningen zijn te lang voor een pdf met markeringen"
+          }
+        }
+      }
+    },
+    "Audio file not found": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het audiobestand is niet gevonden"
+          }
+        }
+      }
+    },
+    "Audio playback link expired. Please reload this study pack.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De link naar de audio is verlopen. Open dit studiepakket opnieuw."
+          }
+        }
+      }
+    },
+    "Choose a picture first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies eerst een afbeelding."
+          }
+        }
+      }
+    },
+    "Choose at most eight pictures per flashcard.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies maximaal acht afbeeldingen per leerkaart."
+          }
+        }
+      }
+    },
+    "Could not create folder": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De map kon niet worden gemaakt"
+          }
+        }
+      }
+    },
+    "Could not create study pack": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het studiepakket kon niet worden gemaakt"
+          }
+        }
+      }
+    },
+    "Could not delete folder": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De map kon niet worden verwijderd"
+          }
+        }
+      }
+    },
+    "Could not delete study pack": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het studiepakket kon niet worden verwijderd"
+          }
+        }
+      }
+    },
+    "Could not fetch study pack": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het studiepakket kon niet worden geladen"
+          }
+        }
+      }
+    },
+    "Could not load shared content": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wat is gedeeld, kon niet worden geladen"
+          }
+        }
+      }
+    },
+    "Could not load sharing settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De deelinstellingen konden niet worden geladen"
+          }
+        }
+      }
+    },
+    "Could not load study folders": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De mappen konden niet worden geladen"
+          }
+        }
+      }
+    },
+    "Could not move study packs": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De studiepakketten konden niet worden verplaatst"
+          }
+        }
+      }
+    },
+    "Could not save sharing settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De deelinstellingen konden niet worden opgeslagen"
+          }
+        }
+      }
+    },
+    "Could not save study progress": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je voortgang kon niet worden opgeslagen"
+          }
+        }
+      }
+    },
+    "Could not stream audio": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De audio kon niet worden afgespeeld"
+          }
+        }
+      }
+    },
+    "Could not update folder": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De map kon niet worden gewijzigd"
+          }
+        }
+      }
+    },
+    "Could not update study pack": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het studiepakket kon niet worden opgeslagen"
+          }
+        }
+      }
+    },
+    "Folder name is required": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geef de map een naam"
+          }
+        }
+      }
+    },
+    "Folder not found": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De map bestaat niet meer"
+          }
+        }
+      }
+    },
+    "No audio file for this study pack": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit studiepakket heeft geen audiobestand"
+          }
+        }
+      }
+    },
+    "No flashcards available": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er zijn geen leerkaarten"
+          }
+        }
+      }
+    },
+    "No integrated notes available": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er zijn geen aantekeningen"
+          }
+        }
+      }
+    },
+    "No practice questions available": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er zijn geen oefenvragen"
+          }
+        }
+      }
+    },
+    "No source export is available for this study pack": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit studiepakket heeft geen brontekst om te exporteren"
+          }
+        }
+      }
+    },
+    "Parent folder not found": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De bovenliggende map bestaat niet meer"
+          }
+        }
+      }
+    },
+    "Picture not found.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De afbeelding is niet gevonden."
+          }
+        }
+      }
+    },
+    "Picture removal is in progress. Add the picture again after it finishes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De afbeelding wordt verwijderd. Voeg hem daarna opnieuw toe."
+          }
+        }
+      }
+    },
+    "Picture removal is still in progress. Try again shortly.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De afbeelding wordt nog verwijderd. Probeer het zo opnieuw."
+          }
+        }
+      }
+    },
+    "Picture storage is full.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De opslag voor afbeeldingen is vol."
+          }
+        }
+      }
+    },
+    "Picture storage is temporarily unavailable. Try again later.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De opslag voor afbeeldingen is tijdelijk niet beschikbaar. Probeer het later opnieuw."
+          }
+        }
+      }
+    },
+    "Pictures are not enabled for this account.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afbeeldingen staan niet aan voor dit account."
+          }
+        }
+      }
+    },
+    "Shared content not found": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wat is gedeeld, bestaat niet meer"
+          }
+        }
+      }
+    },
+    "Sharing is unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delen is niet beschikbaar"
+          }
+        }
+      }
+    },
+    "Study pack not found": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het studiepakket bestaat niet meer"
+          }
+        }
+      }
+    },
+    "Study pack not found.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het studiepakket bestaat niet meer."
+          }
+        }
+      }
+    },
+    "This flashcard contains an invalid picture.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een afbeelding op deze leerkaart klopt niet."
+          }
+        }
+      }
+    },
+    "This picture does not belong to this study pack.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze afbeelding hoort niet bij dit studiepakket."
+          }
+        }
+      }
+    },
+    "This picture is being removed; add it again shortly.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze afbeelding wordt verwijderd. Voeg hem zo opnieuw toe."
+          }
+        }
+      }
+    },
+    "This study pack changed elsewhere. Reload it before saving your changes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit studiepakket is ergens anders gewijzigd. Open het opnieuw voordat je opslaat."
+          }
+        }
+      }
+    },
+    "Account deletion is in progress.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je account wordt verwijderd."
+          }
+        }
+      }
+    },
+    "This pack changed. Reload the session to update unfinished work.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit pakket is gewijzigd. Open de sessie opnieuw om verder te gaan met de nieuwe versie."
+          }
+        }
+      }
+    },
+    "Study session not found.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De studiesessie is niet gevonden."
+          }
+        }
+      }
+    },
+    "Study run not found.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze leersessie is niet gevonden."
+          }
+        }
+      }
+    },
+    "This study pack is no longer available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit studiepakket is niet meer beschikbaar."
+          }
+        }
+      }
+    },
+    "No material is available for this study mode. Choose another mode, or add cards, questions, or notes to this pack.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voor deze leermodus is geen materiaal. Kies een andere modus, of voeg kaarten, vragen of aantekeningen toe aan dit pakket."
+          }
+        }
+      }
+    },
+    "This session changed. Return to Study Plan to review it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze sessie is gewijzigd. Bekijk de sessie in de studieplanning."
+          }
+        }
+      }
+    },
+    "This session changed. Reload and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze sessie is gewijzigd. Open de sessie opnieuw."
+          }
+        }
+      }
+    },
+    "This session is no longer active.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze sessie loopt niet meer."
+          }
+        }
+      }
+    },
+    "This study run changed. Reload to resume the current version.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze leersessie is gewijzigd. Open de huidige versie om verder te gaan."
+          }
+        }
+      }
+    },
+    "The study mode changed in another tab. Reopen the session to continue with its saved progress.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De leermodus is op een ander apparaat gewijzigd. Open de sessie opnieuw om verder te gaan met de opgeslagen voortgang."
+          }
+        }
+      }
+    },
+    "Another tab updated this study run. Reload to resume its saved progress.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze leersessie is op een ander apparaat bijgewerkt. Open de huidige versie om verder te gaan."
+          }
+        }
+      }
+    },
+    "Study timer values are inconsistent.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De tijden van deze sessie kloppen niet. Open de sessie opnieuw."
+          }
+        }
+      }
+    },
+    "The timer mode cannot change after a session starts.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het soort timer kan niet meer veranderen als de sessie is begonnen."
+          }
+        }
+      }
+    },
+    "Start studying or log time spent before completing this session.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Begin met leren of voer studietijd in voordat je deze sessie afrondt."
+          }
+        }
+      }
+    },
+    "This session changed. Refresh the plan and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze sessie is op een ander apparaat gewijzigd. Probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "Only completed or paused sessions can be reopened.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alleen een afgeronde of gepauzeerde sessie kun je heropenen."
+          }
+        }
+      }
+    },
+    "Only a planned session can be completed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alleen een geplande sessie kun je afronden."
+          }
+        }
+      }
+    },
+    "This log was undone. Submit a new log.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze invoer is ongedaan gemaakt. Voer de studietijd opnieuw in."
+          }
+        }
+      }
+    },
+    "This study run is no longer current.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze leersessie is niet meer de huidige. Open de sessie opnieuw."
+          }
+        }
+      }
+    },
+    "Your session is still in progress. Save it and resume later.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je sessie is nog niet klaar. Je kunt later verdergaan."
+          }
+        }
+      }
+    },
+    "Account unavailable.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je account is niet beschikbaar."
+          }
+        }
+      }
+    },
+    "Could not load your study plan.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je studieplanning kon niet worden geladen."
+          }
+        }
+      }
+    },
+    "One or more study packs could not be found.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een of meer studiepakketten zijn niet gevonden."
+          }
+        }
+      }
+    },
+    "Study goal not found.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het leerdoel is niet gevonden."
+          }
+        }
+      }
+    },
+    "This goal was deleted. Create a new goal to schedule these packs again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit leerdoel is verwijderd. Maak een nieuw leerdoel om deze pakketten opnieuw te plannen."
+          }
+        }
+      }
+    },
+    "This goal changed in another tab.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit leerdoel is op een ander apparaat gewijzigd."
+          }
+        }
+      }
+    },
+    "This goal changed in another tab. Reload before deleting it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit leerdoel is op een ander apparaat gewijzigd. Bekijk het en probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "This goal changed in another tab. Reload its details before editing.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit leerdoel is op een ander apparaat gewijzigd. Bekijk het voordat je het wijzigt."
+          }
+        }
+      }
+    },
+    "Goal changes are temporarily unavailable. Nothing was removed. Try again shortly.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leerdoelen kunnen nu niet worden gewijzigd. Er is niets verwijderd. Probeer het zo nog eens."
+          }
+        }
+      }
+    },
+    "We could not confirm deletion. Retry to safely check this request.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het is niet zeker of het leerdoel is verwijderd. Probeer het nog een keer; er gaat niets dubbel."
+          }
+        }
+      }
+    },
+    "Clearing your plan is temporarily unavailable. Nothing changed. Try again shortly.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je planning kan nu niet worden verwijderd. Er is niets veranderd. Probeer het zo nog eens."
+          }
+        }
+      }
+    },
+    "We could not confirm the reset. Reload your plan to check before trying again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het is niet zeker of je planning is verwijderd. Laad de planning opnieuw en kijk voordat je het nog eens probeert."
+          }
+        }
+      }
+    },
+    "The exam date must be after today.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De datum van het tentamen moet na vandaag zijn."
+          }
+        }
+      }
+    },
+    "Choose a deadline within the next year. You can extend your plan later.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies een deadline binnen een jaar. Je kunt je planning later verlengen."
+          }
+        }
+      }
+    },
+    "Choose a valid daily start time.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies een geldige starttijd."
+          }
+        }
+      }
+    },
+    "Check every selected day: enter a valid start and end time.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kijk elke gekozen dag na: vul een geldige begintijd en eindtijd in."
+          }
+        }
+      }
+    },
+    "Each availability window must fit your full session length. Extend the window or shorten your sessions.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In elk tijdvak moet een volledige sessie passen. Maak het tijdvak langer of de sessies korter."
+          }
+        }
+      }
+    },
+    "Choose a start time that leaves room for the full session before midnight.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies een starttijd waarbij de hele sessie vóór middernacht past."
+          }
+        }
+      }
+    },
+    "There are too many future sessions to safely replace this plan. Contact support for help.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er staan te veel sessies in je planning om die te vervangen. Neem contact op."
+          }
+        }
+      }
+    },
+    "This plan preview is no longer available. Generate a fresh preview.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit voorbeeld van je planning bestaat niet meer. Maak een nieuw schema."
+          }
+        }
+      }
+    },
+    "This preview was already accepted.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze planning is al bevestigd."
+          }
+        }
+      }
+    },
+    "This plan preview expired. Generate a fresh preview; your saved plan has not changed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit voorbeeld is verlopen. Maak een nieuw schema. Je opgeslagen planning is niet veranderd."
+          }
+        }
+      }
+    },
+    "The study goal changed after this preview.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het leerdoel is gewijzigd nadat dit schema is gemaakt. Maak een nieuw schema."
+          }
+        }
+      }
+    },
+    "Availability changed after this preview.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je studietijden zijn gewijzigd nadat dit schema is gemaakt. Maak een nieuw schema."
+          }
+        }
+      }
+    },
+    "Resolve the scheduling conflicts and generate a new preview before accepting.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er zijn tijden die overlappen. Los dat eerst op en maak een nieuw schema."
+          }
+        }
+      }
+    },
+    "Your schedule changed after this preview. Generate a fresh preview to keep those changes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je rooster is gewijzigd nadat dit schema is gemaakt. Maak een nieuw schema om die wijzigingen te houden."
+          }
+        }
+      }
+    },
+    "A proposed session is invalid. Generate a fresh preview.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een sessie in dit schema klopt niet. Maak een nieuw schema."
+          }
+        }
+      }
+    },
+    "This change replaces too many sessions at once. Shorten the planning period or contact support; your current plan has not changed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze wijziging vervangt te veel sessies in één keer. Kies een kortere periode. Je huidige planning is niet veranderd."
+          }
+        }
+      }
+    },
+    "Your plan changed while saving. Generate a fresh preview.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je planning is gewijzigd tijdens het opslaan. Maak een nieuw schema."
+          }
+        }
+      }
+    },
+    "Scheduling is temporarily unavailable. Your saved plan has not changed. Try accepting again shortly.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plannen lukt nu niet. Je opgeslagen planning is niet veranderd. Probeer het zo nog eens."
+          }
+        }
+      }
+    },
+    "We could not confirm that the plan was saved. Try accepting again to safely check this request.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het is niet zeker of de planning is opgeslagen. Bevestig nog een keer; er gaat niets dubbel."
+          }
+        }
+      }
+    },
+    "This session changed in another tab.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze sessie is op een ander apparaat gewijzigd. Doe het nog een keer om jouw wijziging toch op te slaan."
+          }
+        }
+      }
+    },
+    "Use Reopen session to undo completion.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze sessie is al afgerond. Heropen de sessie eerst."
+          }
+        }
+      }
+    },
+    "Use Log study done or finish a tracked session.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voer studietijd in of rond de sessie af."
+          }
+        }
+      }
+    },
+    "Restart the study run before changing its study pack, duration, or study targets.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start de leersessie opnieuw voordat je het pakket, de duur of de aantallen wijzigt."
+          }
+        }
+      }
+    },
+    "You can connect up to five device calendars.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je kunt vijf agenda’s koppelen."
+          }
+        }
+      }
+    },
+    "Calendar connection not found.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze agendalink is niet gevonden."
+          }
+        }
+      }
+    },
+    "Could not load study progress": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je leervoortgang kon niet worden geladen."
+          }
+        }
+      }
+    },
+    "Could not load study progress summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je leervoortgang kon niet worden geladen."
+          }
+        }
+      }
+    },
+    "Could not load due cards. Please try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De kaarten om te herhalen konden niet worden geladen. Probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "Google could not be reached. Your changes will retry.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google is niet bereikbaar. Je wijzigingen worden later opnieuw verstuurd."
+          }
+        }
+      }
+    },
+    "Queued": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In de wachtrij"
+          }
+        }
+      }
+    },
+    "Validating batch": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Batch controleren"
+          }
+        }
+      }
+    },
+    "Uploading source files": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bestanden uploaden"
+          }
+        }
+      }
+    },
+    "Extracting slide text": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tekst uit dia’s halen"
+          }
+        }
+      }
+    },
+    "Transcribing audio": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio transcriberen"
+          }
+        }
+      }
+    },
+    "Merging notes": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aantekeningen samenvoegen"
+          }
+        }
+      }
+    },
+    "Generating study tools": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studiehulpmiddelen maken"
+          }
+        }
+      }
+    },
+    "Transcribing interview": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interview transcriberen"
+          }
+        }
+      }
+    },
+    "Generating summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Samenvatting maken"
+          }
+        }
+      }
+    },
+    "Generating sectioned transcript": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcript met tussenkopjes maken"
+          }
+        }
+      }
+    },
+    "Finalizing batch": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Batch afronden"
+          }
+        }
+      }
+    },
+    "Pending": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nog niet verstuurd"
+          }
+        }
+      }
+    },
+    "Sending": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wordt verstuurd"
+          }
+        }
+      }
+    },
+    "Sent": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verstuurd"
+          }
+        }
+      }
+    },
+    "Failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mislukt"
+          }
+        }
+      }
+    },
+    "Skipped": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overgeslagen"
+          }
+        }
+      }
+    },
+    "You already have # active processing job(s). Please wait for one to finish before starting another.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er zijn al # verwerkingen bezig. Wacht tot er één klaar is en begin dan opnieuw."
+          }
+        }
+      }
+    },
+    "Not enough credits. This needs # credits; # are available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te weinig credits. Hiervoor zijn # credits nodig en je hebt er #."
+          }
+        }
+      }
+    },
+    "Not enough text extraction credits for AI coding. This transcript needs # credit(s).": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te weinig credits voor tekstextractie. Voor dit transcript zijn er # nodig."
+          }
+        }
+      }
+    },
+    "Batch mode supports up to # rows at a time.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een batch bevat maximaal # onderdelen."
+          }
+        }
+      }
+    },
+    "Instant Batch supports up to # rows at a time.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een directe batch bevat maximaal # onderdelen."
+          }
+        }
+      }
+    },
+    "Too many upload attempts right now. Please wait and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te veel uploads achter elkaar. Wacht even en probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "Too many voice-note sync attempts right now. Please wait and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te veel spraaknotities achter elkaar. Wacht even en probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "Too many transcription attempts right now. Please wait and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te veel transcripties achter elkaar. Wacht even en probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "Too many tools extraction attempts right now. Please wait and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te veel aanvragen achter elkaar. Wacht even en probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "Too many lecture download attempts right now. Please wait and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te veel downloads achter elkaar. Wacht even en probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "Too many video import attempts right now. Please wait and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te veel imports achter elkaar. Wacht even en probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "No interview credits remaining. Your recording is still saved offline on this device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je hebt geen interviewcredits meer. De opname staat nog op dit apparaat."
+          }
+        }
+      }
+    },
+    "No interview credits remaining. Please purchase more credits.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je hebt geen interviewcredits meer."
+          }
+        }
+      }
+    },
+    "No lecture credits remaining. Please purchase more credits.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je hebt geen collegecredits meer."
+          }
+        }
+      }
+    },
+    "No text extraction credits remaining. Please purchase more credits.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je hebt geen credits voor tekstextractie meer."
+          }
+        }
+      }
+    },
+    "No text extraction credits remaining.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je hebt geen credits voor tekstextractie meer."
+          }
+        }
+      }
+    },
+    "Could not reserve credits. Please try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De credits konden niet worden gereserveerd. Probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "Daily upload quota reached for your account. Please try again tomorrow.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je hebt vandaag het maximum aan uploads bereikt. Probeer het morgen opnieuw."
+          }
+        }
+      }
+    },
+    "Upload temporarily unavailable due to low server storage. Please try again later.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De website heeft nu te weinig ruimte voor uploads. Probeer het later opnieuw."
+          }
+        }
+      }
+    },
+    "The server is busy right now. Please try again in a minute.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De website is nu te druk. Probeer het over een minuut opnieuw."
+          }
+        }
+      }
+    },
+    "AI processing is temporarily unavailable right now. Please try again later.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwerken met AI lukt nu niet. Probeer het later opnieuw."
+          }
+        }
+      }
+    },
+    "Audio exceeds server limit (max 500MB) or is empty.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De audio is leeg of groter dan 500 MB."
+          }
+        }
+      }
+    },
+    "Uploaded audio file is invalid or unsupported.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit audiobestand kan niet worden gelezen."
+          }
+        }
+      }
+    },
+    "Invalid audio file": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit is geen audiobestand dat de website kan gebruiken."
+          }
+        }
+      }
+    },
+    "Invalid audio content type": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit is geen audiobestand dat de website kan gebruiken."
+          }
+        }
+      }
+    },
+    "Slide file exceeds server limit (max 50MB) or is empty.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het bestand met dia’s is leeg of groter dan 50 MB."
+          }
+        }
+      }
+    },
+    "Uploaded PDF file is invalid.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze pdf kan niet worden gelezen."
+          }
+        }
+      }
+    },
+    "Uploaded PPTX file is invalid.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit PPTX-bestand kan niet worden gelezen."
+          }
+        }
+      }
+    },
+    "Upload too large. Maximum total upload size is 560MB (up to 50MB slides file (PDF/PPTX) and 500MB audio).": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De upload is te groot. Samen maximaal 560 MB (50 MB aan dia’s en 500 MB audio)."
+          }
+        }
+      }
+    },
+    "Imported audio token expired or invalid. Please import again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De geïmporteerde audio is verlopen. Importeer haar opnieuw."
+          }
+        }
+      }
+    },
+    "Imported audio file is no longer available. Please import again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De geïmporteerde audio is er niet meer. Importeer haar opnieuw."
+          }
+        }
+      }
+    },
+    "Row #: Imported audio token expired or invalid. Please import again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onderdeel #: de geïmporteerde audio is verlopen. Importeer haar opnieuw."
+          }
+        }
+      }
+    },
+    "Row #: Imported audio file is no longer available. Please import again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onderdeel #: de geïmporteerde audio is er niet meer. Importeer haar opnieuw."
+          }
+        }
+      }
+    },
+    "Row #: audio exceeds server limit or is empty.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onderdeel #: de audio is leeg of te groot."
+          }
+        }
+      }
+    },
+    "Row #: uploaded audio is invalid or unsupported.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onderdeel #: het audiobestand kan niet worden gelezen."
+          }
+        }
+      }
+    },
+    "Audio import is busy right now. Please wait and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er wordt al audio geïmporteerd. Wacht even en probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "Could not import audio from URL. Please check that the URL is accessible and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De audio kon niet worden geïmporteerd. Controleer de link en probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "Could not start audio import right now. Please try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De import kon nu niet beginnen. Probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "Imported audio could not be stored because the upload quota or server storage limit was reached.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De geïmporteerde audio kon niet worden bewaard. Probeer het later opnieuw."
+          }
+        }
+      }
+    },
+    "Lecture download not found.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze download is er niet meer. Bereid hem opnieuw voor."
+          }
+        }
+      }
+    },
+    "No extracted content to export.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er is geen tekst om te exporteren."
+          }
+        }
+      }
+    },
+    "Please sign in to continue": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log opnieuw in."
+          }
+        }
+      }
+    },
+    "This account is unavailable.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit account is niet beschikbaar."
+          }
+        }
+      }
+    },
+    "This processing request could not be repeated.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze opdracht kan niet worden herhaald."
+          }
+        }
+      }
+    },
+    "Revision conflict": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit is op een ander apparaat gewijzigd. Probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "Active or completed workouts are frozen.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een training die bezig of gedaan is, kan niet meer worden gewijzigd."
+          }
+        }
+      }
+    },
+    "Workout is already completed": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze training is al gedaan."
+          }
+        }
+      }
+    },
+    "Workout occurrence not found": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze training staat niet meer in het schema."
+          }
+        }
+      }
+    },
+    "Routine not found": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze routine bestaat niet meer."
+          }
+        }
+      }
+    },
+    "Exercise not found": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze oefening bestaat niet meer."
+          }
+        }
+      }
+    },
+    "Completed workout not found": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze training is niet gevonden."
+          }
+        }
+      }
+    },
+    "Share not found": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze link bestaat niet meer."
+          }
+        }
+      }
+    },
+    "Invalid date": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze datum klopt niet."
+          }
+        }
+      }
+    },
+    "Exercise name is required.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geef de oefening een naam."
+          }
+        }
+      }
+    },
+    "Routine name is required.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geef de routine een naam."
+          }
+        }
+      }
+    },
+    "Add at least one exercise.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voeg minstens één oefening toe."
+          }
+        }
+      }
+    },
+    "Add at least one valid exercise.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voeg minstens één oefening toe."
+          }
+        }
+      }
+    },
+    "A valid start date is required.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies een geldige startdatum."
+          }
+        }
+      }
+    },
+    "A valid date and bodyweight are required.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vul een datum en een gewicht in."
+          }
+        }
+      }
+    },
+    "Start-test load and reps must be numeric.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vul bij de starttests alleen getallen in."
+          }
+        }
+      }
+    },
+    "Completed workouts cannot be discarded.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een afgeronde training kan niet meer worden weggegooid."
+          }
+        }
+      }
+    },
+    "Completed or discarded workouts are immutable.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze training is al afgerond of weggegooid."
+          }
+        }
+      }
+    },
+    "This plan has no workouts from today on. Choose a later start date or more weeks.": {
+      "extractionState": "manual",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit schema heeft geen trainingen vanaf vandaag. Kies een latere startdatum of meer weken."
           }
         }
       }

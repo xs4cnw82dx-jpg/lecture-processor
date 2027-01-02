@@ -19,17 +19,14 @@ nonisolated enum CreateFileKind: Sendable {
     var accepted: Set<String> {
         switch self {
         case .slides: ["pdf", "pptx"]
-        case .audio: ["mp3", "m4a", "wav", "aac", "ogg", "flac", "webm", "mp4"]
+        case .audio: AudioImport.accepted
         case .text: ["txt"]
         }
     }
-    /// Apple formats that the server refuses and videos of which only the sound is needed.
-    static let convertible: Set<String> = ["mp4", "mov", "m4v", "qt", "qta", "caf", "aif", "aiff", "aifc", "m4b", "3gp", "3g2", "amr"]
-
     var maxBytes: Int64 {
         switch self {
         case .slides: 50 << 20
-        case .audio: 500 << 20
+        case .audio: AudioImport.maxBytes
         case .text: 2 << 20
         }
     }
@@ -49,7 +46,7 @@ nonisolated enum CreateFileKind: Sendable {
     }
     func accepts(_ url: URL) -> Bool {
         let suffix = url.pathExtension.lowercased()
-        return accepted.contains(suffix) || (self == .audio && Self.convertible.contains(suffix))
+        return accepted.contains(suffix) || (self == .audio && AudioImport.convertible.contains(suffix))
     }
 }
 
@@ -117,21 +114,17 @@ nonisolated struct CreateStorage: Sendable {
         let folder = files.appending(path: id)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         do {
-            var target = folder.appending(path: source.lastPathComponent)
-            let suffix = source.pathExtension.lowercased()
-            var converted = false
-            if kind == .audio, CreateFileKind.convertible.contains(suffix) {
-                let output = target.deletingPathExtension().appendingPathExtension("m4a")
-                converted = await Self.extractAudio(from: source, to: output)
-                if converted { target = output } else if !kind.accepted.contains(suffix) { throw APIError(message: loc("The sound of this file cannot be read. Export it as M4A or MP3 and try again.")) }
+            let original = folder.appending(path: source.lastPathComponent)
+            if kind == .audio {
+                let target = try await AudioImport.take(source) { $0 == source.pathExtension.lowercased() ? original : original.deletingPathExtension().appendingPathExtension($0) }
+                return CreateFile(name: target.lastPathComponent, path: "\(id)/\(target.lastPathComponent)", size: Self.size(target), duration: await Self.duration(target))
             }
-            if !converted { try Self.copy(source, to: target) }
-            let size = Int64((try? target.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+            if Self.size(source) > kind.maxBytes { throw APIError(message: loc("“\(source.lastPathComponent)” is larger than \(Format.bytes(kind.maxBytes)).")) }
+            try FileManager.default.fetch(source, to: original)
+            let size = Self.size(original)
             guard size > 0 else { throw APIError(message: loc("This file is empty.")) }
-            guard size <= kind.maxBytes else { throw APIError(message: loc("“\(source.lastPathComponent)” is larger than \(Format.bytes(kind.maxBytes)).")) }
-            if kind == .slides, !Self.looksLikeSlides(target) { throw APIError(message: loc("“\(source.lastPathComponent)” is not a readable PDF or PPTX file.")) }
-            return CreateFile(name: target.lastPathComponent, path: "\(id)/\(target.lastPathComponent)", size: size,
-                              duration: kind == .audio ? await Self.duration(target) : nil)
+            if kind == .slides, !Self.looksLikeSlides(original) { throw APIError(message: loc("“\(source.lastPathComponent)” is not a readable PDF or PPTX file.")) }
+            return CreateFile(name: original.lastPathComponent, path: "\(id)/\(original.lastPathComponent)", size: size)
         } catch {
             try? FileManager.default.removeItem(at: folder)
             throw error
@@ -141,7 +134,7 @@ nonisolated struct CreateStorage: Sendable {
     @concurrent
     static func recording(_ url: URL) async -> CreateFile {
         CreateFile(name: url.lastPathComponent, path: url.lastPathComponent, isRecording: true,
-                   size: Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0), duration: await duration(url))
+                   size: size(url), duration: await duration(url))
     }
 
     @concurrent
@@ -150,21 +143,7 @@ nonisolated struct CreateStorage: Sendable {
         return seconds
     }
 
-    private static func copy(_ source: URL, to target: URL) throws {
-        var failure: Error?, coordination: NSError?
-        NSFileCoordinator().coordinate(readingItemAt: source, options: .withoutChanges, error: &coordination) { url in
-            do { try FileManager.default.copyItem(at: url, to: target) } catch { failure = error }
-        }
-        if let error = failure ?? coordination { throw error }
-    }
-
-    private static func extractAudio(from source: URL, to target: URL) async -> Bool {
-        guard let export = AVAssetExportSession(asset: AVURLAsset(url: source), presetName: AVAssetExportPresetAppleM4A) else { return false }
-        do { try await export.export(to: target, as: .m4a); return true } catch {
-            try? FileManager.default.removeItem(at: target)
-            return false
-        }
-    }
+    private static func size(_ url: URL) -> Int64 { Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
 
     private static func looksLikeSlides(_ url: URL) -> Bool {
         guard let handle = try? FileHandle(forReadingFrom: url), let head = try? handle.read(upToCount: 1024) else { return false }

@@ -90,7 +90,7 @@ import Testing
 }
 
 @Suite(.serialized) struct MacShellTests {
-    private static let places: [MacPlace] = [.today, .upcoming, .study, .library, .plan, .progress, .create, .training, .runs, .runPlan, .voiceNotes, .reader, .transcriber, .downloader, .credits, .help, .admin]
+    private static let places: [MacPlace] = [.today, .upcoming, .study, .library, .plan, .progress, .create, .training, .runs, .runPlan, .voiceNotes, .reader, .transcriber, .downloader, .credits, .exportData, .help, .admin]
 
     @Test func theSidebarFollowsTheRoutes() {
         let router = Router()
@@ -98,7 +98,7 @@ import Testing
         for place in Self.places { router.show(place); #expect(router.place == place && router.spot.open.isEmpty && !router.canGoBack) }
         router.show(.progress)
         router.open(.planGoal(nil))
-        #expect(router.place == .progress && router.stack.wrappedValue == [.planGoal(nil)] && router.canGoBack)
+        #expect(router.place == .progress && router.stack(of: router.spot).wrappedValue == [.planGoal(nil)] && router.canGoBack)
         router.goBack()
         #expect(router.paths[.study] == [.progress] && !router.canGoBack)
         // The reader is one place with three first pages.
@@ -135,6 +135,38 @@ import Testing
         #expect(router.paths[.study] == [.library])
     }
 
+    /// A page that needs the width lies over the list at once: a PDF from the search results, or a session.
+    @Test func aWidePageGoesBackToItsList() {
+        let router = Router()
+        router.show(.library)
+        router.openFromList(.pdf("p"))
+        #expect(router.spot.beside == nil && router.spot.over == [.pdf("p")] && router.spot.canGoBack())
+        router.goBack()
+        #expect(router.paths[.study] == [.library])
+        router.show(.library)
+        router.open(.study(StudyRequest(packIDs: ["q"], mode: .learn)))
+        #expect(router.spot.canGoBack())
+    }
+
+    /// In a narrow window a pack takes the place of the list, so there is a way back to it.
+    @Test func aNarrowWindowGoesBackToTheList() {
+        let router = Router()
+        router.show(.library)
+        #expect(!router.spot.canGoBack(isNarrow: true))
+        router.openFromList(.pack("a"))
+        #expect(router.spot.canGoBack(isNarrow: true) && !router.spot.canGoBack(isNarrow: false))
+        #expect(MacRoom.isNarrow(540) && !MacRoom.isNarrow(960))
+        // The line between them stops where it will stay.
+        #expect(MacRoom.list(320, in: 960) == 320 && MacRoom.list(900, in: 2000) == 520 && MacRoom.list(500, in: 760) == 340 && MacRoom.list(100, in: 960) == 260 && MacRoom.list(320, in: 600) == 260)
+    }
+
+    /// The topics above the questions are on the page itself.
+    @Test func linksOnAPageStayThere() throws {
+        func url(_ text: String) -> URL { URL(string: text)! }
+        #expect(WebPage.isOnPage(url("https://example.com/FAQ#account"), url("https://example.com/FAQ")) && WebPage.isOnPage(url("https://example.com/FAQ#credits"), url("https://example.com/FAQ#account")))
+        #expect(!WebPage.isOnPage(url("https://example.com/helpcenter#account"), url("https://example.com/FAQ")) && !WebPage.isOnPage(url("https://example.com/FAQ"), url("https://example.com/FAQ")) && !WebPage.isOnPage(url("https://example.com/FAQ#a"), nil))
+    }
+
     /// From the overview or a notification. Going back leads to where it was opened.
     @Test func aPackFromElsewhereGoesBackToThere() {
         let router = Router()
@@ -144,12 +176,12 @@ import Testing
         router.goBack()
         #expect(router.place == .study && router.paths[.study] == [])
         router.show(.study, .study(StudyRequest(packIDs: ["q"], mode: .learn)))
-        #expect(router.place == .study && router.stack.wrappedValue.count == 1)
+        #expect(router.place == .study && router.stack(of: router.spot).wrappedValue.count == 1)
         // Studying from the list: the session lies over everything, so it can close itself.
         router.show(.library)
         router.open(.study(StudyRequest(packIDs: ["q"], mode: .learn)))
         #expect(router.spot.beside == nil && router.spot.over.count == 1)
-        router.detailStack.wrappedValue = []
+        router.detailStack(of: router.spot).wrappedValue = []
         #expect(router.paths[.study] == [.library])
     }
 
@@ -178,11 +210,27 @@ import Testing
         window.close()
     }
 
+    /// What stood next to a list does the same. It asked for its path again while it left, and then emptied that of the next place.
+    @Test func aListThatLeavesDoesNotCloseWhatOpens() {
+        let router = Router()
+        router.show(.study, .library)
+        let library = router.spot
+        router.show(.study, .job("j"))
+        router.detailStack(of: library).wrappedValue = []
+        #expect(router.place == .create && router.paths[.study] == [.job("j")])
+        // While the library is there, going back from a page over it still works.
+        router.show(.study, .library)
+        router.open(.pack("p"))
+        router.open(.editPack("p"))
+        router.detailStack(of: router.spot).wrappedValue = []
+        #expect(router.paths[.study] == [.library, .pack("p")])
+    }
+
     /// The stack of the screen that closes empties its path after the next one has opened.
     @Test func aClosingStackLeavesTheNextOneAlone() {
         let router = Router()
         router.show(.study)
-        let old = router.stack
+        let old = router.stack(of: router.spot)
         router.show(.progress)
         old.wrappedValue = []
         #expect(router.place == .progress && router.paths[.study] == [.progress])

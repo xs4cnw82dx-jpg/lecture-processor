@@ -53,7 +53,7 @@ struct CreateView: View {
             #if DEBUG
             await CreateDemo.run(form)
             #endif
-            if let route = await form.resolveInterruption() { replace(with: route) }
+            await form.resolveInterruption()
         }
         .onChange(of: form.startedJob) { _, job in if let job { replace(with: .job(job)) } }
         .onChange(of: form.arrivedPack) { _, pack in if let pack { replace(with: .pack(pack)) } }

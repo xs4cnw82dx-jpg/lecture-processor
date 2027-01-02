@@ -194,6 +194,14 @@ nonisolated enum WorkoutCoach {
         return (slope * days / start * 100, max(2, Int((days / 7).rounded())))
     }
 
+    /// Change of the estimated strength since the first time, in percent. The website's own numbers leave out body weight, count less help as
+    /// less strength and take a deload week along.
+    static func change(_ results: [WorkoutResult]) -> Double {
+        let course = results.filter { !$0.isDeload && $0.tracking != .duration && $0.tracking != .bodyweight }
+        guard course.count > 1, let first = course.first?.strength, let last = course.last?.strength, first > 0 else { return 0 }
+        return (last - first) / first * 100
+    }
+
     // MARK: Next step
 
     /// - Parameters:

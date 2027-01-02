@@ -43,7 +43,8 @@ struct WorkoutLoggerView: View {
         #if DEBUG
         .task { await runPreview() }
         #endif
-        .overlay { ToastOverlay() }
+        // Above the main button, which is needed for the next set.
+        .overlay { ToastOverlay(clearance: Platform.isMac ? 16 : 84) }
         .onAppear { logger.takeOver(); keepAwake(true) }
         .onDisappear { keepAwake(false) }
         .onChange(of: store.active == nil) { _, closed in if closed { keepAwake(false); rest.stop() } }
@@ -65,7 +66,8 @@ struct WorkoutLoggerView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(Platform.isMac ? "Close" : "Close, the workout stays open", systemImage: "chevron.down") { dismiss() }.tint(.ink) }
                 ToolbarItem(placement: .principal) { WorkoutLoggerTitle(log: log) }
-                ToolbarItem(placement: .confirmationAction) { Button("End") { sheet = .finish }.fontWeight(.semibold).tint(Platform.isMac ? .brandFill : .ink) }
+                // Not the button for Return on a Mac: there Return logs the set.
+                ToolbarItem(placement: Platform.isMac ? .automatic : .confirmationAction) { Button("End") { sheet = .finish }.fontWeight(.semibold).tint(Platform.isMac ? .brandFill : .ink) }
             }
             .alert("Remove this exercise?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { entry in
                 Button("Remove exercise", role: .destructive) { logger.remove(entry.id) }
@@ -141,6 +143,7 @@ struct WorkoutLoggerView: View {
                 buttons(log) { Button("Finish workout") { sheet = .finish }.buttonStyle(WorkoutMainButtonStyle()) }
             }
         }
+        .onSubmit { logger.press() }
         // Very large text would push the sets off the screen.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.horizontal, 16)
@@ -269,7 +272,8 @@ struct WorkoutLoggerTitle: View {
                 WorkoutClock(log: log).font(.app(.headline).monospacedDigit()).foregroundStyle(Color.ink)
                 if WorkoutStore.shared.sync == .waiting { Image(systemName: "icloud.slash").imageScale(.small).foregroundStyle(Tone.warning.ink).accessibilityLabel("Saved on this device, not sent yet") }
             }
-            Text(log.session.title).font(.app(.caption)).foregroundStyle(Color.muted).lineLimit(1)
+            // On a Mac this stands next to the buttons, and the name is at the top already.
+            if !Platform.isMac { Text(log.session.title).font(.app(.caption)).foregroundStyle(Color.muted).lineLimit(1) }
         }
         .accessibilityElement(children: .combine)
     }
@@ -396,7 +400,8 @@ struct WorkoutExercisePage<Options: View>: View {
     // MARK: Sets
 
     private var sets: some View {
-        VStack(spacing: 0) {
+        let shown = logger.filled(entry)
+        return VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Text("Set").lineLimit(1).fixedSize().frame(width: 30)
                 Spacer()
@@ -406,7 +411,7 @@ struct WorkoutExercisePage<Options: View>: View {
             .font(.app(.caption).weight(.medium)).foregroundStyle(Color.muted)
             .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 4)
             .accessibilityHidden(true)
-            ForEach(Array(entry.sets.enumerated()), id: \.element.id) { index, set in row(set, index).id(WorkoutSetRef(entry: entry.id, set: set.id)) }
+            ForEach(Array(entry.sets.enumerated()), id: \.element.id) { index, set in row(set, index, shown[index]).id(WorkoutSetRef(entry: entry.id, set: set.id)) }
             Button { logger.addSet(entry.id) } label: {
                 Label("Add set", systemImage: "plus").font(.app(.subheadline).weight(.semibold)).foregroundStyle(Color.brand).frame(maxWidth: .infinity, minHeight: 46, alignment: .leading).padding(.leading, 14).contentShape(.rect)
             }
@@ -416,9 +421,8 @@ struct WorkoutExercisePage<Options: View>: View {
         .background(Color.surface, in: .rect(cornerRadius: 20))
     }
 
-    private func row(_ set: WorkoutSet, _ index: Int) -> some View {
+    private func row(_ set: WorkoutSet, _ index: Int, _ shown: WorkoutSet) -> some View {
         let ref = WorkoutSetRef(entry: entry.id, set: set.id), isSelected = logger.selected == ref
-        let shown = logger.filled(entry, index)
         let value = WorkoutFormat.result(kg: shown.kg, reps: shown.reps, seconds: shown.seconds, tracking: entry.tracking)
         return HStack(spacing: 10) {
             Text(WorkoutFlow.label(entry, index))
@@ -481,7 +485,7 @@ struct WorkoutExercisePage<Options: View>: View {
                 }
                 Spacer(minLength: 4)
                 Text(store.target(next)).font(.app(.subheadline).monospacedDigit()).foregroundStyle(Color.muted)
-                Image(systemName: "chevron.right").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted)
+                RowChevron()
             }
             .multilineTextAlignment(.leading)
             .padding(.horizontal, 14).frame(minHeight: 52).contentShape(.rect)

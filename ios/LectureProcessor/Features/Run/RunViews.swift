@@ -16,7 +16,7 @@ struct RunHomeCard: View {
                         Text(detail).font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(2)
                     }
                     Spacer(minLength: 0)
-                    WorkoutChevron()
+                    RowChevron()
                 }
                 .multilineTextAlignment(.leading)
                 .padding(.horizontal, 16).padding(.vertical, 12).frame(minHeight: 64).contentShape(.rect)
@@ -31,7 +31,7 @@ struct RunHomeCard: View {
     }
     private var detail: String {
         if let next = store.next() { return loc("Next: \(PlannerText.day(next.day)), \(next.title)") }
-        if let race = store.races.first { return loc("\(race.name) in \(race.daysLeft()) days") }
+        if let race = store.races.first { return race.countdown() }
         guard let run = store.runs.first else { return loc("From a screenshot of Huawei Health or Strava") }
         return loc("Last: \(RunFormat.km(run.km)) at \(RunFormat.pace(run.pace))/km, \(RunFormat.day(run.date))")
     }
@@ -113,7 +113,7 @@ struct RunsView: View {
                 Image(systemName: "flag.checkered").font(.app(.title3)).foregroundStyle(Color.brand).frame(width: 28)
                 VStack(alignment: .leading, spacing: 2) { Text("Train for a race").font(.app(.body).weight(.medium)).foregroundStyle(Color.ink); Text("With a date and a goal time, your plan works towards that day").font(.app(.footnote)).foregroundStyle(Color.muted) }
                 Spacer(minLength: 0)
-                WorkoutChevron()
+                RowChevron()
             }
             .multilineTextAlignment(.leading).contentShape(.rect)
         }
@@ -140,7 +140,10 @@ struct RunsView: View {
                         Text(verbatim: [RunFormat.day(item.date), RunFormat.km(item.km)].joined(separator: " · ")).font(.app(.subheadline)).foregroundStyle(Color.muted)
                     }
                     Spacer()
-                    VStack(alignment: .trailing, spacing: 0) { Text(verbatim: "\(item.daysLeft())").font(.app(.title).bold()).foregroundStyle(Color.brand); Text("days").font(.app(.caption)).foregroundStyle(Color.muted) }
+                    let days = item.daysLeft()
+                    if days == 0 { Text("Today").font(.app(.title3).bold()).foregroundStyle(Color.brand) } else {
+                        VStack(alignment: .trailing, spacing: 0) { Text(verbatim: "\(days)").font(.app(.title).bold()).foregroundStyle(Color.brand); Text(days == 1 ? "day" : "days").font(.app(.caption)).foregroundStyle(Color.muted) }
+                    }
                 }
                 if let goal = item.goalSeconds { fact("Goal", "\(Format.duration(Double(goal))) · \(RunFormat.pace(Double(goal) / item.km))/km") }
                 if let guess = RunCoach.prediction(item.km, from: store.runs) {
@@ -226,7 +229,7 @@ struct RunsView: View {
                                 if let rate = run.heartRate { Label { Text(verbatim: "\(rate)") } icon: { Image(systemName: "heart.fill") }.labelStyle(WorkoutRestLabelStyle()).font(.app(.footnote)).foregroundStyle(Color.muted).accessibilityLabel("Average heart rate \(rate)") }
                             }
                             .monospacedDigit()
-                            WorkoutChevron()
+                            RowChevron()
                         }
                         .padding(.horizontal, 16).padding(.vertical, Platform.isMac ? 8 : 11).contentShape(.rect).lightsUp()
                     }
@@ -333,7 +336,9 @@ struct RunDetailView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .card()
                 }
-                if !run.splits.isEmpty { VStack(alignment: .leading, spacing: 10) { SectionTitle("Splits"); RunSplitTable(splits: run.splits).card() } }
+                if !run.splits.isEmpty { VStack(alignment: .leading, spacing: 10) { SectionTitle("Splits"); RunSplitTable(splits: run.splits)
+                    // Larger than this would leave no room for the bars.
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1).card() } }
                 details(run)
                 if !run.notes.trimmed.isEmpty { VStack(alignment: .leading, spacing: 10) { SectionTitle("Notes"); Text(run.notes).foregroundStyle(Color.inkSoft).frame(maxWidth: .infinity, alignment: .leading).card() } }
                 Button("Ask what this means", systemImage: "sparkles") { ask(run) }.buttonStyle(.secondary)
@@ -383,12 +388,14 @@ struct RunDetailView: View {
 /// Pace of each kilometre as a bar, longer is faster, with the heart rate next to it.
 struct RunSplitTable: View {
     var splits: [RunSplit]
+    /// The columns grow with the text.
+    @ScaledMetric(relativeTo: .subheadline) private var scale = 1.0
     var body: some View {
         let paces = splits.map(\.pace), fastest = paces.min() ?? 1, slowest = paces.max() ?? 1, hasRate = splits.contains { $0.heartRate != nil }
         VStack(spacing: 7) {
             HStack(spacing: 10) {
-                Text("Km").frame(width: 34, alignment: .leading)
-                Text("Pace").frame(width: 48, alignment: .leading)
+                Text("Km").frame(width: 34 * scale, alignment: .leading)
+                Text("Pace").frame(width: 48 * scale, alignment: .leading)
                 Spacer()
                 if hasRate { Text("Heart rate") }
             }
@@ -398,10 +405,10 @@ struct RunSplitTable: View {
                 // From 45% for the slowest to the full width for the fastest, so differences stay visible.
                 let part = slowest > fastest ? 1 - 0.55 * (split.pace - fastest) / (slowest - fastest) : 1
                 HStack(spacing: 10) {
-                    Text(verbatim: isPart ? split.km.formatted(.number.precision(.fractionLength(1...2)).locale(AppLanguage.current)) : "\(index + 1)").foregroundStyle(Color.muted).frame(width: 34, alignment: .leading)
-                    Text(verbatim: RunFormat.pace(split.pace)).fontWeight(.medium).foregroundStyle(Color.ink).frame(width: 48, alignment: .leading)
+                    Text(verbatim: isPart ? split.km.formatted(.number.precision(.fractionLength(1...2)).locale(AppLanguage.current)) : "\(index + 1)").foregroundStyle(Color.muted).frame(width: 34 * scale, alignment: .leading)
+                    Text(verbatim: RunFormat.pace(split.pace)).fontWeight(.medium).foregroundStyle(Color.ink).frame(width: 48 * scale, alignment: .leading)
                     GeometryReader { proxy in RoundedRectangle(cornerRadius: 4).fill(split.pace == fastest ? Color.brand : Color.brand.opacity(0.5)).frame(width: proxy.size.width * part) }.frame(height: 14)
-                    if hasRate { Text(verbatim: split.heartRate.map(String.init) ?? "–").foregroundStyle(Color.ink).frame(width: 38, alignment: .trailing) }
+                    if hasRate { Text(verbatim: split.heartRate.map(String.init) ?? "–").foregroundStyle(Color.ink).frame(width: 38 * scale, alignment: .trailing) }
                 }
                 .font(.app(.subheadline).monospacedDigit())
                 .accessibilityElement(children: .ignore)

@@ -51,24 +51,7 @@ struct PlanResetSheet: View {
     private func names(_ goals: [PlanGoal]) -> String { goals.map(\.title).joined(separator: ", ") }
 
     private func option(_ value: Choice, _ title: LocalizedStringKey, _ detail: LocalizedStringKey, _ icon: String) -> some View {
-        let isOn = choice == value
-        return Button { withAnimation(.snappy) { picked = value } } label: {
-            HStack(spacing: 12) {
-                IconTile(icon: icon, tone: value == .remove ? .danger : .brand)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.app(.headline)).foregroundStyle(Color.ink)
-                    Text(detail).font(.app(.subheadline)).foregroundStyle(Color.muted)
-                }
-                .multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
-                Image(systemName: isOn ? "checkmark.circle.fill" : "circle").font(.app(.title3)).foregroundStyle(isOn ? Color.brand : Color.line)
-            }
-            .card(padding: 14)
-            .overlay { if isOn { RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Color.brand, lineWidth: 2) } }
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
+        StudyChoiceRow(icon: icon, tone: value == .remove ? .danger : .brand, title: Text(title), detail: Text(detail), isSelected: choice == value) { withAnimation(.snappy) { picked = value } }
     }
 
     private func list(_ title: LocalizedStringKey, _ icon: String, _ tone: Tone, _ lines: [String?]) -> some View {

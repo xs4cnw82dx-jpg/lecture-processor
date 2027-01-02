@@ -29,7 +29,13 @@ struct VoiceAddView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                round("Close", "xmark") { if cards.isEmpty { dismiss() } else { confirmsClose = true } }
+                round("Close", "xmark") {
+                    // Nothing may be added any more behind the question.
+                    finishing?.cancel()
+                    isFinishing = false
+                    if cards.isEmpty { dismiss() } else { confirmsClose = true }
+                }
+                .key(.escape, loc("Close"))
                 Spacer()
                 Menu { Picker("Language", selection: Binding(get: { listener.isDutch }, set: { value in Task { await listener.setDutch(value) } })) { Text(verbatim: "Nederlands").tag(true); Text(verbatim: "English").tag(false) } } label: {
                     Text(verbatim: listener.isDutch ? "NL" : "EN").font(.app(.subheadline).weight(.bold)).foregroundStyle(Color.ink).frame(width: 48, height: 48).background(glass, in: .circle)
@@ -54,7 +60,7 @@ struct VoiceAddView: View {
             #endif
             await listener.start()
         }
-        .onDisappear { listener.stop() }
+        .onDisappear { finishing?.cancel(); listener.stop() }
         .onChange(of: listener.text) { _, text in read(text) }
         .onChange(of: listener.pauses) { Task { await improve() } }
         .sensoryFeedback(.impact(weight: .light), trigger: cards.count)
@@ -113,7 +119,7 @@ struct VoiceAddView: View {
         VStack(spacing: 10) {
             if let problem = listener.error {
                 Text(verbatim: problem.message).font(.app(.headline)).foregroundStyle(Color.ink).multilineTextAlignment(.center)
-                Button("Open Settings") { if let url = Platform.settings { openURL(url) } }.buttonStyle(.primaryCompact)
+                if problem.code == "access" { Button("Open Settings") { if let url = Platform.settings { openURL(url) } }.buttonStyle(.primaryCompact) } else { Button("Try again") { Task { await listener.start() } }.buttonStyle(.primaryCompact) }
             } else {
                 Text("For example").font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.muted)
                 VoiceExample()
@@ -142,13 +148,14 @@ struct VoiceAddView: View {
     private var controls: some View {
         HStack(spacing: 16) {
             round(isRunning ? "Pause" : "Continue", isRunning ? "pause.fill" : "mic.fill", size: 60) { if isRunning { listener.pause() } else { Task { await listener.start() } } }
+                .key(.space, isRunning ? loc("Pause") : loc("Continue"))
                 .sensoryFeedback(.impact, trigger: isRunning)
             VoiceLevels(levels: listener.levels).frame(height: 44)
             Button(action: finish) {
                 Group { if isFinishing { ProgressView().tint(.white) } else { Image(systemName: "checkmark").font(.app(.title2).weight(.bold)) } }
                     .foregroundStyle(.white).frame(width: 66, height: 66).background(Color.brandFill.opacity(cards.isEmpty ? 0.45 : 1), in: .circle)
             }
-            .buttonStyle(PressButtonStyle()).disabled(cards.isEmpty || isFinishing).accessibilityLabel("Add everything")
+            .buttonStyle(PressButtonStyle()).disabled(cards.isEmpty || isFinishing).accessibilityLabel("Add everything").key(.return, loc("Add everything"))
         }
         .padding(.horizontal, 26).padding(.top, 14).padding(.bottom, 18)
     }
@@ -207,15 +214,16 @@ struct VoiceAddView: View {
     // MARK: Adding
 
     @State private var isFinishing = false
+    @State private var finishing: Task<Void, Never>?
     private func finish() {
         listener.pause()
         isFinishing = true
-        Task {
+        finishing = Task {
             // The last words may not have been improved yet. Waiting longer than this is not worth it.
             let deadline = Date.now.addingTimeInterval(4)
             await listener.settle()
             var hasTried = false
-            while improvedFor != listener.text, Date.now < deadline {
+            while !Task.isCancelled, improvedFor != listener.text, Date.now < deadline {
                 if !isImproving {
                     if hasTried { break }
                     hasTried = true
@@ -223,6 +231,8 @@ struct VoiceAddView: View {
                 }
                 try? await Task.sleep(for: .milliseconds(100))
             }
+            // Closed in the meantime.
+            guard !Task.isCancelled else { return }
             save()
             isFinishing = false
         }

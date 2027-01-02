@@ -47,6 +47,62 @@ struct PlannerReaderTests {
         #expect(read("melk en brood kopen") == ["task | Melk en brood kopen"])
     }
 
+    /// Two days in one sentence are two items, whatever the sentence begins with.
+    @Test(arguments: [
+        ("ik heb donderdag en vrijdag stage van 8 tot 5", ["event | Stage | 2026-12-31 08:00-17:00", "event | Stage | 2027-01-01 08:00-17:00"]),
+        ("maandag en dinsdag heb ik stage van 8 tot 5", ["event | Stage | 2027-01-04 08:00-17:00", "event | Stage | 2027-01-05 08:00-17:00"]),
+        ("ik werk maandag, dinsdag en woensdag van 9 tot 5", ["event | Ik werk | 2027-01-04 09:00-17:00", "event | Ik werk | 2027-01-05 09:00-17:00", "event | Ik werk | 2027-01-06 09:00-17:00"]),
+        ("we gaan zaterdag en zondag kamperen", ["task | Kamperen | 2027-01-02", "task | Kamperen | 2027-01-03"]),
+        ("I have Monday and Tuesday classes at 9", ["event | Classes | 2027-01-04 09:00", "event | Classes | 2027-01-05 09:00"]),
+        // A short title is a title.
+        ("morgen gym om 7 uur en tandarts om 10 uur", ["event | Gym | 2026-12-31 07:00", "event | Tandarts | 2026-12-31 10:00"]),
+        ("maandag les en vrijdag tentamen", ["task | Les | 2027-01-04", "task | Tentamen | 2027-01-01"]),
+        // The time is about one of them.
+        ("maandag gym en woensdag hardlopen om 8 uur", ["task | Gym | 2027-01-04", "event | Hardlopen | 2027-01-06 08:00"]),
+        ("vrijdag om 3 uur tandarts en zaterdag", ["event | Tandarts | 2027-01-01 15:00"]),
+        // All of it is in that week.
+        ("volgende week dinsdag en donderdag om 7 uur gym", ["event | Gym | 2027-01-05 07:00", "event | Gym | 2027-01-07 07:00"]),
+        ("volgende week maandag tentamen, woensdag presentatie en vrijdag borrel", ["task | Tentamen | 2027-01-04", "task | Presentatie | 2027-01-06", "task | Borrel | 2027-01-08"]),
+        ("volgende week dinsdag om 7 uur gym en donderdag om 8 uur hardlopen", ["event | Gym | 2027-01-05 07:00", "event | Hardlopen | 2027-01-07 08:00"]),
+        ("donderdag en vrijdag volgende week vrij", ["task | Vrij | 2027-01-07", "task | Vrij | 2027-01-08"]),
+    ] as [(String, [String])]) func readsTwoDaysInOneSentence(_ text: String, _ expected: [String]) { #expect(read(text) == expected) }
+
+    /// Short names of days, which are also words of their own.
+    @Test(arguments: [
+        ("vr 14:00 tandarts", ["event | Tandarts | 2027-01-01 14:00"]), ("tandarts ma 10:30", ["event | Tandarts | 2027-01-04 10:30"]), ("vr 15-1 tentamen", ["task | Tentamen | 2027-01-15"]), ("do 9 uur college", ["event | College | 2026-12-31 09:00"]),
+        ("gym za 10-12", ["event | Gym | 2027-01-02 10:00-12:00"]), ("Fri 3 pm dentist", ["event | Dentist | 2027-01-01 15:00"]), ("elke ma en wo om 9 uur sporten", ["event | Sporten | 2027-01-04 09:00 | weekly 1 1,3"]),
+        ("bel ma om 3 uur", ["task | Bel ma | 2026-12-30 15:00"]), ("ik ga zo om 3 uur naar de tandarts", ["event | Zo naar de tandarts | 2026-12-30 15:00"]), ("do the dishes at 5", ["event | Do the dishes | 2026-12-30 17:00"]), ("we sat down at 9:00 tomorrow", ["event | We sat down | 2026-12-31 09:00"]),
+    ] as [(String, [String])]) func readsShortNamesOfDays(_ text: String, _ expected: [String]) { #expect(read(text) == expected) }
+
+    @Test(arguments: [
+        // Minutes have two digits.
+        ("morgen om 10 uur 2 broden kopen", ["task | 2 broden kopen | 2026-12-31 10:00"]), ("morgen om 9 uur 45 vergadering", ["event | Vergadering | 2026-12-31 09:45"]), ("morgen om negen uur dertig vergadering", ["event | Vergadering | 2026-12-31 09:30"]),
+        // Chapters are no hours, and no date.
+        ("vrijdag hoofdstuk 4 tot 6 lezen", ["task | Hoofdstuk 4 tot 6 lezen | 2027-01-01"]), ("vrijdag pagina 4-6 lezen", ["task | Pagina 4-6 lezen | 2027-01-01"]),
+        // Dinner is in the evening and getting up in the morning.
+        ("morgen om 7 uur avondeten", ["event | Avondeten | 2026-12-31 19:00"]), ("morgen om 6 uur ontbijt met Tom", ["event | Ontbijt met Tom | 2026-12-31 06:00"]), ("om 6 uur opstaan", ["event | Opstaan | 2026-12-31 06:00"]), ("morgen om 18 uur wekker zetten", ["event | Wekker zetten | 2026-12-31 18:00"]),
+        ("morgen over een week verslag inleveren", ["task | Verslag inleveren | 2027-01-07"]),
+        // Without a guess about the day.
+        ("elke eerste maandag van de maand teamoverleg om 10 uur", ["task | Elke eerste maandag van de maand teamoverleg om 10 uur"]), ("on the last Friday of every month drinks", ["task | Last Friday of every month drinks"]),
+        ("elke maandag om de week om 9 uur overleg", ["event | Overleg | 2027-01-04 09:00 | weekly 2"]), ("elke maandag- en woensdagochtend om 9 uur sporten", ["event | Sporten | 2027-01-04 09:00 | weekly 1 1,3"]),
+        ("meeting tomorrow 9am-11am", ["event | Meeting | 2026-12-31 09:00-11:00"]), ("morgen trainen om 18u", ["event | Trainen | 2026-12-31 18:00"]), ("morgen 9u-11u college", ["event | College | 2026-12-31 09:00-11:00"]), ("morgen 14u30 college", ["event | College | 2026-12-31 14:30"]),
+    ] as [(String, [String])]) func readsTimesAsPeopleMeanThem(_ text: String, _ expected: [String]) { #expect(read(text) == expected) }
+
+    /// A typed line with two things. Nothing of it may disappear.
+    @Test func aTypedLineCanHoldMoreThanOne() {
+        let calendar = Calendar.current, reader = PlannerReader(reference: Self.now), today = calendar.startOfDay(for: Self.now)
+        func several(_ text: String, on day: Int = 0, fixed: Set<QuickAddReading.Part> = []) -> [String] {
+            QuickAddReading(base: PlannerDraft(start: calendar.date(byAdding: .day, value: day, to: today)), fixed: fixed).several(text, reader: reader).map { "\($0.title) \($0.start.map { Format.dayKey($0) } ?? "-") \($0.hasTime ? calendar.component(.hour, from: $0.start!) : 0)" }
+        }
+        #expect(several("maandag les en vrijdag tentamen") == ["Les 2027-01-04 0", "Tentamen 2027-01-01 0"])
+        #expect(several("donderdag en vrijdag stage van 8 tot 5") == ["Stage 2026-12-31 8", "Stage 2027-01-01 8"])
+        // What has no day goes to the day the screen was opened from, and so does a time without a day.
+        #expect(several("Melk kopen. Morgen Sanne bellen") == ["Melk kopen 2026-12-30 0", "Sanne bellen 2026-12-31 0"])
+        #expect(several("gym om 7 uur en tandarts om 10 uur", on: 5) == ["Gym 2027-01-04 7", "Tandarts 2027-01-04 10"])
+        // One thing, a line without a day, and a day that was chosen by hand stay one.
+        #expect(several("Tandarts morgen om 14:00").isEmpty && several("Mail Tom. Vraag naar het verslag").isEmpty && several("maandag les en vrijdag tentamen", fixed: [.date]).isEmpty)
+    }
+
     /// The add screen, opened from a day, typed letter by letter as a person does.
     private func type(_ text: String, on day: Int?) -> String {
         let calendar = Calendar.current, reader = PlannerReader(reference: Self.now, lists: ["Werk"], calendars: ["Persoonlijk"])
@@ -367,6 +423,32 @@ struct PlannerItemTests {
         #expect(draft.start == Calendar.current.date(bySettingHour: 10, minute: 0, second: 0, of: next) && draft.minutes == 90)
         draft.move(to: nil, hasTime: false)
         #expect(draft.start == nil && draft.kind == .task)
+    }
+
+    /// A holiday as a task is due on its last day, also when the switch comes before the rest of the words.
+    @Test func aPeriodBecomesATaskOnItsLastDay() throws {
+        let last = try #require(Calendar.current.date(byAdding: .day, value: 4, to: day))
+        var draft = PlannerDraft(item("Holiday", .event, 0, 4 * 24, hasTime: false))
+        draft.original = nil
+        #expect(draft.chosen(.task).start == last && draft.chosen(.task).end == nil)
+        var reading = QuickAddReading(base: PlannerDraft())
+        reading.fixed = [.kind]
+        let typed = reading.draft("vakantie van 4 tot 8 januari", from: PlannerDraft(kind: .task), reader: PlannerReader(reference: day))
+        #expect(typed.kind == .task && typed.end == nil && typed.start.map { Calendar.current.component(.day, from: $0) } == 8)
+    }
+    /// There and back again is no change: it stays in its list, with its own notification.
+    @Test func switchingBackChangesNothing() {
+        var mine = item("a", .task, 10)
+        mine.alerts = [.hour]
+        let draft = PlannerDraft(mine), back = draft.chosen(.event).chosen(.task)
+        #expect(draft.chosen(.event).alerts == nil && back.listID == "a" && back.alerts == [.hour] && back.start == draft.start)
+    }
+    /// Somebody has to see on which day a festival ends. A night out needs only the clock.
+    @Test func severalDaysNameTheLastOne() {
+        let friday = item("Festival", .event, 18, 18 + 42), night = item("Night", .event, 23, 25)
+        #expect(PlannerText.times(friday.start!, friday.end).contains(" – ") && !PlannerText.times(night.start!, night.end).contains(" – "))
+        let weekday = Date.FormatStyle.dateTime.weekday(.abbreviated).locale(AppLanguage.current)
+        #expect(PlannerText.times(friday.start!, friday.end).contains(friday.end!.formatted(weekday)) && PlannerText.when(friday.start, friday.end, hasTime: true).contains(friday.end!.formatted(weekday)))
     }
 
     @Test func switchingKeepsTheMoment() {

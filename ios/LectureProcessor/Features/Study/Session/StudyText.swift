@@ -41,6 +41,9 @@ enum StudyText {
         return parts.isEmpty ? loc("Notes") : parts.joined(separator: " · ")
     }
     static func clock(_ seconds: Int) -> String { Format.duration(Double(seconds)) }
+    /// "1,4 s" in Dutch.
+    static func seconds(_ value: Double, digits: Int) -> String { value.formatted(.number.precision(.fractionLength(digits)).grouping(.never).locale(AppLanguage.current)) + " s" }
+    static var deviceIcon: String { Platform.isMac ? "laptopcomputer" : "iphone" }
 
     static func reminder(_ minutes: Int) -> String {
         switch minutes {

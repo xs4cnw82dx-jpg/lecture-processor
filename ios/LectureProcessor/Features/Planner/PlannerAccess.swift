@@ -2,27 +2,31 @@ import SwiftUI
 
 /// Asks for Reminders and Calendar with the reason, before iOS shows its own question.
 struct PlannerAccessCard: View {
+    /// One line above a timeline, where there is no room for the explanation.
+    var isCompact = false
     private var store: PlannerStore { .shared }
     @Environment(\.openURL) private var openURL
     var body: some View {
         if store.needsAccess {
             card("Connect Reminders and Calendar", "Your tasks are kept in Reminders and your appointments in Calendar. They are then also on your Mac and in Siri.") {
-                AsyncButton("Connect") { await store.requestAccess() }.buttonStyle(.primary)
+                AsyncButton("Connect") { await store.requestAccess() }
             }
         } else if store.taskAccess == .denied || store.eventAccess == .denied {
             card(store.taskAccess == .denied ? store.eventAccess == .denied ? "No access to Reminders and Calendar" : "No access to Reminders" : "No access to Calendar", "Turn this on in Settings under Privacy & Security to see and add your tasks and appointments here.") {
-                Button("Open Settings") { if let url = Platform.settings { openURL(url) } }.buttonStyle(.primary)
+                Button("Open Settings") { if let url = Platform.settings { openURL(url) } }
             }
         }
     }
-    private func card<Actions: View>(_ title: LocalizedStringKey, _ text: LocalizedStringKey, @ViewBuilder actions: () -> Actions) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Image(systemName: "calendar.badge.checkmark").font(.app(.title)).foregroundStyle(Color.brand)
-            Text(title).font(.app(.title3).bold()).foregroundStyle(Color.ink)
-            Text(text).font(.app(.subheadline)).foregroundStyle(Color.muted)
-            actions()
+    @ViewBuilder private func card<Actions: View>(_ title: LocalizedStringKey, _ text: LocalizedStringKey, @ViewBuilder actions: () -> Actions) -> some View {
+        if isCompact { Banner(title, tone: .neutral, icon: "calendar.badge.exclamationmark") { actions().buttonStyle(.plain).foregroundStyle(Color.brand) } } else {
+            VStack(alignment: .leading, spacing: 12) {
+                Image(systemName: "calendar.badge.checkmark").font(.app(.title)).foregroundStyle(Color.brand)
+                Text(title).font(.app(.title3).bold()).foregroundStyle(Color.ink)
+                Text(text).font(.app(.subheadline)).foregroundStyle(Color.muted)
+                actions().buttonStyle(.primary)
+            }
+            .card()
         }
-        .card()
     }
 }
 

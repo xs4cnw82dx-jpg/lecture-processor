@@ -46,8 +46,8 @@ enum CreateLinkImport {
                 if error.status != 0 || error.code == "cancelled" || failures > 8 { throw error }
                 continue
             }
-            if answer.status.string == "error" { throw APIError(message: answer.error.stringOrNil ?? loc("The audio import failed.")) }
-            if let text = answer.step_description.stringOrNil { status(text) }
+            if answer.status.string == "error" { throw APIError(message: answer.error.stringOrNil.map(AppLanguage.server) ?? loc("The audio import failed.")) }
+            if let text = answer.step_description.stringOrNil { status(AppLanguage.server(text)) }
         }
         let seconds = answer.expires_in_seconds.double
         return CreateLinkAudio(token: answer.audio_import_token.string, name: answer.file_name.stringOrNil ?? loc("Imported audio"),
@@ -91,7 +91,7 @@ final class CreateAudioSlot {
     func url(_ file: CreateFile) -> URL { storage.url(file, recordings: AudioRecorder.folder) }
 
     func choose(_ url: URL) {
-        let heavy = CreateFileKind.convertible.contains(url.pathExtension.lowercased())
+        let heavy = AudioImport.convertible.contains(url.pathExtension.lowercased())
         start(heavy ? loc("Reading the sound…") : loc("Adding the file…")) { [storage] in .file(try await storage.add(url, as: .audio)) }
     }
 

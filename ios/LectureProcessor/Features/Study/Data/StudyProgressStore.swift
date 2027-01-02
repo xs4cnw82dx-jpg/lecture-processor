@@ -36,6 +36,8 @@ final class StudyProgressStore {
     /// What to do when a held answer becomes final.
     @ObservationIgnored private var commits: [Int: () -> Void] = [:]
     @ObservationIgnored private var activities: [String: StudyActivity] = [:]
+    /// The day on which the website last told its streak.
+    @ObservationIgnored private var streakHeardOn = ""
     @ObservationIgnored private var delay: Task<Void, Never>?
     @ObservationIgnored private var running: Task<Bool, Never>?
     @ObservationIgnored private let network = NWPathMonitor()
@@ -84,6 +86,7 @@ final class StudyProgressStore {
         commits = [:]
         ledger = StudyLedger()
         changes = [:]
+        streakHeardOn = ""
         uid = account
         files = StudyFiles(uid: account.isEmpty ? "none" : account, keep: true)
         cache = StudyFiles(uid: account.isEmpty ? "none" : account, keep: false)
@@ -131,9 +134,12 @@ final class StudyProgressStore {
         return await refresh(path: "/api/study-progress")
     }
     /// The streak and the answers per day. The answer about any pack has them too, and it is a hundredth of that about all packs.
-    func refreshStreak() async {
+    @discardableResult
+    func refreshStreak() async -> Bool {
         activate()
-        if let pack = PlanStore.shared.packs.first?.id ?? states.keys.first { await refresh(pack) } else { await refreshAll() }
+        // That pack can be gone by now.
+        if let pack = PlanStore.shared.packs.first?.id ?? states.keys.first, await refresh(pack) { return true }
+        return await refreshAll()
     }
     private func refresh(path: String) async -> Bool {
         let account = uid
@@ -146,6 +152,7 @@ final class StudyProgressStore {
     func merge(_ remote: JSONValue) {
         if let name = remote.timezone.stringOrNil, TimeZone(identifier: name) != nil { timezone = name }
         if let goal = remote.daily_goal.intOrNil { dailyGoal = DailyGoal.clamped(goal, fallback: dailyGoal) }
+        if !remote.streak_data.object.isEmpty { streakHeardOn = today }
         let cards = remote.card_states.object.filter { !$0.key.isEmpty }.mapValues(CardState.map)
         // Screens draw again after every change of the ledger.
         guard !cards.isEmpty || !remote.streak_data.object.isEmpty else { return saveSummary() }
@@ -296,47 +303,50 @@ final class StudyProgressStore {
 
     private func pushProgress(_ account: String) async -> Bool {
         guard !dirty.isEmpty else { return true }
-        let sent = dirty
-        do {
-            try await send(packs: sent.keys.filter { $0 != Self.summaryMarker }.sorted(), account: account)
-        } catch { return false }
+        let sent = dirty, packs = sent.keys.filter { $0 != Self.summaryMarker }.sorted()
+        // First hear the streak of the website, and then send the one of this device. A device that was behind would begin again at 1,
+        // and the website keeps the streak with the newest day.
+        let hasStreak = sent[Self.summaryMarker] != nil, sendsStreak = hasStreak ? (streakHeardOn == today ? true : await refreshStreak()) : false
+        guard uid == account, sendsStreak || !packs.isEmpty else { return false }
+        do { try await send(packs: packs, streak: sendsStreak, account: account) } catch { return false }
         guard uid == account else { return false }
-        for (marker, value) in sent where dirty[marker] == value { dirty[marker] = nil }
+        for (marker, value) in sent where dirty[marker] == value && (sendsStreak || marker != Self.summaryMarker) { dirty[marker] = nil }
         saveSummary()
-        return true
+        return sendsStreak || !hasStreak
     }
 
-    private func send(packs: [String], account: String) async throws {
+    private func send(packs: [String], streak: Bool, account: String) async throws {
         do {
             for group in stride(from: 0, to: max(1, packs.count), by: 25) {
                 guard uid == account, AuthStore.shared.account?.uid == account else { throw CancellationError() }
                 let part = Array(packs[min(group, packs.count)..<min(group + 25, packs.count)])
-                try await APIClient.shared.send("PUT", "/api/study-progress", body: payload(packs: part))
+                try await APIClient.shared.send("PUT", "/api/study-progress", body: payload(packs: part, streak: streak))
             }
         } catch let error as APIError where [403, 404].contains(error.status) && !packs.isEmpty && uid == account && AuthStore.shared.account?.uid == account {
             // One pack was deleted. The server then rejects the whole request, so find it and send the rest.
             if packs.count > 1 {
-                for packID in packs { try await send(packs: [packID], account: account) }
+                for packID in packs { try await send(packs: [packID], streak: streak, account: account) }
             } else {
                 // Only when the rest is accepted, the problem is this pack and not the account.
-                try await send(packs: [], account: account)
+                try await send(packs: [], streak: streak, account: account)
                 forget(packs[0])
             }
         }
     }
 
-    private func payload(packs: [String]) -> JSONValue {
+    private func payload(packs: [String], streak: Bool) -> JSONValue {
         packs.forEach(prepare)
         let cards = Dictionary(uniqueKeysWithValues: packs.map { ($0, CardState.json(ledger.final($0))) })
-        return ["streak_data": ledger.finalStreak.json, "timezone": .string(timezone.isEmpty ? TimeZone.current.identifier : timezone),
-                "device_id": .string(device), "card_states": .object(cards)]
+        var value: JSONValue = ["timezone": .string(timezone.isEmpty ? TimeZone.current.identifier : timezone), "device_id": .string(device), "card_states": .object(cards)]
+        if streak { value["streak_data"] = ledger.finalStreak.json }
+        return value
     }
 
     private func pushActivities(_ account: String) async -> Bool {
         var isDone = true
         for activity in activities.values.filter(\.needsSync).sorted(by: { $0.startedAt < $1.startedAt }) {
             do {
-                try await APIClient.shared.send("PUT", "/api/study-activity/sessions/\(activity.id)", body: activity.payload)
+                try await send(activity)
                 guard uid == account else { return false }
                 if activities[activity.id]?.revision == activity.revision { confirm(activity) }
             } catch {
@@ -348,6 +358,15 @@ final class StudyProgressStore {
         saveActivities()
         updateUnsynced()
         return isDone
+    }
+    /// The website does not find an archived pack here. What was studied still counts, without the name of the pack.
+    private func send(_ activity: StudyActivity) async throws {
+        let path = "/api/study-activity/sessions/\(activity.id)"
+        do { try await APIClient.shared.send("PUT", path, body: activity.payload) } catch let error as APIError where error.status == 400 && !activity.packID.isEmpty {
+            var activity = activity
+            activity.packID = ""
+            try await APIClient.shared.send("PUT", path, body: activity.payload)
+        }
     }
     private func confirm(_ activity: StudyActivity) {
         if activity.isEnded { activities[activity.id] = nil } else { activities[activity.id]?.sentRevision = activity.revision }
@@ -380,6 +399,18 @@ final class StudyProgressStore {
         save(packID)
         saveSummary()
         await sync()
+    }
+
+    /// Writes other states for some cards and questions of a pack, because they have another place now (`PackMove`).
+    func replace(_ packID: String, with next: [String: CardState]) {
+        prepare(packID)
+        guard !uid.isEmpty, !next.isEmpty else { return }
+        // Answers that can still be taken back name the old place, so they become final first.
+        releaseHeld()
+        ledger.states[packID, default: [:]].merge(next) { $1 }
+        mark(packID)
+        save(packID)
+        saveSummary()
     }
 
     /// Sets the streak back to zero, here and on the website.
@@ -445,6 +476,9 @@ nonisolated struct StudyActivity: Codable, Hashable, Sendable {
     /// Without answers there is nothing to report before the end.
     var needsSync: Bool { isWorthSaving && revision != sentRevision && (isEnded || cards + questions > 0) }
     var minutes: Int { isWorthSaving ? max(1, Int((activeSeconds / 60).rounded())) : 0 }
+    /// What counts of the time since the last answer. Nobody looks at one card for longer than five minutes, and a Mac with a session in
+    /// front can have been asleep or alone for hours. Reading takes longer.
+    static func counted(_ seconds: Double, in mode: StudyMode) -> Double { min(max(0, seconds), mode == .notes ? 3600 : 300) }
 
     mutating func record(_ cardID: String, correct isCorrect: Bool) {
         if cardID.hasPrefix("q_") { questions += 1 } else { cards += 1 }

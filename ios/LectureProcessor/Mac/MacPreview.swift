@@ -1,7 +1,7 @@
 #if os(macOS) && DEBUG
 import AppKit
 
-/// Test builds send pictures of their own windows to `Tools/shoot-mac.sh`: `-LPShot http://127.0.0.1:5196`. A program may always
+/// Test builds send pictures of their own windows to `Tools/shoot_mac.py`, which starts the app with `-LPShot <its address>`. A program may always
 /// take a picture of its own windows, so this needs no access to the screen.
 enum MacPreview {
     static func start() {
@@ -27,7 +27,7 @@ enum MacPreview {
     }
     private static var window: NSWindow? { NSApplication.shared.windows.first { $0.identifier?.rawValue.hasPrefix(MacWindow.main) == true } }
 
-    /// "shot name", "route value", "theme dark", "size 900x700", "key", "scroll 400", "open focus|settings", "quit"
+    /// What `shoot_mac.py` asks for: one word, and what belongs to it.
     private static func follow(_ order: String, _ target: URL) async {
         let parts = order.split(separator: " ", maxSplits: 1).map(String.init), value = parts.count > 1 ? parts[1] : ""
         switch parts[0] {

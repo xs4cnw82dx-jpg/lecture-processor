@@ -80,22 +80,14 @@ struct CreateHubView: View {
             HStack(alignment: .top, spacing: 14) {
                 IconTile(icon: icon, tone: tone)
                 VStack(alignment: .leading, spacing: 3) {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(verbatim: title).font(.app(.headline)).lineLimit(1)
-                            Spacer(minLength: 8)
-                            if let price { Text(verbatim: price).font(.app(.footnote).weight(.medium)).foregroundStyle(Color.muted).lineLimit(1) }
-                        }
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: title).font(.app(.headline))
-                            if let price { Text(verbatim: price).font(.app(.footnote).weight(.medium)).foregroundStyle(Color.muted) }
-                        }
-                    }
+                    Text(verbatim: title).font(.app(.headline))
                     Text(verbatim: detail).font(.app(.subheadline)).foregroundStyle(Color.muted)
+                    // Below the text, because next to a long title there is no room for it on a phone.
+                    if let price { Text(verbatim: price).font(.app(.footnote).weight(.medium)).foregroundStyle(Color.muted) }
                     if let draft { Badge(verbatim: draft, tone: .brand, icon: "pencil").padding(.top, 3) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted.opacity(0.6)).padding(.top, 12).accessibilityHidden(true)
+                RowChevron().padding(.top, 12)
             }
             .multilineTextAlignment(.leading)
             .foregroundStyle(Color.ink)
@@ -142,7 +134,7 @@ struct CreateRunningSection: View {
                         HStack {
                             Badge(job.isComplete ? "Ready" : "Failed", tone: job.isComplete ? .success : .danger, icon: job.isComplete ? "checkmark" : "exclamationmark.triangle.fill")
                             Spacer()
-                            Button("Hide") { withAnimation { jobs.dismiss(job.id) } }.font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 36))
+                            Button("Hide") { center.hideSent(job.id); withAnimation { jobs.dismiss(job.id) } }.font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: Metrics.chipArea))
                         }
                     }
                 }
@@ -193,17 +185,31 @@ struct CreateStepBar: View {
 }
 
 extension CreateCenter {
-    /// Deletes the kept form of work that succeeded. Failed work keeps it, for another try.
+    /// Deletes the kept form of work that succeeded. Failed work keeps it, for another try. Work that ended while the app was closed gets its card here.
     func settle(jobs: JobCenter, batches: [BatchSummary]) async {
+        // Looks as long as the system is still sending for an earlier run of the app.
+        for form in forms.values where form.interruptedSince != nil && form.upload == nil { Task { await form.resolveInterruption() } }
         for batch in batches where batch.status == "complete" { deleteSent(batch.id) }
         for id in storage.keys(prefix: Self.sentKey("")) where !id.hasPrefix("submission-") {
-            var status = jobs.job(id)?.status
-            if status == nil, let answer = try? await APIClient.shared.json("GET", "/status/\(id.pathEscaped)", timeout: 20) {
-                status = answer.status.string
-                // It failed while the app was closed. Its files are still here, and only its card leads to them.
-                if status == "error" { jobs.take(id, answer) }
+            if let status = jobs.job(id)?.status {
+                if status == "complete" { deleteSent(id) }
+                continue
             }
-            if status == "complete" { deleteSent(id) }
+            do {
+                let answer = try await APIClient.shared.json("GET", "/status/\(id.pathEscaped)", timeout: 20), status = answer.status.string
+                // Its files are still here, and only its card leads to them.
+                if status == "complete" || status == "error" && sentForm(id)?.isHidden != true { jobs.take(id, answer) }
+                if status == "complete" { deleteSent(id) }
+            } catch {
+                // After half an hour the server forgets a job. Only the library tells then whether it succeeded. A batch has a status of its own.
+                // Shortly after the start a 404 can also come from a server that restarts.
+                guard APIError.from(error).status == 404, let form = sentForm(id), form.isHidden != true, let kind = form.kind, let sentAt = form.sentAt, sentAt.timeIntervalSinceNow < -2700 else { continue }
+                do {
+                    if try await PackFinder.search(title: form.sentTitle, mode: kind.rawValue, after: sentAt.timeIntervalSince1970 - 600, notes: nil) != nil { deleteSent(id); continue }
+                } catch { continue }
+                jobs.take(id, ["status": "error", "mode": .string(kind.rawValue), "study_pack_title": .string(form.sentTitle),
+                               "error": .string(loc("The website does not know this job any more. Look in your library before you try again, because it can be finished."))])
+            }
         }
     }
 }

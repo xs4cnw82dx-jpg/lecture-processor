@@ -26,6 +26,7 @@ nonisolated struct CreateLanguage: Codable, Hashable, Sendable {
     var isComplete: Bool { key != "other" || !custom.trimmed.isEmpty }
 }
 
+/// Is on disk. A new property has to be optional, or a draft of before an update cannot be read.
 nonisolated struct CreateDraft: Codable, Hashable, Sendable {
     var title = ""
     var slides: CreateFile?
@@ -36,7 +37,14 @@ nonisolated struct CreateDraft: Codable, Hashable, Sendable {
     var language: CreateLanguage?
     /// Set while the form is being sent, to notice an upload that the app did not see end.
     var sentAt: Date?
+    /// Of a form that was sent: what it makes, and whether its failure was seen.
+    var mode: String?
+    var isHidden: Bool?
 
+    /// The title as the server has it.
+    var sentTitle: String { String(title.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(120)).trimmed }
+    /// Drafts of before `mode` tell it by their files.
+    var kind: CreateMode? { mode.flatMap(CreateMode.init) ?? (slides != nil ? (audio != nil || !address.isEmpty ? .lectureNotes : .slidesOnly) : audio != nil ? .interview : nil) }
     var isEmpty: Bool { title.trimmed.isEmpty && slides == nil && audio == nil && address.isEmpty }
 }
 
@@ -44,7 +52,9 @@ nonisolated struct CreateDraft: Codable, Hashable, Sendable {
 struct CreateUpload: Equatable {
     var title: String
     var bytes: Int64 = 0
-    var progress = 0.0
+    var progress = 0.0 { didSet { if progress >= 0.999 { wasSent = true } } }
+    /// All of it went out once. The system begins again at 0 when the connection breaks, but the server can have it by then.
+    private(set) var wasSent = false
     var activity: String?
 
     var isSent: Bool { progress >= 0.999 }
@@ -83,6 +93,9 @@ final class CreateModel {
     private(set) var didNotArrive = false
     /// iOS goes on with an upload when the app is closed.
     private(set) var isStillSending = false
+    /// When an upload broke off that can have arrived.
+    @ObservationIgnored private var endedAt: Date?
+    @ObservationIgnored private var isResolving = false
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var applying = false
@@ -97,7 +110,7 @@ final class CreateModel {
 
     private var key: String { "draft-\(mode.rawValue)" }
     var isEmpty: Bool { draft.isEmpty }
-    var cleanTitle: String { String(title.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(120)).trimmed }
+    var cleanTitle: String { draft.sentTitle }
     var totalBytes: Int64 { (mode.needsSlides ? slides?.size ?? 0 : 0) + (mode.needsAudio ? audio.audio?.size ?? 0 : 0) }
 
     /// The priced actions of this run.
@@ -198,9 +211,10 @@ final class CreateModel {
                 upload?.activity = nil
                 switch earlier {
                 case .job(let job): accept(job, draft: draft, title: cleanTitle)
-                case .pack(let pack): clear(); arrivedPack = pack
+                case .made(let pack): clear(); arrivedPack = pack
                 case .sending: isStillSending = true
-                case .nothing: interruptedSince = nil; await send(); return
+                case .tooSoon: problem = APIError(message: loc("The website can still be busy with your last upload. Try again in two minutes, so nothing is made twice."))
+                case .refused, .cutOff, .gone: interruptedSince = nil; await send(); return
                 // The files can still be there, and then everything would be made and paid for twice.
                 case .unknown: if !Task.isCancelled { problem = APIError(message: loc("The app could not check whether your last upload arrived. Try again when you have a connection, so nothing is made twice.")) }
                 }
@@ -232,14 +246,17 @@ final class CreateModel {
             try Task.checkCancellation()
             let draft = draft, title = cleanTitle
             save(sentAt: began)
+            endedAt = nil
             let known = await Self.activeJobs().map { Set($0.map(\.job_id.string)) }
             let job: String
             do {
-                job = try await center.upload("/upload", fields: fields(title: title), files: files()) { [weak self] in self?.upload?.progress = $0 }.job_id.string
+                job = try await UploadSession.$name.withValue(uploadName) {
+                    try await center.upload("/upload", fields: fields(title: title), files: files()) { [weak self] in self?.upload?.progress = $0 }.job_id.string
+                }
             } catch {
                 // The answer can get lost after the server accepted the files. Sending again would cost credits twice.
-                guard CreateCenter.isUncertain(error), upload?.isSent == true || APIError.from(error).status != 0 else { throw error }
-                mayHaveArrived = true
+                guard UploadFate.isUncertain(.from(error), wasSent: upload?.wasSent == true) else { throw error }
+                (mayHaveArrived, endedAt) = (true, .now)
                 guard let known, let found = await acceptedJob(title: title, known: known) else { throw error }
                 job = found
             }
@@ -251,7 +268,8 @@ final class CreateModel {
             guard !APIError.isCancellation(error) else { return }
             if mayHaveArrived { (interruptedSince, didNotArrive, isStillSending) = (began, false, false) }
             let error = APIError.from(error)
-            if error.message.lowercased().contains("imported audio") { audio.forgetImport() }
+            // In the words of the server, because the message can be Dutch.
+            if error.payload.error.string.lowercased().contains("imported audio") { audio.forgetImport() }
             center.noteFailure(error)
             problem = error
         }
@@ -259,10 +277,14 @@ final class CreateModel {
 
     /// Keeps the sent form until the job is done, so a failed job can be tried again.
     private func accept(_ job: String, draft: CreateDraft, title: String) {
-        center.storage.write(draft, key: CreateCenter.sentKey(job))
+        var sent = draft
+        (sent.mode, sent.sentAt) = (mode.rawValue, sent.sentAt ?? .now)
+        center.storage.write(sent, key: CreateCenter.sentKey(job))
+        UploadSession.forgetAnswer(to: uploadName)
         JobCenter.shared.track(id: job, mode: mode.rawValue, title: title)
         clear()
         startedJob = job
+        Task { await AppSession.shared.refresh() }
     }
 
     private func clear() {
@@ -306,35 +328,48 @@ final class CreateModel {
         return nil
     }
 
-    private enum Earlier { case job(String), pack(String), sending, nothing, unknown }
+    private var uploadName: String { "create-\(center.uid)-\(mode.rawValue)" }
+
     /// What became of an upload that never got an answer.
-    private func earlier(since: Date) async -> Earlier {
+    private func earlier(since: Date) async -> UploadFate {
         let title = cleanTitle, started = since.timeIntervalSince1970 - 120
-        guard let active = await Self.activeJobs() else { return .unknown }
-        if let job = active.first(where: { $0.mode.string == mode.rawValue && $0.study_pack_title.string == title && $0.started_at.double >= started }) { return .job(job.job_id.string) }
-        do {
-            if let pack = try await PackFinder.search(title: title, mode: mode.rawValue, after: started, notes: nil) { return .pack(pack.id) }
-        } catch { return .unknown }
-        return await UploadSession.shared.isStillSending(to: "/upload") ? .sending : .nothing
+        // Asked first: an upload that ends after this question is in the answers to the next ones.
+        let isSending = await UploadSession.shared.isStillSending(to: "/upload")
+        var job: String?, made: String?, asked = false
+        if !isSending, let active = await Self.activeJobs() {
+            job = active.first { $0.mode.string == mode.rawValue && $0.study_pack_title.string == title && $0.started_at.double >= started }?.job_id.string
+            do {
+                if job == nil { made = try await PackFinder.search(title: title, mode: mode.rawValue, after: started, notes: nil)?.id }
+                asked = true
+            } catch {}
+        }
+        return UploadFate.of(isSending: isSending, answer: UploadSession.answer(to: uploadName), job: job, made: made, asked: asked, ended: max(since, endedAt ?? since))
     }
 
     /// After the app was closed during an upload: finds the job or the finished pack, if the files did arrive.
-    func resolveInterruption() async -> Route? {
-        guard let since = interruptedSince, upload == nil else { return nil }
-        (didNotArrive, isStillSending) = (false, false)
-        switch await earlier(since: since) {
-        case .job(let job):
-            accept(job, draft: draft, title: cleanTitle)
-            startedJob = nil
-            return .job(job)
-        case .pack(let pack):
-            clear()
-            return .pack(pack)
-        case .sending: isStillSending = true
-        case .nothing: didNotArrive = true
-        case .unknown: break
+    /// Goes on asking while it is on its way.
+    func resolveInterruption() async {
+        guard !isResolving else { return }
+        isResolving = true
+        defer { isResolving = false }
+        while let since = interruptedSince, upload == nil, !Task.isCancelled {
+            let fate = await earlier(since: since)
+            // In the meantime the form was changed, sent or settled from another screen.
+            guard interruptedSince == since, upload == nil, !Task.isCancelled else { return }
+            (didNotArrive, isStillSending) = (false, false)
+            switch fate {
+            case .job(let job): return accept(job, draft: draft, title: cleanTitle)
+            case .made(let pack):
+                clear()
+                arrivedPack = pack
+                return
+            case .sending: isStillSending = true
+            case .tooSoon: break
+            case .refused, .cutOff, .gone: didNotArrive = true; return
+            case .unknown: return
+            }
+            try? await Task.sleep(for: .seconds(15))
         }
-        return nil
     }
 }
 

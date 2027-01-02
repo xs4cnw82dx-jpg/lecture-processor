@@ -41,7 +41,7 @@ struct WorkoutProgressView: View {
                 SectionTitle("What stands out")
                 VStack(spacing: 0) {
                     ForEach(shown, id: \.id) { item in
-                        NavigationLink { WorkoutExerciseHistoryView(exerciseID: item.id) } label: { HStack { WorkoutTipLine(name: item.name, tip: item.tip); WorkoutChevron() }.padding(.horizontal, 16).padding(.vertical, 12).contentShape(.rect) }.buttonStyle(.plain)
+                        NavigationLink { WorkoutExerciseHistoryView(exerciseID: item.id) } label: { HStack { WorkoutTipLine(name: item.name, tip: item.tip); RowChevron() }.padding(.horizontal, 16).padding(.vertical, 12).contentShape(.rect) }.buttonStyle(.plain)
                         if item.id != shown.last?.id || all.count > 4 { Divider().padding(.leading, 50) }
                     }
                     if all.count > 4 { WorkoutShowAllButton(showsAll: $showsAllStandouts, count: all.count) }
@@ -61,7 +61,7 @@ struct WorkoutProgressView: View {
             SectionTitle("Exercises")
             VStack(spacing: 0) {
                 ForEach(shown, id: \.key) { id, item in
-                    NavigationLink { WorkoutExerciseHistoryView(exerciseID: id) } label: { exercise(id, item, statistics.history[id] ?? []) }.buttonStyle(.plain)
+                    NavigationLink { WorkoutExerciseHistoryView(exerciseID: id) } label: { exercise(id, item) }.buttonStyle(.plain)
                     if id != shown.last?.key || best.count > 8 { Divider().padding(.leading, 16) }
                 }
                 if best.count > 8 { WorkoutShowAllButton(showsAll: $showsAllExercises, count: best.count) }
@@ -70,23 +70,24 @@ struct WorkoutProgressView: View {
         }
     }
 
-    private func exercise(_ id: String, _ item: WorkoutStatistics.Best, _ points: [WorkoutStatistics.Point]) -> some View {
-        let results = store.results(for: id)
+    private func exercise(_ id: String, _ item: WorkoutStatistics.Best) -> some View {
+        // A deload week is light on purpose, so it is no part of the course.
+        let results = store.results(for: id), course = results.filter { !$0.isDeload }
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.name).font(.app(.body).weight(.medium)).foregroundStyle(Color.ink)
                 Text(Self.best(results) ?? (item.seconds > 0 ? Format.duration(Double(item.seconds)) : loc("\(item.mostReps) reps"))).font(.app(.footnote).monospacedDigit()).foregroundStyle(Color.muted)
             }
             Spacer(minLength: 0)
-            let change = Self.change(points)
+            let change = WorkoutCoach.change(results)
             VStack(alignment: .trailing, spacing: 3) {
-                if results.count > 1 { WorkoutSparkline(values: results.suffix(12).map { $0.tracking == .duration ? Double($0.seconds) : $0.strength }) }
+                if course.count > 1 { WorkoutSparkline(values: course.suffix(12).map { $0.tracking == .duration ? Double($0.seconds) : $0.strength }) }
                 if abs(change) >= 1 {
                     Text(verbatim: "\(change > 0 ? "+" : "−")\(WorkoutFormat.number(abs(change), digits: 0))%").font(.app(.footnote).weight(.semibold).monospacedDigit()).foregroundStyle(change > 0 ? Tone.success.ink : Color.muted)
                         .accessibilityLabel("Estimated strength changed by \(WorkoutFormat.number(change, digits: 0))%")
                 }
             }
-            WorkoutChevron()
+            RowChevron()
         }
         .multilineTextAlignment(.leading)
         .padding(.horizontal, 16).padding(.vertical, 11).contentShape(.rect)
@@ -98,12 +99,6 @@ struct WorkoutProgressView: View {
         let helps = last.tracking == .assistedBodyweight
         guard let set = results.flatMap(\.sets).max(by: { (helps ? -$0.kg : $0.kg, $0.reps) < (helps ? -$1.kg : $1.kg, $1.reps) }) else { return nil }
         return loc("Best \(WorkoutFormat.result(kg: set.kg, reps: set.reps, tracking: last.tracking))")
-    }
-
-    /// Change of the estimated one-rep max since the first time, in percent.
-    static func change(_ points: [WorkoutStatistics.Point]) -> Double {
-        guard points.count > 1, let first = points.first?.oneRepMax, let last = points.last?.oneRepMax, first > 0 else { return 0 }
-        return (last - first) / first * 100
     }
 }
 

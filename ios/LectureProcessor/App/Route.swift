@@ -70,7 +70,7 @@ enum BatchMode: String, Hashable, CaseIterable, Identifiable {
 }
 
 enum ReaderSource: String, Hashable, CaseIterable { case document, image, url }
-enum InfoPage: String, Hashable { case privacy, terms, faq, features }
+enum InfoPage: String, Hashable { case privacy, terms, faq }
 
 /// One place for everything: the day, what is ahead, studying, training, and the rest.
 enum AppTab: String, Hashable { case today, upcoming, study, training, more }
@@ -90,12 +90,13 @@ final class Router {
     private(set) var assistantTab: AppTab = .today
     func openAssistant(from tab: AppTab) { assistantTab = tab; isShowingAssistant = true }
     func openFocus() {
-        // Another sheet has to leave first.
-        PlannerSheets.shared.sheet = nil
         #if os(macOS)
-        // Also when it is open already, behind another window.
+        // A window of its own, also when it is open already behind another one. What is open in this one stays.
         AppDelegate.show(MacWindow.focus)
         #else
+        // Somebody types or speaks in a sheet, and the round has ended by itself.
+        guard PlannerSheets.shared.sheet == nil else { return }
+        (isShowingAssistant, AssistantDesk.shared.job) = (false, nil)
         isShowingFocus = true
         #endif
     }
@@ -133,7 +134,10 @@ final class Router {
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         switch parts.first {
         case "shared" where parts.count > 1: show(.study, .sharedStudy(token: parts[1]))
-        case "workout-shares" where parts.count > 1: show(.training, .sharedWorkout(token: parts[1]))
+        case "workout-shares" where parts.count > 1:
+            // On a phone the page lies in the Training tab, which only the administrator has.
+            guard AppSession.shared.isAdmin || Platform.isMac else { Toasts.shared.show(loc("This link only opens with the administrator account."), error: true); break }
+            show(.training, .sharedWorkout(token: parts[1]))
         case "study":
             if let pack = query.first(where: { ["pack_id", "pack"].contains($0.name) })?.value { show(.study, .pack(pack)) } else { show(.study, .library) }
         case "pack" where parts.count > 1: show(.study, .pack(parts[1]))
@@ -142,7 +146,10 @@ final class Router {
         case "dashboard": show(.today)
         case "training" where url.scheme == "lectureprocessor": openTraining()
         case "assistant" where url.scheme == "lectureprocessor": show(.today); openAssistant(from: .today)
-        case "voice-add" where url.scheme == "lectureprocessor": show(.today); PlannerSheets.shared.sheet = .voice
+        case "voice-add" where url.scheme == "lectureprocessor":
+            // It would open behind them.
+            (isShowingFocus, isShowingAssistant, AssistantDesk.shared.job) = (false, false, nil)
+            show(.today); PlannerSheets.shared.sheet = .voice
         case "focus" where url.scheme == "lectureprocessor": openFocus()
         case "voice-notes": show(.more, .voiceNotes)
         case "voicenote" where parts.count > 1: show(.more, .voiceNote(parts[1]))

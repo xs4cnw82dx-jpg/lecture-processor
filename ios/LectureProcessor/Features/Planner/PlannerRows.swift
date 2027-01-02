@@ -31,8 +31,10 @@ enum PlannerActions {
     }
     static func move(_ items: [PlannerItem], to day: Date) {
         do {
-            for item in items { try PlannerStore.shared.move(item, to: day) }
-            Toasts.shared.show(loc("Moved to \(PlannerText.inSentence(PlannerText.day(day)))"), action: ("Undo", {
+            var keepsRepeat = true
+            for item in items { if try !PlannerStore.shared.move(item, to: day) { keepsRepeat = false } }
+            let text = PlannerText.inSentence(PlannerText.day(day))
+            Toasts.shared.show(keepsRepeat ? loc("Moved to \(text)") : loc("Moved to \(text). The repeat can move along."), action: ("Undo", {
                 // An appointment is found by what stays the same: the time is part of its identifier in the list.
                 for item in items {
                     var draft = PlannerDraft(item)
@@ -47,7 +49,8 @@ enum PlannerActions {
         do {
             var draft = PlannerDraft(item)
             (draft.start, draft.end, draft.hasTime) = (start, end, true)
-            try PlannerStore.shared.save(draft)
+            // A task that is dragged to another day keeps its own days after that.
+            try PlannerStore.shared.save(PlannerSeries.kept(draft).draft)
             // One day of a series cannot be found again by its identifier: all days share it.
             let canUndo = item.kind == .task || !item.isRepeating
             Toasts.shared.show(loc("Moved to \(PlannerText.inSentence(PlannerText.when(start, end, hasTime: true)))"), action: canUndo ? ("Undo", {
@@ -60,9 +63,21 @@ enum PlannerActions {
     static func delete(_ item: PlannerItem, wholeSeries: Bool = false) {
         do {
             try PlannerStore.shared.delete(item, wholeSeries: wholeSeries)
-            // A deleted series of appointments cannot be rebuilt from one of its days. A task that repeats is one item, which knows its rule.
-            let canUndo = item.kind == .task ? !item.hasOtherRepeat : !item.isRepeating
-            Toasts.shared.show(loc("Deleted"), action: canUndo ? ("Undo", { var draft = PlannerDraft(item); draft.original = nil; _ = try? PlannerStore.shared.save(draft) }) : nil)
+            Toasts.shared.show(loc("Deleted"), action: PlannerSeries.canUndoDelete(item) ? ("Undo", {
+                var draft = PlannerDraft(item)
+                draft.original = nil
+                _ = try? PlannerStore.shared.save(draft)
+                // A planned workout that was deleted stays out of the calendar, unless it is put back.
+                if let key = item.training { TrainingCalendar.shared.putBack([key]) }
+            }) : nil)
+        } catch { Toasts.shared.show(error) }
+    }
+    /// For what was added a moment ago: as if it was never there.
+    static func takeBack(_ ids: [String]) {
+        let ids = ids.map(PlannerStore.itemID)
+        do {
+            for item in ids.compactMap(PlannerStore.shared.current) { try PlannerStore.shared.delete(item, wholeSeries: true) }
+            PlannerLog.shared.forget(ids)
         } catch { Toasts.shared.show(error) }
     }
 }
@@ -169,7 +184,7 @@ struct PlannerMenu: View {
     var item: PlannerItem
     @Environment(Router.self) private var router
     var body: some View {
-        if item.kind == .task { Button("Complete", systemImage: "checkmark.circle") { PlannerActions.complete(item) } }
+        if item.kind == .task { Button("Complete task", systemImage: "checkmark.circle") { PlannerActions.complete(item) } }
         Button("Edit", systemImage: "pencil") { PlannerSheets.shared.sheet = .edit(item) }
         if item.list.isWritable, item.kind == .task || !item.isRepeating {
             Menu("Move to", systemImage: "calendar") {
@@ -177,9 +192,10 @@ struct PlannerMenu: View {
             }
         }
         if item.kind == .task {
-            Button("Focus on this", systemImage: "timer") { FocusStore.shared.focus(on: item.title); router.openFocus() }
+            Button("Focus on this", systemImage: "timer") { FocusStore.shared.focus(on: item.title); PlannerSheets.shared.sheet = nil; router.openFocus() }
         }
-        if item.list.isWritable, !(item.kind == .event && item.isRepeating) { Button("Delete", systemImage: "trash", role: .destructive) { withAnimation { PlannerActions.delete(item) } } }
+        // The editor asks, when it cannot be undone.
+        if item.list.isWritable, PlannerSeries.canUndoDelete(item) { Button("Delete", systemImage: "trash", role: .destructive) { withAnimation { PlannerActions.delete(item) } } }
     }
 }
 
@@ -213,8 +229,9 @@ struct PlannerExtraRow: View {
     var action: () -> Void
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 12) {
-                IconTile(icon: isDone ? "checkmark" : icon, tone: isDone ? .success : tone, size: 34).frame(width: 44)
+            // On a phone the text begins where that of the tasks and appointments does.
+            HStack(spacing: Platform.isMac ? 12 : 2) {
+                IconTile(icon: isDone ? "checkmark" : icon, tone: isDone ? .success : tone, size: Platform.isMac ? 34 : 32).frame(width: 44)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: title).font(.app(.body)).foregroundStyle(isDone ? Color.muted : .ink).lineLimit(2).multilineTextAlignment(.leading)
                     if !detail.isEmpty { Text(verbatim: detail).font(.app(.footnote)).foregroundStyle(Color.muted).lineLimit(1) }

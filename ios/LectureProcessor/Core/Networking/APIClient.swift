@@ -61,45 +61,24 @@ final class APIClient {
     static let shared = APIClient()
 
     private let session: URLSession
-    private let decoder: JSONDecoder
     /// Set by `AuthStore`. `true` asks for a fresh token.
     var tokenProvider: ((Bool) async throws -> String?)?
+    /// Who is signed in now, also set by `AuthStore`.
+    var accountID: (() -> String?)?
 
-    init() {
-        let configuration = URLSessionConfiguration.default
+    init(_ configuration: URLSessionConfiguration = .default) {
         configuration.timeoutIntervalForRequest = 60
         configuration.waitsForConnectivity = false
         configuration.httpAdditionalHeaders = ["User-Agent": "LectureProcessor-iOS/1.0", "Accept": "application/json, */*"]
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         session = URLSession(configuration: configuration)
-        decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
     }
 
     // MARK: JSON
 
-    /// Decodes with `convertFromSnakeCase`, so `study_pack_id` fills `studyPackId`.
-    func get<T: Decodable>(_ path: String, query: [String: String?] = [:], as type: T.Type = T.self) async throws -> T {
-        try decode(await send("GET", path, query: query).data)
-    }
-
     func json(_ method: String = "GET", _ path: String, query: [String: String?] = [:], body: JSONValue? = nil,
               headers: [String: String] = [:], timeout: TimeInterval? = nil) async throws -> JSONValue {
         await JSONValue.read(try await send(method, path, query: query, body: body, headers: headers, timeout: timeout).data)
-    }
-
-    @discardableResult
-    func send<T: Decodable>(_ method: String, _ path: String, body: JSONValue? = nil, as type: T.Type) async throws -> T {
-        try decode(await send(method, path, body: body).data)
-    }
-
-    func decode<T: Decodable>(_ data: Data) throws -> T {
-        do { return try decoder.decode(T.self, from: data) } catch {
-            #if DEBUG
-            print("Decoding \(T.self) failed:", error, String(decoding: data.prefix(800), as: UTF8.self))
-            #endif
-            throw APIError.from(error)
-        }
     }
 
     // MARK: Raw requests
@@ -158,16 +137,6 @@ final class APIClient {
         return await JSONValue.read(response.data)
     }
 
-    /// Sends raw bytes, for routes that do not take a form.
-    func sendData(_ method: String, _ path: String, data: Data, contentType: String, headers: [String: String] = [:]) async throws -> APIResponse {
-        try await perform { token in
-            var request = Self.request(method, path, token: token, headers: headers, timeout: 300)
-            request.httpBody = data
-            request.setValue(contentType, forHTTPHeaderField: "Content-Type")
-            return try await self.session.data(for: request)
-        }
-    }
-
     // MARK: Internals
 
     private static func request(_ method: String, _ path: String, query: [String: String?] = [:], token: String?,
@@ -186,10 +155,12 @@ final class APIClient {
 
     private func perform(_ operation: @escaping (String?) async throws -> (Data, URLResponse)) async throws -> APIResponse {
         do {
-            let token = try await tokenProvider?(false)
+            let account = accountID?(), token = try await tokenProvider?(false)
             var (data, response) = try await operation(token)
             if (response as? HTTPURLResponse)?.statusCode == 401, token != nil {
                 let fresh = try await tokenProvider?(true)
+                // An upload can take an hour. What one account sends never goes out again with the token of another.
+                guard accountID?() == account else { throw CancellationError() }
                 (data, response) = try await operation(fresh)
             }
             guard let http = response as? HTTPURLResponse else { throw APIError(message: loc("The server sent an invalid answer.")) }

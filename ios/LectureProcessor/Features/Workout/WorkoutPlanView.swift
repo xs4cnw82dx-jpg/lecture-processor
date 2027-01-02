@@ -170,7 +170,7 @@ struct WorkoutNewPlanView: View {
                 if !isReady { Text("Available after an update of the website.").font(.app(.footnote).weight(.semibold)).foregroundStyle(Tone.warning.ink).padding(.top, 2) }
             }
             Spacer(minLength: 0)
-            if isReady { WorkoutChevron().padding(.top, 4) }
+            if isReady { RowChevron().padding(.top, 4) }
         }
         .multilineTextAlignment(.leading)
         .card()

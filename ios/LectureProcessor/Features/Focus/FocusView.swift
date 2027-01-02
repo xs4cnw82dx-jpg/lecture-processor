@@ -143,12 +143,12 @@ struct FocusView: View {
     }
 
     private var labelButton: some View {
-        VStack(spacing: 2) {
+        VStack(spacing: 0) {
             Button { panel = .label } label: {
                 HStack(spacing: 8) {
                     if store.link != nil { Image(systemName: "calendar").font(.app(.subheadline)).foregroundStyle(Color.brand) } else if store.label.id != FocusLabel.general.id { Circle().fill(FocusPalette.color(store.label)).frame(width: 9, height: 9) }
-                    Text(verbatim: store.subject.isEmpty ? FocusText.name(store.label) : store.subject).lineLimit(1)
-                    Image(systemName: "chevron.right").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted)
+                    Text(verbatim: store.title).lineLimit(1)
+                    RowChevron()
                 }
                 .font(.app(.title3)).foregroundStyle(Color.ink).padding(.horizontal, 24).frame(minWidth: 120, minHeight: 44).contentShape(.rect)
             }
@@ -159,7 +159,7 @@ struct FocusView: View {
                         if let end = store.link?.end { Text("ends at \(PlannerText.time(end))") } else { Text(verbatim: FocusText.name(store.label)) }
                         Image(systemName: "xmark.circle.fill").imageScale(.small)
                     }
-                    .font(.app(.subheadline)).foregroundStyle(Color.muted).padding(.horizontal, 24).frame(minHeight: 36).contentShape(.rect)
+                    .font(.app(.subheadline)).foregroundStyle(Color.muted).padding(.horizontal, 24).frame(minHeight: 40).contentShape(.rect)
                 }
                 .accessibilityLabel(Text("Stop linking to \(store.subject)"))
             }
@@ -199,7 +199,7 @@ struct FocusView: View {
             }
         } else {
             VStack(spacing: 10) {
-                pill(store.nextPhase.isBreak ? "Start break" : "Start", isMain: true) { store.start() }
+                pill(store.nextPhase.isBreak ? "Start break" : "Start", isMain: true) { store.startNow() }
                 if store.nextPhase.isBreak { Button("Skip break") { store.skipBreak() }.font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44)) }
             }
         }

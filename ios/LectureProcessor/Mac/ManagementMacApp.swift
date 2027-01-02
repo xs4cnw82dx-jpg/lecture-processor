@@ -226,14 +226,18 @@ struct MacCommands: Commands {
             .disabled(!isSignedIn)
         }
         CommandMenu("Focus") {
-            Button("Show timer") { router.openFocus() }.keyboardShortcut("t")
-            Divider()
-            if let run = focus.run {
-                Button(run.isPaused ? "Resume" : "Pause") { run.isPaused ? focus.resume() : focus.pause() }.keyboardShortcut("p", modifiers: [.command, .option])
-                Button("Finish") { focus.stop() }
-            } else {
-                Button("Start") { focus.start() }.keyboardShortcut("p", modifiers: [.command, .option])
+            Group {
+                Button("Show timer") { router.openFocus() }.keyboardShortcut("t")
+                Divider()
+                if let run = focus.run {
+                    Button(run.isPaused ? "Resume" : "Pause") { run.isPaused ? focus.resume() : focus.pause() }.keyboardShortcut("p", modifiers: [.command, .option])
+                    Button("Finish") { focus.stop() }
+                } else {
+                    Button("Start") { focus.startNow() }.keyboardShortcut("p", modifiers: [.command, .option])
+                }
             }
+            // Without an account the time would not be kept.
+            .disabled(!isSignedIn)
         }
         CommandMenu("Playback") {
             Group {
@@ -265,6 +269,8 @@ struct MacSettings: View {
     @Environment(AuthStore.self) private var auth
     @AppStorage(MacSettings.menuBar) private var showsMenuBar = true
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
+    /// The window follows the height of the tab. Larger text needs more than this.
+    @State private var height: CGFloat = 240
     private var scale: TypeScale { .shared }
 
     var body: some View {
@@ -286,10 +292,12 @@ struct MacSettings: View {
                         }
                     }
                 }
+                .scrollBounceBehavior(.basedOnSize)
+                .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height > $0.containerSize.height ? $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom : 0 } action: { _, needed in if needed > height { height = min(needed, 560) } }
+                .frame(width: 560, height: height)
             }
-            if auth.isSignedIn { Tab("Account", systemImage: "person.crop.circle") { NavigationStack { SettingsView().navigationDestination(for: Route.self) { RouteView(route: $0) } } } }
+            if auth.isSignedIn { Tab("Account", systemImage: "person.crop.circle") { NavigationStack { SettingsView().navigationDestination(for: Route.self) { RouteView(route: $0) } }.frame(width: 560, height: 560) } }
         }
-        .frame(width: 560, height: 560)
         // Messages of a window appear in that window.
         .overlay { ToastOverlay() }
     }

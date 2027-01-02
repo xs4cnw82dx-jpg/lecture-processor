@@ -31,6 +31,13 @@ final class CodingModel {
     }
 
     private var undoStack: [() async throws -> Void] = []
+    /// A quotation that undo brought back has a new id. Earlier steps still know the old one.
+    private var newIDs: [String: String] = [:]
+    private func currentID(_ quote: CodingQuote) -> String {
+        var id = quote.id
+        while let next = newIDs[id] { id = next }
+        return id
+    }
     private var polling: Task<Void, Never>?
     private var sequence = 0
     private let api = APIClient.shared
@@ -128,20 +135,22 @@ final class CodingModel {
     }
 
     func save(_ quote: CodingQuote, codeIDs: [String], comment: String, undoable: Bool = true) async throws {
-        let answer = try await api.json("PATCH", path + "/quotations/\(quote.id.pathEscaped)", body: ["code_ids": .init(codeIDs), "comment": .string(comment)])
+        let answer = try await api.json("PATCH", path + "/quotations/\(currentID(quote).pathEscaped)", body: ["code_ids": .init(codeIDs), "comment": .string(comment)])
         insert(CodingQuote(answer.quotation))
         if undoable { undoStack.append { [weak self] in try await self?.save(quote, codeIDs: quote.codeIDs, comment: quote.comment, undoable: false) } }
     }
 
     func delete(_ quote: CodingQuote, undoable: Bool = true) async throws {
-        do { try await api.send("DELETE", path + "/quotations/\(quote.id.pathEscaped)") } catch {
+        let id = currentID(quote)
+        do { try await api.send("DELETE", path + "/quotations/\(id.pathEscaped)") } catch {
             guard APIError.from(error).status == 404 else { throw error }
         }
-        quotes.removeAll { $0.id == quote.id }
+        quotes.removeAll { $0.id == id }
         if undoable {
             undoStack.append { [weak self] in
                 try await self?.apply(quote.codeIDs, comment: quote.comment, to: CodingSelection(start: quote.start, end: quote.end, text: quote.text))
                 self?.undoStack.removeLast()
+                if let back = self?.quotes.first(where: { $0.start == quote.start && $0.end == quote.end }), back.id != id { self?.newIDs[id] = back.id }
             }
         }
     }

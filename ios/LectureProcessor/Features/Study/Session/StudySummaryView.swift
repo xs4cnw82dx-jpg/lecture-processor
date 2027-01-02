@@ -29,12 +29,12 @@ struct StudySummaryView: View {
                 Label("This also completes “\(title)” in your plan today.", systemImage: "calendar.badge.checkmark").font(.app(.subheadline)).foregroundStyle(Tone.success.ink)
             }
             if store.hasUnsyncedChanges || model.planned?.status == .onDevice {
-                Label("Saved on this device. It syncs when there is a connection.", systemImage: "iphone").font(.app(.footnote)).foregroundStyle(Color.muted)
+                Label("Saved on this device. It syncs when there is a connection.", systemImage: StudyText.deviceIcon).font(.app(.footnote)).foregroundStyle(Color.muted)
             }
             if !summary.missed.isEmpty { missed }
         }
         .safeAreaInset(edge: .bottom) { StudyBottomBar { buttons }.background(Color.canvas) }
-        .sensoryFeedback(.success, trigger: true)
+        .onAppear { Haptics.play(.success) }
     }
 
     private var title: LocalizedStringKey {
@@ -48,12 +48,12 @@ struct StudySummaryView: View {
 
     private var matchResult: some View {
         VStack(spacing: 6) {
-            Text(verbatim: String(format: "%.2f s", model.matchSeconds)).font(.app(.largeTitle).bold().monospacedDigit()).foregroundStyle(Color.ink)
+            Text(verbatim: StudyText.seconds(model.matchSeconds, digits: 2)).font(.app(.largeTitle).bold().monospacedDigit()).foregroundStyle(Color.ink)
             if let rank = model.bestTimes.firstIndex(of: model.matchSeconds), rank < 3, model.bestTimes.count > 1 || rank == 0 {
                 Badge(rank == 0 ? "Best time" : rank == 1 ? "Second best time" : "Third best time", tone: rank == 0 ? .warning : .neutral, icon: "trophy.fill")
             }
             if model.bestTimes.count > 1 {
-                Text(verbatim: model.bestTimes.prefix(3).enumerated().map { "\($0.offset + 1). " + String(format: "%.2f s", $0.element) }.joined(separator: "   ")).font(.app(.footnote).monospacedDigit()).foregroundStyle(Color.muted)
+                Text(verbatim: model.bestTimes.prefix(3).enumerated().map { "\($0.offset + 1). " + StudyText.seconds($0.element, digits: 2) }.joined(separator: "   ")).font(.app(.footnote).monospacedDigit()).foregroundStyle(Color.muted)
             }
         }
     }
@@ -76,7 +76,7 @@ struct StudySummaryView: View {
                                 IconTile(icon: mode.icon, tone: mode.tone)
                                 Text(verbatim: kind == .card ? StudyText.cards(items.count) : kind == .question ? StudyText.questions(items.count) : loc("\(max(1, (first.seconds - planned.run.notesSeconds) / 60)) min notes")).font(.app(.headline)).foregroundStyle(Color.ink)
                                 Spacer()
-                                Image(systemName: "chevron.right").foregroundStyle(Color.muted)
+                                RowChevron()
                             }
                             .card(padding: 12)
                         }
@@ -117,20 +117,21 @@ struct StudySummaryView: View {
 
     @ViewBuilder private var buttons: some View {
         if let planned = model.planned {
-            if planned.isFinished { Button("Done", action: close).buttonStyle(.primary) } else {
-                if planned.run.canFinish { AsyncButton("Finish session") { try await model.finishPlanned() }.buttonStyle(.primary) }
+            if planned.isFinished { Button("Done", action: close).buttonStyle(.primary).key(.return, loc("Return")) } else {
+                if planned.run.canFinish { AsyncButton(planned.isFinishing ? "Saving…" : "Finish session") { try await model.finishPlanned() }.buttonStyle(.primary).key(.return, loc("Return")) }
                 Button("Continue later", action: close).buttonStyle(.secondary)
             }
         } else {
+            // Return does what the blue button does.
             let left = model.itemsLeft, next = min(left, model.batch)
-            if next > 0 { Button { model.begin(model.mode, fresh: true, goesOn: true) } label: { Text("Next \(next) · \(left) left") }.buttonStyle(.primary) }
+            if next > 0 { Button { model.begin(model.mode, fresh: true, goesOn: true) } label: { Text("Next \(next) · \(left) left") }.buttonStyle(.primary).key(.return, loc("Return")) }
             if !summary.missed.isEmpty {
-                let missed = Button("Repeat \(summary.missed.count) missed") { model.repeatMissed() }
-                if next > 0 { missed.buttonStyle(.secondary) } else { missed.buttonStyle(.primary) }
+                let missed = Button("Repeat \(model.missedToRepeat.ids.count) missed") { model.repeatMissed() }
+                if next > 0 { missed.buttonStyle(.secondary) } else { missed.buttonStyle(.primary).key(.return, loc("Return")) }
             }
             HStack(spacing: 10) {
                 if model.mode != .notes, !model.isDueReview, next == 0 { Button("Study again") { model.begin(model.mode, fresh: true) }.buttonStyle(.secondary) }
-                if summary.missed.isEmpty, next == 0 { Button("Done", action: close).buttonStyle(.primary) } else { Button("Done", action: close).buttonStyle(.secondary) }
+                if summary.missed.isEmpty, next == 0 { Button("Done", action: close).buttonStyle(.primary).key(.return, loc("Return")) } else { Button("Done", action: close).buttonStyle(.secondary) }
             }
         }
     }

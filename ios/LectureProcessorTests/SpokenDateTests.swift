@@ -53,6 +53,11 @@ struct SpokenDateTests {
         #expect(read("Vrijdag heb ik een afspraak bij de fysio. Ik moet er om vijf voor half vier zijn.") == ["2027-01-01 15:25 | Afspraak bij de fysio"])
     }
 
+    /// Digits of another script, from a pasted text or the transcript of a lecture.
+    @Test func readsOtherDigits() {
+        #expect(read("Meeting tomorrow ١٠:٣٠") == ["2026-12-30 10:30 | Meeting"] && read("Tentamen ２０２７-０１-１２") == ["2027-01-12 | Tentamen"])
+    }
+
     @Test(arguments: [
         "Ik heb vandaag drie uur geleerd.", "Gisteren om drie uur was het druk.", "Goedemorgen, ik wil iets zeggen over pijn.", "In de morgen heb ik meestal koffie.",
         "De tweede keer duurde het 3 uur.", "Elke keer dat ik om 3 mensen vraag, komen er 5.", "Om de drie uur een pauze nemen.", "Het is nu 3 uur en ik ben moe.",

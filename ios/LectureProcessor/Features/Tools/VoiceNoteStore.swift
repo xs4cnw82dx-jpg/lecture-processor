@@ -18,6 +18,8 @@ final class VoiceNoteStore {
     private(set) var isOnline = true
     /// 0...1 for the recording that is being sent.
     private(set) var uploadProgress = 0.0
+    /// All of it was sent at least once. The system begins again at 0 when the connection breaks.
+    @ObservationIgnored private var wasSent = false
     /// Latest step of the running transcription.
     private(set) var step = ""
     /// Jobs that make flashcards and questions, by note.
@@ -27,6 +29,10 @@ final class VoiceNoteStore {
     static let recordingName = "Voice note"
 
     private var uid = ""
+    /// Goes up with every change of a note. An answer that was asked for before it would bring the old state of that note back.
+    @ObservationIgnored private var revision = 0
+    @ObservationIgnored private var changedAt: [String: Int] = [:]
+    @ObservationIgnored private var changing: [String: Int] = [:]
     private var worker: Task<Void, Never>?
     private var wakeUp: Task<Void, Never>?
     private let monitor = NWPathMonitor()
@@ -78,7 +84,7 @@ final class VoiceNoteStore {
         (notes, recordings, toolJobs, loaded, loadError, refreshedAt) = ([], [], [:], false, nil, .distantPast)
         guard !uid.isEmpty else { return }
         settings = read(VoiceSettings.self, "voice-settings") ?? VoiceSettings()
-        recordings = read([VoiceRecording].self, "voice-recordings") ?? []
+        recordings = ToolsStorage.list(of: VoiceRecording.self, from: ToolsStorage.folder(uid).appending(path: "voice-recordings.json"))
         // Before anything else looks at the queue: nothing is being sent when the app starts.
         for index in recordings.indices where recordings[index].state == .uploading { recordings[index].state = .checking }
         Self.finishWriting()
@@ -88,11 +94,19 @@ final class VoiceNoteStore {
         Task { await recoverFiles(); work() }
     }
 
+    /// For a screen that opens, and for coming back to the app. What is fresh stays.
+    func open() async {
+        activate()
+        if refreshedAt.timeIntervalSinceNow < -60 { await refresh() }
+        work()
+    }
+
     func refresh() async {
         activate()
         let account = uid
         guard !account.isEmpty else { return }
         do {
+            let started = revision
             var result: [VoiceNote] = [], cursor: String?
             repeat {
                 let page = try await APIClient.shared.json("GET", "/api/voice-notes", query: ["limit": "100", "after": cursor])
@@ -100,7 +114,7 @@ final class VoiceNoteStore {
                 cursor = page.has_more.bool ? page.next_cursor.stringOrNil : nil
             } while cursor != nil
             guard account == uid else { return }
-            notes = result
+            notes = Self.taking(result, over: notes) { changing[$0, default: 0] > 0 || changedAt[$0, default: 0] > started }
             loaded = true
             refreshedAt = .now
             loadError = nil
@@ -111,12 +125,26 @@ final class VoiceNoteStore {
         }
     }
 
+    /// The answer of the website, except for notes that were changed or deleted after it was asked for.
+    static func taking(_ answer: [VoiceNote], over mine: [VoiceNote], isNewer: (String) -> Bool) -> [VoiceNote] {
+        answer.compactMap { note in isNewer(note.id) ? mine.first { $0.id == note.id } : note }
+    }
+    private func whileChanging(_ id: String, _ work: () async throws -> Void) async throws {
+        changing[id, default: 0] += 1
+        defer {
+            changing[id, default: 1] -= 1
+            revision += 1
+            changedAt[id] = revision
+        }
+        try await work()
+    }
+
     /// A recording whose name was never written to the list, because the app stopped in between, is added again.
     private func recoverFiles() async {
         let account = uid
-        let root = URL.applicationSupportDirectory.appending(path: "Tools")
-        let accounts = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
-        let known = Set(accounts.flatMap { ToolsStorage.read([VoiceRecording].self, from: $0.appending(path: "voice-recordings.json")) ?? [] }.map(\.file) + recordings.map(\.file))
+        // Without all lists it is unknown which files are new. Taking old ones for new would send and pay them again.
+        guard let listed = Self.listedFiles(in: URL.applicationSupportDirectory.appending(path: "Tools")) else { return }
+        let known = listed.union(recordings.map(\.file))
         let files = (try? FileManager.default.contentsOfDirectory(at: AudioRecorder.folder, includingPropertiesForKeys: [.creationDateKey])) ?? []
         for url in files where url.lastPathComponent.hasPrefix(Self.recordingName + " ") && !known.contains(url.lastPathComponent) {
             let seconds = await ToolsAudio.seconds(url)
@@ -129,6 +157,18 @@ final class VoiceNoteStore {
         saveRecordings()
     }
 
+    /// The files in the queues of all accounts, also in a list that an older or newer version of the app wrote. Nil when one cannot be read at all.
+    static func listedFiles(in root: URL) -> Set<String>? {
+        var found: Set<String> = []
+        for account in (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [] {
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: account.path)) ?? [] where name.hasPrefix("voice-recordings") {
+                guard let data = try? Data(contentsOf: account.appending(path: name)), let list = JSONValue(json: data) else { return nil }
+                found.formUnion(list.array.map(\.file.string))
+            }
+        }
+        return found
+    }
+
     /// Set while the recorder writes a file, so the recovery leaves it alone.
     var isRecorderActive = false
 
@@ -136,9 +176,12 @@ final class VoiceNoteStore {
 
     /// Puts a finished file from the recordings folder in the queue.
     @discardableResult
-    func add(_ url: URL, title: String? = nil, addTo target: String? = nil) async -> VoiceRecording {
-        var item = VoiceRecording(file: url.lastPathComponent, title: title.map { String($0.prefix(120)) } ?? loc("Voice note of \(Date.now.formatted(.dateTime.day().month().hour().minute().locale(AppLanguage.current)))"), target: target)
+    func add(_ url: URL, title: String? = nil, addTo target: String? = nil, madeAt: Date? = nil) async -> VoiceRecording {
+        // Single spaces, as the server writes it. By this title a lost upload is found again.
+        var item = VoiceRecording(file: url.lastPathComponent, title: title.map { String($0.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(120)).trimmed } ?? loc("Voice note of \(Date.now.formatted(.dateTime.day().month().hour().minute().locale(AppLanguage.current)))"), target: target)
         item.bytes = ToolsAudio.bytes(url)
+        // "Tomorrow" in an older recording is not the day after today.
+        if let madeAt, madeAt < .now { item.createdAt = madeAt.timeIntervalSince1970 }
         recordings.append(item)
         saveRecordings()
         work()
@@ -180,6 +223,7 @@ final class VoiceNoteStore {
         guard let item = recordings.first(where: { $0.id == id }) else { return }
         if AudioPlayer.shared.sourceID == "voice-\(item.jobID.isEmpty ? item.id : item.jobID)" { AudioPlayer.shared.stop() }
         try? FileManager.default.removeItem(at: item.url)
+        CreateCenter.current().forgetRecording(item.file)
         recordings.removeAll { $0.id == id }
         saveRecordings()
         // Stops sending it, or it would still become a note.
@@ -233,26 +277,11 @@ final class VoiceNoteStore {
             return true
         } catch {
             guard account == uid else { return false }
-            let error = APIError.from(error)
-            return pause(item.id, error)
+            var failed = recordings.first { $0.id == item.id } ?? item
+            let goesOn = failed.fail(.from(error), wasSent: wasSent)
+            update(item.id) { $0 = failed }
+            return goesOn
         }
-    }
-
-    private func pause(_ id: String, _ error: APIError) -> Bool {
-        let connection = error.isOffline || ["timeout", "network", "cancelled"].contains(error.code)
-        update(id) { item in
-            item.error = connection ? loc("Waiting for a connection") : error.message
-            item.needsCredits = error.needsCredits
-            if item.state == .uploading { item.state = .waiting }
-            if connection || error.needsCredits {
-                item.retryAt = Date.now.timeIntervalSince1970 + 30
-            } else if error.status == 429 || error.status >= 500 {
-                item.attempts += 1
-                item.retryAt = Date.now.timeIntervalSince1970 + max(error.retryAfter ?? 0, 20 * Double(item.attempts))
-                if error.status >= 500, item.attempts >= 4 { item.state = .failed }
-            } else { item.state = .failed }
-        }
-        return !connection && !error.needsCredits && error.status != 429
     }
 
     private func upload(_ item: VoiceRecording) async throws {
@@ -263,17 +292,23 @@ final class VoiceNoteStore {
                 throw APIError(status: 402, message: loc("Not enough credits. The recording stays on this device until you have \(AppSession.shared.cost(of: ["voice_note"]) ?? 0) credits."))
             }
         }
-        update(item.id) { $0.state = .uploading; $0.uploadStartedAt = Date.now.timeIntervalSince1970; $0.error = ""; $0.needsCredits = false }
-        uploadProgress = 0
+        // Somebody can lock the phone right after recording, and the system only takes over when the upload has begun.
+        let time = BackgroundTime("Voice note upload")
+        defer { time.end() }
+        update(item.id) { $0.state = .uploading; $0.uploadStartedAt = Date.now.timeIntervalSince1970; $0.error = ""; $0.needsCredits = false; $0.endedAt = nil }
+        (uploadProgress, wasSent) = (0, false)
         let language = settings.language.isEmpty ? AppSession.shared.outputLanguage : settings.language
         let custom = settings.language.isEmpty ? AppSession.shared.outputLanguageCustom : settings.custom
-        let answer = try await APIClient.shared.upload("/api/voice-notes", fields: [
-            ("title", item.title), ("custom_instruction", settings.instruction.trimmed),
-            ("output_language", language), ("output_language_custom", language == "other" ? custom.trimmed : ""),
-        ], files: [UploadFile(field: "audio", url: item.url)]) { self.uploadProgress = $0 }
+        let answer = try await UploadSession.$name.withValue(item.id) {
+            try await APIClient.shared.upload("/api/voice-notes", fields: [
+                ("title", item.title), ("custom_instruction", settings.instruction.trimmed),
+                ("output_language", language), ("output_language_custom", language == "other" ? custom.trimmed : ""),
+            ], files: [UploadFile(field: "audio", url: item.url)]) { self.uploadProgress = $0; if $0 >= 0.999 { self.wasSent = true } }
+        }
         guard let job = answer.job_id.stringOrNil else { throw APIError(message: loc("The server sent an invalid answer.")) }
         step = ""
         update(item.id) { $0.jobID = job; $0.state = .transcribing; $0.attempts = 0 }
+        Task { await AppSession.shared.refresh() }
         // An addition ends in another note, so only new notes are announced.
         if item.target == nil { JobCenter.shared.track(id: job, mode: "voice-note", title: item.title) }
     }
@@ -285,14 +320,15 @@ final class VoiceNoteStore {
             do {
                 let answer = try await APIClient.shared.json("GET", "/api/voice-notes/jobs/\(item.jobID.pathEscaped)")
                 failures = 0
-                step = answer.step_description.string
+                step = AppLanguage.server(answer.step_description.string)
                 switch answer.status.string {
                 case "complete":
                     if let pack = answer.study_pack_id.stringOrNil { return try await finish(item, packID: pack, title: answer.title.string) }
                     return try await findFinishedJob(item, transcript: answer.transcript.string)
                 case "error":
                     // The credits are back on the account, so the same recording can be sent again.
-                    update(item.id) { $0.jobID = ""; $0.state = .failed; $0.error = answer.error.stringOrNil ?? loc("Processing failed. Please try again.") }
+                    update(item.id) { $0.jobID = ""; $0.state = .failed; $0.error = answer.error.stringOrNil.map(AppLanguage.server) ?? loc("Processing failed. Please try again.") }
+                    await AppSession.shared.refresh()
                     return
                 default: break
                 }
@@ -321,7 +357,7 @@ final class VoiceNoteStore {
         await AppSession.shared.refresh()
     }
 
-    /// A finished job does not name its note, and the server forgets jobs after half an hour.
+    /// The server forgets a job half an hour after it ended, and then it cannot name the note any more.
     /// The note keeps the job's id with its audio, or else its text tells which one it is.
     private func findFinishedJob(_ item: VoiceRecording, transcript: String = "") async throws {
         await refresh()
@@ -341,29 +377,22 @@ final class VoiceNoteStore {
         update(item.id) { $0.jobID = ""; $0.state = .failed; $0.error = loc("The server lost this job. Send the recording again.") }
     }
 
-    /// The app stopped while a recording was being sent, so it is unknown whether the server has it.
+    /// Nobody saw how the upload of a recording ended, so it is unknown whether the server has it. Sending twice costs twice.
     private func settleInterruptedUploads() async {
-        let interrupted = recordings.filter { $0.state == .checking }, account = uid
-        // Without an answer the check waits for the next round, because sending twice costs twice.
-        guard let active = (try? await APIClient.shared.json("GET", "/api/runtime-jobs/active"))?.jobs.array else { return }
-        await refresh()
-        guard account == uid, loadError == nil else { return }
-        // iOS goes on with an upload after the app was closed, so it can still be on its way. Then the next round looks again.
-        if await UploadSession.shared.isStillSending(to: "/api/voice-notes") { return }
-        for item in interrupted {
-            if let job = active.first(where: { $0.mode.string == "voice-note" && $0.study_pack_title.string == item.title && $0.started_at.double >= item.uploadStartedAt - 30 })?.job_id.stringOrNil {
-                update(item.id) { $0.jobID = job; $0.state = .transcribing; $0.retryAt = 0 }
-                continue
-            }
+        let account = uid
+        // Asked first: an upload that ends after this question is in the answers to the next ones.
+        let isSending = await UploadSession.shared.isStillSending(to: "/api/voice-notes")
+        let active = isSending ? nil : (try? await APIClient.shared.json("GET", "/api/runtime-jobs/active"))?.jobs.array
+        if active != nil { await refresh() }
+        guard account == uid, !Task.isCancelled else { return }
+        for item in recordings.filter({ $0.state == .checking }) {
+            let job = active?.first { $0.mode.string == "voice-note" && $0.study_pack_title.string == item.title && $0.started_at.double >= item.uploadStartedAt - 30 }?.job_id.stringOrNil
             let taken = Set(recordings.flatMap { [$0.packID, $0.possiblePackID] })
-            let candidate = notes.filter { $0.createdAt >= item.uploadStartedAt - 30 && !taken.contains($0.id) }.min { $0.createdAt < $1.createdAt }
-            update(item.id) {
-                $0.retryAt = 0
-                guard let candidate else { $0.state = .waiting; return }
-                $0.state = .failed
-                $0.possiblePackID = candidate.id
-                $0.error = loc("The app closed while this was being sent. “\(candidate.title)” may be this recording.")
-            }
+            let made = notes.filter { $0.createdAt >= item.uploadStartedAt - 30 && !taken.contains($0.id) }.min { $0.createdAt < $1.createdAt }
+            let ended = Date(timeIntervalSince1970: max(item.endedAt ?? 0, item.uploadStartedAt))
+            let fate = UploadFate.of(isSending: isSending, answer: UploadSession.answer(to: item.id), job: job, made: made?.id, asked: active != nil && loadError == nil, ended: ended)
+            update(item.id) { $0.settle(fate) { note($0)?.title ?? "" } }
+            if recordings.first(where: { $0.id == item.id })?.state != .checking { UploadSession.forgetAnswer(to: item.id) }
         }
     }
 
@@ -421,7 +450,7 @@ final class VoiceNoteStore {
     func change(_ id: String, _ changes: JSONValue, _ apply: (inout VoiceNote) -> Void) async throws {
         let before = note(id)
         edit(id, apply)
-        do { try await APIClient.shared.send("PATCH", "/api/voice-notes/\(id.pathEscaped)/metadata", body: changes) } catch {
+        do { try await whileChanging(id) { try await APIClient.shared.send("PATCH", "/api/voice-notes/\(id.pathEscaped)/metadata", body: changes) } } catch {
             if let before { edit(id) { $0 = before } }
             throw error
         }
@@ -429,19 +458,28 @@ final class VoiceNoteStore {
 
     func saveHighlights(_ id: String, _ highlights: VoiceHighlights) async throws {
         guard let note = note(id) else { return }
+        if !highlightSaver.isBusy(id) { storedHighlights[id] = note.highlights }
         edit(id) { $0.highlights = highlights }
         do {
-            try await APIClient.shared.send("PATCH", "/api/study-packs/\(id.pathEscaped)", body: [
-                "notes_highlights": highlights.payload(packID: id, length: note.transcript.utf16.count),
-            ])
+            try await highlightSaver.save(highlights, for: id) { [self] newest in
+                try await whileChanging(id) {
+                    try await APIClient.shared.send("PATCH", "/api/study-packs/\(id.pathEscaped)", body: [
+                        "notes_highlights": newest.payload(packID: id, length: note.transcript.utf16.count),
+                    ])
+                }
+                storedHighlights[id] = newest
+            }
         } catch {
-            edit(id) { $0.highlights = note.highlights }
+            edit(id) { $0.highlights = storedHighlights[id] }
             throw error
         }
     }
+    @ObservationIgnored private let highlightSaver = NewestSaver<VoiceHighlights>()
+    /// What the website has, for when it refuses something newer.
+    @ObservationIgnored private var storedHighlights: [String: VoiceHighlights] = [:]
 
     func deleteNote(_ id: String) async throws {
-        do { try await APIClient.shared.send("DELETE", "/api/study-packs/\(id.pathEscaped)") } catch {
+        do { try await whileChanging(id) { try await APIClient.shared.send("DELETE", "/api/study-packs/\(id.pathEscaped)") } } catch {
             guard APIError.from(error).status == 404 else { throw error }
         }
         recordings.filter { $0.packID == id && !$0.isPending }.map(\.id).forEach(deleteRecording)
@@ -463,6 +501,7 @@ final class VoiceNoteStore {
         let job = answer.job_id.string
         toolJobs[id] = job
         save(toolJobs, "voice-tool-jobs")
+        Task { await AppSession.shared.refresh() }
         JobCenter.shared.track(id: job, mode: "voice-note-study-tools", title: note(id)?.title ?? "")
     }
 

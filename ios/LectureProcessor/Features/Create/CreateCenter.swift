@@ -65,11 +65,8 @@ final class CreateCenter {
         return fields
     }
 
-    /// The connection failed or a proxy gave up, so the server may still have accepted the request.
-    static func isUncertain(_ error: Error) -> Bool {
-        let error = APIError.from(error)
-        return error.code != "cancelled" && (error.status == 0 || [502, 504].contains(error.status))
-    }
+    /// For a batch, which can be sent again without harm: the connection failed or a proxy gave up.
+    static func isUncertain(_ error: Error) -> Bool { UploadFate.isUncertain(.from(error), wasSent: true) }
 
     func noteFailure(_ error: APIError) {
         if error.status == 429, let seconds = error.retryAfter, seconds > 0 { blockedUntil = .now.addingTimeInterval(seconds) }
@@ -89,10 +86,17 @@ final class CreateCenter {
     func sentForm(_ job: String) -> CreateDraft? { storage.read(Self.sentKey(job)) }
     func sentBatch(_ batch: String) -> BatchDraft? { storage.read(Self.sentKey(batch)) }
     func deleteSent(_ id: String) { storage.delete(Self.sentKey(id)) }
+    /// The card of a failed job does not come back at the next start. Its files stay as long as the others.
+    func hideSent(_ id: String) {
+        guard var draft = sentForm(id) else { return }
+        draft.isHidden = true
+        storage.write(draft, key: Self.sentKey(id))
+    }
 
     /// Puts the files and settings of a failed job back in its form.
     func restore(job: String, mode: CreateMode) -> Bool {
         guard var draft = sentForm(job) else { return false }
+        (draft.sentAt, draft.mode, draft.isHidden) = (nil, nil, nil)
         // The server used up the imported audio of the failed job.
         if case .link(let link) = draft.audio { draft.audio = nil; draft.address = link.source }
         let form = form(mode)

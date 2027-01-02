@@ -79,8 +79,15 @@ struct RunEditor: View {
     var body: some View {
         NavigationStack {
             RunForm(run: run, isNew: false) { dismiss() }
-                .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } } }
         }
+    }
+}
+
+extension View {
+    /// Asks before a form closes with something in it that was not saved.
+    func asksToDiscard(_ asks: Binding<Bool>, isChanged: Bool, leave: @escaping () -> Void) -> some View {
+        interactiveDismissDisabled(isChanged)
+            .alert("Discard your changes?", isPresented: asks) { Button("Discard changes", role: .destructive, action: leave); Button("Cancel", role: .cancel) {} }
     }
 }
 
@@ -91,7 +98,12 @@ struct RunForm: View {
     @State private var km = ""
     @State private var time = ""
     @State private var rate = ""
+    @State private var original: [String]?
+    @State private var asksToLeave = false
+    @Environment(\.dismiss) private var dismiss
 
+    private var filled: [String] { ["\(Int(run.date.timeIntervalSince1970 / 60))", run.kind.rawValue, run.notes, km, time, rate] }
+    private var isChanged: Bool { original.map { $0 != filled } ?? false }
     private var distance: Double { WorkoutFormat.parse(km) ?? 0 }
     private var seconds: Int { RunForm.seconds(time) }
     private var isValid: Bool { distance > 0 && seconds > 0 && (120.0...1800).contains(Double(seconds) / distance) }
@@ -122,12 +134,21 @@ struct RunForm: View {
         .appBackground()
         .navigationTitle(isNew ? "New run" : "Edit run")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .confirmationAction) { ConfirmButton("Save") { save() }.disabled(!isValid) } }
+        // A new run is a page of the sheet with the screenshots, so it goes back there.
+        .navigationBarBackButtonHidden(isChanged)
+        .toolbar {
+            if !isNew || isChanged { ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { if isChanged { asksToLeave = true } else { dismiss() } } } }
+            ToolbarItem(placement: .confirmationAction) { ConfirmButton("Save") { save() }.disabled(!isValid) }
+        }
+        .asksToDiscard($asksToLeave, isChanged: isChanged) { dismiss() }
         .onAppear {
-            guard !isNew, km.isEmpty else { return }
-            km = run.km.formatted(.number.grouping(.never).precision(.fractionLength(0...2)).locale(AppLanguage.current))
-            time = run.seconds > 0 ? Format.duration(Double(run.seconds)) : ""
-            rate = run.heartRate.map(String.init) ?? ""
+            guard original == nil else { return }
+            if !isNew {
+                km = run.km.formatted(.number.grouping(.never).precision(.fractionLength(0...2)).locale(AppLanguage.current))
+                time = run.seconds > 0 ? Format.duration(Double(run.seconds)) : ""
+                rate = run.heartRate.map(String.init) ?? ""
+            }
+            original = filled
         }
     }
 
@@ -154,9 +175,13 @@ struct RunRaceEditor: View {
     @State private var goal = ""
     @State private var showsPlan = false
     @State private var asksToDelete = false
+    @State private var original: [String]?
+    @State private var asksToLeave = false
     @Environment(\.dismiss) private var dismiss
 
     init(draft: RunRaceDraft) { _draft = State(initialValue: draft) }
+    private var filled: [String] { [draft.race.name, Format.dayKey(draft.race.date), draft.race.notes, km, goal] }
+    private var isChanged: Bool { original.map { $0 != filled } ?? false }
     private var distance: Double { WorkoutFormat.parse(km) ?? 0 }
     private var goalSeconds: Int? { Self.goal(goal, km: distance) }
     private var isValid: Bool { !draft.race.name.trimmed.isEmpty && distance >= 0.4 && (goal.trimmed.isEmpty || goalSeconds != nil) }
@@ -196,13 +221,15 @@ struct RunRaceEditor: View {
             .navigationTitle(draft.isNew ? "New race" : "Race")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { if isChanged { asksToLeave = true } else { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) { ConfirmButton("Save") { save(); dismiss() }.disabled(!isValid) }
             }
+            .asksToDiscard($asksToLeave, isChanged: isChanged) { dismiss() }
             .onAppear {
-                guard km.isEmpty else { return }
+                guard original == nil else { return }
                 km = draft.race.km.formatted(.number.grouping(.never).precision(.fractionLength(0...2)).locale(AppLanguage.current))
                 goal = draft.race.goalSeconds.map { Format.duration(Double($0)) } ?? ""
+                original = filled
             }
         }
     }
@@ -213,5 +240,6 @@ struct RunRaceEditor: View {
         draft.race.km = distance
         draft.race.goalSeconds = goalSeconds
         RunStore.shared.save(draft.race)
+        original = filled
     }
 }

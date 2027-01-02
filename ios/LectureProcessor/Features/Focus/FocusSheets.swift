@@ -22,7 +22,7 @@ struct FocusLabelSheet: View {
                         .frame(minHeight: 34)
                         .contentShape(.rect)
                     }
-                    .accessibilityAddTraits(label.id == store.label.id ? .isSelected : [])
+                    .accessibilityAddTraits(label.id == store.label.id && store.subject.isEmpty ? .isSelected : [])
                     .swipeActions {
                         if label.id != FocusLabel.general.id {
                             Button("Delete", systemImage: "trash", role: .destructive) { store.remove(label) }.tint(.deleteFill)

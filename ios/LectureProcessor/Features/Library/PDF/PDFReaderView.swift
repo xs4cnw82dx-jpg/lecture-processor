@@ -56,6 +56,7 @@ struct PDFReaderView: View {
         .staysOnWhileReading(model.isOpen)
         .onDisappear { model.remember() }
         .onReceive(NotificationCenter.default.publisher(for: Platform.willResignActive)) { _ in model.remember() }
+        .onReceive(NotificationCenter.default.publisher(for: Platform.willQuit)) { _ in model.remember() }
         .onChange(of: model.wanted) { _, text in if let text { model.wanted = nil; words = text; isSearching = true; model.search(text) } }
         #if os(iOS)
         .sheet(item: $sheet) { panel($0) }
@@ -150,9 +151,9 @@ struct PDFReaderView: View {
                     TextField("Search in this PDF", text: $words).focused($isTyping).submitLabel(.search).autocorrectionDisabled().textInputAutocapitalization(.never)
                         .onSubmit { model.step(1) }
                         .onChange(of: words) { _, text in model.search(text) }
-                    if !words.isEmpty { Button("Clear", systemImage: "xmark.circle.fill") { words = ""; isTyping = true }.labelStyle(.iconOnly).foregroundStyle(Color.muted).buttonStyle(.plain).frame(width: 30, height: 40) }
+                    if !words.isEmpty { Button("Clear", systemImage: "xmark.circle.fill") { words = ""; isTyping = true }.labelStyle(.iconOnly).foregroundStyle(Color.muted).buttonStyle(AreaButtonStyle(width: 44, height: 44)) }
                 }
-                .padding(.leading, 12).padding(.trailing, 4)
+                .padding(.leading, 12)
                 .frame(minHeight: 44)
                 .background(Color.surfaceSoft, in: .capsule)
                 Button { isSearching = false; isTyping = false; words = ""; model.endSearch() } label: { Text("Done").font(.app(.headline)).frame(minHeight: 44).padding(.leading, 8).contentShape(.rect) }
@@ -164,7 +165,7 @@ struct PDFReaderView: View {
                             Image(systemName: "list.bullet")
                             if model.matches.isEmpty { Text(model.searched.isEmpty ? "Searching…" : "Not here. Look in all PDFs") } else { Text("\(model.index + 1) of \(model.matches.count)").monospacedDigit() }
                         }
-                        .font(.app(.subheadline).weight(.medium)).frame(minHeight: 40).padding(.horizontal, 8).contentShape(.rect)
+                        .font(.app(.subheadline).weight(.medium)).frame(minHeight: 44).padding(.horizontal, 8).contentShape(.rect)
                     }
                     Spacer()
                     BarButton("Previous result", icon: "chevron.up") { model.step(-1) }.disabled(model.matches.isEmpty).command("g", [.command, .shift])
@@ -441,13 +442,20 @@ struct PDFCardSheet: View {
     var text: String
     @State private var front = ""
     @State private var back = ""
+    @State private var confirmsDiscard = false
     @FocusState private var isTyping: Bool
     @Environment(\.dismiss) private var dismiss
+    private var first: String { String(text.prefix(LibraryLimits.itemText)) }
+    private var isChanged: Bool { !front.trimmed.isEmpty || back != first }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Question") { TextField("What do you want to be asked?", text: $front, axis: .vertical).lineLimit(2...6).focused($isTyping).limited($front, to: LibraryLimits.itemText) }.listRowBackground(Color.row)
+                Section { TextField("What do you want to be asked?", text: $front, axis: .vertical).lineLimit(2...6).focused($isTyping).limited($front, to: LibraryLimits.itemText) } header: { Text("Question") } footer: {
+                    let saved = PackContent.savedFront(front)
+                    if saved != front.trimmed { Text("Saved as “\(saved)”") }
+                }
+                .listRowBackground(Color.row)
                 Section("Answer") { TextField("Answer", text: $back, axis: .vertical).lineLimit(3...12).limited($back, to: LibraryLimits.itemText) }.listRowBackground(Color.row)
                 Section { Button("Swap question and answer", systemImage: "arrow.up.arrow.down") { (front, back) = (back, front) } }.listRowBackground(Color.row)
             }
@@ -455,11 +463,13 @@ struct PDFCardSheet: View {
             .navigationTitle("New flashcard")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { CloseButton("Cancel") { if isChanged { confirmsDiscard = true } else { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) { AsyncButton("Add") { try await add() }.tint(.brandFill).disabled(front.trimmed.isEmpty || back.trimmed.isEmpty) }
             }
         }
-        .onAppear { back = text; isTyping = true }
+        .alert("Discard your changes?", isPresented: $confirmsDiscard) { Button("Discard changes", role: .destructive) { dismiss() }; Button("Cancel", role: .cancel) {} }
+        .interactiveDismissDisabled(isChanged)
+        .onAppear { if back.isEmpty { back = first }; isTyping = true }
     }
     private func add() async throws {
         try await Self.add(front: front, back: back, to: packID)
@@ -471,6 +481,8 @@ struct PDFCardSheet: View {
         await draft.load(folderID: "")
         if let error = draft.error { throw error }
         guard draft.loaded else { throw APIError(message: loc("The pack could not be opened. Try again in a moment.")) }
+        // The server leaves out what does not fit, without saying so.
+        guard draft.content.cards.count < LibraryLimits.items else { throw APIError(message: loc("A pack holds up to 500 items.")) }
         let card = DraftCard(front: front.trimmed, back: back.trimmed)
         draft.content.cards.append(card)
         do {
@@ -539,13 +551,13 @@ private struct PackPDFCard: View {
                 Text(verbatim: detail).font(.app(.footnote)).foregroundStyle(Color.muted)
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted)
+            RowChevron()
         }
         .card()
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
-        .task(id: file.id) {
-            let page = PDFPictures.Page(url: PDFShelf.shared.url(file.id), index: 0, size: CGSize(width: 162, height: 216))
+        .task(id: "\(file.id) \(file.version ?? 0)") {
+            let page = PDFPictures.Page(url: PDFShelf.shared.url(file.id), index: 0, size: CGSize(width: 162, height: 216), version: file.version ?? 0)
             cover = PDFPictures.known(page)
             if cover == nil { cover = await PDFPictures.shared.picture(page) }
         }

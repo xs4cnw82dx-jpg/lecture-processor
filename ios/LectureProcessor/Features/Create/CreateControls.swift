@@ -93,11 +93,10 @@ struct CreateLanguageEditor: View {
 /// A titled group of a form.
 struct CreateSection<Content: View>: View {
     var title: LocalizedStringKey
-    var icon: String?
     var hint: LocalizedStringKey?
     @ViewBuilder var content: () -> Content
-    init(_ title: LocalizedStringKey, icon: String? = nil, hint: LocalizedStringKey? = nil, @ViewBuilder content: @escaping () -> Content) {
-        self.title = title; self.icon = icon; self.hint = hint; self.content = content
+    init(_ title: LocalizedStringKey, hint: LocalizedStringKey? = nil, @ViewBuilder content: @escaping () -> Content) {
+        self.title = title; self.hint = hint; self.content = content
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -186,7 +185,7 @@ struct CreateStartBar: View {
                 HStack {
                     Text(verbatim: upload.status).font(.app(.subheadline).weight(.medium)).monospacedDigit().foregroundStyle(Color.ink)
                     Spacer()
-                    if !upload.isSent { Button("Cancel", action: cancel).font(.app(.subheadline).weight(.semibold)).frame(minHeight: 44) }
+                    if !upload.wasSent { Button("Cancel", action: cancel).font(.app(.subheadline).weight(.semibold)).frame(minHeight: 44) }
                 }
                 if upload.activity == nil, upload.progress > 0, !upload.isSent { ProgressView(value: upload.progress) } else { ProgressView().progressViewStyle(.linear) }
             } else {

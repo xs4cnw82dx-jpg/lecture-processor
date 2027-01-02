@@ -106,7 +106,6 @@ struct ZoomableImage: NSViewRepresentable {
 /// What to do with a file that was made: keep it, open it or send it.
 struct ShareSheet: View {
     var items: [Any]
-    @State private var isSaving = false
     @Environment(\.dismiss) private var dismiss
     private var url: URL? { items.compactMap { $0 as? URL }.first }
 
@@ -162,23 +161,65 @@ struct CameraPicker: View {
     var body: some View { EmptyView() }
 }
 
-/// A page of the website inside the app. Links to other sites open in the browser.
-struct WebPage: NSViewRepresentable {
+/// A page of the website inside the app. Links to other pages open in the browser.
+struct WebPage: View {
     var url: URL
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    @State private var isLoaded = false
+    @State private var error: APIError?
+    /// A new number loads the page again.
+    @State private var attempt = 0
+    var body: some View {
+        WebPageView(url: url, attempt: attempt) { error in (self.error, isLoaded) = (error, error == nil) }
+            .overlay {
+                if !isLoaded || error != nil {
+                    LoadState<Bool, EmptyView>(value: nil, error: error, retry: { load() }) { _ in EmptyView() }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.canvas)
+                }
+            }
+            .reloads { await load() }
+    }
+    private func load() { (error, isLoaded) = (nil, false); attempt += 1 }
+
+    /// A link to another part of the page that is open, such as the topics above the questions.
+    nonisolated static func isOnPage(_ link: URL, _ page: URL?) -> Bool {
+        func whole(_ url: URL?) -> String? { url?.absoluteString.components(separatedBy: "#")[0] }
+        return link.fragment() != nil && whole(link) == whole(page)
+    }
+}
+
+private struct WebPageView: NSViewRepresentable {
+    var url: URL
+    var attempt: Int
+    var onEnd: (APIError?) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onEnd) }
     func makeNSView(context: Context) -> WKWebView {
         let view = WKWebView()
         view.navigationDelegate = context.coordinator
+        context.coordinator.attempt = attempt
         view.load(URLRequest(url: url))
         return view
     }
-    func updateNSView(_ view: WKWebView, context: Context) {}
+    func updateNSView(_ view: WKWebView, context: Context) {
+        context.coordinator.onEnd = onEnd
+        guard context.coordinator.attempt != attempt else { return }
+        context.coordinator.attempt = attempt
+        view.load(URLRequest(url: url))
+    }
     final class Coordinator: NSObject, WKNavigationDelegate {
+        var onEnd: (APIError?) -> Void
+        var attempt = 0
+        init(_ onEnd: @escaping (APIError?) -> Void) { self.onEnd = onEnd }
+
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
-            guard action.navigationType == .linkActivated, let url = action.request.url else { return .allow }
+            guard action.navigationType == .linkActivated, let url = action.request.url, !WebPage.isOnPage(url, webView.url) else { return .allow }
             NSWorkspace.shared.open(url)
             return .cancel
         }
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { onEnd(nil) }
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { failed(error) }
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) { failed(error) }
+        /// Loading again stops the page that was on its way.
+        private func failed(_ error: any Error) { if !APIError.isCancellation(error) { onEnd(.from(error)) } }
     }
 }
 

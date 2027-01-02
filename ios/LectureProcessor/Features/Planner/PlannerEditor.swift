@@ -26,10 +26,9 @@ struct PlannerEditor: View {
     }
 
     private var isLocked: Bool { draft.original.map { !$0.list.isWritable } ?? false }
-    private var list: PlannerList? {
-        let all = draft.kind == .task ? store.lists : store.calendars
-        return all.first { $0.id == draft.listID } ?? draft.listName.flatMap { name in all.first { $0.name.caseInsensitiveCompare(name) == .orderedSame } } ?? (draft.kind == .task ? store.defaultList : store.defaultCalendar)
-    }
+    private var list: PlannerList? { store.target(of: draft) }
+    /// Which answers fit what was changed.
+    private var question: PlannerSeries.Question { PlannerSeries.question(draft) }
 
     var body: some View {
         NavigationStack {
@@ -37,14 +36,13 @@ struct PlannerEditor: View {
                 VStack(alignment: .leading, spacing: 14) {
                     if isLocked { Banner("This calendar is read-only. Change this appointment where it was made.", tone: .neutral, icon: "lock.fill") }
                     header
-                    moments
-                    sorting
+                    moments.disabled(isLocked)
+                    sorting.disabled(isLocked)
                     actions
                 }
                 .padding(16)
                 .frame(maxWidth: Metrics.readableWidth)
                 .frame(maxWidth: .infinity)
-                .disabled(isLocked)
             }
             .background(Color.canvas)
             .scrollDismissesKeyboard(.interactively)
@@ -61,10 +59,24 @@ struct PlannerEditor: View {
                 }
             }
             .errorAlert($error)
-            .alert("Change a repeating appointment", isPresented: $asksSeries) {
-                Button("Only this one") { save(wholeSeries: false) }
-                Button("This and all later ones") { save(wholeSeries: true) }
+            .alert(question == .losesRule ? "Change a repeating task" : "Change a repeating appointment", isPresented: $asksSeries) {
+                switch question {
+                case .losesRule: Button("Make appointment", role: .destructive) { save(wholeSeries: true) }
+                case .laterOnly where draft.repeats == nil: Button("Delete all later ones", role: .destructive) { save(wholeSeries: true) }
+                case .laterOnly: Button("This and all later ones") { save(wholeSeries: true) }
+                case .oneOnly: Button("Only this one") { save(wholeSeries: false) }
+                case .oneOrLater, .none:
+                    Button("Only this one") { save(wholeSeries: false) }
+                    Button("This and all later ones") { save(wholeSeries: true) }
+                }
                 Button("Cancel", role: .cancel) {}
+            } message: {
+                switch question {
+                case .losesRule: Text("An appointment cannot repeat like this here. It becomes one appointment, and the task with all its repeats is deleted.")
+                case .laterOnly: Text(draft.repeats == nil ? "This one stays. All later ones are deleted." : "Another repeat counts for all later ones too.")
+                case .oneOnly: Text("A task cannot repeat like this here, so the later ones stay in Calendar.")
+                case .oneOrLater, .none: EmptyView()
+                }
             }
             .alert(draft.kind == .task ? "Delete this task?" : "Delete this appointment?", isPresented: $asksDelete) {
                 if let original = draft.original {
@@ -99,38 +111,51 @@ struct PlannerEditor: View {
     }
     @ViewBuilder private var actions: some View {
         if let original = draft.original, original.kind == .task, onChange == nil {
-            Button("Focus on this", systemImage: "timer") { FocusStore.shared.focus(on: draft.title.trimmed); dismiss(); router.openFocus() }.buttonStyle(.secondary)
+            Button("Focus on this", systemImage: "timer") { FocusStore.shared.focus(on: draft.title.trimmed); dismiss(); PlannerSheets.shared.sheet = nil; router.openFocus() }.buttonStyle(.secondary)
         }
         if draft.original != nil && !isLocked || onRemove != nil {
             DeleteButton(draft.kind == .task ? "Delete task" : "Delete appointment") { if let onRemove { onRemove(); dismiss() } else { asksDelete = true } }
         }
-        if let place = draft.place, place.latitude != nil, draft.original != nil {
+        // A timetable only has the words, and those are enough when they are an address.
+        if let place = draft.place, draft.original != nil, place.latitude != nil || Self.found(.address, in: place.name) != nil {
             Button("Directions", systemImage: "arrow.triangle.turn.up.right.diamond") { openMap(place) }.font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.brand).buttonStyle(AreaButtonStyle(width: 44, height: 44, isWide: true))
         }
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
-            TextField("Title", text: $draft.title, axis: .vertical).wrapsOnly().font(.app(.title2).bold()).foregroundStyle(Color.ink).focused($focusesTitle)
-            TextField("Notes", text: $draft.notes, axis: .vertical).font(.app(.body)).foregroundStyle(Color.inkSoft).lineLimit(1...12)
-            Picker("Kind", selection: Binding(get: { draft.kind }, set: setKind)) {
-                Text("Task").tag(PlannerItem.Kind.task)
-                Text("Appointment").tag(PlannerItem.Kind.event)
+            if isLocked {
+                // A field that is off cannot be scrolled, copied from or tapped.
+                Text(verbatim: draft.title).font(.app(.title2).bold()).foregroundStyle(Color.ink).textSelection(.enabled)
+                if !draft.notes.trimmed.isEmpty { Text(Self.linked(draft.notes.trimmed)).font(.app(.body)).foregroundStyle(Color.inkSoft).tint(.brand).textSelection(.enabled) }
+            } else {
+                TextField("Title", text: $draft.title, axis: .vertical).wrapsOnly().font(.app(.title2).bold()).foregroundStyle(Color.ink).focused($focusesTitle)
+                TextField("Notes", text: $draft.notes, axis: .vertical).font(.app(.body)).foregroundStyle(Color.inkSoft).lineLimit(1...12)
+                Picker("Kind", selection: Binding(get: { draft.kind }, set: setKind)) {
+                    Text("Task").tag(PlannerItem.Kind.task)
+                    Text("Appointment").tag(PlannerItem.Kind.event)
+                }
+                .pickerStyle(.segmented).labelsHidden()
             }
-            .pickerStyle(.segmented).labelsHidden()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .card()
     }
 
-    private func setKind(_ kind: PlannerItem.Kind) {
-        guard kind != draft.kind else { return }
-        draft.kind = kind
-        draft.listID = nil
-        if kind == .event, draft.start == nil {
-            let hour = Calendar.current.dateInterval(of: .hour, for: .now)?.end ?? .now
-            draft.move(to: hour, hasTime: true)
-        }
+    private static func found(_ type: NSTextCheckingResult.CheckingType, in text: String) -> [NSTextCheckingResult]? {
+        let found = (try? NSDataDetector(types: type.rawValue))?.matches(in: text, range: NSRange(text.startIndex..., in: text)) ?? []
+        return found.isEmpty ? nil : found
     }
+    /// The notes of a timetable often have the link of an online lecture.
+    private static func linked(_ text: String) -> AttributedString {
+        var result = AttributedString(text)
+        for match in found(.link, in: text) ?? [] {
+            if let url = match.url, ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? ""), let range = Range(match.range, in: result) { result[range].link = url }
+        }
+        return result
+    }
+
+    private func setKind(_ kind: PlannerItem.Kind) { if kind != draft.kind { draft = draft.chosen(kind) } }
 
     private var divider: some View { Divider().padding(.leading, 52) }
 
@@ -146,7 +171,7 @@ struct PlannerEditor: View {
                 label(title, icon)
                 Spacer(minLength: 12)
                 Text(verbatim: value).foregroundStyle(color).multilineTextAlignment(.trailing).lineLimit(2)
-                Image(systemName: "chevron.right").font(.app(.footnote).weight(.semibold)).foregroundStyle(Color.muted.opacity(0.6))
+                RowChevron()
             }
             .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 52).contentShape(.rect)
         }
@@ -200,7 +225,7 @@ struct PlannerEditor: View {
     private func finish() {
         guard draft != first || draft.original == nil else { dismiss(); return }
         if let onChange { onChange(draft); dismiss(); return }
-        if draft.original?.kind == .event, draft.original?.isRepeating == true, draft.kind == .event { asksSeries = true } else { save(wholeSeries: draft.original?.isRepeating == true) }
+        if question == .none { save(wholeSeries: draft.original?.isRepeating == true) } else { asksSeries = true }
     }
     private func save(wholeSeries: Bool) {
         do {
@@ -269,11 +294,12 @@ struct PlannerDateSheet: View {
                             Divider().padding(.leading, 52)
                             Menu {
                                 Picker("Repeat", selection: $copy.repeats) {
-                                    Text("Never").tag(PlannerRepeat?.none)
+                                    // A rule that this app cannot show stays as it is, until another one is chosen.
+                                    Text(hasOtherRepeat ? "Set in Calendar" : "Never").tag(PlannerRepeat?.none)
                                     ForEach(options, id: \.self) { Text(verbatim: $0.name).tag(PlannerRepeat?.some($0)) }
                                 }
                             } label: {
-                                HStack { Label("Repeat", systemImage: "repeat").foregroundStyle(Color.ink); Spacer(); Text(verbatim: copy.repeats?.name ?? loc("Never")).foregroundStyle(Color.muted); Image(systemName: "chevron.up.chevron.down").font(.app(.caption)).foregroundStyle(Color.muted) }
+                                HStack { Label("Repeat", systemImage: "repeat").foregroundStyle(Color.ink); Spacer(); Text(verbatim: copy.repeats?.name ?? (hasOtherRepeat ? loc("Set in Calendar") : loc("Never"))).foregroundStyle(Color.muted); Image(systemName: "chevron.up.chevron.down").font(.app(.caption)).foregroundStyle(Color.muted) }
                                     .padding(.horizontal, 14).frame(minHeight: 52).contentShape(.rect)
                             }
                             .buttonStyle(.plain)
@@ -296,6 +322,7 @@ struct PlannerDateSheet: View {
         .presentationDragIndicator(.visible)
     }
 
+    private var hasOtherRepeat: Bool { copy.original?.hasOtherRepeat == true }
     private var options: [PlannerRepeat] {
         var all: [PlannerRepeat] = [.init(frequency: .daily), .init(frequency: .weekdays), .init(frequency: .weekly), .init(frequency: .weekly, interval: 2), .init(frequency: .monthly), .init(frequency: .yearly)]
         if let own = copy.repeats, !all.contains(own) { all.append(own) }
@@ -307,16 +334,16 @@ struct PlannerDateSheet: View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = AppLanguage.current
         let first = copy.start.map { (calendar.component(.weekday, from: $0) + 5) % 7 + 1 } ?? 1, chosen = rule.days.isEmpty ? [first] : rule.days
-        return HStack(spacing: 6) {
+        return HStack(spacing: 4) {
             ForEach(1...7, id: \.self) { day in
                 let isOn = chosen.contains(day)
                 Button { choose(isOn ? chosen.filter { $0 != day } : chosen + [day]) } label: {
-                    Text(verbatim: calendar.veryShortStandaloneWeekdaySymbols[day % 7]).font(.app(.subheadline).weight(.semibold)).foregroundStyle(isOn ? .white : Color.inkSoft).frame(maxWidth: .infinity, minHeight: 40).background(isOn ? Color.brandFill : .surfaceSoft, in: .rect(cornerRadius: 11)).contentShape(.rect)
+                    Text(verbatim: calendar.veryShortStandaloneWeekdaySymbols[day % 7]).font(.app(.subheadline).weight(.semibold)).foregroundStyle(isOn ? .white : Color.inkSoft).frame(maxWidth: .infinity, minHeight: 44).background(isOn ? Color.brandFill : .surfaceSoft, in: .rect(cornerRadius: 11)).contentShape(.rect)
                 }
                 .buttonStyle(.plain).accessibilityLabel(Text(verbatim: calendar.standaloneWeekdaySymbols[day % 7])).accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }
-        .padding(.horizontal, 14).padding(.bottom, 12)
+        .padding(.horizontal, 12).padding(.bottom, 12)
     }
     private func choose(_ days: [Int]) {
         guard !days.isEmpty else { return }
