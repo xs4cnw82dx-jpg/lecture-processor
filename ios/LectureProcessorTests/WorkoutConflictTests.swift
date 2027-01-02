@@ -364,6 +364,30 @@ import Testing
     }
 
     /// The warning stays while it is true, also when the workout is sent in the meantime.
+    /// What goes on to Strava: once for every workout that is saved, and only when the website has it.
+    @Test func aSavedWorkoutIsPassedOnOnce() async throws {
+        let website = Website(), store = await open(website)
+        var passed: [(id: String, reps: [Int])] = []
+        store.onFinished = { passed.append(($0.id, self.reps($0))) }
+        let routine = try #require(store.routines.first)
+        website.isOnline = false
+        store.start(routine)
+        log(store, [9, 8])
+        store.finish(elapsed: 1800)
+        await store.flush()
+        #expect(passed.isEmpty)
+        website.isOnline = true
+        await store.flush()
+        await store.refresh()
+        #expect(passed.map(\.id) == ["s1"] && passed.first?.reps == [9, 8])
+
+        store.start(routine)
+        log(store, [5])
+        store.discard()
+        await store.flush()
+        #expect(passed.count == 1)
+    }
+
     @Test func aFullDeviceKeepsItsWarning() async throws {
         let website = Website(), store = WorkoutStore(), folder = URL.temporaryDirectory.appending(path: "workout-\(UUID().uuidString)")
         store.request = { try website.answer($0, $1, $2 ?? .null) }

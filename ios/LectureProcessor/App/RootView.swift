@@ -30,7 +30,7 @@ struct RootView: View {
         .overlay { ToastOverlay(clearance: clearance) }
         .task { LibraryAccount.watch() }
         // Today, Planning and the lock screen show the training too, so this does not wait for the Training tab.
-        .onReturn { if session.isAdmin { await WorkoutStore.shared.activate(after: Platform.isMac ? 600 : 60) } }
+        .onReturn { StravaStore.shared.activate(); if session.isAdmin { await WorkoutStore.shared.activate(after: Platform.isMac ? 600 : 60) } }
         // The file can arrive while the app is open.
         .onReceive(NotificationCenter.default.publisher(for: Platform.didBecomeActive)) { _ in RunImport.takeAndTell(); VoiceShelf.shared.takeAndTell(); StudyPackImport.shared.activate(); CardTranslations.shared.activate(); PDFShelf.shared.takeAndTell() }
         .task(id: auth.isSignedIn ? auth.account?.uid : nil) {
@@ -47,6 +47,8 @@ struct RootView: View {
             FocusStore.shared.activate()
             RunStore.shared.activate()
             RunImport.takeAndTell(); VoiceShelf.shared.takeAndTell(); StudyPackImport.shared.activate(); CardTranslations.shared.activate(); PDFShelf.shared.takeAndTell()
+            // Before the workouts: one that was finished without a connection goes on to Strava.
+            StravaStore.shared.activate()
             WorkoutStore.shared.restore()
             await session.refresh()
             // Today, Planning and the lock screen show the training too, also before that tab was opened.
@@ -61,6 +63,7 @@ struct RootView: View {
 enum AccountEnd {
     static func clean(_ router: Router) {
         AppSession.shared.reset()
+        StravaStore.shared.activate()
         JobCenter.shared.reset()
         router.reset()
         RemoteImageStore.shared.clear()
@@ -170,6 +173,16 @@ enum PreviewLaunch {
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: "LPAutoSignIn"), !auth.isSignedIn {
             try? await auth.signIn(email: "student@example.edu", password: "preview-only")
+        }
+        if defaults.bool(forKey: "LPStrava") {
+            // The Strava of the preview server, without the page in the browser.
+            StravaStore.shared.activate()
+            StravaStore.shared.signIn = { url, _ in
+                let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                func value(_ name: String) -> String { items.first { $0.name == name }?.value ?? "" }
+                return URL(string: "\(value("redirect_uri"))?code=preview-code&state=\(value("state"))") ?? url
+            }
+            if !StravaStore.shared.isConnected { try? await StravaStore.shared.connect(clientID: "123", secret: "preview-secret") }
         }
         #if os(macOS)
         // Never the real calendar: these only exist in memory.

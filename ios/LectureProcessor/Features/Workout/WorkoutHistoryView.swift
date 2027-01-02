@@ -68,6 +68,7 @@ struct WorkoutSessionView: View {
     var session: WorkoutSession
     @State private var shares = false
     @State private var deleting: WorkoutSession?
+    @State private var sendsAgain = false
     @Environment(\.dismiss) private var dismiss
     private var store: WorkoutStore { .shared }
 
@@ -79,19 +80,25 @@ struct WorkoutSessionView: View {
                     .font(.app(.subheadline)).foregroundStyle(Color.muted)
             }
             WorkoutSessionTiles(session: session)
+            if !store.unsentWorkouts.contains(where: { $0.id == session.id }) { StravaPanel(session: session) }
             if !session.notes.isEmpty { Text(session.notes).foregroundStyle(Color.inkSoft).card() }
             if !session.records.isEmpty { WorkoutRecordList(records: session.records) }
-            WorkoutMuscleSection(load: MuscleLoad([session]))
+            WorkoutMuscleSection(load: MuscleLoad([session]), session: session)
             ForEach(session.exercises) { exercise($0) }
         }
         .navigationTitle(WorkoutFormat.date(session.dayDone))
         .navigationBarTitleDisplayMode(.inline)
         .workoutShare($shares, kind: "workout", sourceID: session.id)
         .workoutDeleteSession($deleting) { dismiss() }
+        .alert("Send this workout to Strava again?", isPresented: $sendsAgain) {
+            Button("Send again") { StravaStore.shared.send(session) }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("Delete the activity on Strava first. As long as it is there, Strava does not take the same workout twice.") }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("Options", systemImage: "ellipsis") {
                     if !store.unsentWorkouts.contains(where: { $0.id == session.id }) { Button("Share workout", systemImage: "square.and.arrow.up") { shares = true } }
+                    if StravaStore.shared.isConnected, StravaStore.shared.post(session)?.state == .done { Button("Send to Strava again", systemImage: "arrow.clockwise") { sendsAgain = true } }
                     Button("Delete workout", systemImage: "trash", role: .destructive) { deleting = session }
                 }.tint(.ink)
             }

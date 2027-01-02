@@ -34,6 +34,7 @@ struct WorkoutManageView: View {
                     if TrainingCalendar.isHere { NavigationLink { TrainingCalendarView() } label: { row("Calendar", "calendar.badge.plus", TrainingCalendar.shared.isOn ? loc("On") : loc("Off")) } }
                     NavigationLink { TrainingRemindersView() } label: { row("Notifications", "bell", TrainingReminders.shared.settings.isOn ? loc("On") : loc("Off")) }
                     Button { showsSettings = true } label: { row("Logging and rest timer", "timer", nil, opens: true) }
+                    NavigationLink { StravaView() } label: { row("Strava", "arrow.up.right.square", StravaStore.shared.needsConnection ? loc("Connect again") : StravaStore.shared.isConnected ? loc("On") : loc("Off")) }
                     NavigationLink { WorkoutSharesView() } label: { row("Shared links", "link", "\(store.data?.shares.count { !$0.revoked } ?? 0)") }
                 }
             }

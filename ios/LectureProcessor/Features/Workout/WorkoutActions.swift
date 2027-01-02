@@ -133,7 +133,10 @@ private struct WorkoutDeleteSessionAlert: ViewModifier {
                 onDeleted()
             }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("“\($0.title)” of \(WorkoutFormat.date($0.dayDone)) is removed for good, with everything you logged in it.") }
+        } message: { session in
+            let text = Text("“\(session.title)” of \(WorkoutFormat.date(session.dayDone)) is removed for good, with everything you logged in it.")
+            if StravaStore.shared.post(session)?.state == .done { Text("\(text) It stays on Strava until you delete it there.") } else { text }
+        }
     }
 }
 
