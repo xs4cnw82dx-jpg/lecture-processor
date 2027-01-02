@@ -124,9 +124,10 @@ struct WorkoutSummaryView: View {
                 .padding(.top, 12)
                 WorkoutSyncBanner()
                 WorkoutSessionTiles(session: session)
+                StravaPanel(session: session, isNew: !store.finishedIsSent)
                 if store.settings.recordAlerts, !session.records.isEmpty { WorkoutRecordList(records: session.records) }
                 nextTime(session)
-                WorkoutMuscleSection(load: MuscleLoad([session]))
+                WorkoutMuscleSection(load: MuscleLoad([session]), session: session)
             }
             .safeAreaInset(edge: .bottom) {
                 Button("Done") { dismiss() }.buttonStyle(WorkoutMainButtonStyle()).workoutBottomBar()

@@ -5,7 +5,12 @@ import Observation
 /// The training log: cached data, the workout in progress and the queue of changes.
 @Observable
 final class WorkoutStore {
-    static let shared = WorkoutStore()
+    static let shared: WorkoutStore = {
+        let store = WorkoutStore()
+        store.onFinished = { StravaStore.shared.add($0) }
+        store.onDeleted = { StravaStore.shared.forget($0) }
+        return store
+    }()
 
     enum Sync: Equatable {
         case done, sending
@@ -43,6 +48,9 @@ final class WorkoutStore {
     @ObservationIgnored var request: (_ method: String, _ path: String, _ body: JSONValue?) async throws -> JSONValue = {
         try await APIClient.shared.json($0, $1, body: $2, timeout: 20)
     }
+    /// The website has a workout that was finished on this device. Called once for each.
+    @ObservationIgnored var onFinished: (WorkoutSession) -> Void = { _ in }
+    @ObservationIgnored var onDeleted: (WorkoutSession) -> Void = { _ in }
     /// Whether this account is still the one that is signed in. The queue must never be sent with somebody else's token.
     @ObservationIgnored var isSignedIn: (_ uid: String) -> Bool = { _ in true }
     @ObservationIgnored private var disk: WorkoutDisk?
@@ -233,6 +241,7 @@ final class WorkoutStore {
     /// Removes a finished workout from every list and total at once.
     func delete(_ session: WorkoutSession) {
         if finished?.id == session.id { finished = nil }
+        onDeleted(session)
         if let index = queue.logs.firstIndex(where: { $0.closing == .finish && $0.session.id == session.id }) {
             // The website does not have it as finished yet, so it is discarded there.
             if queue.logs[index].start != nil, !queue.logs[index].startSent { queue.logs.remove(at: index) } else {
@@ -634,6 +643,7 @@ final class WorkoutStore {
                 if let index = data?.occurrences.firstIndex(where: { $0.id == session.occurrenceID }) { data?.occurrences[index].status = .completed }
                 saveData()
                 if finished?.id == log.session.id || finished?.startedAt == log.session.startedAt { finished = session; finishedIsSent = true }
+                onFinished(session)
             } else {
                 let answer = try await request("PATCH", path, body)
                 update(log.id) {

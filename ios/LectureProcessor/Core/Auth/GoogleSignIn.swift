@@ -6,7 +6,6 @@ import SwiftUI
 /// It needs the iOS client ID of the Firebase project in Config.xcconfig.
 enum GoogleSignIn {
     static var isAvailable: Bool { AppConfig.googleClientID != nil }
-    private static var current: ASWebAuthenticationSession?
 
     /// - Parameter email: The account that Google should offer first.
     static func idToken(for email: String? = nil) async throws -> String {
@@ -21,7 +20,7 @@ enum GoogleSignIn {
             .init(name: "code_challenge", value: encode(Data(SHA256.hash(data: Data(verifier.utf8))))),
             .init(name: "code_challenge_method", value: "S256"), .init(name: "state", value: state),
         ] + (email.map { [.init(name: "login_hint", value: $0)] } ?? [])
-        let callback = try await authenticate(url.url!, scheme: scheme)
+        let callback = try await WebSignIn.open(url.url!, scheme: scheme)
         let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
         guard items.first(where: { $0.name == "state" })?.value == state, let code = items.first(where: { $0.name == "code" })?.value else {
             throw APIError(message: loc("Google sign-in did not finish. Please try again."))
@@ -51,33 +50,8 @@ enum GoogleSignIn {
         return Data(base64Encoded: text).flatMap { JSONValue(json: $0) }?.email.stringOrNil
     }
 
-    private static func authenticate(_ url: URL, scheme: String) async throws -> URL {
-        try await withCheckedThrowingContinuation { continuation in
-            let session = ASWebAuthenticationSession(url: url, callback: .customScheme(scheme)) { url, error in
-                if let url { continuation.resume(returning: url) }
-                else if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin { continuation.resume(throwing: CancellationError()) }
-                else { continuation.resume(throwing: error ?? URLError(.unknown)) }
-            }
-            session.presentationContextProvider = Anchor.shared
-            current = session
-            session.start()
-        }
-    }
-
     private static func random() -> String { encode(Data((0..<32).map { _ in UInt8.random(in: .min ... .max) })) }
     private static func encode(_ data: Data) -> String {
         data.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
-    }
-
-    private final class Anchor: NSObject, ASWebAuthenticationPresentationContextProviding {
-        static let shared = Anchor()
-        func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-            #if os(iOS)
-            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            return scenes.compactMap(\.keyWindow).first ?? ASPresentationAnchor(windowScene: scenes[0])
-            #else
-            return NSApplication.shared.keyWindow ?? NSApplication.shared.windows.first ?? ASPresentationAnchor()
-            #endif
-        }
     }
 }

@@ -22,6 +22,16 @@
         }
       }
     },
+    "%@ It stays on Strava until you delete it there.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Op Strava blijft hij staan tot je hem daar verwijdert."
+          }
+        }
+      }
+    },
     "%@ RIR": {
       "localizations": {
         "nl": {
@@ -2508,6 +2518,16 @@
         }
       }
     },
+    "1. Make an app at Strava": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1. Maak een app bij Strava"
+          }
+        }
+      }
+    },
     "10,5": {
       "localizations": {
         "nl": {
@@ -2602,6 +2622,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "2 km rustig, %lld × 800 m op %@/km met 400 m rustig ertussen, 1,5 km rustig"
+          }
+        }
+      }
+    },
+    "2. Copy two codes from that page": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2. Kopieer twee codes van die pagina"
           }
         }
       }
@@ -4008,6 +4038,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Toevoegen aan deze dag"
+          }
+        }
+      }
+    },
+    "Add up two dumbbells": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Twee dumbbells optellen"
           }
         }
       }
@@ -5470,6 +5510,26 @@
         }
       }
     },
+    "As set on Strava": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoals ingesteld op Strava"
+          }
+        }
+      }
+    },
+    "As soon as you save one": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zodra je er een bewaart"
+          }
+        }
+      }
+    },
     "Ask for advice": {
       "localizations": {
         "nl": {
@@ -5556,6 +5616,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Om %@. Je kunt het in de agenda verplaatsen."
+          }
+        }
+      }
+    },
+    "At Strava": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bij Strava"
           }
         }
       }
@@ -7022,6 +7092,16 @@
         }
       }
     },
+    "Choose": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kiezen"
+          }
+        }
+      }
+    },
     "Choose CSV files": {
       "localizations": {
         "nl": {
@@ -7662,6 +7742,26 @@
         }
       }
     },
+    "Client ID": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Client ID"
+          }
+        }
+      }
+    },
+    "Client Secret": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Client Secret"
+          }
+        }
+      }
+    },
     "Climb": {
       "localizations": {
         "nl": {
@@ -8132,6 +8232,26 @@
         }
       }
     },
+    "Connect again": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opnieuw koppelen"
+          }
+        }
+      }
+    },
+    "Connect to Strava": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koppelen met Strava"
+          }
+        }
+      }
+    },
     "Connect your calendar and tasks": {
       "localizations": {
         "nl": {
@@ -8148,6 +8268,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verbonden"
+          }
+        }
+      }
+    },
+    "Connected as": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gekoppeld als"
+          }
+        }
+      }
+    },
+    "Connecting to Strava did not finish. Please try again.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het koppelen met Strava is niet afgerond. Probeer het opnieuw."
           }
         }
       }
@@ -8338,6 +8478,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kopiëren"
+          }
+        }
+      }
+    },
+    "Copy %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ kopiëren"
           }
         }
       }
@@ -8592,6 +8742,16 @@
         }
       }
     },
+    "Could not make the picture.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De afbeelding kon niet worden gemaakt."
+          }
+        }
+      }
+    },
     "Could not prepare audio playback.": {
       "localizations": {
         "nl": {
@@ -8608,6 +8768,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lecture Processor is niet bereikbaar. Probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "Could not reach Strava. Please try again.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strava is niet bereikbaar. Probeer het opnieuw."
           }
         }
       }
@@ -9428,6 +9598,16 @@
         }
       }
     },
+    "Delete the activity on Strava first. As long as it is there, Strava does not take the same workout twice.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwijder de activiteit eerst op Strava. Zolang die er staat, neemt Strava dezelfde training geen tweede keer aan."
+          }
+        }
+      }
+    },
     "Delete the audio of transcribed notes?": {
       "localizations": {
         "nl": {
@@ -9948,6 +10128,26 @@
         }
       }
     },
+    "Disconnect Strava": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strava ontkoppelen"
+          }
+        }
+      }
+    },
+    "Disconnect Strava?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strava ontkoppelen?"
+          }
+        }
+      }
+    },
     "Disconnect and keep events": {
       "localizations": {
         "nl": {
@@ -10384,6 +10584,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vandaag herhalen"
+          }
+        }
+      }
+    },
+    "Dumbbell": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dumbbell"
           }
         }
       }
@@ -11094,6 +11304,16 @@
         }
       }
     },
+    "Every exercise with its sets, then the primary and secondary muscles": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elke oefening met de sets, daarna de primaire en secundaire spieren"
+          }
+        }
+      }
+    },
     "Every file becomes its own study pack.": {
       "localizations": {
         "nl": {
@@ -11696,6 +11916,16 @@
         }
       }
     },
+    "Fill in this as the callback domain:": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vul dit in als callbackdomein:"
+          }
+        }
+      }
+    },
     "Fill in yourself": {
       "localizations": {
         "nl": {
@@ -12270,6 +12500,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Volg de stem"
+          }
+        }
+      }
+    },
+    "Followers": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volgers"
           }
         }
       }
@@ -14794,6 +15034,16 @@
         }
       }
     },
+    "Kettlebell": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kettlebell"
+          }
+        }
+      }
+    },
     "Keyboard and mouse": {
       "localizations": {
         "nl": {
@@ -15800,6 +16050,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "MP3, M4A, WAV, WEBM of een video · maximaal 500 MB"
+          }
+        }
+      }
+    },
+    "Machine": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Machine"
           }
         }
       }
@@ -17307,6 +17567,16 @@
         }
       }
     },
+    "New workouts no longer go to Strava. What is there already stays there.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nieuwe trainingen gaan niet meer naar Strava. Wat er al staat, blijft daar staan."
+          }
+        }
+      }
+    },
     "Newest first": {
       "localizations": {
         "nl": {
@@ -18349,6 +18619,16 @@
         }
       }
     },
+    "Not connected yet. If you just signed in at Strava, connect once more: then it goes straight to the question whether this app may add workouts.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nog niet gekoppeld. Heb je net ingelogd bij Strava? Koppel dan nog een keer: je komt dan meteen bij de vraag of deze app trainingen mag toevoegen."
+          }
+        }
+      }
+    },
     "Not correct": {
       "localizations": {
         "nl": {
@@ -18429,6 +18709,16 @@
         }
       }
     },
+    "Not sent from this device": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niet vanaf dit apparaat verstuurd"
+          }
+        }
+      }
+    },
     "Not sent yet": {
       "localizations": {
         "nl": {
@@ -18465,6 +18755,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Niet hetzelfde als op de kaart"
+          }
+        }
+      }
+    },
+    "Not there yet": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nog niet verstuurd"
           }
         }
       }
@@ -19199,6 +19499,16 @@
         }
       }
     },
+    "Only you": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alleen jij"
+          }
+        }
+      }
+    },
     "Only you can open this.": {
       "localizations": {
         "nl": {
@@ -19545,6 +19855,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open de link die naar %@ is gestuurd en kom dan hier terug."
+          }
+        }
+      }
+    },
+    "Open the page at Strava": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pagina bij Strava openen"
           }
         }
       }
@@ -21171,12 +21491,32 @@
         }
       }
     },
+    "Primary": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primair"
+          }
+        }
+      }
+    },
     "Primary muscles": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Primaire spieren"
+          }
+        }
+      }
+    },
+    "Primary muscles worked: %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primair getrainde spieren: %@"
           }
         }
       }
@@ -23177,6 +23517,16 @@
         }
       }
     },
+    "Required": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vereist"
+          }
+        }
+      }
+    },
     "Reschedule": {
       "localizations": {
         "nl": {
@@ -24723,12 +25073,32 @@
         }
       }
     },
+    "Secondary": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Secundair"
+          }
+        }
+      }
+    },
     "Secondary muscles": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Secundaire spieren"
+          }
+        }
+      }
+    },
+    "Secondary muscles worked: %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Secundair getrainde spieren: %@"
           }
         }
       }
@@ -24893,12 +25263,32 @@
         }
       }
     },
+    "Send an older workout from its own page, under History. Strava does not let other apps delete anything, so that has to be done there.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een oudere training verstuur je vanaf zijn eigen pagina, onder Geschiedenis. Andere apps mogen bij Strava niets verwijderen, dus dat doe je daar."
+          }
+        }
+      }
+    },
     "Send link": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Link versturen"
+          }
+        }
+      }
+    },
+    "Send new workouts automatically": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nieuwe trainingen automatisch versturen"
           }
         }
       }
@@ -24919,6 +25309,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "E-mail opnieuw versturen"
+          }
+        }
+      }
+    },
+    "Send this one too": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze ook versturen"
+          }
+        }
+      }
+    },
+    "Send this workout to Strava again?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze training opnieuw naar Strava versturen?"
+          }
+        }
+      }
+    },
+    "Send to Strava again": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opnieuw naar Strava versturen"
+          }
+        }
+      }
+    },
+    "Sending…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versturen…"
+          }
+        }
+      }
+    },
+    "Sent": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verstuurd"
           }
         }
       }
@@ -25079,6 +25519,16 @@
         }
       }
     },
+    "Set %lld: %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set %1$lld: %2$@"
+          }
+        }
+      }
+    },
     "Set an exam date on the folder of this pack to see which pace you need.": {
       "localizations": {
         "nl": {
@@ -25175,6 +25625,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sets"
+          }
+        }
+      }
+    },
+    "Sets and muscles in the description": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sets en spieren in de beschrijving"
           }
         }
       }
@@ -25315,6 +25775,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deellink gekopieerd."
+          }
+        }
+      }
+    },
+    "Share muscle picture": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spierafbeelding delen"
           }
         }
       }
@@ -26901,12 +27371,175 @@
         }
       }
     },
+    "Strava": {
+      "shouldTranslate": false
+    },
+    "Strava already has a workout at this time": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strava heeft al een training op dit tijdstip"
+          }
+        }
+      }
+    },
+    "Strava asks to wait a moment.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strava vraagt om even te wachten."
+          }
+        }
+      }
+    },
+    "Strava asks you to connect again": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strava vraagt je opnieuw te koppelen"
+          }
+        }
+      }
+    },
+    "Strava could not read this workout: %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strava kon deze training niet lezen: %@"
+          }
+        }
+      }
+    },
+    "Strava did not accept the Client ID and the Client Secret. Copy both again.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strava accepteerde het Client ID en het Client Secret niet. Kopieer ze allebei opnieuw."
+          }
+        }
+      }
+    },
+    "Strava did not accept this workout.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strava accepteerde deze training niet."
+          }
+        }
+      }
+    },
+    "Strava did not accept this workout: %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strava accepteerde deze training niet: %@"
+          }
+        }
+      }
+    },
+    "Strava did not finish this one": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strava heeft deze niet afgemaakt"
+          }
+        }
+      }
+    },
+    "Strava does not let this app add workouts yet. Connect again and leave every box checked.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strava laat deze app nog geen trainingen toevoegen. Koppel opnieuw en laat alle vinkjes staan."
+          }
+        }
+      }
+    },
+    "Strava does not let this app add workouts. Connect again and leave every box checked.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strava laat deze app geen trainingen toevoegen. Koppel opnieuw en laat alle vinkjes staan."
+          }
+        }
+      }
+    },
+    "Strava does not work right now.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strava werkt nu niet."
+          }
+        }
+      }
+    },
+    "Strava gets every set with its exercise, reps and weight, and makes the workout log and the muscle map from it. Notes and body weight stay in this app.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strava krijgt elke set met oefening, herhalingen en gewicht, en maakt daar het trainingslog en de spierkaart van. Notities en lichaamsgewicht blijven in deze app."
+          }
+        }
+      }
+    },
+    "Strava is connected": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strava is gekoppeld"
+          }
+        }
+      }
+    },
+    "Strava is reading it": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strava leest hem in"
+          }
+        }
+      }
+    },
+    "Strava no longer accepts the connection. Connect again. Workouts that are waiting go out after that.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strava accepteert de koppeling niet meer. Koppel opnieuw. Trainingen die wachten, worden daarna verstuurd."
+          }
+        }
+      }
+    },
     "Strava shows it under Heart Rate Zones. The app uses it to see how easy your runs are.": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Strava toont hem bij Heart Rate Zones. De app gebruikt hem om te zien hoe rustig je runs zijn."
+          }
+        }
+      }
+    },
+    "Strava wants its own app for everyone who sends something. You make it once, on a page of Strava. It needs a Strava subscription.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strava wil dat iedereen die iets verstuurt daar een eigen app heeft. Je maakt die één keer, op een pagina van Strava. Je hebt er een Strava-abonnement voor nodig."
           }
         }
       }
@@ -28423,6 +29056,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "De AI-dienst was tijdelijk niet beschikbaar terwijl deze batch liep."
+          }
+        }
+      }
+    },
+    "The Client ID is a number. Copy it from your page at Strava.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het Client ID is een getal. Kopieer het van je pagina bij Strava."
           }
         }
       }
@@ -30009,6 +30652,16 @@
         }
       }
     },
+    "There is nothing to send: no set has a check mark.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er is niets om te versturen: geen enkele set heeft een vinkje."
+          }
+        }
+      }
+    },
     "These are the numbers of your plan. Screenshots of this run replace them.": {
       "localizations": {
         "nl": {
@@ -30075,6 +30728,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deze stonden al in je planning"
+          }
+        }
+      }
+    },
+    "They stay in the keychain of this iPhone.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "They stay in the keychain of this Mac."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "They stay in the keychain of this iPhone."
+                }
+              }
+            }
+          }
+        },
+        "nl": {
+          "variations": {
+            "device": {
+              "mac": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ze blijven in de sleutelhanger van deze Mac."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ze blijven in de sleutelhanger van deze iPhone."
+                }
+              }
+            }
           }
         }
       }
@@ -31829,6 +32522,16 @@
         }
       }
     },
+    "Two of 20 kg count as 40 kg, as in the volume of this app": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Twee van 20 kg tellen als 40 kg, zoals in het volume van deze app"
+          }
+        }
+      }
+    },
     "Type": {
       "localizations": {
         "nl": {
@@ -32661,6 +33364,16 @@
         }
       }
     },
+    "View on Strava": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bekijken op Strava"
+          }
+        }
+      }
+    },
     "View results": {
       "localizations": {
         "nl": {
@@ -33349,6 +34062,16 @@
         }
       }
     },
+    "Who can see them": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie ze kan zien"
+          }
+        }
+      }
+    },
     "Whole plan": {
       "localizations": {
         "nl": {
@@ -34015,6 +34738,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Je hebt tot nu toe %@%% van de geplande trainingen gedaan."
+          }
+        }
+      }
+    },
+    "You did not give this app access at Strava.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je hebt deze app bij Strava geen toegang gegeven."
           }
         }
       }

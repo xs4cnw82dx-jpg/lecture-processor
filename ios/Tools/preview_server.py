@@ -37,6 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from memory_firestore import MemoryFirestore, transactional  # noqa: E402
 from preview_assistant import install_assistants  # noqa: E402
+from preview_strava import install_strava  # noqa: E402
 from scripts.isolated_runtime import force_isolated_provider_environment  # noqa: E402
 
 SEED_EMAIL = 'student@example.edu'
@@ -436,6 +437,7 @@ def main() -> None:
              patch('lecture_processor.runtime.container._start_cleanup_thread_once'):
             app = create_app()
             install_assistants(app)
+            install_strava(app)
             # A slow connection: IOS_PREVIEW_DELAY_FILE holds the seconds that every request waits.
             delay_file = os.getenv('IOS_PREVIEW_DELAY_FILE', '')
             if delay_file:

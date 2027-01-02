@@ -147,10 +147,12 @@ struct WorkoutMuscleSection: View {
     var title: LocalizedStringKey = "Muscles you trained"
     /// False for one exercise: then the names are enough.
     var showsSets = true
+    /// The workout that the picture to share is about.
+    var session: WorkoutSession?
     var body: some View {
         if !load.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                SectionTitle(title)
+                SectionTitle(title) { if let session { WorkoutMusclePictureButton(session: session) } }
                 WorkoutMuscleMap(load: load, showsSets: showsSets, height: 230).card()
             }
         }
